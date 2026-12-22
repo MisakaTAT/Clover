@@ -44,8 +44,8 @@ it('saves policy settings, loads a report on demand and filters findings', async
   vi.spyOn(commands, 'scannerAvailability').mockResolvedValue({
     trivy_cli: false,
     grype_cli: false,
-    docker_fallback: false,
-    active_scanner: null,
+    docker_fallback: true,
+    active_scanner: 'docker-trivy',
   })
   vi.spyOn(commands, 'listImages').mockResolvedValue([])
   const summary = {
@@ -93,7 +93,21 @@ it('saves policy settings, loads a report on demand and filters findings', async
     expect(node.textContent).toContain('Safe-Pull')
     expect(node.textContent).toContain('app:latest')
     expect(detail).not.toHaveBeenCalled()
-    act(() => node.querySelector<HTMLElement>('[role="switch"]')!.click())
+    // Docker can run a manual scan, but Safe-Pull needs a matching report on a Docker-only host.
+    expect(node.textContent).toContain('Trivy (Docker)')
+    const protection = node.querySelector<HTMLElement>('[role="switch"]')!
+    expect(node.querySelector('input[type="number"]')).toBeNull()
+    act(() => protection.click())
+    expect(node.textContent).toContain(i18n.t('ui.security.prepareReport'))
+    expect(node.querySelectorAll('input[type="number"]')).toHaveLength(1)
+    act(() =>
+      Array.from(node.querySelectorAll<HTMLButtonElement>('form button'))
+        .find((b) => b.textContent === i18n.t('ui.common.cancel'))!
+        .click()
+    )
+    expect(protection.getAttribute('aria-checked')).toBe('false')
+    expect(save).not.toHaveBeenCalled()
+    act(() => protection.click())
     await act(async () => node.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
     expect(save).toHaveBeenCalledWith('dev', expect.objectContaining({ safe_pull_enabled: true, max_high: null }))
     await act(async () =>

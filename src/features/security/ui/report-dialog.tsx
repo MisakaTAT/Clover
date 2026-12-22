@@ -11,6 +11,7 @@ import { Button } from '@/shared/ui/button'
 import { LoadingState, DataTable, SearchInput, ToneBadge, type ColumnDef } from '@/shared/components'
 import { Switch } from '@/shared/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/shared/ui/dialog'
+import { scannerName } from '@/features/security/model/scanner'
 import { advisoryUrl, filterFindings, levels, type SeverityFilter } from '@/features/security/model/findings'
 
 const labels = {
@@ -152,7 +153,8 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         <DialogHeader>
           <DialogTitle>{t('ui.security.report')}</DialogTitle>
           <DialogDescription className="break-all">
-            {summary && `${summary.image_ref} · ${summary.scanner} · ${new Date(summary.scanned_at).toLocaleString()}`}
+            {summary &&
+              `${summary.image_ref} · ${scannerName(summary.scanner)} · ${new Date(summary.scanned_at).toLocaleString()}`}
           </DialogDescription>
         </DialogHeader>
         {report.isPending && <LoadingState className="min-h-32" />}

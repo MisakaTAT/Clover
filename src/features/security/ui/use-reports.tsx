@@ -30,7 +30,8 @@ export function useReports(envId: string) {
   })
   const scan = useInvalidatingMutation({
     mutationFn: (imageRef: string) => commands.scanImage(envId, imageRef),
-    invalidate: [qk.securityScans(envId)],
+    // Failed scans can also create a history entry.
+    onSettled: () => client.invalidateQueries({ queryKey: qk.securityScans(envId) }),
     onSuccess: (doc) => {
       client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
       view(doc.summary.id)

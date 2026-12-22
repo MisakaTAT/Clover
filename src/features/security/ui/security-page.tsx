@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { FileUp, ShieldAlert, OctagonAlert, TriangleAlert, CircleAlert, Info } from 'lucide-react'
+import { FileUp, ScanLine, OctagonAlert, TriangleAlert, CircleAlert, Info, RefreshCw } from 'lucide-react'
 import { useImages } from '@/features/images/api/use-images'
-import { commands, type SecurityPolicy, type VulnerabilityScanSummary } from '@/types/app-bindings'
+import { commands, type VulnerabilityScanSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
-import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import {
   PageShell,
   PageContent,
@@ -14,16 +13,19 @@ import {
   RefreshButton,
   FilterSelect,
   StatCard,
+  StatusLabel,
+  ToneBadge,
   EmptyState,
 } from '@/shared/components'
-import { toast } from '@/shared/components/toast'
 import { imageRefLabel } from '@/shared/lib/docker-image-ref'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
-import { Input } from '@/shared/ui/input'
-import { Switch } from '@/shared/ui/switch'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableText } from '@/shared/components/table'
+import { scannerName } from '@/features/security/model/scanner'
+import { SecurityImagePicker } from '@/features/security/ui/security-image-picker'
+import { SecurityPolicyForm } from '@/features/security/ui/security-policy-form'
 import { ScanBadges } from '@/features/security/ui/report-dialog'
 import { useReports } from '@/features/security/ui/use-reports'
 
@@ -44,107 +46,18 @@ function latestReports(scans: VulnerabilityScanSummary[]) {
   return Array.from(latest.values())
 }
 
-function PolicyForm({ policy }: { policy: SecurityPolicy }) {
+function ScanFailure({ scan }: { scan: VulnerabilityScanSummary }) {
   const { t } = useTranslation()
-  const [enabled, setEnabled] = useState(policy.safe_pull_enabled)
-  const [level, setLevel] = useState(policy.block_severity)
-  const [critical, setCritical] = useState(String(policy.max_critical))
-  const [high, setHigh] = useState(String(policy.max_high ?? ''))
-  const [scanner, setScanner] = useState(policy.preferred_scanner)
-  const [ignore, setIgnore] = useState(policy.ignore_unfixed)
-  const save = useInvalidatingMutation({
-    mutationFn: () =>
-      commands.updateSecurityPolicy(policy.environment_id, {
-        safe_pull_enabled: enabled,
-        block_severity: level,
-        max_critical: Number(critical),
-        max_high: high === '' ? null : Number(high),
-        preferred_scanner: scanner,
-        ignore_unfixed: ignore,
-      }),
-    invalidate: [qk.securityPolicy(policy.environment_id)],
-    onSuccess: () => {
-      toast.success(t('ui.security.saved'))
-    },
-  })
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        save.mutate()
-      }}
-    >
-      <fieldset disabled={save.isPending} className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-5">
-        <div className="flex items-center justify-between gap-4">
-          <label className="flex items-center gap-3 font-semibold">
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
-            Safe-Pull
-          </label>
-          <Button type="submit">{t('ui.common.save')}</Button>
-        </div>
-        <p className="max-w-4xl text-xs leading-relaxed text-muted-foreground">{t('ui.security.hint')}</p>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="grid gap-1.5">
-            {t('ui.security.block')}
-            <FilterSelect
-              size="default"
-              className="w-full"
-              disabled={save.isPending}
-              label={t('ui.security.block')}
-              value={level}
-              onValueChange={setLevel}
-              options={[
-                { value: 'critical', label: t('ui.security.critical') },
-                { value: 'high', label: t('ui.security.critical') + ' + ' + t('ui.security.high') },
-              ]}
-            />
-          </label>
-          <label className="grid gap-1.5">
-            {t('ui.security.maxCritical')}
-            <Input
-              type="number"
-              min={0}
-              max={4294967295}
-              required
-              value={critical}
-              onChange={(e) => setCritical(e.target.value)}
-            />
-          </label>
-          <label className="grid gap-1.5">
-            {t('ui.security.maxHigh')}
-            <Input
-              type="number"
-              min={0}
-              max={4294967295}
-              placeholder="0"
-              disabled={level !== 'high'}
-              value={high}
-              onChange={(e) => setHigh(e.target.value)}
-            />
-          </label>
-          <label className="grid gap-1.5">
-            {t('ui.security.source')}
-            <FilterSelect
-              size="default"
-              className="w-full"
-              disabled={save.isPending}
-              label={t('ui.security.source')}
-              value={scanner}
-              onValueChange={setScanner}
-              options={[
-                { value: 'auto', label: t('ui.security.auto') },
-                { value: 'trivy', label: 'Trivy' },
-                { value: 'grype', label: 'Grype' },
-              ]}
-            />
-          </label>
-        </div>
-        <label className="flex w-fit items-center gap-2">
-          <Switch checked={ignore} onCheckedChange={setIgnore} />
-          {t('ui.security.ignore')}
-        </label>
-      </fieldset>
-    </form>
+    <Popover>
+      <PopoverTrigger render={<Button variant="outline" size="sm" />}>{t('ui.common.details')}</PopoverTrigger>
+      <PopoverContent align="end" className="w-96 max-w-(--available-width) p-3">
+        <PopoverTitle>{t('ui.security.failed')}</PopoverTitle>
+        <p className="max-h-60 overflow-auto text-xs wrap-anywhere whitespace-pre-wrap select-text">
+          {scan.error_detail || scan.image_ref}
+        </p>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -158,7 +71,7 @@ export function SecurityPage({ envId }: { envId: string }) {
     queryFn: () => commands.scannerAvailability(envId),
   })
   const [selected, setSelected] = useState('')
-  const refs = Array.from(new Set(images.data?.map(imageRefLabel)))
+  const refs = useMemo(() => new Map(images.data?.map((image) => [imageRefLabel(image), image.id])), [images.data])
   const [severity, setSeverity] = useState('all')
   const latest = useMemo(() => latestReports(history.data ?? []), [history.data])
   const reports = history.data?.filter(
@@ -166,7 +79,9 @@ export function SecurityPage({ envId }: { envId: string }) {
       severity === 'all' ||
       severities.some(([key]) => key === severity && scan.status === 'completed' && scan[`${key}_count`] > 0)
   )
-  const ref = refs.includes(selected) ? selected : (refs[0] ?? '')
+  const ref = refs.has(selected) ? selected : (refs.keys().next().value ?? '')
+  const active = scanners.data?.active_scanner
+  const emptyHint = !refs.size ? 'ui.security.noImages' : active ? 'ui.security.emptyHint' : 'ui.security.importHint'
   const queries = [policy, scanners, images, history]
   const error = queries.find((q) => q.error)?.error
   return (
@@ -174,29 +89,25 @@ export function SecurityPage({ envId }: { envId: string }) {
       <PageToolbar
         right={
           <>
-            <FilterSelect
-              size="default"
-              label={t('ui.security.image')}
-              className="max-w-80 min-w-40 flex-1 @max-4xl:max-w-56 [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
-              value={ref}
-              placeholder={t(images.isPending ? 'ui.security.image' : 'ui.images.empty')}
-              disabled={!refs.length}
-              onValueChange={setSelected}
-              options={refs.map((item) => ({ value: item, label: item }))}
-            />
+            {scanners.data && (
+              <StatusLabel tone={active ? 'success' : 'muted'}>
+                {active ? t('ui.security.currentEngine', { engine: scannerName(active) }) : t('ui.security.importOnly')}
+              </StatusLabel>
+            )}
             <ButtonGroup aria-label={t('ui.security.image')}>
-              {scanners.data?.active_scanner && (
+              {active && (
                 <ToolbarButton
-                  icon={ShieldAlert}
+                  icon={ScanLine}
                   label={t('ui.security.scan')}
                   busy={scanning}
-                  disabled={!ref || scanning}
+                  disabled={!ref || scanning || scanners.isFetching}
                   onClick={() => runScan(ref)}
                 />
               )}
               <ToolbarButton
                 icon={FileUp}
                 label={t('ui.security.import')}
+                title={t('ui.security.importHint')}
                 busy={uploading}
                 disabled={!ref || uploading}
                 onClick={() => choose(ref)}
@@ -211,31 +122,20 @@ export function SecurityPage({ envId }: { envId: string }) {
           />
         }
       >
-        {scanners.data && (
-          <span className="text-xs text-muted-foreground">
-            {t('ui.security.scanner')} · {scanners.data.active_scanner ?? t('ui.security.importOnly')}
-          </span>
-        )}
-        <FilterSelect
-          size="default"
-          label={t('ui.security.severity')}
-          value={severity}
-          onValueChange={setSeverity}
-          options={[
-            { value: 'all', label: t('ui.security.severity') + ' · ' + t('ui.security.all') },
-            ...severities.map(([value]) => ({ value, label: t(`ui.security.${value}`) })),
-          ]}
-        />
+        <SecurityImagePicker images={refs} value={ref} loading={images.isPending} onSelect={setSelected} />
       </PageToolbar>
-      <PageContent loading={!error && queries.some((q) => q.isPending)} innerClassName="space-y-5 text-sm">
+      <PageContent loading={!error && queries.some((q) => q.isPending)} innerClassName="@container space-y-4 text-sm">
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="wrap-anywhere text-destructive">
             {getErrorMessage(error)}
           </p>
         )}
         <section className="space-y-3">
-          <h2 className="text-xs font-medium text-muted-foreground">{t('ui.security.latestReports')}</h2>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="font-semibold">{t('ui.security.overview')}</h2>
+            <p className="text-xs text-muted-foreground">{t('ui.security.latestReports')}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
             {severities.map(([key, tone, icon]) => (
               <StatCard
                 key={key}
@@ -249,76 +149,106 @@ export function SecurityPage({ envId }: { envId: string }) {
             ))}
           </div>
         </section>
+        {policy.data && (
+          <SecurityPolicyForm key={policy.data.updated_at} policy={policy.data} scanners={scanners.data} />
+        )}
         <section className="space-y-3">
-          <h2 className="font-semibold">{t('ui.security.history')}</h2>
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <Table aria-label={t('ui.security.history')}>
-              <TableHeader className="bg-surface-subtle text-xs">
-                <TableRow>
-                  <TableHead className="min-w-52">{t('ui.security.image')}</TableHead>
-                  <TableHead className="w-60 min-w-44">CVE</TableHead>
-                  <TableHead className="w-28">{t('ui.security.scanner')}</TableHead>
-                  <TableHead className="w-48">{t('ui.security.time')}</TableHead>
-                  <TableHead pinned className="w-px">
-                    {t('ui.common.actions')}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {reports?.map((scan) => (
-                  <TableRow key={scan.id} className="tabular-nums">
-                    <TableCell className="max-w-0">
-                      <TableText value={scan.image_ref} className="font-medium" />
-                      <div className="font-mono text-xs text-muted-foreground" title={scan.image_digest ?? undefined}>
-                        {scan.image_digest?.replace('sha256:', '').slice(0, 12)}
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-0">
-                      {scan.status === 'completed' ? (
-                        <ScanBadges scan={scan} onView={() => view(scan.id)} />
-                      ) : (
-                        <TableText value={scan.error_detail || scan.status} />
-                      )}
-                    </TableCell>
-                    <TableCell className="capitalize">{scan.scanner}</TableCell>
-                    <TableCell>{new Date(scan.scanned_at).toLocaleString()}</TableCell>
-                    <TableCell pinned>
-                      <Button variant="outline" size="sm" onClick={() => view(scan.id)}>
-                        {t('ui.security.view')}
-                      </Button>
-                      {scanners.data?.active_scanner && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={scanning || !refs.includes(scan.image_ref)}
-                          onClick={() => runScan(scan.image_ref)}
-                        >
-                          {t('ui.security.rescan')}
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={uploading || !refs.includes(scan.image_ref)}
-                        onClick={() => choose(scan.image_ref)}
-                      >
-                        {t('ui.security.import')}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {reports?.length === 0 && (
-              <EmptyState
-                compact
-                illustration={history.data?.length ? 'search' : 'security'}
-                title={t(history.data?.length ? 'ui.security.noMatches' : 'ui.security.empty')}
-              />
-            )}
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold">{t('ui.security.history')}</h2>
+            <FilterSelect
+              label={t('ui.security.severity')}
+              value={severity}
+              onValueChange={setSeverity}
+              options={[
+                { value: 'all', label: t('ui.security.allSeverities') },
+                ...severities.map(([value]) => ({ value, label: t(`ui.security.${value}`) })),
+              ]}
+            />
           </div>
+          {history.data && (
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              {reports?.length ? (
+                <Table aria-label={t('ui.security.history')}>
+                  <TableHeader className="bg-surface-subtle text-xs">
+                    <TableRow>
+                      <TableHead className="min-w-52">{t('ui.security.image')}</TableHead>
+                      <TableHead className="w-60 min-w-44">CVE</TableHead>
+                      <TableHead className="w-36">{t('ui.security.source')}</TableHead>
+                      <TableHead className="w-48">{t('ui.security.time')}</TableHead>
+                      <TableHead pinned className="w-px">
+                        {t('ui.common.actions')}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {reports.map((scan) => (
+                      <TableRow key={scan.id} className="tabular-nums">
+                        <TableCell className="max-w-0">
+                          <TableText value={scan.image_ref} className="font-medium" />
+                          <div
+                            className="font-mono text-xs text-muted-foreground"
+                            title={scan.image_digest ?? undefined}
+                          >
+                            {scan.image_digest?.replace('sha256:', '').slice(0, 12)}
+                          </div>
+                        </TableCell>
+                        <TableCell className="max-w-0">
+                          {scan.status === 'completed' ? (
+                            <ScanBadges scan={scan} onView={() => view(scan.id)} />
+                          ) : (
+                            <ToneBadge tone="danger">{t('ui.security.failed')}</ToneBadge>
+                          )}
+                        </TableCell>
+                        <TableCell>{scannerName(scan.scanner)}</TableCell>
+                        <TableCell>{new Date(scan.scanned_at).toLocaleString()}</TableCell>
+                        <TableCell pinned>
+                          <div className="flex items-center justify-end gap-1">
+                            {scan.status === 'completed' ? (
+                              <Button variant="outline" size="sm" onClick={() => view(scan.id)}>
+                                {t('ui.security.view')}
+                              </Button>
+                            ) : (
+                              <ScanFailure scan={scan} />
+                            )}
+                            {active && (
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                title={t('ui.security.rescan')}
+                                aria-label={t('ui.security.rescan') + ' · ' + scan.image_ref}
+                                disabled={scanning || scanners.isFetching || !refs.has(scan.image_ref)}
+                                onClick={() => runScan(scan.image_ref)}
+                              >
+                                <RefreshCw />
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              title={t('ui.security.import')}
+                              aria-label={t('ui.security.import') + ' · ' + scan.image_ref}
+                              disabled={uploading || !refs.has(scan.image_ref)}
+                              onClick={() => choose(scan.image_ref)}
+                            >
+                              <FileUp />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <EmptyState
+                  compact
+                  illustration={history.data.length ? 'search' : 'security'}
+                  title={t(history.data.length ? 'ui.security.noMatches' : 'ui.security.empty')}
+                  description={history.data.length ? undefined : t(emptyHint)}
+                />
+              )}
+            </div>
+          )}
         </section>
-        {policy.data && <PolicyForm key={policy.data.updated_at} policy={policy.data} />}
       </PageContent>
       {dialogs}
     </PageShell>

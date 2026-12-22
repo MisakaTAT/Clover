@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useQueryClient } from '@tanstack/react-query'
@@ -385,10 +386,14 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
       </PageContent>
 
       {dialogs}
-      {tagTarget && <ImageTagDialog envId={envId} image={tagTarget} close={() => setTagTarget(null)} />}
-      {runTarget && (
-        <RunContainerDialog envId={envId} initialImage={runTarget} open onOpenChange={() => setRunTarget(null)} />
-      )}
+      <DialogPresence>
+        {tagTarget && <ImageTagDialog envId={envId} image={tagTarget} close={() => setTagTarget(null)} />}
+      </DialogPresence>
+      <DialogPresence>
+        {runTarget && (
+          <RunContainerDialog envId={envId} initialImage={runTarget} open onOpenChange={() => setRunTarget(null)} />
+        )}
+      </DialogPresence>
       <ConfirmDialog
         open={!!pushTarget}
         onOpenChange={() => setPushTarget(null)}
@@ -410,15 +415,17 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         }}
       />
 
-      {inspectTarget ? (
-        <ResourceInspectDialog
-          envId={envId}
-          kind="image"
-          targetId={inspectTarget.id}
-          targetLabel={imageRefLabel(inspectTarget)}
-          onClose={() => setInspectTarget(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {inspectTarget ? (
+          <ResourceInspectDialog
+            envId={envId}
+            kind="image"
+            targetId={inspectTarget.id}
+            targetLabel={imageRefLabel(inspectTarget)}
+            onClose={() => setInspectTarget(null)}
+          />
+        ) : null}
+      </DialogPresence>
 
       <ImageLayersDialog
         envId={envId}

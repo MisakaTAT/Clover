@@ -7,12 +7,13 @@ interface PageShellProps {
 }
 
 export function PageShell({ children }: PageShellProps) {
-  return <div className="flex h-full min-h-0 flex-1 flex-col bg-background">{children}</div>
+  return <div className="motion-enter flex h-full min-h-0 flex-1 flex-col bg-background">{children}</div>
 }
 
 interface PageContentProps extends PageShellProps {
   className?: string
   loading?: boolean
+  busy?: boolean
   bleed?: boolean
   padded?: boolean
   scrollable?: boolean
@@ -22,6 +23,7 @@ interface PageContentProps extends PageShellProps {
 export function PageContent({
   children,
   loading = false,
+  busy = false,
   bleed = false,
   padded = !bleed,
   scrollable = true,
@@ -30,6 +32,8 @@ export function PageContent({
 }: PageContentProps) {
   return (
     <div
+      data-slot="page-content"
+      aria-busy={busy || loading || undefined}
       className={cn(
         'min-h-0 flex-1',
         bleed && 'flex flex-col',

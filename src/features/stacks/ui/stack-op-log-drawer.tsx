@@ -26,7 +26,8 @@ export function StackOpLogDrawer({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         showCloseButton={false}
-        className="top-auto bottom-0 flex h-[50vh] max-w-none translate-y-0 flex-col rounded-b-none sm:max-w-none"
+        zoom={false}
+        className="top-auto bottom-0 flex h-[50vh] max-w-none translate-y-0 flex-col rounded-b-none sm:max-w-none data-open:slide-in-from-bottom-6 data-closed:slide-out-to-bottom-6"
       >
         <header className="flex items-center gap-2">
           <Terminal className="size-4" />

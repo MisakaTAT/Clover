@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -171,7 +172,10 @@ export function AutomationPage() {
         </div>
 
         {totalCount > 0 && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div
+            key={jobs ? 'job-stats' : 'channel-stats'}
+            className="motion-enter grid grid-cols-2 gap-3 sm:grid-cols-3"
+          >
             <StatCard
               className="col-span-2 sm:col-span-1"
               label={t(jobs ? 'ui.automation.jobs' : 'ui.automation.channels')}
@@ -198,13 +202,17 @@ export function AutomationPage() {
           </div>
         ) : empty ? (
           <EmptyState
+            key={jobs ? 'empty-jobs' : 'empty-channels'}
             illustration={jobs ? 'schedule' : 'alerts'}
             title={t(jobs ? 'ui.automation.jobs' : 'ui.automation.channels')}
             description={t(jobs ? 'ui.automation.noJobs' : 'ui.automation.noChannels')}
             action={createButton}
           />
         ) : jobs ? (
-          <div className="@container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          <div
+            key={jobs ? 'jobs' : 'channels'}
+            className="motion-enter @container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+          >
             {(scheduled.data ?? []).map((row) => (
               <JobRow
                 key={row.id}
@@ -219,7 +227,10 @@ export function AutomationPage() {
             ))}
           </div>
         ) : (
-          <div className="@container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          <div
+            key={jobs ? 'jobs' : 'channels'}
+            className="motion-enter @container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+          >
             {(channels.data ?? []).map((row) => (
               <AutomationRow key={row.id} row={row}>
                 <div className="inline-flex items-center justify-end gap-1">
@@ -277,7 +288,9 @@ export function AutomationPage() {
           </div>
         )}
       </PageContent>
-      {editor && <AutomationDialog editor={editor} close={() => setEditor(undefined)} />}
+      <DialogPresence>
+        {editor && <AutomationDialog editor={editor} close={() => setEditor(undefined)} />}
+      </DialogPresence>
       <ConfirmDialog
         open={!!removing}
         onOpenChange={() => setRemoving(undefined)}

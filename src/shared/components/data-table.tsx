@@ -60,6 +60,7 @@ export function DataTable<TData, TValue = unknown>({
       ) : (
         <table
           className={cn(
+            'motion-enter',
             'w-full table-fixed caption-bottom border-separate border-spacing-0 text-sm',
             '[&_tbody_tr_td]:border-b [&_tbody_tr_td]:border-border [&_tbody_tr:last-child_td]:border-b-0',
             tableClassName

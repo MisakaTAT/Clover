@@ -1,3 +1,4 @@
+import { Expandable } from '@/shared/components/expandable'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useTerminalResize } from '@/features/terminal/ui/use-terminal-resize'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -502,7 +503,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       >
         <div className="pointer-events-none absolute top-2 right-2 left-2 z-10 flex justify-end">
           {searchToolbarOpen ? (
-            <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/85 px-1.5 py-1 shadow-sm backdrop-blur-sm">
+            <div className="motion-enter pointer-events-auto flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/85 px-1.5 py-1 shadow-sm backdrop-blur-sm">
               <div className="flex items-center gap-1.5">
                 <SearchInput
                   ref={searchInputRef}
@@ -602,11 +603,11 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       {overlayMounted && (
         <div
           className={cn(
-            'absolute inset-0 z-10 flex flex-1 items-center justify-center bg-card p-6 transition-all duration-200',
+            'absolute inset-0 z-10 flex flex-1 items-center justify-center bg-card p-6 duration-200 motion-safe:transition-[opacity,translate]',
             overlayVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-1 opacity-0'
           )}
         >
-          <div className="mx-auto w-full max-w-lg space-y-6 text-center">
+          <div className="motion-enter mx-auto w-full max-w-lg space-y-6 text-center" key={phase}>
             {phase === 'disconnected' && (
               <>
                 <div className="flex flex-col items-center gap-3 text-center">
@@ -711,11 +712,11 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                         className={cn('transition-transform duration-200', errorDetailsExpanded && 'rotate-180')}
                       />
                     </button>
-                    {errorDetailsExpanded ? (
+                    <Expandable open={errorDetailsExpanded} className="w-full">
                       <pre className="mt-3 max-h-36 w-full overflow-y-auto text-center text-[12px] leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
                         {terminalError.detail}
                       </pre>
-                    ) : null}
+                    </Expandable>
                   </div>
                 ) : null}
 

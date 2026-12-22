@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useMemo, useState } from 'react'
@@ -210,49 +211,53 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         />
       </PageContent>
 
-      {browse && (
-        <Dialog
-          open
-          onOpenChange={(value) => {
-            if (!value) {
-              if (dirty) setDiscard(true)
-              else setBrowse(null)
-            }
-          }}
-        >
-          <DialogContent className="h-[88vh] w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-0 sm:max-w-[95vw]">
-            <DialogTitle className="truncate px-4 pt-4 pr-12">
-              {t('ui.files.browse')} · {browse}
-            </DialogTitle>
-            <VolumeFileBrowser name={browse} envId={envId} onDirtyChange={setDirty} />
-            <ConfirmDialog
-              open={discard}
-              onOpenChange={setDiscard}
-              title={t('ui.files.dirty')}
-              description={t('ui.files.discard')}
-              destructive
-              onConfirm={() => {
-                setDirty(false)
-                setBrowse(null)
-              }}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
+      <DialogPresence>
+        {browse && (
+          <Dialog
+            open
+            onOpenChange={(value) => {
+              if (!value) {
+                if (dirty) setDiscard(true)
+                else setBrowse(null)
+              }
+            }}
+          >
+            <DialogContent className="h-[88vh] w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-0 sm:max-w-[95vw]">
+              <DialogTitle className="truncate px-4 pt-4 pr-12">
+                {t('ui.files.browse')} · {browse}
+              </DialogTitle>
+              <VolumeFileBrowser name={browse} envId={envId} onDirtyChange={setDirty} />
+              <ConfirmDialog
+                open={discard}
+                onOpenChange={setDiscard}
+                title={t('ui.files.dirty')}
+                description={t('ui.files.discard')}
+                destructive
+                onConfirm={() => {
+                  setDirty(false)
+                  setBrowse(null)
+                }}
+              />
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
 
       <VolumeCreateDialog envId={envId} open={showCreate} onOpenChange={setShowCreate} />
 
-      {detailId || inspectTarget ? (
-        <ResourceInspectDialog
-          envId={envId}
-          kind="volume"
-          targetId={detailId ?? inspectTarget?.name ?? ''}
-          targetLabel={detailId ?? inspectTarget?.name ?? ''}
-          onClose={() =>
-            detailId ? navigate(environmentPath(envId, 'volumes'), { replace: true }) : setInspectTarget(null)
-          }
-        />
-      ) : null}
+      <DialogPresence>
+        {detailId || inspectTarget ? (
+          <ResourceInspectDialog
+            envId={envId}
+            kind="volume"
+            targetId={detailId ?? inspectTarget?.name ?? ''}
+            targetLabel={detailId ?? inspectTarget?.name ?? ''}
+            onClose={() =>
+              detailId ? navigate(environmentPath(envId, 'volumes'), { replace: true }) : setInspectTarget(null)
+            }
+          />
+        ) : null}
+      </DialogPresence>
 
       <ConfirmDialog
         open={removeTarget !== null}

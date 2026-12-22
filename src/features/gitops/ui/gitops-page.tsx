@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -83,26 +84,30 @@ export function GitOpsPage() {
           />
         </PageContent>
       )}
-      {dialog && dialog.kind !== 'remove' && (
-        <RepositoryDialog
-          row={dialog.kind === 'edit' ? dialog.repo : undefined}
-          onClose={close}
-          onSaved={(repo) => {
-            setSelectedId(repo.id)
-            close()
-          }}
-        />
-      )}
-      {dialog?.kind === 'remove' && (
-        <ConfirmDialog
-          open
-          onOpenChange={close}
-          title={t('ui.gitops.remove', { name: dialog.repo.name })}
-          destructive
-          confirmText={t('ui.common.delete')}
-          onConfirm={() => remove.mutate(dialog.repo.id)}
-        />
-      )}
+      <DialogPresence>
+        {dialog && dialog.kind !== 'remove' && (
+          <RepositoryDialog
+            row={dialog.kind === 'edit' ? dialog.repo : undefined}
+            onClose={close}
+            onSaved={(repo) => {
+              setSelectedId(repo.id)
+              close()
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {dialog?.kind === 'remove' && (
+          <ConfirmDialog
+            open
+            onOpenChange={close}
+            title={t('ui.gitops.remove', { name: dialog.repo.name })}
+            destructive
+            confirmText={t('ui.common.delete')}
+            onConfirm={() => remove.mutate(dialog.repo.id)}
+          />
+        )}
+      </DialogPresence>
     </PageShell>
   )
 }

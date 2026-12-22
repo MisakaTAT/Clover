@@ -1,3 +1,4 @@
+import { Expandable } from '@/shared/components/expandable'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, MoreHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-react'
@@ -77,7 +78,9 @@ function OrphanGroup({
           {t('ui.hostKeys.cleanUp')}
         </Button>
       </div>
-      {expanded ? <div className="divide-y">{children}</div> : null}
+      <Expandable open={expanded}>
+        <div className="divide-y">{children}</div>
+      </Expandable>
     </div>
   )
 }

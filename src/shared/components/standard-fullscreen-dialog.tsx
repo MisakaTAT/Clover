@@ -31,7 +31,7 @@ export function StandardFullScreenDialog({
 }: StandardFullScreenDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={fullScreenDialogContent} showCloseButton={false}>
+      <DialogContent className={fullScreenDialogContent} showCloseButton={false} zoom={false}>
         {showHeader ? (
           <div className="flex h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3">
             {Icon ? (

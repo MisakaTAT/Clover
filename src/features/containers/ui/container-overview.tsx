@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -95,12 +96,14 @@ export function Overview({
 
   return (
     <div className="space-y-4 bg-background p-4 text-sm">
-      {forwardPort && (
-        <ForwardDialog
-          initial={{ environment_id: environment.id, container_id: d.id, container_port: forwardPort }}
-          onClose={() => setForwardPort(undefined)}
-        />
-      )}
+      <DialogPresence>
+        {forwardPort && (
+          <ForwardDialog
+            initial={{ environment_id: environment.id, container_id: d.id, container_port: forwardPort }}
+            onClose={() => setForwardPort(undefined)}
+          />
+        )}
+      </DialogPresence>
       {/* Summary Strip */}
       <dl className="grid grid-cols-2 divide-y divide-border rounded-xl border border-border bg-card sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         <div className="min-w-0 px-5 py-3.5 tabular-nums">

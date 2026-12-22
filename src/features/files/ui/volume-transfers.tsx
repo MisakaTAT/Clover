@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArchiveRestore, FileArchive, LoaderCircle } from 'lucide-react'
@@ -66,18 +67,20 @@ export function VolumeTransfers({ envId, name, compact, disabled, onRestored, on
           </Button>
         )
       })}
-      {source && (
-        <ConfirmDialog
-          open
-          destructive
-          title={t('ui.files.restore')}
-          description={t('ui.files.restoreConfirm', { name })}
-          onOpenChange={(open) => {
-            if (!open) setSource(null)
-          }}
-          onConfirm={() => run('restore')}
-        />
-      )}
+      <DialogPresence>
+        {source && (
+          <ConfirmDialog
+            open
+            destructive
+            title={t('ui.files.restore')}
+            description={t('ui.files.restoreConfirm', { name })}
+            onOpenChange={(open) => {
+              if (!open) setSource(null)
+            }}
+            onConfirm={() => run('restore')}
+          />
+        )}
+      </DialogPresence>
     </>
   )
 }

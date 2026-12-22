@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Server } from 'lucide-react'
@@ -72,7 +73,7 @@ export function RepositoryStacks({
           </div>
         )}
       </div>
-      <div className="border-t">
+      <div className={linked ? 'motion-enter border-t' : 'border-t'}>
         {!supported ? (
           <EmptyState
             compact
@@ -113,38 +114,44 @@ export function RepositoryStacks({
           />
         )}
       </div>
-      {env && supported && dialog?.kind === 'create' && (
-        <CreateGitStackDialog
-          envId={envId}
-          environmentName={env.name}
-          initialRepository={repository}
-          onCreated={(stack) => toast.success(t('ui.common.created') + ' · ' + env.name + ' / ' + stack.name)}
-          onClose={close}
-        />
-      )}
-      {env && supported && dialog?.kind === 'settings' && (
-        <BindingDialog
-          envId={envId}
-          binding={dialog.entry.binding}
-          target={env.name + ' / ' + dialog.entry.stack_name}
-          onClose={close}
-        />
-      )}
-      {env && supported && dialog?.kind === 'force' && (
-        <ConfirmDialog
-          open
-          onOpenChange={close}
-          destructive
-          title={t('ui.gitops.force')}
-          description={t('ui.gitops.confirmForce', {
-            env: env.name,
-            stack: dialog.entry.stack_name,
-            branch: dialog.entry.binding.branch,
-          })}
-          confirmText={t('ui.gitops.force')}
-          onConfirm={() => run(dialog.entry, true)}
-        />
-      )}
+      <DialogPresence>
+        {env && supported && dialog?.kind === 'create' && (
+          <CreateGitStackDialog
+            envId={envId}
+            environmentName={env.name}
+            initialRepository={repository}
+            onCreated={(stack) => toast.success(t('ui.common.created') + ' · ' + env.name + ' / ' + stack.name)}
+            onClose={close}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {env && supported && dialog?.kind === 'settings' && (
+          <BindingDialog
+            envId={envId}
+            binding={dialog.entry.binding}
+            target={env.name + ' / ' + dialog.entry.stack_name}
+            onClose={close}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {env && supported && dialog?.kind === 'force' && (
+          <ConfirmDialog
+            open
+            onOpenChange={close}
+            destructive
+            title={t('ui.gitops.force')}
+            description={t('ui.gitops.confirmForce', {
+              env: env.name,
+              stack: dialog.entry.stack_name,
+              branch: dialog.entry.binding.branch,
+            })}
+            confirmText={t('ui.gitops.force')}
+            onConfirm={() => run(dialog.entry, true)}
+          />
+        )}
+      </DialogPresence>
     </section>
   )
 }

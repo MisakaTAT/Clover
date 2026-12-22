@@ -1,5 +1,6 @@
+import { MIN_ZOOM, MAX_ZOOM, useGraphZoom } from '@/features/topology/ui/use-graph-zoom'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
-import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQuery } from '@tanstack/react-query'
@@ -41,9 +42,6 @@ const resources = {
   volume: ['volumes', 'ui.workspace.tabVolumes', Database, 'var(--chart-4)'],
 } as const
 
-const MIN_ZOOM = 25
-const MAX_ZOOM = 200
-const clampZoom = (value: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(value)))
 const clip = (s: string, limit: number) => (s.length > limit ? s.slice(0, limit - 1) + '…' : s)
 
 function containerStatusColor(status: string) {
@@ -67,10 +65,8 @@ export default function TopologyPanel({ envId }: { envId: string }) {
   const [stack, setStack] = useState('')
   const [volumes, setVolumes] = useState(true)
   const [isolated, setIsolated] = useState(true)
-  const [zoom, setZoom] = useState(100)
   const [hover, setHover] = useState('')
   const [panning, setPanning] = useState(false)
-  const viewport = useRef<HTMLDivElement>(null)
   const dragState = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number; moved: boolean } | null>(null)
 
   const stacks = graph.nodes.filter((n) => n.kind === 'stack')
@@ -83,15 +79,10 @@ export default function TopologyPanel({ envId }: { envId: string }) {
   const focus = hover && layout.positions.has(hover) ? related(visible.edges, [hover]) : null
   const open = (kind: TopologyNodeKind, id: string) => navigate(environmentPath(envId, resources[kind][0], id))
 
-  const resetView = () => {
-    setZoom(100)
-    if (viewport.current) {
-      viewport.current.scrollLeft = 0
-      viewport.current.scrollTop = 0
-    }
-  }
+  const { viewport, graph: graphRef, zoom, zoomBy, stopZoom } = useGraphZoom(layout.width, layout.height)
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    stopZoom()
     if (e.button !== 0) return
     if ((e.target as HTMLElement).closest('[role="link"]')) return
     const el = viewport.current
@@ -119,13 +110,6 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     viewport.current?.releasePointerCapture?.(e.pointerId)
   }
 
-  const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
-    if (!e.ctrlKey && !e.metaKey) return
-    e.preventDefault()
-    const delta = e.deltaY < 0 ? 10 : -10
-    setZoom((current) => clampZoom(current + delta))
-  }
-
   const baseEdgeOpacity = visible.edges.length > 40 ? 0.28 : 0.48
   const inactiveEdges: TopologyEdge[] = []
   const activeEdges: TopologyEdge[] = []
@@ -142,7 +126,11 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     const path = edgePath(a, b)
     const labelPoint = edgeLabelPoint(a, b)
     return (
-      <g key={e.source + '→' + e.target} className="group transition-opacity" opacity={focus && !active ? 0.08 : 1}>
+      <g
+        key={e.source + '→' + e.target}
+        className="group motion-safe:transition-opacity"
+        opacity={focus && !active ? 0.08 : 1}
+      >
         {e.label && <title>{e.label}</title>}
         <path
           d={path}
@@ -165,7 +153,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
               className={
                 active
                   ? 'pointer-events-none fill-foreground text-[11px] font-medium'
-                  : 'pointer-events-none fill-foreground text-[11px] opacity-0 group-hover:opacity-100'
+                  : 'pointer-events-none fill-foreground text-[11px] opacity-0 group-hover:opacity-100 motion-safe:transition-opacity'
               }
             >
               {e.label}
@@ -189,12 +177,12 @@ export default function TopologyPanel({ envId }: { envId: string }) {
               icon={ZoomOut}
               label={t('ui.topology.out')}
               disabled={zoom <= MIN_ZOOM}
-              onClick={() => setZoom((z) => clampZoom(z - 10))}
+              onClick={() => zoomBy(-10)}
             />
             <Button
               variant="outline"
               className="w-20 text-xs tabular-nums"
-              onClick={resetView}
+              onClick={() => zoomBy(0)}
               aria-label={t('ui.topology.reset')}
               title={t('ui.topology.reset')}
             >
@@ -206,7 +194,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
               icon={ZoomIn}
               label={t('ui.topology.in')}
               disabled={zoom >= MAX_ZOOM}
-              onClick={() => setZoom((z) => clampZoom(z + 10))}
+              onClick={() => zoomBy(10)}
             />
           </ButtonGroup>
         }
@@ -242,7 +230,6 @@ export default function TopologyPanel({ envId }: { envId: string }) {
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            onWheel={handleWheel}
             style={
               visible.nodes.length
                 ? {
@@ -272,9 +259,8 @@ export default function TopologyPanel({ envId }: { envId: string }) {
               ))
             ) : (
               <svg
-                className="mx-auto block"
-                width={(layout.width * zoom) / 100}
-                height={(layout.height * zoom) / 100}
+                className="motion-enter mx-auto block"
+                ref={graphRef}
                 viewBox={`0 0 ${layout.width} ${layout.height}`}
                 aria-label={t('ui.nav.topology')}
               >
@@ -346,7 +332,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
                       role="link"
                       tabIndex={0}
                       aria-label={t(title) + ' · ' + n.label}
-                      className="cursor-pointer transition-opacity"
+                      className="cursor-pointer motion-safe:transition-opacity"
                       opacity={focus && !active ? 0.35 : 1}
                       onMouseEnter={() => setHover(n.id)}
                       onMouseLeave={() => setHover('')}

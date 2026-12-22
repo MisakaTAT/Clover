@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useState } from 'react'
@@ -207,9 +208,15 @@ export function StackListPage({ environment }: { environment: Environment }) {
           )
         })}
       </PageContent>
-      {dialog === 'git' && <CreateGitStackDialog envId={envId} onClose={() => setDialog(null)} />}
-      {dialog === 'create' && <CreateStackDialog envId={envId} onClose={() => setDialog(null)} />}
-      {dialog === 'adopt' && <AdoptStackDialog envId={envId} onClose={() => setDialog(null)} />}
+      <DialogPresence>
+        {dialog === 'git' && <CreateGitStackDialog envId={envId} onClose={() => setDialog(null)} />}
+      </DialogPresence>
+      <DialogPresence>
+        {dialog === 'create' && <CreateStackDialog envId={envId} onClose={() => setDialog(null)} />}
+      </DialogPresence>
+      <DialogPresence>
+        {dialog === 'adopt' && <AdoptStackDialog envId={envId} onClose={() => setDialog(null)} />}
+      </DialogPresence>
       <StackOpLogDrawer {...operation} />
     </PageShell>
   )

@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useCallback, useState, type ReactNode } from 'react'
 import { useLocation } from 'wouter'
 import { useTranslation } from 'react-i18next'
@@ -68,7 +69,7 @@ export default function Environments({ forwardStatus }: { forwardStatus: ReactNo
   return (
     <>
       {environments.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-3 px-4 pt-4">
+        <div className="motion-enter flex shrink-0 flex-wrap items-center gap-3 px-4 pt-4">
           <div
             role="group"
             aria-label={t('ui.env.status')}
@@ -220,29 +221,33 @@ export default function Environments({ forwardStatus }: { forwardStatus: ReactNo
           ))}
         </PageContent>
       )}
-      {form && <EnvironmentFormDialog {...form} onClose={() => setForm(undefined)} />}
-      {importing && (
-        <SshConfigImportDialog
-          onClose={() => setImporting(false)}
-          onSelect={(host) => {
-            setImporting(false)
-            setForm({ initialValues: sshConfigToFormValues(host) })
-          }}
-        />
-      )}
-      {deleting && (
-        <ConfirmDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setDeleting(undefined)
-          }}
-          title={t('ui.env.deleteTitle')}
-          description={t('ui.env.deleteBody', { name: deleting.name })}
-          destructive
-          confirmText={t('ui.common.delete')}
-          onConfirm={() => remove.mutate(deleting.id)}
-        />
-      )}
+      <DialogPresence>{form && <EnvironmentFormDialog {...form} onClose={() => setForm(undefined)} />}</DialogPresence>
+      <DialogPresence>
+        {importing && (
+          <SshConfigImportDialog
+            onClose={() => setImporting(false)}
+            onSelect={(host) => {
+              setImporting(false)
+              setForm({ initialValues: sshConfigToFormValues(host) })
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {deleting && (
+          <ConfirmDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setDeleting(undefined)
+            }}
+            title={t('ui.env.deleteTitle')}
+            description={t('ui.env.deleteBody', { name: deleting.name })}
+            destructive
+            confirmText={t('ui.common.delete')}
+            onConfirm={() => remove.mutate(deleting.id)}
+          />
+        )}
+      </DialogPresence>
     </>
   )
 }

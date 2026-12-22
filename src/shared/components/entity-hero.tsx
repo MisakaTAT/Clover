@@ -32,7 +32,7 @@ export function EntityHero({
 
   return (
     <header className={cn('shrink-0 border-b border-border bg-card px-4 pt-3.5', hasTabs ? 'pb-0' : 'pb-3.5')}>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex min-h-8 flex-wrap items-center gap-3">
         <div className="flex min-w-0 items-center gap-3">
           {onBack && (
             <Button
@@ -67,9 +67,7 @@ export function EntityHero({
         <div className="mt-2 flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground">{meta}</div>
       ) : null}
       {hasTabs ? (
-        <div className="mt-3 flex overflow-x-auto pb-0.5 [&_[role=tab]]:after:bg-primary [&_[role=tab][data-active]]:text-primary">
-          {tabs}
-        </div>
+        <div className="mt-3 flex overflow-x-auto pb-0.5 [&_[role=tab][data-active]]:text-primary">{tabs}</div>
       ) : null}
     </header>
   )

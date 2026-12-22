@@ -33,7 +33,7 @@ function LayerRow({ layer }: { layer: ImagePullViewModel['layers'][number] }) {
       {layer.percent != null ? (
         <div className="mt-2 ml-3.5 h-1.5 overflow-hidden rounded-full bg-muted">
           <div
-            className="h-full rounded-full bg-primary transition-[width] duration-300"
+            className="h-full rounded-full bg-primary duration-300 motion-safe:transition-[width]"
             style={{ width: `${layer.percent}%` }}
           />
         </div>

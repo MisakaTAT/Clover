@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { hashKey, useQuery } from '@tanstack/react-query'
 import { CircleCheck, CircleX, ListFilter, RotateCcw, Trash2 } from 'lucide-react'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { actionLabels, resourceTypes } from '@/features/activity/ui/activity-labels'
@@ -46,7 +46,7 @@ export function ActivityPage() {
   const actions = new Map(Array.from(actionLabels, ([code, label]) => [code, t(label)]))
   const resources = new Map(Array.from(resourceTypes, ([code, { label }]) => [code, t(label)]))
   const term = search.trim().toLowerCase()
-  const query: ActivityLogQuery = {
+  const criteria: Omit<ActivityLogQuery, 'offset'> = {
     environment_id: environment_id || null,
     resource_type: resource_type || null,
     status: status || null,
@@ -54,14 +54,17 @@ export function ActivityPage() {
     matching_actions: matchingCodes(actions, term),
     matching_resources: matchingCodes(resources, term),
     limit: pageSize,
-    offset,
   }
   const logs = useQuery({
-    queryKey: [...qk.activity(), query],
-    queryFn: () => commands.listActivityLogs(query),
+    queryKey: [...qk.activity(), criteria, offset],
+    queryFn: async () => ({ ...(await commands.listActivityLogs({ ...criteria, offset })), offset }),
     staleTime: 0,
-    placeholderData: offset ? keepPreviousData : undefined,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && hashKey(previousQuery.queryKey.slice(0, -1)) === hashKey([...qk.activity(), criteria])
+        ? previous
+        : undefined,
   })
+  const displayedOffset = logs.data?.offset ?? offset
   const total = logs.data?.total ?? 0
   const filtered = Boolean(search || environment_id || resource_type || status)
   const empty = logs.isSuccess && !total && !filtered
@@ -163,7 +166,7 @@ export function ActivityPage() {
           </div>
         </div>
       )}
-      <PageContent className="py-0" key={offset}>
+      <PageContent className="py-0" busy={logs.isPlaceholderData} key={displayedOffset}>
         {logs.error ? (
           <div
             role="alert"
@@ -174,7 +177,7 @@ export function ActivityPage() {
               {t('ui.common.retry')}
             </Button>
           </div>
-        ) : logs.isPending || logs.isPlaceholderData ? (
+        ) : logs.isPending ? (
           <LoadingState />
         ) : empty ? (
           <EmptyState illustration="audit" title={t('ui.nav.activity')} description={t('ui.activity.emptyBody')} />
@@ -190,7 +193,7 @@ export function ActivityPage() {
         )}
       </PageContent>
       {logs.isSuccess && total > 0 && (
-        <ActivityPagination offset={offset} total={total} pageSize={pageSize} onPage={page} />
+        <ActivityPagination offset={displayedOffset} total={total} pageSize={pageSize} onPage={page} />
       )}
       <ConfirmDialog
         open={confirming}

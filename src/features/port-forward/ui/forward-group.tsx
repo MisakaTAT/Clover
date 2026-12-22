@@ -1,3 +1,4 @@
+import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -148,7 +149,9 @@ export function ForwardGroup({
             setCollapsed(!collapsed)
           }}
         >
-          <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground', !collapsed && 'rotate-90')} />
+          <ChevronRight
+            className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', !collapsed && 'rotate-90')}
+          />
           <span className="truncate">{env?.name ?? id}</span>
         </button>
         <DropdownMenu>
@@ -158,8 +161,11 @@ export function ForwardGroup({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {!collapsed &&
-        rules.map((rule) => <ForwardRow key={rule.id} rule={rule} speed={speeds.get(rule.id)} controls={controls} />)}
+      <Expandable open={!collapsed}>
+        {rules.map((rule) => (
+          <ForwardRow key={rule.id} rule={rule} speed={speeds.get(rule.id)} controls={controls} />
+        ))}
+      </Expandable>
     </section>
   )
 }
@@ -204,7 +210,9 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
     }
   }
   return (
-    <div className={cn('border-t px-3 py-2 hover:bg-muted/20', checked && 'bg-primary/5')}>
+    <div
+      className={cn('border-t px-3 py-2 hover:bg-muted/20 motion-safe:transition-colors', checked && 'bg-primary/5')}
+    >
       <div className="relative flex min-h-8 items-center gap-3 @max-md:items-start">
         <Checkbox
           className="@max-md:mt-0.5"
@@ -221,7 +229,9 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
               aria-expanded={open}
               onClick={() => setOpen(!open)}
             >
-              <ChevronRight className={cn('size-3.5 text-muted-foreground', open && 'rotate-90')} />
+              <ChevronRight
+                className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-90')}
+              />
               <span className="sr-only">
                 {name}:{r.container_port}
               </span>
@@ -303,7 +313,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
           }
         />
       )}
-      {open && (
+      <Expandable open={open}>
         <div className="mt-2 ml-7 space-y-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground select-text">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @2xl:grid-cols-3 [&_dd]:mt-1 [&_dd]:break-all [&_dd]:text-foreground">
             <div>
@@ -341,7 +351,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             {active && rates}
           </div>
         </div>
-      )}
+      </Expandable>
     </div>
   )
 }

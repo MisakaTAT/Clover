@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { statusLabels, sourceLabels } from '@/features/stacks/model/env-vars'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -170,16 +171,18 @@ export function StackActions({
           </DropdownMenuContent>
         </DropdownMenu>
       </ButtonGroup>
-      {deleting && (
-        <DeleteStackDialog
-          stack={stack}
-          onClose={() => setDeleting(false)}
-          onDeleted={() => {
-            setDeleting(false)
-            onDeleted?.()
-          }}
-        />
-      )}
+      <DialogPresence>
+        {deleting && (
+          <DeleteStackDialog
+            stack={stack}
+            onClose={() => setDeleting(false)}
+            onDeleted={() => {
+              setDeleting(false)
+              onDeleted?.()
+            }}
+          />
+        )}
+      </DialogPresence>
     </div>
   )
 }

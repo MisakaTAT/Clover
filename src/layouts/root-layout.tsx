@@ -123,7 +123,7 @@ function LayoutContent() {
                   key={e.id + e.connection_revision}
                   lazy
                   show={route?.envId === e.id && route.section === 'terminal'}
-                  className="min-h-0 flex-1 overflow-hidden bg-background"
+                  className="motion-enter min-h-0 flex-1 overflow-hidden bg-background"
                 >
                   <TerminalPanel envId={e.id} />
                 </KeepAlive>

@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useMemo, useState } from 'react'
@@ -204,25 +205,29 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         />
       </PageContent>
 
-      {detailId && (
-        <NetworkDetailDialog
-          key={detailId}
-          envId={envId}
-          networkId={detailId}
-          onClose={() => navigate(environmentPath(envId, 'networks'), { replace: true })}
-        />
-      )}
+      <DialogPresence>
+        {detailId && (
+          <NetworkDetailDialog
+            key={detailId}
+            envId={envId}
+            networkId={detailId}
+            onClose={() => navigate(environmentPath(envId, 'networks'), { replace: true })}
+          />
+        )}
+      </DialogPresence>
       <NetworkCreateDialog envId={envId} open={showCreate} onOpenChange={setShowCreate} />
 
-      {inspectTarget ? (
-        <ResourceInspectDialog
-          envId={envId}
-          kind="network"
-          targetId={inspectTarget.id}
-          targetLabel={inspectTarget.name}
-          onClose={() => setInspectTarget(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {inspectTarget ? (
+          <ResourceInspectDialog
+            envId={envId}
+            kind="network"
+            targetId={inspectTarget.id}
+            targetLabel={inspectTarget.name}
+            onClose={() => setInspectTarget(null)}
+          />
+        ) : null}
+      </DialogPresence>
 
       <ConfirmDialog
         open={removeTarget !== null}

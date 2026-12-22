@@ -1,3 +1,4 @@
+import { Details } from '@/shared/components/expandable'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useTranslation } from 'react-i18next'
 import type { Image } from '@/types/app-bindings'
@@ -32,7 +33,7 @@ export default function ImageLayersDialog({ envId, open, image, onOpenChange }: 
                   const n = layers.length - idx
                   const shortId = l.id?.replace('sha256:', '').slice(0, 12) || '-'
                   return (
-                    <details key={`${l.id}-${idx}`} className="rounded-lg border bg-background/50 px-3 py-2">
+                    <Details key={`${l.id}-${idx}`} className="rounded-lg border bg-background/50 px-3 py-2">
                       <summary className="cursor-pointer list-none">
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
@@ -65,7 +66,7 @@ export default function ImageLayersDialog({ envId, open, image, onOpenChange }: 
                           </div>
                         ) : null}
                       </div>
-                    </details>
+                    </Details>
                   )
                 })}
               </div>

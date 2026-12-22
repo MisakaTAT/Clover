@@ -1,3 +1,4 @@
+import { Details } from '@/shared/components/expandable'
 import { LoadingState, FilterSelect } from '@/shared/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -236,10 +237,10 @@ export function CreateGitStackDialog({
               onChange={(e) => setDirectory(e.target.value)}
             />
           </label>
-          <details>
+          <Details>
             <summary className="mb-2 cursor-pointer">{t('ui.gitops.overrides')}</summary>
             <EnvEditor draft={draft} onChange={setDraft} />
-          </details>
+          </Details>
         </fieldset>
       )}
     </StandardDialog>

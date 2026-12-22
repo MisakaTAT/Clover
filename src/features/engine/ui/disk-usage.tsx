@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eraser } from 'lucide-react'
@@ -135,19 +136,21 @@ export function DiskUsage({
           </tbody>
         </table>
       </div>
-      {target && (
-        <ConfirmDialog
-          open
-          destructive
-          title={t(target.title)}
-          description={t(target.description)}
-          confirmText={t('ui.dashboard.clean')}
-          onOpenChange={(open) => {
-            if (!open) setTarget(null)
-          }}
-          onConfirm={() => prune.mutate(target)}
-        />
-      )}
+      <DialogPresence>
+        {target && (
+          <ConfirmDialog
+            open
+            destructive
+            title={t(target.title)}
+            description={t(target.description)}
+            confirmText={t('ui.dashboard.clean')}
+            onOpenChange={(open) => {
+              if (!open) setTarget(null)
+            }}
+            onConfirm={() => prune.mutate(target)}
+          />
+        )}
+      </DialogPresence>
     </section>
   )
 }

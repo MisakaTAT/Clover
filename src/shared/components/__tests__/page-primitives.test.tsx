@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Boxes } from 'lucide-react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
+import { Details } from '@/shared/components/expandable'
 import {
   DataTable,
   EmptyState,
@@ -301,4 +302,52 @@ it('keeps table row selection and the empty fallback intact', () => {
   expect(click).toHaveBeenCalledWith(row)
   render(<DataTable data={[]} columns={columns} empty={{ title: 'No matches' }} />)
   expect(host.textContent).toBe('No matches')
+})
+
+it('keeps the last disclosure state when an in-flight close is reversed', () => {
+  render(
+    <Details>
+      <summary>Output</summary>
+      <pre>Log</pre>
+    </Details>
+  )
+  const details = host.querySelector('details')!
+  const summary = details.querySelector('summary')!
+  const animations: { cancel: ReturnType<typeof vi.fn>; onfinish?: () => void }[] = []
+  details.animate = () => {
+    const animation = { cancel: vi.fn() }
+    animations.push(animation)
+    return animation as unknown as Animation
+  }
+  act(() => summary.click())
+  animations[0].onfinish!()
+  expect(details.open).toBe(true)
+  act(() => summary.click())
+  expect(details.open).toBe(true)
+  act(() => summary.click())
+  expect(animations[1].cancel).toHaveBeenCalledOnce()
+  animations[2].onfinish!()
+  animations[1].onfinish!()
+  expect(details.open).toBe(true)
+  act(() => summary.click())
+  animations[3].onfinish!()
+  expect(details.open).toBe(false)
+})
+
+it('uses native disclosure behavior immediately when reduced motion is enabled', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }))
+  render(
+    <Details>
+      <summary>Output</summary>
+      <pre>Log</pre>
+    </Details>
+  )
+  const details = host.querySelector('details')!
+  const summary = details.querySelector('summary')!
+  details.animate = vi.fn()
+  act(() => summary.click())
+  expect(details.open).toBe(true)
+  act(() => summary.click())
+  expect(details.open).toBe(false)
+  expect(details.animate).not.toHaveBeenCalled()
 })

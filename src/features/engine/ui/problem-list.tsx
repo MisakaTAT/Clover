@@ -1,3 +1,4 @@
+import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -40,7 +41,7 @@ export function ProblemList({ envId, items }: { envId: string; items: ProblemCon
     <section
       role="status"
       className={cn(
-        'overflow-hidden rounded-xl border bg-card',
+        'motion-enter overflow-hidden rounded-xl border bg-card',
         hasSevere ? 'border-destructive/30' : 'border-amber-500/35'
       )}
     >
@@ -58,7 +59,7 @@ export function ProblemList({ envId, items }: { envId: string; items: ProblemCon
           <span className="shrink-0 text-sm font-medium text-foreground">{t('ui.dashboard.problems')}</span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{items.length}</span>
           {!expanded && (
-            <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">
+            <span className="motion-enter hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">
               · {previewNames}
               {extraCount > 0 ? ` +${extraCount}` : ''}
             </span>
@@ -87,7 +88,7 @@ export function ProblemList({ envId, items }: { envId: string; items: ProblemCon
         </Button>
       </div>
 
-      {expanded && (
+      <Expandable open={expanded}>
         <div className="max-h-[186px] divide-y divide-border overflow-y-auto border-t border-border">
           {items.map((c) => {
             const path = environmentPath(envId, 'containers', c.id)
@@ -159,7 +160,7 @@ export function ProblemList({ envId, items }: { envId: string; items: ProblemCon
             )
           })}
         </div>
-      )}
+      </Expandable>
     </section>
   )
 }

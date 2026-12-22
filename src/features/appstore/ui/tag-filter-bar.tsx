@@ -23,7 +23,7 @@ export function TagFilterBar({ tags, selected, onToggle }: TagFilterBarProps) {
       title={tag}
       aria-pressed={selected.has(tag)}
       onClick={() => onToggle(tag)}
-      className="flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary"
+      className="flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary motion-safe:transition-colors"
     >
       <span className="truncate">{tag}</span>
       <span className="text-[10px] tabular-nums opacity-70">{count}</span>

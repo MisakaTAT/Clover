@@ -123,7 +123,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
     compose: compose !== undefined && yaml !== detail.data?.compose_yaml,
     env: !!env && JSON.stringify(vars) !== JSON.stringify(detail.data?.env_vars),
   }
-  const disabled = update.isPending || !editing || !dirty[tab] || (tab === 'compose' ? !yaml.trim() : !vars)
+  const disabled = !stack || update.isPending || !editing || !dirty[tab] || (tab === 'compose' ? !yaml.trim() : !vars)
   function save(redeploy: boolean) {
     if (!detail.data || !editing) return
     const env_vars = tab === 'env' ? vars : detail.data.env_vars
@@ -141,51 +141,57 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   }
   return (
     <PageShell>
-      <Tabs key={stack?.id} value={tab} onValueChange={setSelectedTab} className="@container min-h-0 flex-1 gap-0">
+      <Tabs value={tab} onValueChange={setSelectedTab} className="@container min-h-0 flex-1 gap-0">
         <EntityHero
           backLabel={t('ui.nav.stacks')}
           onBack={back}
           title={stack?.name ?? stackId}
           status={stack && <StackStatus stack={stack} />}
           meta={
-            stack && (
-              <>
-                <Folder className="mr-2.5 ml-1 size-3.5 shrink-0" />
-                <span className="flex min-w-0 select-text" title={path}>
-                  <span className="truncate">{directory}</span>
-                  {file && <span className="max-w-full shrink-0 truncate text-foreground">/{file}</span>}
-                </span>
-                {stack.source_type === 'appstore' && <AppOrigin meta={stack.source_meta} />}
-                {isGit && binding?.branch && (
-                  <span className="truncate" title={binding.branch}>
-                    · {binding.branch}
+            detail.isPending ? (
+              <span aria-hidden className="h-4" />
+            ) : (
+              stack && (
+                <>
+                  <Folder className="mr-2.5 ml-1 size-3.5 shrink-0" />
+                  <span className="flex min-w-0 select-text" title={path}>
+                    <span className="truncate">{directory}</span>
+                    {file && <span className="max-w-full shrink-0 truncate text-foreground">/{file}</span>}
                   </span>
-                )}
-                {cli.data && (
-                  <span className="hidden shrink-0 @xl:inline">
-                    · {cli.data.binary} {cli.data.version}
-                  </span>
-                )}
-              </>
+                  {stack.source_type === 'appstore' && <AppOrigin meta={stack.source_meta} />}
+                  {isGit && binding?.branch && (
+                    <span className="truncate" title={binding.branch}>
+                      · {binding.branch}
+                    </span>
+                  )}
+                  {cli.data && (
+                    <span className="hidden shrink-0 @xl:inline">
+                      · {cli.data.binary} {cli.data.version}
+                    </span>
+                  )}
+                </>
+              )
             )
           }
           actions={stack && <StackActions stack={stack} operation={operation} onDeleted={back} />}
           tabs={
-            stack && (
+            (detail.isPending || stack) && (
               <div className="flex w-full min-w-0 flex-wrap-reverse items-center justify-between gap-x-3 gap-y-2">
                 <TabsList variant="line" className="pl-1">
                   {(['compose', 'env'] as const).map((tab) => (
-                    <TabsTrigger key={tab} value={tab} className="first:border-l-0 first:pl-0">
+                    <TabsTrigger disabled={!stack} key={tab} value={tab} className="first:border-l-0 first:pl-0">
                       {t(`ui.stacks.${tab}`)}
                       {dirty[tab] && (
                         <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.stacks.dirty')} />
                       )}
                     </TabsTrigger>
                   ))}
-                  <TabsTrigger value="services" title={t('ui.stacks.services')}>
+                  <TabsTrigger disabled={!stack} value="services" title={t('ui.stacks.services')}>
                     {t('ui.workspace.tabContainers')}
                   </TabsTrigger>
-                  <TabsTrigger value="logs">{t('ui.containers.logs')}</TabsTrigger>
+                  <TabsTrigger disabled={!stack} value="logs">
+                    {t('ui.containers.logs')}
+                  </TabsTrigger>
                   {isGit && <TabsTrigger value="git">{t('ui.stacks.gitSync')}</TabsTrigger>}
                 </TabsList>
                 {editing && (

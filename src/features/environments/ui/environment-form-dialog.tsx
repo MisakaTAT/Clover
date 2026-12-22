@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useId, useState } from 'react'
 import { useForm, type FieldPathValue } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -278,16 +279,18 @@ export function EnvironmentFormDialog({ environment, initialValues, onClose }: P
           </div>
         </fieldset>
       </form>
-      {importing && (
-        <SshConfigImportDialog
-          onClose={() => setImporting(false)}
-          onSelect={(host) => {
-            const { group_name, tags } = form.getValues()
-            form.reset({ ...sshConfigToFormValues(host), group_name, tags })
-            setImporting(false)
-          }}
-        />
-      )}
+      <DialogPresence>
+        {importing && (
+          <SshConfigImportDialog
+            onClose={() => setImporting(false)}
+            onSelect={(host) => {
+              const { group_name, tags } = form.getValues()
+              form.reset({ ...sshConfigToFormValues(host), group_name, tags })
+              setImporting(false)
+            }}
+          />
+        )}
+      </DialogPresence>
     </StandardDialog>
   )
 }

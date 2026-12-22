@@ -76,6 +76,14 @@ it('shows the actor and result, paginates and combines filters starting from pag
     expect(JSON.parse(writeText.mock.calls[0][0])).toMatchObject({ id: 42, action: 'restart', resource_id: 'web-01' })
     act(() => node.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('ui.activity.next')}"]`)!.click())
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 25, offset: 25 }))
+    expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
+    expect(node.querySelector('[aria-busy=true] details')).toBe(entry)
+    expect(node.querySelector('footer [aria-current=page]')?.textContent).toBe('1')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(node.querySelector('footer [aria-current=page]')?.textContent).toBe('2')
+    expect(node.querySelector('details')).not.toBe(entry)
     await (await openFilter(i18n.t('ui.activity.environment'))).choose('Production')
     await (await openFilter(i18n.t('ui.activity.resource'))).choose(i18n.t('ui.activity.types.stack'))
     await act(async () =>

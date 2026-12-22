@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useLocation } from 'wouter'
@@ -8,7 +9,7 @@ import { SpecDialog, type SpecTarget } from '@/features/containers/ui/run-contai
 import { BatchActions } from '@/features/containers/ui/batch-actions'
 import { selectedContainers } from '@/features/containers/lib/container-workbench'
 import { useInlineStats } from '@/features/containers/api/use-inline-stats'
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HeartCrack, HeartPulse, Plus, Eraser, Activity } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
@@ -42,6 +43,15 @@ import {
   usePruneStoppedContainers,
   type ContainerAction,
 } from '@/features/containers/api/use-containers'
+
+// Keep column renderers mounted while selection and live metrics change.
+const TableState = createContext<{
+  selected: Set<string>
+  setSelected: Dispatch<SetStateAction<Set<string>>>
+  selectedCount: number
+  filtered: Container[]
+  stats: ReturnType<typeof useInlineStats>['stats']
+} | null>(null)
 
 interface ContainerPanelProps {
   envId: string
@@ -112,28 +122,34 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
       {
         id: 'select',
         meta: { width: '2.5rem' },
-        header: () => (
-          <Checkbox
-            aria-label={t('ui.workbench.selectAll')}
-            checked={targets.length === filtered.length && targets.length > 0}
-            indeterminate={targets.length > 0 && targets.length < filtered.length}
-            onCheckedChange={(checked) => setSelected(new Set(checked ? filtered.map((c) => c.id) : []))}
-          />
-        ),
-        cell: ({ row }) => (
-          <Checkbox
-            aria-label={row.original.name}
-            checked={selected.has(row.original.id)}
-            onCheckedChange={(checked) =>
-              setSelected((prev) => {
-                const next = new Set(prev)
-                if (checked) next.add(row.original.id)
-                else next.delete(row.original.id)
-                return next
-              })
-            }
-          />
-        ),
+        header: function SelectAll() {
+          const { filtered, selectedCount, setSelected } = useContext(TableState)!
+          return (
+            <Checkbox
+              aria-label={t('ui.workbench.selectAll')}
+              checked={selectedCount === filtered.length && selectedCount > 0}
+              indeterminate={selectedCount > 0 && selectedCount < filtered.length}
+              onCheckedChange={(checked) => setSelected(new Set(checked ? filtered.map((c) => c.id) : []))}
+            />
+          )
+        },
+        cell: function SelectRow({ row }) {
+          const { selected, setSelected } = useContext(TableState)!
+          return (
+            <Checkbox
+              aria-label={row.original.name}
+              checked={selected.has(row.original.id)}
+              onCheckedChange={(checked) =>
+                setSelected((prev) => {
+                  const next = new Set(prev)
+                  if (checked) next.add(row.original.id)
+                  else next.delete(row.original.id)
+                  return next
+                })
+              }
+            />
+          )
+        },
       },
       {
         id: 'name',
@@ -179,7 +195,8 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
               id: 'cpu',
               header: 'CPU',
               meta: { width: '5rem' },
-              cell: ({ row }) => {
+              cell: function Cpu({ row }) {
+                const { stats } = useContext(TableState)!
                 const value = stats?.find((s) => s.container_id === row.original.id)?.cpu_percent
                 return (
                   <span data-running-id={row.original.state === 'running' ? row.original.id : undefined}>
@@ -192,7 +209,8 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
               id: 'ram',
               header: 'RAM',
               meta: { width: '9rem' },
-              cell: ({ row }) => {
+              cell: function Memory({ row }) {
+                const { stats } = useContext(TableState)!
                 const s = stats?.find((s) => s.container_id === row.original.id)
                 return s ? (
                   <div title={s.mem_usage + ' / ' + s.mem_limit}>
@@ -269,7 +287,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, updates, action.isPending, selected, filtered, targets.length, stats, inline, envId, navigate]
+    [t, updates, action.isPending, inline, envId, navigate]
   )
 
   const removeDescription = removeTarget
@@ -334,67 +352,79 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
       <BatchActions envId={envId} rows={targets} clear={() => setSelected(new Set())} />
       <PageContent bleed>
         <div ref={table} className="flex min-h-0 flex-1 flex-col">
-          <DataTable<Container>
-            tableClassName={inline ? 'min-w-[1390px]' : 'min-w-[1160px]'}
-            columns={columns}
-            data={filtered}
-            getRowId={(c) => c.id}
-            loading={isPlaceholderData}
-            error={error}
-            empty={
-              filtering
-                ? {
-                    illustration: 'search',
-                    title: search ? t('ui.containers.noMatch', { query: search }) : t('ui.common.noMatch'),
-                  }
-                : {
-                    illustration: 'containers',
-                    title: t('ui.containers.empty'),
-                    description: t('ui.containers.emptyBody'),
-                    action: createButton,
-                  }
-            }
-          />
+          <TableState.Provider value={{ selected, setSelected, selectedCount: targets.length, filtered, stats }}>
+            <DataTable<Container>
+              tableClassName={inline ? 'min-w-[1390px]' : 'min-w-[1160px]'}
+              columns={columns}
+              data={filtered}
+              getRowId={(c) => c.id}
+              loading={isPlaceholderData}
+              error={error}
+              empty={
+                filtering
+                  ? {
+                      illustration: 'search',
+                      title: search ? t('ui.containers.noMatch', { query: search }) : t('ui.common.noMatch'),
+                    }
+                  : {
+                      illustration: 'containers',
+                      title: t('ui.containers.empty'),
+                      description: t('ui.containers.emptyBody'),
+                      action: createButton,
+                    }
+              }
+            />
+          </TableState.Provider>
         </div>
       </PageContent>
-      {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}
-      {logTarget ? (
-        <LogDialog
-          envId={envId}
-          containerId={logTarget.id}
-          containerName={logTarget.name}
-          onClose={() => setLogTarget(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}
+      </DialogPresence>
+      <DialogPresence>
+        {logTarget ? (
+          <LogDialog
+            envId={envId}
+            containerId={logTarget.id}
+            containerName={logTarget.name}
+            onClose={() => setLogTarget(null)}
+          />
+        ) : null}
+      </DialogPresence>
 
-      {statsTarget ? (
-        <StatsDialog
-          envId={envId}
-          containerId={statsTarget.id}
-          containerName={statsTarget.name}
-          onClose={() => setStatsTarget(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {statsTarget ? (
+          <StatsDialog
+            envId={envId}
+            containerId={statsTarget.id}
+            containerName={statsTarget.name}
+            onClose={() => setStatsTarget(null)}
+          />
+        ) : null}
+      </DialogPresence>
 
-      {inspectTarget ? (
-        <ResourceInspectDialog
-          envId={envId}
-          kind="container"
-          targetId={inspectTarget.id}
-          targetLabel={inspectTarget.name}
-          onClose={() => setInspectTarget(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {inspectTarget ? (
+          <ResourceInspectDialog
+            envId={envId}
+            kind="container"
+            targetId={inspectTarget.id}
+            targetLabel={inspectTarget.name}
+            onClose={() => setInspectTarget(null)}
+          />
+        ) : null}
+      </DialogPresence>
 
-      {execTarget ? (
-        <ContainerExecDialog
-          open={execTarget !== null}
-          envId={envId}
-          containerId={execTarget.id}
-          containerName={execTarget.name}
-          onClose={() => setExecTarget(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {execTarget ? (
+          <ContainerExecDialog
+            open={execTarget !== null}
+            envId={envId}
+            containerId={execTarget.id}
+            containerName={execTarget.name}
+            onClose={() => setExecTarget(null)}
+          />
+        ) : null}
+      </DialogPresence>
 
       <RunContainerDialog open={runDialogOpen} onOpenChange={setRunDialogOpen} envId={envId} />
 

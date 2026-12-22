@@ -1,3 +1,4 @@
+import { AutoHeight } from '@/shared/components/expandable'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ChevronRight, CornerDownLeft, X } from 'lucide-react'
@@ -91,12 +92,13 @@ function CommandList({ commands, onClose }: { commands: Command[]; onClose: () =
           <X className="size-4" aria-hidden />
         </DialogClose>
       </div>
-      <div
+      <AutoHeight
         id={listId}
         role="listbox"
         aria-label={t('ui.palette.title')}
         ref={list}
-        className="max-h-[min(56dvh,25rem)] min-h-0 overflow-y-auto p-1.5"
+        className="max-h-[min(56dvh,25rem)]"
+        innerClassName="p-1.5"
       >
         {!items.length && (
           <div role="status" className="py-10 text-center text-sm text-muted-foreground">
@@ -127,7 +129,7 @@ function CommandList({ commands, onClose }: { commands: Command[]; onClose: () =
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => run(item)}
                     className={cn(
-                      'flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-[13px]',
+                      'flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-[13px] motion-safe:transition-colors motion-safe:duration-100',
                       highlighted && 'bg-primary/10'
                     )}
                   >
@@ -149,7 +151,7 @@ function CommandList({ commands, onClose }: { commands: Command[]; onClose: () =
             </div>
           )
         })}
-      </div>
+      </AutoHeight>
       <div className="flex h-10 shrink-0 items-center gap-1.5 border-t px-4 text-xs text-muted-foreground">
         <Kbd>
           <ArrowUp />

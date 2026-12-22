@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -97,7 +98,9 @@ export function RegistriesPage() {
           </ul>
         )}
       </PageContent>
-      {dialog && <RegistryDialog row={dialog === 'new' ? undefined : dialog} close={() => setDialog(null)} />}
+      <DialogPresence>
+        {dialog && <RegistryDialog row={dialog === 'new' ? undefined : dialog} close={() => setDialog(null)} />}
+      </DialogPresence>
       <ConfirmDialog
         open={!!removing}
         onOpenChange={() => setRemoving(null)}

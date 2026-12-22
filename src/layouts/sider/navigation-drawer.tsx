@@ -32,7 +32,8 @@ export function NavigationDrawer() {
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        className="top-0 left-0 flex h-dvh w-[272px] translate-x-0 translate-y-0 gap-0 rounded-none p-0 duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none data-open:zoom-in-100 data-open:slide-in-from-left data-closed:zoom-out-100 data-closed:slide-out-to-left"
+        zoom={false}
+        className="top-0 left-0 flex h-dvh w-[272px] translate-x-0 translate-y-0 gap-0 rounded-none p-0 duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none data-open:slide-in-from-left data-closed:duration-220 data-closed:slide-out-to-left"
       >
         <DialogTitle className="sr-only">{t('ui.nav.navigation')}</DialogTitle>
         <Sider onClose={() => setOpen(false)} />

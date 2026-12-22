@@ -45,7 +45,7 @@ export default function HostResources({ metrics: m, history, ncpu }: HostResourc
   ] as const
 
   return (
-    <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
+    <section className="motion-enter flex min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
       <dl className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-3 sm:divide-x sm:divide-border">
         {readouts.map(({ key, label, fill, meta }) => {
           const value = key === 'disk_percent' && !m.disk_total_bytes ? null : m[key]
@@ -59,7 +59,7 @@ export default function HostResources({ metrics: m, history, ncpu }: HostResourc
               <dd className="mb-3 text-xs text-muted-foreground">{meta}</dd>
               <dd className="mt-auto h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                 <div
-                  className={'h-full rounded-full ' + fill}
+                  className={'h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300 ' + fill}
                   style={{ width: Math.min(100, Math.max(0, value ?? 0)) + '%' }}
                 />
               </dd>

@@ -38,7 +38,7 @@ export function LocalSockets({ value, onSelect }: { value: string; onSelect: (pa
             key={socket.path}
             aria-pressed={value === socket.path}
             onClick={() => onSelect(socket.path)}
-            className="flex w-full items-center gap-2 rounded-lg border p-2 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5"
+            className="flex w-full items-center gap-2 rounded-lg border p-2 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5 motion-safe:transition-colors"
           >
             <span className="min-w-0 flex-1">
               <span className="font-medium">

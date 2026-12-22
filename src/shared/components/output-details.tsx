@@ -1,3 +1,4 @@
+import { Details } from '@/shared/components/expandable'
 import type { ReactNode } from 'react'
 import { ChevronDown, Terminal } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -11,9 +12,9 @@ interface OutputDetailsProps {
 
 export function OutputDetails({ label, output, failed, action }: OutputDetailsProps) {
   return (
-    <details
+    <Details
       className={cn(
-        'group mt-2.5 rounded-md text-xs',
+        'motion-enter group mt-2.5 rounded-md text-xs',
         failed ? 'bg-destructive/5 text-red-700 dark:text-red-400' : 'bg-surface-subtle/60 text-muted-foreground'
       )}
     >
@@ -36,6 +37,6 @@ export function OutputDetails({ label, output, failed, action }: OutputDetailsPr
         </pre>
         {action}
       </div>
-    </details>
+    </Details>
   )
 }

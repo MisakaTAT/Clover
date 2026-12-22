@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -91,7 +92,7 @@ export function GitSyncBar({ envId, stackId }: { envId: string; stackId: string 
           {t('ui.gitops.settings')}
         </Button>
       </div>
-      {dialog && <BindingDialog {...props} />}
+      <DialogPresence>{dialog && <BindingDialog {...props} />}</DialogPresence>
     </section>
   )
 }

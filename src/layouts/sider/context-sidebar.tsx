@@ -74,7 +74,7 @@ export function ContextSidebar({ onNavigate, onClose }: ContextSidebarProps) {
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
+      <div key={domain} className="motion-enter min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         {domain === 'workspace' &&
           (active ? (
             ENVIRONMENT_NAV.map(({ title, items }) => (

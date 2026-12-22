@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { Overview } from '@/features/containers/ui/container-overview'
 import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -122,20 +123,36 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     ['inspect', t('ui.workbench.inspect'), ScanSearch],
   ] as const
   const refresh = <RefreshButton busy={query.isFetching} onClick={() => void query.refetch()} />
+  const tabList = (
+    <TabsList variant="line">
+      {tabs.map(([id, label, Icon]) => (
+        <TabsTrigger disabled={!d} key={id} value={id} className="px-3" title={label} aria-label={label}>
+          <Icon />
+          <span className="@max-3xl:hidden">{label}</span>
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  )
+  const defaultTab = tabs.find(([id]) => id === tab)?.[0] ?? 'overview'
   if (!d)
     return (
       <PageShell>
-        <EntityHero backLabel={t('ui.containers.title')} onBack={back} title={containerId} actions={refresh} />
-        <PageContent className="text-sm">{query.error ? getErrorMessage(query.error) : <LoadingState />}</PageContent>
+        <Tabs defaultValue={defaultTab} className="@container min-h-0 flex-1 gap-0">
+          <EntityHero
+            tabs={query.isPending && tabList}
+            backLabel={t('ui.containers.title')}
+            onBack={back}
+            title={<span title={containerId}>{query.isPending ? containerId.slice(0, 12) : containerId}</span>}
+            actions={refresh}
+          />
+          <PageContent className="text-sm">{query.error ? getErrorMessage(query.error) : <LoadingState />}</PageContent>
+        </Tabs>
       </PageShell>
     )
   const force = shouldForceRemoveContainer(d.state)
   return (
     <PageShell>
-      <Tabs
-        defaultValue={tabs.find(([id]) => id === tab)?.[0] ?? 'overview'}
-        className="@container min-h-0 flex-1 gap-0"
-      >
+      <Tabs defaultValue={defaultTab} className="@container min-h-0 flex-1 gap-0">
         <EntityHero
           title={d.name}
           backLabel={t('ui.containers.title')}
@@ -204,16 +221,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
               {refresh}
             </>
           }
-          tabs={
-            <TabsList variant="line">
-              {tabs.map(([id, label, Icon]) => (
-                <TabsTrigger key={id} value={id} className="px-3" title={label} aria-label={label}>
-                  <Icon />
-                  <span className="@max-3xl:hidden">{label}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          }
+          tabs={tabList}
         />
         <PageContent bleed>
           <TabsContent value="overview" className="min-h-0 overflow-auto">
@@ -238,7 +246,9 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           </TabsContent>
         </PageContent>{' '}
       </Tabs>
-      {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}
+      <DialogPresence>
+        {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}
+      </DialogPresence>
       <ConfirmDialog
         open={remove}
         onOpenChange={setRemove}

@@ -23,7 +23,13 @@ interface RailButtonProps {
 function RailButton({ icon: Icon, label, current, onClick }: RailButtonProps) {
   return (
     <div className="relative flex w-full justify-center">
-      {current && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-r-full bg-primary" />}
+      <span
+        aria-hidden
+        className={cn(
+          'absolute inset-y-1.5 left-0 w-0.5 rounded-r-full bg-primary motion-safe:transition-[scale,opacity]',
+          !current && 'scale-y-50 opacity-0'
+        )}
+      />
       <Button
         variant="ghost"
         size="icon-lg"

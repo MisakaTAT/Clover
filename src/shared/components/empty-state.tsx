@@ -24,7 +24,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col items-center justify-center px-4 py-6 text-center wrap-anywhere',
+        'motion-enter flex min-w-0 flex-col items-center justify-center px-4 py-6 text-center wrap-anywhere',
         !compact && 'min-h-full flex-1',
         // Balance the space above the illustration with the secondary action area below.
         secondaryActions && 'before:grow before:basis-0'

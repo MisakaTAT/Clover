@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useAppSettings } from '@/app/settings-store'
 import { matchHotkey } from '@/shared/lib/hotkeys'
@@ -28,9 +29,13 @@ export function CommandPaletteHost({ children }: { children: ReactNode }) {
   return (
     <OpenCommandPalette.Provider value={show}>
       {children}
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open && <CommandPalette onClose={() => setOpen(false)} />}
-      </Dialog>
+      <DialogPresence>
+        {open && (
+          <Dialog open onOpenChange={setOpen}>
+            <CommandPalette onClose={() => setOpen(false)} />
+          </Dialog>
+        )}
+      </DialogPresence>
     </OpenCommandPalette.Provider>
   )
 }

@@ -1,3 +1,4 @@
+import { Details } from '@/shared/components/expandable'
 import { useTranslation } from 'react-i18next'
 import { CalendarDays, ChevronRight, Copy, Database, Globe, Server, UserRound } from 'lucide-react'
 import { resourceTypes } from '@/features/activity/ui/activity-labels'
@@ -53,7 +54,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
     [t('ui.activity.resourceId'), entry.resource_id ?? '—'],
   ]
   return (
-    <details className="group/entry open:bg-surface-subtle/50">
+    <Details className="group/entry open:bg-surface-subtle/50">
       <summary className="flex min-h-13 cursor-pointer list-none items-center gap-2 px-3 py-2 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @xl:gap-4 @xl:px-4 [&::-webkit-details-marker]:hidden">
         <time dateTime={entry.created_at} className="hidden shrink-0 font-mono text-xs text-muted-foreground @xl:block">
           {time}
@@ -131,7 +132,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
           </pre>
         )}
       </div>
-    </details>
+    </Details>
   )
 }
 

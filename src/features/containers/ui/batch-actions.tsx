@@ -1,3 +1,4 @@
+import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X, Check, CircleAlert } from 'lucide-react'
@@ -31,7 +32,7 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
   })
   return (
     <>
-      {rows.length > 0 && (
+      <Expandable open={rows.length > 0} className="shrink-0">
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-primary/5 px-4 py-2 text-xs tabular-nums">
           <strong className="mr-auto">{t('ui.workbench.selected', { count: String(rows.length) })}</strong>
           <ButtonGroup aria-label={t('ui.common.actions')}>
@@ -60,7 +61,7 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
             <X />
           </Button>
         </div>
-      )}
+      </Expandable>
       <ConfirmDialog
         open={deleting.length > 0}
         onOpenChange={() => setDeleting([])}

@@ -1,3 +1,4 @@
+import { Details } from '@/shared/components/expandable'
 import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -254,12 +255,12 @@ function EngineInfo({
         </div>
       </dl>
       {info.warning_details.length > 0 && (
-        <details className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+        <Details className="mt-2 text-xs text-amber-600 dark:text-amber-400">
           <summary className="cursor-pointer">
             {t('ui.overview.warningCount', { count: String(info.warning_details.length) })}
           </summary>
           <pre className="mt-2 break-all whitespace-pre-wrap select-text">{info.warning_details.join('\n')}</pre>
-        </details>
+        </Details>
       )}
     </section>
   )

@@ -39,6 +39,20 @@ it('zooms, highlights paths and opens each resource by its own ID', async () => 
     const zoom = Array.from(node.querySelectorAll('button')).find((b) => b.ariaLabel === i18n.t('ui.topology.in'))!
     act(() => zoom.click())
     expect(node.textContent).toContain('110%')
+    const svg = links[0].ownerSVGElement!
+    const viewport = svg.parentElement!
+    const wheel = new WheelEvent('wheel', { ctrlKey: true, deltaY: -1, cancelable: true })
+    act(() => {
+      viewport.dispatchEvent(wheel)
+    })
+    expect(wheel.defaultPrevented).toBe(true)
+    expect(node.textContent).toContain('120%')
+    viewport.scrollTop = 30
+    const reset = node.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('ui.topology.reset')}"]`)!
+    act(() => reset.click())
+    expect(node.textContent).toContain('100%')
+    expect(viewport.scrollTop).toBe(0)
+    expect(Number(svg.getAttribute('width'))).toBe(Number(svg.getAttribute('viewBox')!.split(' ')[2]))
     links.forEach((link, i) => {
       act(() => {
         link.dispatchEvent(new MouseEvent('click', { bubbles: true }))

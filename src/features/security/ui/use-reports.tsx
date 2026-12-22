@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import { commands } from '@/types/app-bindings'
@@ -59,7 +60,9 @@ export function useReports(envId: string) {
         }}
       />
 
-      {scanId && <ReportDialog key={scanId} envId={envId} scanId={scanId} close={() => view(null)} />}
+      <DialogPresence>
+        {scanId && <ReportDialog key={scanId} envId={envId} scanId={scanId} close={() => view(null)} />}
+      </DialogPresence>
     </>
   )
   return {

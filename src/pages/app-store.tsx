@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -181,16 +182,18 @@ export default function AppStorePage({ environment }: { environment: Environment
           </div>
         )}
       </PageContent>
-      {selectedApp && (
-        <AppDetailDialog
-          key={JSON.stringify([environment.id, selectedApp.source_id, selectedApp.key])}
-          sourceId={selectedApp.source_id}
-          appKey={selectedApp.key}
-          environment={environment}
-          mode={dialogMode}
-          onClose={() => setSelectedApp(null)}
-        />
-      )}
+      <DialogPresence>
+        {selectedApp && (
+          <AppDetailDialog
+            key={JSON.stringify([environment.id, selectedApp.source_id, selectedApp.key])}
+            sourceId={selectedApp.source_id}
+            appKey={selectedApp.key}
+            environment={environment}
+            mode={dialogMode}
+            onClose={() => setSelectedApp(null)}
+          />
+        )}
+      </DialogPresence>
     </PageShell>
   )
 }
@@ -223,7 +226,7 @@ function SyncProgressBar({
       <div className="h-1.5 overflow-hidden rounded-full bg-muted/80">
         <div
           className={cn(
-            'h-full rounded-full bg-primary transition-[width] duration-500 ease-out',
+            'h-full rounded-full bg-primary duration-500 ease-out motion-safe:transition-[width]',
             hasStarted ? '' : 'opacity-0'
           )}
           style={{ width: `${percent}%` }}

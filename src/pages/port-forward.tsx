@@ -1,3 +1,5 @@
+import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -201,7 +203,7 @@ export default function PortForwardPage() {
               </Button>
             </div>
           </div>
-          {selected.length > 0 && (
+          <Expandable open={selected.length > 0}>
             <div className="mt-3 flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 px-2 py-1">
               <span className="mr-auto pl-1 text-xs font-medium">
                 {t('ui.portForward.selected', { count: selected.length })}
@@ -216,7 +218,7 @@ export default function PortForwardPage() {
                 <X />
               </Button>
             </div>
-          )}
+          </Expandable>
         </div>
       )}
       <PageContent className="@container">
@@ -287,9 +289,11 @@ export default function PortForwardPage() {
           </div>
         )}
       </PageContent>
-      {draft && environments.length > 0 && (
-        <ForwardDialog initial={draft} onClose={() => setDraft(undefined)} onLocate={(id) => reset(id)} />
-      )}
+      <DialogPresence>
+        {draft && environments.length > 0 && (
+          <ForwardDialog initial={draft} onClose={() => setDraft(undefined)} onLocate={(id) => reset(id)} />
+        )}
+      </DialogPresence>
       <ConfirmDialog
         open={removing.length > 0}
         onOpenChange={(open) => {

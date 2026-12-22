@@ -46,7 +46,12 @@ it('keeps batch actions scoped to selected rows matching the active state and se
     expect(count()).toBe(1)
     await click(i18n.t('ui.containers.stateRunning'))
     expect(count()).toBe(2)
-    await act(async () => node.querySelector<HTMLElement>('thead [role=checkbox]')!.click())
+    const selectAll = node.querySelector<HTMLElement>('thead [role=checkbox]')!
+    const firstRow = node.querySelector<HTMLElement>('tbody [role=checkbox]')!
+    selectAll.focus()
+    await act(async () => selectAll.click())
+    expect(document.activeElement).toBe(selectAll)
+    expect(node.querySelector('tbody [role=checkbox]')).toBe(firstRow)
     await click(i18n.t('ui.containers.problem'))
     expect(count()).toBe(1)
     const search = node.querySelector<HTMLInputElement>('input[placeholder]')!

@@ -1,3 +1,4 @@
+import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Activity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -49,9 +50,13 @@ export function ForwardTraffic({ tx, rx, scope }: { tx: number; rx: number; scop
           ))}
         </svg>
         <Rates tx={tx} rx={rx} />
-        <ChevronDown className={'size-4 shrink-0 text-muted-foreground ' + (open ? 'rotate-180' : '')} />
+        <ChevronDown
+          className={'size-4 shrink-0 text-muted-foreground transition-transform ' + (open ? 'rotate-180' : '')}
+        />
       </button>
-      {open && <PortForwardTrafficChart samples={history} />}
+      <Expandable open={open}>
+        <PortForwardTrafficChart samples={history} />
+      </Expandable>
     </section>
   )
 }

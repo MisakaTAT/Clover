@@ -1,3 +1,4 @@
+import { AutoHeight } from '@/shared/components/expandable'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { X } from 'lucide-react'
@@ -68,7 +69,9 @@ export function StandardDialog({
           ) : null}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto px-4 py-4">{children}</div>
+        <AutoHeight className="flex-auto" innerClassName="p-4">
+          {children}
+        </AutoHeight>
 
         {footer ? <div className="shrink-0 border-t border-border bg-muted/20 px-3 py-3">{footer}</div> : null}
       </DialogContent>

@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/shared/lib/motion'
 import { useTheme as useNextTheme } from 'next-themes'
 
 export const STORAGE_KEY = 'clover-theme'
@@ -22,7 +23,7 @@ type DocumentWithViewTransition = Document & {
 export function runThemeTransition(origin: { x: number; y: number } | null, apply: () => void) {
   const doc = document as DocumentWithViewTransition
 
-  if (!doc.startViewTransition || !origin) {
+  if (!doc.startViewTransition || !origin || prefersReducedMotion()) {
     apply()
     return
   }

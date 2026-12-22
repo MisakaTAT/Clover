@@ -69,7 +69,7 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0.012 255);
   --surface-subtle: oklch(0.966 0.003 250);
-  --primary: oklch(0.50 0.19 256);
+  --primary: oklch(0.5 0.19 256);
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.954 0.004 250);
   --secondary-foreground: oklch(0.22 0.012 255);
@@ -80,11 +80,11 @@
   --destructive: oklch(0.56 0.22 25);
   --border: oklch(0.914 0.005 250);
   --input: oklch(0.888 0.007 250);
-  --ring: oklch(0.50 0.19 256);
+  --ring: oklch(0.5 0.19 256);
   --chart-1: oklch(0.54 0.19 256);
   --chart-2: oklch(0.56 0.18 292);
   --chart-3: oklch(0.59 0.16 158);
-  --chart-4: oklch(0.70 0.17 72);
+  --chart-4: oklch(0.7 0.17 72);
   --chart-5: oklch(0.59 0.21 18);
   --radius: 0.625rem;
 }
@@ -106,7 +106,7 @@
   --popover: oklch(0.252 0.008 255);
   --popover-foreground: oklch(0.948 0.004 250);
   --surface-subtle: oklch(0.204 0.006 255);
-  --primary: oklch(0.60 0.175 256);
+  --primary: oklch(0.6 0.175 256);
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.256 0.007 255);
   --secondary-foreground: oklch(0.94 0.005 250);
@@ -117,12 +117,12 @@
   --destructive: oklch(0.66 0.19 22);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 13%);
-  --ring: oklch(0.60 0.175 256);
+  --ring: oklch(0.6 0.175 256);
   --chart-1: oklch(0.68 0.17 256);
   --chart-2: oklch(0.68 0.16 292);
   --chart-3: oklch(0.72 0.15 158);
   --chart-4: oklch(0.78 0.16 72);
-  --chart-5: oklch(0.70 0.19 18);
+  --chart-5: oklch(0.7 0.19 18);
 }
 
 @layer base {
@@ -168,9 +168,7 @@
 }
 
 /**
- * 保持 src/shared/ui 与上游 shadcn/ui 原件一致，通过 data-slot 在样式层微调：
- * 1) 浅色模式下表单输入、下拉框与 outline 按钮采用纯白底色，提升与画布的层次感；
- * 2) 默认胶囊 Tabs 隐藏下划线模式的 ::after 伪元素，避免溢出撑出滚动条。
+ * 浅色模式下表单输入、下拉框与 outline 按钮采用纯白底色。
  */
 :root:not(.dark) [data-slot='input']:not(:disabled),
 :root:not(.dark) [data-slot='input-group']:not(:has(:disabled)),
@@ -190,8 +188,84 @@
 :root:not(.dark) [data-slot='button'].border-border.bg-background[aria-expanded='true'] {
   background-color: var(--muted);
 }
-[data-slot='tabs-list'][data-variant='default'] [data-slot='tabs-trigger']::after {
-  display: none;
+
+[data-slot='tabs-list']:is([data-variant='default'], [data-orientation='horizontal']) [data-slot='tabs-indicator'] {
+  left: var(--active-tab-left);
+  width: var(--active-tab-width);
+}
+[data-slot='tabs-list']:is([data-variant='default'], [data-orientation='vertical']) [data-slot='tabs-indicator'] {
+  top: var(--active-tab-top);
+  height: var(--active-tab-height);
+}
+details[data-closing] > summary svg.transition-transform {
+  rotate: 0deg;
+}
+@keyframes content-in {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes loader-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease-panel: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .auto-height {
+    transition: height 170ms var(--ease-panel);
+  }
+  .expandable:not([hidden]) {
+    display: grid;
+    overflow: clip;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows 170ms var(--ease-panel),
+      opacity 130ms ease-out;
+  }
+  .expandable:is([data-starting-style], [data-ending-style]) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  [data-slot='tabs-indicator'] {
+    transition:
+      left 170ms var(--ease-panel),
+      top 170ms var(--ease-panel),
+      width 170ms var(--ease-panel),
+      height 170ms var(--ease-panel);
+  }
+  .motion-enter,
+  [data-slot='tabs-content']:not([hidden]),
+  [data-slot='page-content']:not(:has(> [data-slot='loading-state'])) {
+    animation: content-in 140ms ease-out;
+  }
+  [data-slot='loading-state'] {
+    animation: loader-in 100ms ease-out 90ms backwards;
+  }
+  [data-slot='page-content'][aria-busy='true']:not(:has(> [data-slot='loading-state'])) {
+    opacity: 0.65;
+    transition: opacity 130ms ease-out 90ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    [data-slot],
+    [data-sonner-toast],
+    .transition-transform,
+    .animate-pulse,
+    .transition-opacity,
+    .transition-colors
+  ) {
+    transition: none !important;
+  }
+  :is([data-slot], [data-sonner-toast], .animate-pulse, .animate-ping):not(.animate-spin) {
+    animation: none !important;
+  }
+  [data-slot='button']:active {
+    translate: none;
+  }
 }
 
 /**

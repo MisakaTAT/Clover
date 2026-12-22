@@ -94,7 +94,7 @@ export function RegistryCard({ row, busy, testing, onDefault, onTest, onEdit, on
             if (!row.is_default) onDefault()
           }}
         >
-          <Star className="group-aria-pressed/button:fill-current" />
+          <Star className="group-aria-pressed/button:fill-current motion-safe:transition-[fill]" />
         </Button>
       </div>
       <div className="flex items-center gap-1 border-t border-border/70 py-2 pr-3 pl-4">

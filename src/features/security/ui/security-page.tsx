@@ -64,7 +64,7 @@ function ScanFailure({ scan }: { scan: VulnerabilityScanSummary }) {
 export function SecurityPage({ envId }: { envId: string }) {
   const { t } = useTranslation()
   const images = useImages(envId)
-  const { history, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId)
+  const { history, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId, 'history')
   const policy = useQuery({ queryKey: qk.securityPolicy(envId), queryFn: () => commands.getSecurityPolicy(envId) })
   const scanners = useQuery({
     queryKey: qk.securityScanners(envId),

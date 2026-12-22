@@ -1,3 +1,4 @@
+import { RowAction } from '@/features/resources/ui/row-actions'
 import { actions, content, compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { AddressList } from '@/features/resources/ui/address-list'
@@ -122,36 +123,22 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
           const n = row.original
           return (
             <div className="flex justify-center">
-              <Button
-                variant="ghost"
-                size="icon-sm"
+              <RowAction
                 title={t('ui.networks.manage')}
-                aria-label={t('ui.networks.manage')}
                 onClick={() => navigate(environmentPath(envId, 'networks', n.id))}
               >
                 <Cable />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                title={t('ui.workbench.inspect')}
-                aria-label={t('ui.workbench.inspect')}
-                onClick={() => setInspectTarget(n)}
-              >
+              </RowAction>
+              <RowAction title={t('ui.workbench.inspect')} onClick={() => setInspectTarget(n)}>
                 <ScanSearch />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
+              </RowAction>
+              <RowAction
                 title={t('ui.common.delete')}
-                aria-label={t('ui.common.delete')}
                 onClick={() => setRemoveTarget(n)}
                 className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
               >
                 <Trash2 />
-              </Button>
+              </RowAction>
             </div>
           )
         },
@@ -198,6 +185,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
       <PageContent bleed>
         <DataTable<Network>
           label={t('ui.workspace.tabNetworks')}
+          estimatedRowHeight={80}
           pinning={{ right: ['actions'] }}
           {...controls}
           data={filtered}
@@ -227,7 +215,9 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
           />
         )}
       </DialogPresence>
-      <NetworkCreateDialog envId={envId} open={showCreate} onOpenChange={setShowCreate} />
+      <DialogPresence>
+        {showCreate && <NetworkCreateDialog envId={envId} open onOpenChange={setShowCreate} />}
+      </DialogPresence>
 
       <DialogPresence>
         {inspectTarget ? (

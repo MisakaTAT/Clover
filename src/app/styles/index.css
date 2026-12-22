@@ -237,8 +237,7 @@ details[data-closing] > summary svg.transition-transform {
       height 170ms var(--ease-panel);
   }
   .motion-enter,
-  [data-slot='tabs-content']:not([hidden]),
-  [data-slot='page-content']:not(:has(> [data-slot='loading-state'])) {
+  [data-slot='tabs-content']:not([hidden]) {
     animation: content-in 140ms ease-out;
   }
   [data-slot='loading-state'] {

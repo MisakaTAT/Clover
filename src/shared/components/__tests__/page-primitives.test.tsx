@@ -458,12 +458,55 @@ it('sorts the full result before applying a display limit', () => {
   expect([...host.querySelectorAll('tbody td')].map((cell) => cell.textContent)).toEqual(['CVE-2', 'CVE-10'])
 })
 
+it('measures variable rows and keeps the viewport bounded when filtered or sorted', () => {
+  const viewportHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500)
+  const rowHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return Number(this.dataset.index) % 2 === 0 ? 80 : 40
+  })
+  const data = Array.from({ length: 500 }, (_, i) => ({ id: 'row-' + i }))
+  const props = {
+    label: 'Networks',
+    getRowId: (row: { id: string }) => row.id,
+    columns: [{ accessorKey: 'id', header: 'Name' }],
+  }
+  try {
+    render(<DataTable {...props} data={data} />)
+    const table = host.querySelector('table')!
+    const viewport = host.querySelector<HTMLElement>('[data-table-viewport]')!
+    Object.defineProperty(viewport, 'scrollHeight', { value: 30036 })
+    expect(table.rows.length).toBeLessThan(30)
+    const first = () => table.querySelector('[data-row-id]')?.getAttribute('data-row-id')
+    expect(first()).toBe('row-0')
+    const sort = table.querySelector<HTMLButtonElement>('thead button')!
+    act(() => sort.click())
+    act(() => sort.click())
+    expect(first()).toBe('row-499')
+    act(() => {
+      viewport.scrollTop = 1200
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+    expect(first()).not.toBe('row-499')
+    expect(table.querySelector('tbody tr[aria-hidden]')).not.toBeNull()
+    render(<DataTable {...props} data={data.slice(0, 3)} />)
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(3)
+    expect(first()).toBe('row-2')
+  } finally {
+    rowHeight.mockRestore()
+    viewportHeight.mockRestore()
+  }
+})
+
 it('windows long event lists and renders the last row on scroll', () => {
   const data = Array.from({ length: 500 }, (_, index) => ({ id: String(index) }))
   const props = { label: 'Events', columns: [{ accessorKey: 'id' }], getRowId: (row: { id: string }) => row.id }
+  const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600)
   render(<DataTable {...props} data={data} rowHeight={44} />)
+  height.mockRestore()
   const table = host.querySelector('table')!
   const viewport = table.parentElement!.parentElement!
+  Object.defineProperties(viewport, { scrollHeight: { value: 22036 }, clientHeight: { value: 600 } })
   expect(table.getAttribute('aria-rowcount')).toBe('501')
   expect(table.rows.length).toBeLessThan(50)
   expect(table.querySelector('[data-row-id="0"]')).not.toBeNull()
@@ -474,8 +517,8 @@ it('windows long event lists and renders the last row on scroll', () => {
   })
   expect(table.querySelector('[data-row-id="0"]')).toBeNull()
   expect(table.querySelector('[data-row-id="499"]')?.getAttribute('aria-rowindex')).toBe('501')
-  render(<DataTable {...props} data={data.slice(0, 80)} rowHeight={44} />)
-  expect(table.querySelectorAll('tbody tr')).toHaveLength(80)
+  render(<DataTable {...props} data={data.slice(0, 8)} rowHeight={44} />)
+  expect(table.querySelectorAll('tbody tr')).toHaveLength(8)
 })
 
 it('keeps the last disclosure state when an in-flight close is reversed', () => {

@@ -32,7 +32,7 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/shared/ui/dialog'
 import { breadcrumbs, fileLanguage, validName, visibleEntries } from '@/features/files/lib/files'
-import { VolumeTransfers } from '@/features/files/ui/volume-transfers'
+import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 
 type Props = { envId: string; target: string; volume: boolean; onDirtyChange?: (dirty: boolean) => void }
 type OpenFile = { entry: FileEntry; result: FileReadResult; draft: string }
@@ -226,16 +226,16 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
           {t('ui.files.upload')}
         </Button>
         {volume && (
-          <VolumeTransfers
+          <VolumeTransferScope
             envId={envId}
-            name={target}
-            disabled={busy || dirty}
             onPending={setBusy}
             onRestored={() => {
               change(null)
               navigate('/')
             }}
-          />
+          >
+            <VolumeTransfers name={target} disabled={busy || dirty} />
+          </VolumeTransferScope>
         )}
         {busy && <LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
       </div>

@@ -1,5 +1,5 @@
 import i18n from '@/app/i18n'
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import {
   events,
   commands,
@@ -25,14 +25,31 @@ interface UseEngineEventsOptions {
   onRefresh?: (resources: DockerStreamRefresh['resources']) => void
 }
 
-interface UseEngineEventsReturn {
-  events: DockerEvent[]
-  status: EventStreamStatus
-  clearEvents: () => void
+// Keep a bounded history even when no Events page is mounted. Only readers subscribe.
+function createEventHistory() {
+  let snapshot: DockerEvent[] = []
+  const listeners = new Set<() => void>()
+  function publish(next: DockerEvent[]) {
+    snapshot = next
+    listeners.forEach((notify) => notify())
+  }
+  return {
+    subscribe(notify: () => void) {
+      listeners.add(notify)
+      return () => {
+        listeners.delete(notify)
+      }
+    },
+    getSnapshot: () => snapshot,
+    prepend(batch: DockerEvent[]) {
+      publish(batch.reverse().concat(snapshot).slice(0, MAX_EVENTS))
+    },
+    clear: () => publish([]),
+  }
 }
 
-export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineEventsOptions): UseEngineEventsReturn {
-  const [eventsList, setEventsList] = useState<DockerEvent[]>([])
+export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineEventsOptions) {
+  const history = useMemo(createEventHistory, [envId, enabled])
   const [status, setStatus] = useState<EventStreamStatus>('connecting')
   const onRefreshRef = useRef(onRefresh)
   const pendingEventsRef = useRef<DockerEvent[]>([])
@@ -45,12 +62,8 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
     const pending = pendingEventsRef.current
     if (pending.length === 0) return
     pendingEventsRef.current = []
-    setEventsList((prev) => {
-      // 倒序展示，新的一批整体放最前
-      const next = [...pending].reverse().concat(prev)
-      return next.length > MAX_EVENTS ? next.slice(0, MAX_EVENTS) : next
-    })
-  }, [])
+    history.prepend(pending)
+  }, [history])
 
   const clearPendingEvents = useCallback(() => {
     if (flushTimerRef.current !== null) {
@@ -61,7 +74,6 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
   }, [])
 
   useEffect(() => {
-    setEventsList([])
     setStatus(enabled ? 'connecting' : 'disconnected')
     if (!enabled) return
 
@@ -149,8 +161,8 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
 
   const clearEvents = useCallback(() => {
     clearPendingEvents()
-    setEventsList([])
-  }, [clearPendingEvents])
+    history.clear()
+  }, [clearPendingEvents, history])
 
-  return { events: eventsList, status, clearEvents }
+  return { history, status, clearEvents }
 }

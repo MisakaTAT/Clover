@@ -29,8 +29,9 @@ pub async fn update_security_policy(
 pub async fn list_vulnerability_scans(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
+    latest_per_image: bool,
 ) -> AppResult<Vec<VulnerabilityScanSummary>> {
-    security::list_vulnerability_scans(ctx.inner(), &env_id).await
+    security::list_vulnerability_scans(ctx.inner(), &env_id, latest_per_image).await
 }
 
 #[tauri::command]

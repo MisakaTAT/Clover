@@ -11,11 +11,11 @@ async function readReport(file: File, imageRef: string, envId: string) {
   return commands.importSecurityReport(envId, { image_ref: imageRef, report_json: await file.text() })
 }
 
-export function useReports(envId: string) {
+export function useReports(envId: string, scope: 'history' | 'latest') {
   const client = useQueryClient()
   const history = useQuery({
-    queryKey: qk.securityScans(envId),
-    queryFn: () => commands.listVulnerabilityScans(envId),
+    queryKey: [...qk.securityScans(envId), scope],
+    queryFn: () => commands.listVulnerabilityScans(envId, scope === 'latest'),
   })
   const [scanId, view] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)

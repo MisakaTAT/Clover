@@ -1,49 +1,35 @@
-import type { Column, ColumnSizingState } from '@tanstack/react-table'
-import type { RefObject } from 'react'
+import type { ColumnSizingState } from '@tanstack/react-table'
 import { useLayoutEffect, useRef, useState } from 'react'
 
-// Window only uniform, single-line rows. Variable-height tables keep native layout.
-export function useTableViewport(count: number, rowHeight?: number) {
+// Keep intrinsic columns wide enough for rows that have scrolled out of the window.
+// Reset that high-water mark when the result set or visible content columns change.
+export function useTableViewport(data: unknown[], contentIds: string, overrides?: ColumnSizingState) {
   const ref = useRef<HTMLDivElement>(null)
-  const [viewport, setViewport] = useState({ width: 0, top: 0, height: 0 })
-  const active = count > 0
-  const virtual = rowHeight && count > 100 ? rowHeight : 0
+  const [width, setWidth] = useState(0)
+  const [measurement, setMeasurement] = useState<{
+    data: unknown[]
+    contentIds: string
+    overrides?: ColumnSizingState
+    widths: ColumnSizingState
+  }>()
+  const active = data.length > 0
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
+    let previous = -1
     const read = () => {
-      const width = el.clientWidth
-      const height = virtual ? el.clientHeight : 0
-      const top = virtual ? Math.floor(el.scrollTop / virtual) : 0
-      setViewport((prev) =>
-        prev.width === width && prev.top === top && prev.height === height ? prev : { width, height, top }
-      )
+      const next = el.clientWidth
+      if (next === previous) return
+      previous = next
+      setWidth(next)
     }
     read()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read)
-    observer?.observe(el)
-    if (virtual) el.addEventListener('scroll', read, { passive: true })
-    return () => {
-      observer?.disconnect()
-      el.removeEventListener('scroll', read)
-    }
-  }, [active, virtual])
-  const overscan = 8
-  const size = virtual ? Math.ceil((viewport.height || 800) / virtual) : count
-  const first = Math.min(viewport.top, Math.max(0, count - size))
-  const start = virtual ? Math.max(0, first - overscan) : 0
-  const end = virtual ? Math.min(count, first + size + overscan) : count
-  return { ref, width: viewport.width, start, end, before: start * virtual, after: (count - end) * virtual }
-}
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [active])
 
-// Read the browser's intrinsic column widths from the header only. Data refreshes
-// that don't change a column's width never need a measurement pass.
-export function useContentWidths<T>(ref: RefObject<HTMLDivElement | null>, columns: Column<T>[], active: boolean) {
-  const [widths, setWidths] = useState<ColumnSizingState>({})
-  const contentIds = columns
-    .filter((c) => c.columnDef.meta?.layout === 'content')
-    .map((c) => c.id)
-    .join(',')
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !contentIds || typeof ResizeObserver === 'undefined') return
@@ -51,14 +37,26 @@ export function useContentWidths<T>(ref: RefObject<HTMLDivElement | null>, colum
     const heads = Array.from(el.querySelectorAll<HTMLTableCellElement>('thead th[data-column]')).filter((th) =>
       ids.has(th.dataset.column!)
     )
+    const measured: ColumnSizingState = {}
     const read = () => {
-      const next = Object.fromEntries(heads.map((th) => [th.dataset.column!, th.getBoundingClientRect().width]))
-      setWidths((previous) => (Object.keys(next).every((id) => previous[id] === next[id]) ? previous : next))
+      let changed = false
+      for (const head of heads) {
+        const id = head.dataset.column!
+        const size = head.getBoundingClientRect().width
+        if (size <= (measured[id] ?? 0)) continue
+        measured[id] = size
+        changed = true
+      }
+      if (changed) setMeasurement({ data, contentIds, overrides, widths: { ...measured } })
     }
     const observer = new ResizeObserver(read)
     for (const head of heads) observer.observe(head)
     read()
     return () => observer.disconnect()
-  }, [active, ref, contentIds])
-  return widths
+  }, [data, contentIds, overrides])
+  const content =
+    measurement?.data === data && measurement.contentIds === contentIds && measurement.overrides === overrides
+      ? measurement.widths
+      : undefined
+  return { ref, width, content }
 }

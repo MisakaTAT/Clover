@@ -1,20 +1,18 @@
-import { Fragment, useEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import { ColumnHeading } from '@/shared/components/data-table/column-header'
 import { columnLayout } from '@/shared/components/data-table/column-sizing'
 import type { TableView } from '@/shared/components/data-table/preferences'
-import { useContentWidths, useTableViewport } from '@/shared/components/data-table/use-table-viewport'
+import { TableRows } from '@/shared/components/data-table/table-rows'
+import { useTableViewport } from '@/shared/components/data-table/use-table-viewport'
 import {
-  flexRender,
   getCoreRowModel,
   getSortedRowModel,
   useReactTable,
   functionalUpdate,
   type ColumnDef,
-  type Column,
   type ColumnPinningState,
-  type Row,
 } from '@tanstack/react-table'
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/shared/components/table'
+import { Table, TableHeader, TableRow } from '@/shared/components/table'
 import { LoadingState } from '@/shared/components/loading-state'
 import { EmptyState, type EmptyStateProps } from '@/shared/components/empty-state'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -27,6 +25,7 @@ interface DataTableProps<TData> {
   getRowId: (row: TData) => string
   view?: TableView
   rowHeight?: number
+  estimatedRowHeight?: number
   rowLimit?: number
   pinning?: ColumnPinningState
   onVisibleRowsChange?: (ids: string[]) => void
@@ -38,30 +37,6 @@ interface DataTableProps<TData> {
   onRowClick?: (row: TData) => void
 }
 
-function useVisibleRows<TData>(rows: Row<TData>[], onChange?: (ids: string[]) => void) {
-  const body = useRef<HTMLTableSectionElement>(null)
-  useEffect(() => {
-    if (!onChange || !body.current) return
-    const visible = new Set<string>()
-    let timer: ReturnType<typeof setTimeout>
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const id = (entry.target as HTMLTableRowElement).dataset.rowId!
-        if (entry.isIntersecting) visible.add(id)
-        else visible.delete(id)
-      }
-      clearTimeout(timer)
-      timer = setTimeout(() => onChange([...visible]), 100)
-    })
-    for (const row of body.current.rows) observer.observe(row)
-    return () => {
-      observer.disconnect()
-      clearTimeout(timer)
-    }
-  }, [rows, onChange])
-  return body
-}
-
 export function DataTable<TData>({
   label,
   columns,
@@ -69,6 +44,7 @@ export function DataTable<TData>({
   getRowId,
   view,
   rowHeight,
+  estimatedRowHeight,
   rowLimit,
   pinning,
   onVisibleRowsChange,
@@ -95,15 +71,38 @@ export function DataTable<TData>({
     getRowId,
   })
   const sorted = table.getRowModel().rows
-  const rows = rowLimit ? sorted.slice(0, rowLimit) : sorted
-  const body = useVisibleRows(rows, onVisibleRowsChange)
-  const viewport = useTableViewport(rows.length, rowHeight)
-  const leaves = [
-    ...table.getLeftVisibleLeafColumns(),
-    ...table.getCenterVisibleLeafColumns(),
-    ...table.getRightVisibleLeafColumns(),
-  ]
-  const contentWidths = useContentWidths(viewport.ref, leaves, rows.length > 0)
+  const rows = useMemo(() => (rowLimit ? sorted.slice(0, rowLimit) : sorted), [sorted, rowLimit])
+  const left = table.getLeftVisibleLeafColumns()
+  const center = table.getCenterVisibleLeafColumns()
+  const right = table.getRightVisibleLeafColumns()
+  const leaves = useMemo(() => [...left, ...center, ...right], [left, center, right])
+  const contentIds = leaves
+    .filter((c) => c.columnDef.meta?.layout === 'content')
+    .map((c) => c.id)
+    .join(',')
+  const viewport = useTableViewport(data, contentIds, view?.widths)
+  const autoLayout = !!contentIds
+  const overrides = view?.widths
+  const { widths, minimum, offsets, unused, layout } = useMemo(() => {
+    const result = columnLayout(leaves, viewport.width, overrides ?? {}, viewport.content ?? {})
+    const cells = leaves.map((column) => {
+      const pinned = column.getIsPinned()
+      const kind = column.columnDef.meta?.layout
+      const offset = result.offsets[column.id]
+      return {
+        pinned: pinned === 'right',
+        style: autoLayout ? { minWidth: result.widths[column.id], ...offset } : offset,
+        className: cn(
+          'px-3 py-2.5 text-muted-foreground tabular-nums first:pl-4',
+          (pinned === 'right' || kind === 'compact') && 'px-2',
+          pinned !== 'right' && kind !== 'content' && 'truncate',
+          autoLayout && kind !== 'content' && 'max-w-0',
+          pinned === 'left' && 'sticky z-1 bg-inherit'
+        ),
+      }
+    })
+    return { ...result, layout: { cells, spacer: result.unused ? leaves.length - right.length : -1 } }
+  }, [leaves, viewport.width, viewport.content, overrides, autoLayout, right.length])
 
   if (!rows.length) {
     return (
@@ -121,18 +120,11 @@ export function DataTable<TData>({
     )
   }
 
-  const autoLayout = leaves.some(({ columnDef }) => columnDef.meta?.layout === 'content')
-  const { widths, minimum, offsets, unused } = columnLayout(leaves, viewport.width, view?.widths ?? {}, contentWidths)
-  // Let content columns shrink back to their declared minimum after filtering.
-  const baseWidth = (column: Column<TData>) =>
-    column.columnDef.meta?.layout === 'content' ? (view?.widths[column.id] ?? column.getSize()) : widths[column.id]
   // When all flexible tracks have been manually sized or reached their cap,
   // leave the surplus before the pinned actions instead of stretching the data.
-  const spacer = leaves.length - table.getRightVisibleLeafColumns().length
-  const span = leaves.length + Number(!!unused)
   const fill = <th aria-hidden style={{ minWidth: unused }} className="sticky top-0 z-10 border-b bg-surface-subtle" />
   function withSpacer(nodes: ReactNode[], extra: ReactNode) {
-    if (unused) nodes.splice(spacer, 0, <Fragment key="layout-spacer">{extra}</Fragment>)
+    if (unused) nodes.splice(layout.spacer, 0, <Fragment key="layout-spacer">{extra}</Fragment>)
     return nodes
   }
 
@@ -147,10 +139,10 @@ export function DataTable<TData>({
         aria-label={label}
         containerRef={viewport.ref}
         aria-rowcount={rows.length + 1}
-        containerClassName={cn('@container min-h-0 flex-1 overflow-auto bg-card', className)}
+        containerClassName={cn('@container min-h-0 flex-1 overflow-auto bg-card [overflow-anchor:none]', className)}
         style={{ minWidth: minimum }}
         className={cn(
-          'motion-enter border-separate border-spacing-0',
+          'border-separate border-spacing-0',
           autoLayout ? 'w-min' : 'table-fixed',
           '[&_tbody_tr_td]:border-b [&_tbody_tr_td]:border-border [&_tbody_tr:last-child_td]:border-b-0',
           tableClassName
@@ -158,7 +150,7 @@ export function DataTable<TData>({
       >
         <colgroup>
           {withSpacer(
-            leaves.map((column) => <col key={column.id} style={{ width: baseWidth(column) || undefined }} />),
+            leaves.map((column) => <col key={column.id} style={{ width: widths[column.id] || undefined }} />),
             <col style={{ width: unused }} />
           )}
         </colgroup>
@@ -182,59 +174,14 @@ export function DataTable<TData>({
             </TableRow>
           ))}
         </TableHeader>
-        <TableBody ref={body}>
-          {viewport.before > 0 && (
-            <tr aria-hidden>
-              <td colSpan={span} style={{ height: viewport.before }} />
-            </tr>
-          )}
-          {rows.slice(viewport.start, viewport.end).map((row, rowIndex) => (
-            <TableRow
-              key={row.id}
-              data-row-id={row.id}
-              aria-rowindex={viewport.start + rowIndex + 2}
-              style={rowHeight ? { height: rowHeight } : undefined}
-              onClick={
-                onRowClick
-                  ? (event) => {
-                      if (!(event.target as Element).closest('button,a,input,[role=checkbox]')) onRowClick(row.original)
-                    }
-                  : undefined
-              }
-              className={cn(onRowClick && 'cursor-pointer')}
-            >
-              {withSpacer(
-                row.getVisibleCells().map((cell) => {
-                  const pinned = cell.column.getIsPinned()
-                  const fitContent = cell.column.columnDef.meta?.layout === 'content'
-                  const offset = offsets[cell.column.id]
-                  return (
-                    <TableCell
-                      key={cell.id}
-                      pinned={pinned === 'right'}
-                      style={autoLayout ? { minWidth: baseWidth(cell.column), ...offset } : offset}
-                      className={cn(
-                        'px-3 py-2.5 text-muted-foreground tabular-nums first:pl-4',
-                        (pinned === 'right' || cell.column.columnDef.meta?.layout === 'compact') && 'px-2',
-                        pinned !== 'right' && !fitContent && 'truncate',
-                        autoLayout && !fitContent && 'max-w-0',
-                        pinned === 'left' && 'sticky z-1 bg-inherit'
-                      )}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  )
-                }),
-                <td aria-hidden />
-              )}
-            </TableRow>
-          ))}
-          {viewport.after > 0 && (
-            <tr aria-hidden>
-              <td colSpan={span} style={{ height: viewport.after }} />
-            </tr>
-          )}
-        </TableBody>
+        <TableRows
+          rows={rows}
+          layout={layout}
+          rowHeight={rowHeight}
+          estimatedRowHeight={estimatedRowHeight}
+          onVisibleRowsChange={onVisibleRowsChange}
+          onRowClick={onRowClick}
+        />
       </Table>
     </>
   )

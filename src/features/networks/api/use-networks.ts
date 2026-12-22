@@ -1,14 +1,20 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands, type NetworkCreate } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
-export function useNetworks(envId: string, enabled = true) {
-  return useQuery({
+export function networksOptions(envId: string) {
+  return queryOptions({
     queryKey: qk.networks(envId),
     queryFn: () => commands.listNetworks(envId),
+  })
+}
+
+export function useNetworks(envId: string, enabled = true) {
+  return useQuery({
+    ...networksOptions(envId),
     enabled: enabled && Boolean(envId),
   })
 }

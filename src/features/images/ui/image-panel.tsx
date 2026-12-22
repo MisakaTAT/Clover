@@ -54,12 +54,11 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const controls = useImageTable(envId)
   const { t } = useTranslation()
   const { data: images = [], isPending, isFetching, error, refetch } = useImages(envId)
-  const { history, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId)
+  const { history, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId, 'latest')
   const latest = useMemo(() => {
     const map = new Map<string, VulnerabilityScanSummary>()
     for (const scan of history.data ?? []) {
-      if (scan.image_digest && scan.status === 'completed' && !map.has(scan.image_digest))
-        map.set(scan.image_digest, scan)
+      if (scan.image_digest) map.set(scan.image_digest, scan)
     }
     return map
   }, [history.data])
@@ -285,16 +284,22 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
           if (pushTarget) push.mutate(pushTarget)
         }}
       />
-      <ImagePullDialog envId={envId} open={showPull} onOpenChange={setShowPull} />
-      <ImageImportDialog envId={envId} open={showImport} onOpenChange={setShowImport} />
-      <ImageExportDialog
-        envId={envId}
-        image={exportTarget}
-        open={exportTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setExportTarget(null)
-        }}
-      />
+      <DialogPresence>{showPull && <ImagePullDialog envId={envId} open onOpenChange={setShowPull} />}</DialogPresence>
+      <DialogPresence>
+        {showImport && <ImageImportDialog envId={envId} open onOpenChange={setShowImport} />}
+      </DialogPresence>
+      <DialogPresence>
+        {exportTarget && (
+          <ImageExportDialog
+            envId={envId}
+            image={exportTarget}
+            open
+            onOpenChange={(open) => {
+              if (!open) setExportTarget(null)
+            }}
+          />
+        )}
+      </DialogPresence>
 
       <DialogPresence>
         {inspectTarget ? (
@@ -308,16 +313,20 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         ) : null}
       </DialogPresence>
 
-      <ImageLayersDialog
-        envId={envId}
-        open={layersTarget !== null}
-        image={layersTarget}
-        onOpenChange={(open) => {
-          if (!open) {
-            setLayersTarget(null)
-          }
-        }}
-      />
+      <DialogPresence>
+        {layersTarget && (
+          <ImageLayersDialog
+            envId={envId}
+            open
+            image={layersTarget}
+            onOpenChange={(open) => {
+              if (!open) {
+                setLayersTarget(null)
+              }
+            }}
+          />
+        )}
+      </DialogPresence>
 
       <ConfirmDialog
         open={removeTarget !== null}

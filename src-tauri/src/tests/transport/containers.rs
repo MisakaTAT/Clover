@@ -401,8 +401,12 @@ async fn safe_pull_checks_exact_report_before_any_disruption() -> AppResult<()> 
         if reason == "security.report_not_found" {
             let doc = import_security_report(&ctx, &env, report(mock_image_id())).await?;
             assert_eq!(doc.summary.critical_count, 1);
-            let rows = list_vulnerability_scans(&ctx, &env).await?;
-            assert_eq!(rows.len(), 1);
+            let newest = import_security_report(&ctx, &env, report(mock_image_id())).await?;
+            let rows = list_vulnerability_scans(&ctx, &env, false).await?;
+            assert_eq!(rows.len(), 2);
+            let latest = list_vulnerability_scans(&ctx, &env, true).await?;
+            assert_eq!(latest.len(), 1);
+            assert_eq!(latest[0].id, newest.summary.id);
             assert_eq!(
                 get_vulnerability_scan_detail(&ctx, &env, &rows[0].id)
                     .await?

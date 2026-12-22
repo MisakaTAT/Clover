@@ -77,6 +77,62 @@ it('cleans up partial registration including listeners resolved after failure', 
   expect(off).toHaveBeenCalledTimes(3)
 })
 
+it('publishes event batches to history subscribers without rerendering the workspace', async () => {
+  const root = createRoot(document.createElement('div'))
+  const render = vi.fn()
+  let stream!: ReturnType<typeof useEngineEvents>
+  function Workspace() {
+    stream = useEngineEvents({ envId: 'test' })
+    render()
+    return null
+  }
+  const off = vi.fn()
+  vi.spyOn(events.dockerStreamPayload, 'listen').mockImplementation(async (listen) => {
+    for (const id of [1, 2]) {
+      const event = {
+        event_id: String(id),
+        event_type: 'image',
+        event_type_label: '',
+        event_type_icon: '',
+        action: 'pull',
+        action_tone: '',
+        actor_id: '',
+        actor_name: '',
+        actor_image: '',
+        scope: '',
+        time: '',
+        detail: '',
+      }
+      listen({ id, event: 'payload', payload: { stream_id: 's', event } })
+    }
+    return off
+  })
+  vi.spyOn(events.dockerStreamError, 'listen').mockResolvedValue(off)
+  vi.spyOn(events.dockerStreamStatus, 'listen').mockResolvedValue(off)
+  vi.spyOn(events.dockerStreamRefresh, 'listen').mockResolvedValue(off)
+  vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 's', subscription_id: 'id' })
+  vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
+  vi.useFakeTimers()
+  try {
+    await act(async () => root.render(<Workspace />))
+    const notify = vi.fn()
+    const unsubscribe = stream.history.subscribe(notify)
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+    expect(stream.history.getSnapshot().map((e) => e.event_id)).toEqual(['2', '1'])
+    expect(notify).toHaveBeenCalledTimes(1)
+    unsubscribe()
+    stream.clearEvents()
+    expect(stream.history.getSnapshot()).toEqual([])
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(render).toHaveBeenCalledTimes(1)
+  } finally {
+    act(() => root.unmount())
+    vi.useRealTimers()
+  }
+})
+
 it('invalidates each affected resource once under the current environment', () => {
   const keys = refreshKeys('e', ['network', 'volume', 'container', 'image'])
   expect(keys).toHaveLength(9)

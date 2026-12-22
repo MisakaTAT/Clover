@@ -6,6 +6,7 @@ import { useLocation } from 'wouter'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { EnvironmentSwitcher } from '@/features/environments/ui/environment-switcher'
 import { ENVIRONMENT_NAV, navigationDomain, PLATFORM_NAV } from '@/shared/lib/navigation'
+import { useResourcePrefetch } from '@/layouts/sider/use-resource-prefetch'
 import { NavButton } from '@/layouts/sider/nav-button'
 import { settingsPath, useSettingsSections } from '@/shared/lib/settings-sections'
 import { APP_PATHS, environmentPath, parseEnvironmentPath } from '@/shared/lib/app-router'
@@ -26,6 +27,7 @@ interface ContextSidebarProps {
 export function ContextSidebar({ onNavigate, onClose }: ContextSidebarProps) {
   const { t } = useTranslation()
   const [location] = useLocation()
+  const prefetch = useResourcePrefetch(location)
   const currentDomain = navigationDomain(location)
   const [lastContextDomain, setLastContextDomain] = useState<'workspace' | 'settings' | null>(
     currentDomain === 'platform' ? null : currentDomain
@@ -47,6 +49,7 @@ export function ContextSidebar({ onNavigate, onClose }: ContextSidebarProps) {
       aria-current={selected ? 'page' : undefined}
       active={selected}
       className="h-8 justify-start gap-2.5 px-3 py-1 text-[13px] [&_svg]:size-4"
+      {...prefetch(path)}
       onClick={() => onNavigate(path)}
     >
       <Icon />

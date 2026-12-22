@@ -1,3 +1,4 @@
+import { RowAction } from '@/features/resources/ui/row-actions'
 import { actions, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
@@ -9,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { FolderOpen, Plus, Eraser, ScanSearch, Trash2 } from 'lucide-react'
 import type { Volume } from '@/types/app-bindings'
 import { VolumeFileBrowser } from '@/features/files/ui/file-browser'
-import { VolumeTransfers } from '@/features/files/ui/volume-transfers'
+import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import VolumeCreateDialog from '@/features/volumes/ui/volume-create-dialog'
 import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
@@ -118,37 +119,20 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
           const v = row.original
           return (
             <div className="flex items-center justify-center">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={t('ui.files.browse')}
-                aria-label={t('ui.files.browse')}
-                onClick={() => setBrowse(v.name)}
-              >
+              <RowAction title={t('ui.files.browse')} onClick={() => setBrowse(v.name)}>
                 <FolderOpen />
-              </Button>
-              <VolumeTransfers compact envId={envId} name={v.name} />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                title={t('ui.workbench.inspect')}
-                aria-label={t('ui.workbench.inspect')}
-                onClick={() => setInspectTarget(v)}
-              >
+              </RowAction>
+              <VolumeTransfers compact name={v.name} />
+              <RowAction title={t('ui.workbench.inspect')} onClick={() => setInspectTarget(v)}>
                 <ScanSearch />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
+              </RowAction>
+              <RowAction
                 title={t('ui.common.delete')}
-                aria-label={t('ui.common.delete')}
                 onClick={() => setRemoveTarget(v)}
                 className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
               >
                 <Trash2 />
-              </Button>
+              </RowAction>
             </div>
           )
         },
@@ -187,25 +171,28 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         <ToolbarSearch placeholder={t('ui.pageSearch.volumes')} value={search} onChange={setSearch} />
       </PageToolbar>
       <PageContent bleed>
-        <DataTable<Volume>
-          label={t('ui.workspace.tabVolumes')}
-          pinning={{ right: ['actions'] }}
-          {...controls}
-          data={filtered}
-          getRowId={(v) => v.name}
-          loading={isPending}
-          error={error}
-          empty={
-            filtering
-              ? { illustration: 'search', title: t('ui.volumes.noMatch', { query: search }) }
-              : {
-                  illustration: 'volumes',
-                  title: t('ui.volumes.empty'),
-                  description: t('ui.volumes.emptyBody'),
-                  action: createButton,
-                }
-          }
-        />
+        <VolumeTransferScope envId={envId}>
+          <DataTable<Volume>
+            label={t('ui.workspace.tabVolumes')}
+            rowHeight={49}
+            pinning={{ right: ['actions'] }}
+            {...controls}
+            data={filtered}
+            getRowId={(v) => v.name}
+            loading={isPending}
+            error={error}
+            empty={
+              filtering
+                ? { illustration: 'search', title: t('ui.volumes.noMatch', { query: search }) }
+                : {
+                    illustration: 'volumes',
+                    title: t('ui.volumes.empty'),
+                    description: t('ui.volumes.emptyBody'),
+                    action: createButton,
+                  }
+            }
+          />
+        </VolumeTransferScope>
       </PageContent>
 
       <DialogPresence>
@@ -240,7 +227,9 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         )}
       </DialogPresence>
 
-      <VolumeCreateDialog envId={envId} open={showCreate} onOpenChange={setShowCreate} />
+      <DialogPresence>
+        {showCreate && <VolumeCreateDialog envId={envId} open onOpenChange={setShowCreate} />}
+      </DialogPresence>
 
       <DialogPresence>
         {detailId || inspectTarget ? (

@@ -146,9 +146,13 @@ pub async fn update_security_policy(
     result
 }
 
-pub async fn list_vulnerability_scans(ctx: &AppState, env: &str) -> AppResult<Vec<VulnerabilityScanSummary>> {
+pub async fn list_vulnerability_scans(
+    ctx: &AppState,
+    env: &str,
+    latest_per_image: bool,
+) -> AppResult<Vec<VulnerabilityScanSummary>> {
     repository::ensure_environment(&ctx.db, env).await?;
-    repository::list(&ctx.db, env).await
+    repository::list(&ctx.db, env, latest_per_image).await
 }
 
 pub async fn get_vulnerability_scan_detail(ctx: &AppState, env: &str, id: &str) -> AppResult<VulnerabilityScanDetail> {

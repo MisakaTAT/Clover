@@ -25,6 +25,7 @@ export function Table({
   // Keep a single scroll container for sticky headers and columns.
   return (
     <div
+      data-table-viewport=""
       ref={containerRef}
       className={cn('relative w-full overflow-auto [&>[data-slot=table-container]]:contents', containerClassName)}
     >

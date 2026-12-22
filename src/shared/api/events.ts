@@ -22,7 +22,7 @@ export function refreshKeys(envId: string, resources: DockerResource[]) {
 export function useDockerEventInvalidation(envId: string, enabled: boolean) {
   const qc = useQueryClient()
 
-  const { events, status, clearEvents } = useEngineEvents({
+  const stream = useEngineEvents({
     envId,
     enabled,
     onRefresh: (resources) => {
@@ -42,5 +42,5 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
     }
   }, [qc, envId, enabled])
 
-  return { events, status, clearEvents }
+  return stream
 }

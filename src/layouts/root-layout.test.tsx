@@ -29,6 +29,8 @@ const currentPath = () => new URL(appLocation.history[appLocation.history.length
 const stream = vi.hoisted(() => ({ status: 'connected', subscriptions: 0 }))
 vi.mock('@/shared/api/events', async () => {
   const { useEffect } = await import('react')
+  const empty: never[] = []
+  const history = { subscribe: () => () => {}, getSnapshot: () => empty }
   return {
     useDockerEventInvalidation(id: string, enabled: boolean) {
       useEffect(() => {
@@ -38,7 +40,7 @@ vi.mock('@/shared/api/events', async () => {
           stream.subscriptions--
         }
       }, [id, enabled])
-      return { events: [], status: stream.status, clearEvents: vi.fn() }
+      return { history, status: stream.status, clearEvents: vi.fn() }
     },
   }
 })
@@ -736,6 +738,30 @@ it('closes the drawer when the backdrop is clicked', async () => {
     overlay.click()
   })
   expect(document.querySelector('[role="dialog"] nav')).toBeNull()
+})
+
+it('prefetches only after sustained resource navigation intent and reuses the cached list', async () => {
+  const images = vi.spyOn(commands, 'listImages').mockResolvedValue([])
+  const networks = vi.spyOn(commands, 'listNetworks').mockResolvedValue([])
+  mount('/env/local/dashboard', [local])
+  vi.useFakeTimers()
+  try {
+    const imageLink = labeled('nav', i18n.t('ui.workspace.tabImages'))!
+    const networkLink = labeled('nav', i18n.t('ui.workspace.tabNetworks'))!
+    imageLink.dispatchEvent(new Event('pointerover', { bubbles: true }))
+    imageLink.dispatchEvent(new Event('pointerout', { bubbles: true }))
+    networkLink.dispatchEvent(new Event('pointerover', { bubbles: true }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120)
+    })
+    expect(images).not.toHaveBeenCalled()
+    expect(networks).toHaveBeenCalledExactlyOnceWith('local')
+    await act(async () => networkLink.click())
+    expect(networks).toHaveBeenCalledTimes(1)
+    expect(currentPath().pathname).toBe('/env/local/networks')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('shares one live stream with the Events page and follows reconnect and stop transitions', async () => {

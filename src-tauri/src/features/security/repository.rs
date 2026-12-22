@@ -94,15 +94,30 @@ pub(super) async fn save_policy(
         .fetch_one(pool)
         .await?)
 }
-pub(super) async fn list(pool: &SqlitePool, env: &str) -> AppResult<Vec<VulnerabilityScanSummary>> {
-    Ok(sqlx::query_as(
+pub(super) async fn list(
+    pool: &SqlitePool,
+    env: &str,
+    latest_per_image: bool,
+) -> AppResult<Vec<VulnerabilityScanSummary>> {
+    // Only rank row IDs, never copy full findings into the window.
+    let filter = if latest_per_image {
+        "rowid IN (
+            SELECT scan_row FROM (
+                SELECT rowid AS scan_row,
+                       row_number() OVER (PARTITION BY image_digest ORDER BY scanned_at DESC, rowid DESC) AS rank
+                FROM vulnerability_scans
+                WHERE environment_id=? AND status='completed' AND image_digest IS NOT NULL
+            ) WHERE rank=1
+        )"
+    } else {
+        "environment_id=? ORDER BY scanned_at DESC, rowid DESC"
+    };
+    let sql = format!(
         "SELECT id, environment_id, image_ref, image_digest, scanner, status,
         critical_count, high_count, medium_count, low_count, unknown_count, error_detail, scanned_at
-        FROM vulnerability_scans WHERE environment_id=? ORDER BY scanned_at DESC, rowid DESC",
-    )
-    .bind(env)
-    .fetch_all(pool)
-    .await?)
+        FROM vulnerability_scans WHERE {filter}"
+    );
+    Ok(sqlx::query_as(&sql).bind(env).fetch_all(pool).await?)
 }
 
 #[derive(FromRow)]

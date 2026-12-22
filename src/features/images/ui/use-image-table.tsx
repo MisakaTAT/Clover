@@ -1,3 +1,4 @@
+import { RowMenuTrigger } from '@/features/resources/ui/row-actions'
 import { actions, compact, flex, TableText, type TableControls } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { createdColumn } from '@/features/resources/ui/resource-columns'
@@ -130,9 +131,7 @@ export function useImageTable(envId: string) {
         id: 'actions',
         ...actions(1),
         header: t('ui.common.actions'),
-        cell: function Actions({ row }) {
-          return useContext(TableState)!.renderActions(row.original)
-        },
+        cell: ({ row }) => <RowMenuTrigger id={row.id} />,
       },
     ],
     [t, envId, navigate]

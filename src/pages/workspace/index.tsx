@@ -1,5 +1,5 @@
 import { LoadingState } from '@/shared/components/loading-state'
-import type { ReactNode } from 'react'
+import { useDeferredValue, useSyncExternalStore, type ReactNode } from 'react'
 import { ContainerDetailPage } from '@/features/containers/ui/container-detail-page'
 import { useLocation } from 'wouter'
 import type { Environment } from '@/features/environments/model/environment-schema'
@@ -44,6 +44,17 @@ export default function Workspace({ environment, route, children }: WorkspacePro
   )
 }
 
+// Commit navigation first. A superseded section never mounts a stale list or consumes its URL intent.
+function ResourcePanel({ children }: { children: ReactNode }) {
+  const ready = useDeferredValue(true, false)
+  return ready ? children : <LoadingState />
+}
+
+function WorkspaceEvents({ stream }: { stream: ReturnType<typeof useDockerEventInvalidation> }) {
+  const events = useSyncExternalStore(stream.history.subscribe, stream.history.getSnapshot)
+  return <EventPanel events={events} status={stream.status} onClear={stream.clearEvents} />
+}
+
 function WorkspaceContent({
   environment,
   route,
@@ -57,7 +68,6 @@ function WorkspaceContent({
 }) {
   const { id, connection, capabilities } = environment
   const [, navigate] = useLocation()
-  const { events, status, clearEvents } = stream
   const { section, detailId } = route
   if (section === 'templates') return <AppStore environment={environment} />
   if (docker.status === 'checking') return <LoadingState />
@@ -90,15 +100,29 @@ function WorkspaceContent({
         (detailId ? (
           <ContainerDetailPage key={id + ':' + detailId} environment={environment} containerId={detailId} />
         ) : (
-          <ContainerPanel key={id} envId={id} />
+          <ResourcePanel>
+            <ContainerPanel envId={id} />
+          </ResourcePanel>
         ))}
-      {section === 'images' && <ImagePanel key={id} envId={id} />}
+      {section === 'images' && (
+        <ResourcePanel>
+          <ImagePanel envId={id} />
+        </ResourcePanel>
+      )}
       {section === 'security' && <SecurityPage key={id} envId={id} />}
       {section === 'topology' && <TopologyPanel envId={id} />}
-      {section === 'networks' && <NetworkPanel envId={id} detailId={detailId} />}
-      {section === 'volumes' && <VolumePanel envId={id} detailId={detailId} />}
+      {section === 'networks' && (
+        <ResourcePanel>
+          <NetworkPanel envId={id} detailId={detailId} />
+        </ResourcePanel>
+      )}
+      {section === 'volumes' && (
+        <ResourcePanel>
+          <VolumePanel envId={id} detailId={detailId} />
+        </ResourcePanel>
+      )}
       {section === 'engine' && <DockerManagePanel envId={id} />}
-      {section === 'events' && <EventPanel events={events} status={status} onClear={clearEvents} />}
+      {section === 'events' && <WorkspaceEvents stream={stream} />}
     </>
   )
 }

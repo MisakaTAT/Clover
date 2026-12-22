@@ -13,9 +13,7 @@ use std::sync::Arc;
 pub(super) use updates::forget_update;
 pub use updates::{check_image_updates, get_cached_image_updates};
 
-use bollard::models::{
-    BuildPruneResponse, ContainerSummary, ImageHistoryResponseItem, ImageInspect, ImagePruneResponse, ImageSummary,
-};
+use bollard::models::{BuildPruneResponse, ImageHistoryResponseItem, ImageInspect, ImagePruneResponse};
 use bollard::query_parameters::{
     ListContainersOptionsBuilder, ListImagesOptions, PruneBuildOptionsBuilder, PruneImagesOptionsBuilder,
     PushImageOptionsBuilder, RemoveImageOptionsBuilder, TagImageOptionsBuilder,
@@ -34,10 +32,11 @@ use crate::utils::sort::sort_by_created_desc_then_id;
 pub async fn list_images(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Image>> {
     debug!(target: "clover_lib::features::images", "listing images; env_id={}", env_id);
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
-    let containers: Vec<ContainerSummary> = docker
-        .list_containers(Some(ListContainersOptionsBuilder::default().all(true).build()))
-        .await
-        .map_err(map_bollard_error)?;
+    let (mut api, containers) = tokio::try_join!(
+        docker.list_images(None::<ListImagesOptions>),
+        docker.list_containers(Some(ListContainersOptionsBuilder::default().all(true).build())),
+    )
+    .map_err(map_bollard_error)?;
 
     let mut used_by: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
     for c in containers {
@@ -48,10 +47,6 @@ pub async fn list_images(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<I
         *used_by.entry(id.to_string()).or_insert(0) += 1;
     }
 
-    let mut api: Vec<ImageSummary> = docker
-        .list_images(None::<ListImagesOptions>)
-        .await
-        .map_err(map_bollard_error)?;
     sort_by_created_desc_then_id(&mut api, |x| x.created, |x| x.id.clone());
     let mut images = Vec::new();
     for img in api {

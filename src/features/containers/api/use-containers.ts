@@ -1,14 +1,20 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
-export function useContainers(envId: string, enabled = true) {
-  return useQuery({
+export function containersOptions(envId: string) {
+  return queryOptions({
     queryKey: qk.containers(envId),
     queryFn: () => commands.listContainers(envId),
+  })
+}
+
+export function useContainers(envId: string, enabled = true) {
+  return useQuery({
+    ...containersOptions(envId),
     enabled: enabled && Boolean(envId),
     placeholderData: [],
   })

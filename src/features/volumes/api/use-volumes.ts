@@ -1,15 +1,19 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
-export function useVolumes(envId: string) {
-  return useQuery({
+export function volumesOptions(envId: string) {
+  return queryOptions({
     queryKey: qk.volumes(envId),
     queryFn: () => commands.listVolumes(envId),
   })
+}
+
+export function useVolumes(envId: string) {
+  return useQuery(volumesOptions(envId))
 }
 
 export function useRemoveVolume(envId: string) {

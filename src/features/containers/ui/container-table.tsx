@@ -1,3 +1,4 @@
+import { RowMenu } from '@/features/resources/ui/row-actions'
 import { useTranslation } from 'react-i18next'
 import type { Container } from '@/types/app-bindings'
 import { DataTable } from '@/shared/components/data-table'
@@ -16,17 +17,20 @@ export function ContainerTable(props: ContainerTableProps) {
   )
   return (
     <TableState value={{ ...props, stats, updates }}>
-      <DataTable<Container>
-        label={t('ui.workspace.tabContainers')}
-        pinning={{ left: ['select', 'name'], right: ['actions'] }}
-        onVisibleRowsChange={onVisibleRowsChange}
-        {...controls}
-        data={data}
-        getRowId={(c) => c.id}
-        loading={props.loading}
-        error={props.error}
-        empty={props.empty}
-      />
+      <RowMenu data={data} getRowId={(c: Container) => c.id} renderActions={props.renderActions}>
+        <DataTable<Container>
+          label={t('ui.workspace.tabContainers')}
+          estimatedRowHeight={68}
+          pinning={{ left: ['select', 'name'], right: ['actions'] }}
+          onVisibleRowsChange={onVisibleRowsChange}
+          {...controls}
+          data={data}
+          getRowId={(c) => c.id}
+          loading={props.loading}
+          error={props.error}
+          empty={props.empty}
+        />
+      </RowMenu>
     </TableState>
   )
 }

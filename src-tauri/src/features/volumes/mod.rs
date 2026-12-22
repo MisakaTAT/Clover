@@ -4,7 +4,7 @@ use crate::AppState;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bollard::models::{ContainerSummary, Volume, VolumeCreateRequest, VolumeListResponse, VolumePruneResponse};
+use bollard::models::{Volume, VolumeCreateRequest, VolumePruneResponse};
 use bollard::query_parameters::{
     ListContainersOptionsBuilder, ListVolumesOptions, PruneVolumesOptions, RemoveVolumeOptions,
 };
@@ -20,21 +20,18 @@ use crate::utils::sort::sort_by_created_desc_then_id;
 pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<VolumeDto>> {
     debug!(target: "clover_lib::features::volumes", "listing volumes; env_id={}", env_id);
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
-    let api: VolumeListResponse = docker
-        .list_volumes(None::<ListVolumesOptions>)
-        .await
-        .map_err(map_bollard_error)?;
+    let (api, containers) = tokio::try_join!(
+        docker.list_volumes(None::<ListVolumesOptions>),
+        docker.list_containers(Some(ListContainersOptionsBuilder::default().all(true).build())),
+    )
+    .map_err(map_bollard_error)?;
+
     let mut list = api.volumes.unwrap_or_default();
     sort_by_created_desc_then_id(
         &mut list,
         |x| x.created_at.clone().map(|v| v.to_string()).unwrap_or_default(),
         |x| x.name.clone(),
     );
-
-    let containers: Vec<ContainerSummary> = docker
-        .list_containers(Some(ListContainersOptionsBuilder::default().all(true).build()))
-        .await
-        .map_err(map_bollard_error)?;
 
     let mut used_by: HashMap<String, Vec<String>> = HashMap::new();
     for c in containers {

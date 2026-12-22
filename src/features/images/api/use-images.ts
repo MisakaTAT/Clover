@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
@@ -6,10 +6,16 @@ import { toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
-export function useImages(envId: string, enabled = true) {
-  return useQuery({
+export function imagesOptions(envId: string) {
+  return queryOptions({
     queryKey: qk.images(envId),
     queryFn: () => commands.listImages(envId),
+  })
+}
+
+export function useImages(envId: string, enabled = true) {
+  return useQuery({
+    ...imagesOptions(envId),
     enabled: enabled && Boolean(envId),
   })
 }

@@ -245,7 +245,9 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
         ) : null}
       </DialogPresence>
 
-      <RunContainerDialog open={runDialogOpen} onOpenChange={setRunDialogOpen} envId={envId} />
+      <DialogPresence>
+        {runDialogOpen && <RunContainerDialog open onOpenChange={setRunDialogOpen} envId={envId} />}
+      </DialogPresence>
 
       <ConfirmDialog
         open={removeTarget !== null}

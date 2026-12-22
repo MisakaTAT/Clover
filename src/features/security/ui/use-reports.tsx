@@ -40,12 +40,6 @@ export function useReports(envId: string) {
     image.current = ref
     file.current?.click()
   }, [])
-  const runScan = useCallback(
-    (ref: string) => {
-      scan.mutate(ref)
-    },
-    [scan]
-  )
   const dialogs = (
     <>
       <input
@@ -69,7 +63,7 @@ export function useReports(envId: string) {
     history,
     view,
     choose,
-    runScan,
+    runScan: scan.mutate,
     dialogs,
     uploading: upload.isPending,
     scanning: scan.isPending,

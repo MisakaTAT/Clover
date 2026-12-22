@@ -1,3 +1,5 @@
+import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
+import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -71,10 +73,10 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
     return events.filter((ev) => {
       if (typeFilter !== 'all' && ev.event_type !== typeFilter) return false
-      if (search.trim()) {
-        const q = search.toLowerCase()
+      if (q) {
         return (
           ev.event_type.toLowerCase().includes(q) ||
           ev.action.toLowerCase().includes(q) ||
@@ -100,31 +102,17 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
   const eventColumns = useMemo<ColumnDef<DockerEvent>[]>(
     () => [
       {
-        id: 'name',
-        header: t('ui.common.name'),
-        meta: { width: '12rem' },
-        cell: ({ row }) => (
-          <span className="font-medium text-foreground" title={row.original.actor_name || undefined}>
-            {row.original.actor_name || '-'}
-          </span>
-        ),
-      },
-      {
-        id: 'id',
-        header: 'ID',
-        meta: { width: '8rem' },
-        cell: ({ row }) => <span title={row.original.actor_id || undefined}>{row.original.actor_id || '-'}</span>,
-      },
-      {
         id: 'time',
+        ...compact('clock'),
+        enableHiding: false,
         header: t('ui.events.colTime'),
-        meta: { width: '8rem' },
         cell: ({ row }) => row.original.time || '-',
       },
       {
         id: 'type',
+        accessorFn: (row) => row.event_type,
+        ...compact('eventType'),
         header: t('ui.events.colType'),
-        meta: { width: '8rem' },
         cell: ({ row }) => (
           <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
             {typeIcon(row.original.event_type_icon)}
@@ -134,33 +122,61 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
       },
       {
         id: 'action',
+        accessorFn: (row) => row.action,
+        ...compact('eventAction'),
+        enableHiding: false,
         header: t('ui.events.colAction'),
-        meta: { width: '8rem' },
         cell: ({ row }) => (
-          <span className={toneText({ tone: row.original.action_tone as BadgeTone })}>{row.original.action}</span>
+          <span title={row.original.action} className={toneText({ tone: row.original.action_tone as BadgeTone })}>
+            {row.original.action}
+          </span>
         ),
       },
       {
+        id: 'name',
+        accessorFn: (row) => row.actor_name,
+        ...flex(188, 3),
+        enableHiding: false,
+        header: t('ui.common.name'),
+        cell: ({ row }) => <TableText value={row.original.actor_name || '-'} className="font-medium text-foreground" />,
+      },
+      {
         id: 'image',
+        accessorFn: (row) => row.actor_image,
+        ...flex(164, 2),
         header: t('ui.events.colImage'),
-        meta: { width: '8rem' },
-        cell: ({ row }) => <span title={row.original.actor_image || undefined}>{row.original.actor_image || '-'}</span>,
+        cell: ({ row }) => <TableText value={row.original.actor_image || '-'} />,
       },
       {
         id: 'detail',
+        accessorFn: (row) => row.detail,
+        ...flex(196, 4),
         header: t('ui.events.colDetail'),
         cell: ({ row }) => <span title={row.original.detail || undefined}>{row.original.detail || '-'}</span>,
+      },
+      {
+        id: 'id',
+        accessorFn: (row) => row.actor_id,
+        ...compact('id'),
+        header: 'ID',
+        cell: ({ row }) => (
+          <span className="font-mono text-xs" title={row.original.actor_id || undefined}>
+            {row.original.actor_id?.slice(0, 12) || '-'}
+          </span>
+        ),
       },
     ],
     [t]
   )
 
+  const controls = useResourceTable('events', eventColumns)
   return (
     <PageShell>
       <PageToolbar
-        right={
+        right={<StatusLabel tone={streamStatus[status].tone}>{t(streamStatus[status].label)}</StatusLabel>}
+        tools={
           <>
-            <StatusLabel tone={streamStatus[status].tone}>{t(streamStatus[status].label)}</StatusLabel>
+            <ColumnSettings {...controls} />
             <ToolbarButton
               iconOnly
               icon={Trash2}
@@ -192,11 +208,12 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
       </PageToolbar>
       <PageContent bleed>
         <DataTable<DockerEvent>
-          tableClassName="min-w-[900px]"
-          columns={eventColumns}
+          label={t('ui.workspace.tabEvents')}
+          {...controls}
+          rowHeight={44}
           data={filtered}
           loading={status === 'connecting' && !events.length}
-          getRowId={(ev, i) => ev.event_id || `${ev.time}-${ev.actor_id}-${ev.action}-${i}`}
+          getRowId={(ev) => ev.event_id}
           empty={
             events.length
               ? { illustration: 'search', title: t('ui.events.noMatch') }

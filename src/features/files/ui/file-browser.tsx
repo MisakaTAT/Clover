@@ -1,3 +1,4 @@
+import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { qk } from '@/shared/api/query-keys'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -267,95 +268,98 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
               onChange={(e) => setFilter(e.target.value)}
             />
           </div>
-          <div className="min-h-0 flex-1 overflow-auto">
-            <table hidden={list.isPending} className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="sticky top-0 z-10 bg-muted text-muted-foreground">
-                <tr className="[&>th]:px-2 [&>th]:py-2 [&>th]:font-medium">
-                  <th>{t('ui.common.name')}</th>
-                  <th>{t('ui.files.size')}</th>
-                  <th>{t('ui.files.mode')}</th>
-                  <th>{t('ui.files.modified')}</th>
-                  <th className="sticky right-0 bg-muted text-center">{t('ui.common.actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry) => {
-                  const Icon = icons[entry.kind]
-                  const folder = entry.kind === 'directory'
-                  const special = !folder && entry.kind !== 'file'
-                  return (
-                    <tr
-                      key={entry.path}
-                      aria-selected={entry.path === open?.entry.path}
-                      className="group border-b border-border/60 hover:bg-muted/50 aria-selected:bg-primary/10 [&>td]:px-2 [&>td]:py-1"
-                    >
-                      <td>
-                        <button
-                          title={entry.link_target ?? entry.path}
-                          disabled={busy || special}
-                          className="flex max-w-56 min-w-28 items-center gap-2 py-1 text-left enabled:hover:text-primary"
-                          onClick={() => choose(entry)}
-                        >
-                          <Icon
-                            className={
-                              folder ? 'size-4 shrink-0 text-primary' : 'size-4 shrink-0 text-muted-foreground'
-                            }
-                          />
-                          <span className="truncate">
-                            {entry.name}
-                            {entry.link_target && ' → ' + entry.link_target}
-                          </span>
-                        </button>
-                      </td>
-                      <td className="tabular-nums">{folder ? '—' : formatBytes(entry.size)}</td>
-                      <td className="font-mono text-muted-foreground">{entry.mode}</td>
-                      <td className="text-muted-foreground">
-                        {entry.modified_at ? new Date(entry.modified_at).toLocaleString() : '—'}
-                      </td>
-                      <td className="sticky right-0 bg-background text-center">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          disabled={busy || special}
-                          title={t('ui.files.download')}
-                          aria-label={t('ui.files.download') + ' ' + entry.name}
-                          onClick={() => download(entry)}
-                        >
-                          <Download />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="text-muted-foreground hover:text-destructive"
-                          title={t('ui.common.delete')}
-                          aria-label={t('ui.common.delete') + ' ' + entry.name}
-                          disabled={busy || dirty}
-                          onClick={() => setRemove(entry)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-            {list.error ? (
-              <p role="alert" className="p-5 text-center text-xs text-destructive">
-                {getErrorMessage(list.error)}
-              </p>
-            ) : list.isPending ? (
-              <LoadingState />
-            ) : (
-              !entries.length && (
-                <EmptyState
-                  compact
-                  illustration={filter ? 'search' : 'folder'}
-                  title={t(filter ? 'ui.common.noMatch' : 'ui.files.empty')}
-                />
-              )
-            )}
-          </div>
+          <Table
+            aria-label={t('ui.workbench.files')}
+            containerClassName="min-h-0 overflow-auto"
+            hidden={list.isPending}
+            className="text-xs"
+          >
+            <TableHeader className="sticky top-0 z-10 bg-surface-subtle">
+              <TableRow>
+                <TableHead className="min-w-36">{t('ui.common.name')}</TableHead>
+                <TableHead className="w-20">{t('ui.files.size')}</TableHead>
+                <TableHead className="w-36">{t('ui.files.modified')}</TableHead>
+                <TableHead className="w-14">{t('ui.files.mode')}</TableHead>
+                <TableHead pinned className="w-16">
+                  {t('ui.common.actions')}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="bg-background">
+              {entries.map((entry) => {
+                const Icon = icons[entry.kind]
+                const folder = entry.kind === 'directory'
+                const special = !folder && entry.kind !== 'file'
+                return (
+                  <TableRow
+                    key={entry.path}
+                    aria-selected={entry.path === open?.entry.path}
+                    className="group border-border/60 aria-selected:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] [&>td]:py-1"
+                  >
+                    <TableCell className="max-w-0">
+                      <button
+                        title={entry.link_target ?? entry.path}
+                        disabled={busy || special}
+                        className="flex max-w-full items-center gap-2 py-1 text-left enabled:cursor-pointer"
+                        onClick={() => choose(entry)}
+                      >
+                        <Icon
+                          className={folder ? 'size-4 shrink-0 text-primary' : 'size-4 shrink-0 text-muted-foreground'}
+                        />
+                        <span className="truncate">
+                          {entry.name}
+                          {entry.link_target && ' → ' + entry.link_target}
+                        </span>
+                      </button>
+                    </TableCell>
+                    <TableCell className="tabular-nums">{folder ? '—' : formatBytes(entry.size)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {entry.modified_at ? new Date(entry.modified_at).toLocaleString() : '—'}
+                    </TableCell>
+                    <TableCell className="font-mono text-muted-foreground">{entry.mode}</TableCell>
+                    <TableCell pinned>
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        disabled={busy || special}
+                        title={t('ui.files.download')}
+                        aria-label={t('ui.files.download') + ' ' + entry.name}
+                        onClick={() => download(entry)}
+                      >
+                        <Download />
+                      </Button>
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-destructive"
+                        title={t('ui.common.delete')}
+                        aria-label={t('ui.common.delete') + ' ' + entry.name}
+                        disabled={busy || dirty}
+                        onClick={() => setRemove(entry)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+          {list.error ? (
+            <p role="alert" className="p-5 text-center text-xs text-destructive">
+              {getErrorMessage(list.error)}
+            </p>
+          ) : list.isPending ? (
+            <LoadingState />
+          ) : (
+            !entries.length && (
+              <EmptyState
+                compact
+                illustration={filter ? 'search' : 'folder'}
+                title={t(filter ? 'ui.common.noMatch' : 'ui.files.empty')}
+              />
+            )
+          )}
         </div>
         <div className="flex min-h-0 min-w-0 flex-col">
           {!open ? (

@@ -28,6 +28,15 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('languagechange', handler)
   }, [settings.language])
 
+  const updateTableSettings: AppSettingsContextValue['updateTableSettings'] = (key, value) => {
+    setSettings((current) => {
+      const tables = { ...current.tables }
+      if (value) tables[key] = value
+      else delete tables[key]
+      return { ...current, tables }
+    })
+  }
+
   const updateLanguage: AppSettingsContextValue['updateLanguage'] = (language) => {
     setSettings((current) => ({ ...current, language }))
   }
@@ -94,6 +103,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       value={{
         settings,
         updateLanguage,
+        updateTableSettings,
         updateHotkeySettings,
         updateAppStoreSettings,
         updateTerminalSettings,

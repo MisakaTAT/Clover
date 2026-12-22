@@ -1,3 +1,7 @@
+import { actions, content, compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
+import { useResourceTable } from '@/features/resources/model/use-resource-table'
+import { AddressList } from '@/features/resources/ui/address-list'
+import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
 import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
@@ -45,8 +49,8 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
   const [cleanupOpen, setCleanupOpen] = useState(false)
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return networks
-    const q = search.toLowerCase()
+    const q = search.trim().toLowerCase()
+    if (!q) return networks
     return networks.filter(
       (n) =>
         n.name.toLowerCase().includes(q) ||
@@ -63,64 +67,61 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
   const columns: ColumnDef<Network>[] = useMemo(
     () => [
       {
-        id: 'name',
+        accessorKey: 'name',
+        ...flex(196, 3),
+        enableHiding: false,
         header: t('ui.common.name'),
         cell: ({ row }) => {
           const n = row.original
           return (
             <>
-              <div className="font-medium text-foreground">{n.name}</div>
-              <div>{n.id.slice(0, 12)}</div>
+              <TableText value={n.name} className="font-medium text-foreground" />
+              <div className="truncate font-mono text-xs" title={n.id}>
+                {n.id.slice(0, 12)}
+              </div>
             </>
           )
         },
       },
-      { id: 'driver', header: 'Driver', cell: ({ row }) => row.original.driver || '-' },
-      { id: 'scope', header: 'Scope', cell: ({ row }) => row.original.scope || '-' },
       {
         id: 'subnets',
+        ...content(144),
+        enableHiding: false,
         header: t('ui.networks.colSubnets'),
-        cell: ({ row }) => <TruncatedChips items={row.original.subnets} />,
+        cell: ({ row }) => <AddressList label={t('ui.networks.colSubnets')} items={row.original.subnets} />,
       },
       {
         id: 'gateways',
+        ...content(128),
         header: t('ui.networks.colGateways'),
-        cell: ({ row }) => <TruncatedChips items={row.original.gateways} />,
+        cell: ({ row }) => <AddressList label={t('ui.networks.colGateways')} items={row.original.gateways} />,
       },
-      {
-        id: 'labels',
-        header: t('ui.common.labels'),
-        meta: { width: '16rem', className: 'whitespace-normal' },
-        cell: ({ row }) => <TruncatedChips items={row.original.labels} />,
-      },
+      ...driverColumns<Network>(t),
       {
         id: 'attrs',
+        ...compact('attributes'),
         header: t('ui.networks.colAttrs'),
         cell: ({ row }) => {
           const n = row.original
-          return (
-            <>
-              {n.internal ? 'internal' : ''}
-              {n.internal && n.attachable ? ' · ' : ''}
-              {n.attachable ? 'attachable' : '-'}
-            </>
-          )
+          const attrs = [n.internal && 'internal', n.attachable && 'attachable'].filter(Boolean).join(' · ')
+          return <span title={attrs}>{attrs || '—'}</span>
         },
       },
       {
-        id: 'created',
-        header: t('ui.common.created'),
-        meta: { width: '12rem' },
-        cell: ({ row }) => <span title={row.original.created_at || undefined}>{row.original.created_ago}</span>,
+        id: 'labels',
+        ...flex(128, 2),
+        header: t('ui.common.labels'),
+        cell: ({ row }) => <TruncatedChips items={row.original.labels} />,
       },
+      createdColumn<Network>(t),
       {
         id: 'actions',
+        ...actions(3),
         header: t('ui.common.actions'),
-        meta: { width: '7rem' },
         cell: ({ row }) => {
           const n = row.original
           return (
-            <div className="flex">
+            <div className="flex justify-center">
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -130,7 +131,14 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
               >
                 <Cable />
               </Button>
-              <Button type="button" variant="ghost" size="icon-sm" title="Inspect" onClick={() => setInspectTarget(n)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title={t('ui.workbench.inspect')}
+                aria-label={t('ui.workbench.inspect')}
+                onClick={() => setInspectTarget(n)}
+              >
                 <ScanSearch />
               </Button>
               <Button
@@ -138,6 +146,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
                 variant="ghost"
                 size="icon-sm"
                 title={t('ui.common.delete')}
+                aria-label={t('ui.common.delete')}
                 onClick={() => setRemoveTarget(n)}
                 className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
               >
@@ -151,6 +160,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
     [t, envId, navigate]
   )
 
+  const controls = useResourceTable('networks', columns)
   const filtering = Boolean(search.trim())
   const showEmptyAction = !filtering && !networks.length && !isPending && !error
   const createButton = (
@@ -178,6 +188,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
               label={t('ui.networks.pruneTitle')}
               onClick={() => setCleanupOpen(true)}
             />
+            <ColumnSettings {...controls} />
             <RefreshButton busy={isFetching} onClick={() => void refetch()} />
           </>
         }
@@ -186,8 +197,9 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
       </PageToolbar>
       <PageContent bleed>
         <DataTable<Network>
-          tableClassName="min-w-[920px]"
-          columns={columns}
+          label={t('ui.workspace.tabNetworks')}
+          pinning={{ right: ['actions'] }}
+          {...controls}
           data={filtered}
           getRowId={(n) => n.id}
           loading={isPending}

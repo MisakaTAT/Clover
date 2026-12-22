@@ -1,3 +1,4 @@
+import { AppSettingsProvider } from '@/app/settings-provider'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -10,6 +11,7 @@ import ContainerPanel from '@/features/containers/ui/container-panel'
 
 it('keeps batch actions scoped to selected rows matching the active state and search', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   const node = document.createElement('div')
   document.body.append(node)
   const root = createRoot(node)
@@ -37,7 +39,9 @@ it('keeps batch actions scoped to selected rows matching the active state and se
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <ContainerPanel envId="dev" />
+          <AppSettingsProvider>
+            <ContainerPanel envId="dev" />
+          </AppSettingsProvider>
         </QueryClientProvider>
       )
     )

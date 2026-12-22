@@ -4,6 +4,7 @@ import { Boxes } from 'lucide-react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
 import { Details } from '@/shared/components/expandable'
+import { fixed, flex, TableText } from '@/shared/components/data-table'
 import {
   DataTable,
   EmptyState,
@@ -277,7 +278,7 @@ it('only offers a table empty action after a successful empty result', () => {
     title: 'No stacks',
     action: <button onClick={create}>Create</button>,
   }
-  const props = { data: [], columns: [], empty }
+  const props = { label: 'Stacks', getRowId: (item: { name: string }) => item.name, data: [], columns: [], empty }
   render(<DataTable {...props} loading />)
   expect(host.querySelector('[data-slot=loading-state] [role=status]')).not.toBeNull()
   expect(host.querySelector('h1, button')).toBeNull()
@@ -294,14 +295,187 @@ it('keeps table row selection and the empty fallback intact', () => {
   const click = vi.fn()
   const row = { name: 'proxy' }
   const columns = [{ header: 'Name', accessorKey: 'name' }]
-  render(<DataTable data={[row]} columns={columns} getRowId={(item) => item.name} onRowClick={click} />)
+  render(
+    <DataTable label="Containers" data={[row]} columns={columns} getRowId={(item) => item.name} onRowClick={click} />
+  )
   expect(host.querySelector('th')?.textContent).toBe('Name')
   const cell = host.querySelector('td')!
   expect(cell.textContent).toBe('proxy')
   act(() => cell.click())
   expect(click).toHaveBeenCalledWith(row)
-  render(<DataTable data={[]} columns={columns} empty={{ title: 'No matches' }} />)
+  render(
+    <DataTable
+      label="Containers"
+      getRowId={(item: typeof row) => item.name}
+      data={[]}
+      columns={columns}
+      empty={{ title: 'No matches' }}
+    />
+  )
   expect(host.textContent).toBe('No matches')
+})
+
+it('sorts only value columns and keeps the same actions mounted through sorting and refresh failures', () => {
+  const items = [
+    { id: 'z', count: 12 },
+    { id: 'a', count: 2 },
+  ]
+  const onRowClick = vi.fn()
+  const props = {
+    label: 'Images',
+    data: items,
+    getRowId: (row: (typeof items)[number]) => row.id,
+    columns: [
+      { accessorKey: 'count', header: 'Used by', minSize: 120 },
+      { id: 'actions', header: 'Actions', size: 80, cell: () => <button>Open</button> },
+    ],
+    pinning: { right: ['actions'] },
+    onRowClick,
+  }
+  render(<DataTable {...props} />)
+  const order = () => [...host.querySelectorAll('tbody tr')].map((tr) => tr.getAttribute('data-row-id'))
+  const sort = host.querySelector('thead button') as HTMLButtonElement
+  const action = host.querySelector('tbody button') as HTMLButtonElement
+  expect(host.querySelectorAll('thead button')).toHaveLength(1)
+  expect(host.querySelector('table')?.getAttribute('aria-label')).toBe('Images')
+  expect(host.querySelector('table')?.style.minWidth).toBe('200px')
+  expect(host.querySelector('th:last-child')?.classList.contains('right-0')).toBe(true)
+  expect(action.closest('td')?.classList.contains('right-0')).toBe(true)
+  act(() => action.click())
+  expect(onRowClick).not.toHaveBeenCalled()
+  act(() => sort.click())
+  expect(order()).toEqual(['a', 'z'])
+  expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('ascending')
+  render(<DataTable {...props} error={new Error('Offline')} />)
+  expect(host.querySelector('[role=alert]')).not.toBeNull()
+  expect(host.querySelector('tbody tr:last-child button')).toBe(action)
+  act(() => sort.click())
+  expect(order()).toEqual(['z', 'a'])
+  expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('descending')
+  act(() => sort.click())
+  expect(sort.closest('th')?.hasAttribute('aria-sort')).toBe(false)
+  expect(order()).toEqual(['z', 'a'])
+})
+
+it('uses end ellipsis on a single text run and exposes the complete value on hover', () => {
+  const value = 'registry.example.com/monitoring/production/grafana:11.3.0'
+  render(<TableText value={value} />)
+  const text = host.querySelector('span')!
+  expect(text.classList.contains('truncate')).toBe(true)
+  expect(text.childNodes).toHaveLength(1)
+  expect(text.textContent).toBe(value)
+  expect(text.title).toBe(value)
+})
+
+it('lets full addresses widen a column while neighboring text remains constrained', () => {
+  const address = '[2001:db8:85a3::8a2e:370:7334]:65535'
+  render(
+    <DataTable
+      label="Containers"
+      getRowId={(item) => item.name}
+      data={[{ name: 'api', address }]}
+      columns={[
+        { accessorKey: 'name', minSize: 152 },
+        { accessorKey: 'address', minSize: 120, meta: { layout: 'content' } },
+      ]}
+    />
+  )
+  const [name, endpoint] = host.querySelectorAll('td')
+  expect(host.querySelector('table')?.classList.contains('table-fixed')).toBe(false)
+  expect(name.classList.contains('truncate')).toBe(true)
+  expect(name.style.minWidth).toBe('152px')
+  expect(endpoint.classList.contains('truncate')).toBe(false)
+  expect(endpoint.textContent).toBe(address)
+})
+
+it('recalculates table width and sticky offsets when metrics are toggled', () => {
+  const view = { visibility: { cpu: false }, widths: {}, sorting: [], update: vi.fn(), reset: vi.fn() }
+  const props = {
+    label: 'Containers',
+    data: [{ id: 'api' }],
+    getRowId: (row: { id: string }) => row.id,
+    columns: [
+      { id: 'select', size: 44, header: 'Select' },
+      { accessorKey: 'id', size: 162, header: 'Name' },
+      { id: 'cpu', size: 88, header: 'CPU' },
+      { id: 'ports', minSize: 152, header: 'Ports' },
+    ],
+    pinning: { left: ['select', 'id'] },
+  }
+  render(<DataTable {...props} view={view} />)
+  const name = host.querySelector('tbody td:nth-child(2)')
+  expect(host.querySelectorAll('col')).toHaveLength(3)
+  expect(host.querySelector('table')?.style.minWidth).toBe('358px')
+  render(<DataTable {...props} view={{ ...view, visibility: { cpu: true } }} />)
+  expect(host.querySelectorAll('col')).toHaveLength(4)
+  expect(host.querySelector('table')?.style.minWidth).toBe('446px')
+  expect(host.querySelector('tbody td:nth-child(2)')).toBe(name)
+  expect(host.querySelector<HTMLElement>('th:nth-child(2)')?.style.left).toBe('44px')
+  expect(host.querySelector<HTMLElement>('td:nth-child(2)')?.style.left).toBe('44px')
+})
+
+it('allows keyboard resizing only for adjustable columns and respects width limits', () => {
+  const update = vi.fn()
+  render(
+    <DataTable
+      label="Containers"
+      data={[{ name: 'api' }]}
+      getRowId={(item) => item.name}
+      columns={[
+        { accessorKey: 'name', header: 'Name', ...flex(160, 2, 200) },
+        { id: 'actions', header: 'Actions', ...fixed(76) },
+      ]}
+      view={{ visibility: {}, widths: { name: 176 }, sorting: [], update, reset: vi.fn() }}
+    />
+  )
+  const handles = host.querySelectorAll('[role=separator]')
+  expect(handles).toHaveLength(1)
+  expect(handles[0].getAttribute('aria-valuenow')).toBe('176')
+  vi.spyOn(handles[0].closest('th')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 176, 36))
+  const press = (key: string, shiftKey = false) =>
+    act(() => {
+      handles[0].dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }))
+    })
+  press('ArrowRight')
+  expect(update).toHaveBeenLastCalledWith({ widths: { name: 184 } })
+  press('ArrowRight', true)
+  expect(update).toHaveBeenLastCalledWith({ widths: { name: 200 } })
+  press('ArrowLeft', true)
+  expect(update).toHaveBeenLastCalledWith({ widths: { name: 160 } })
+})
+
+it('sorts the full result before applying a display limit', () => {
+  render(
+    <DataTable
+      label="Findings"
+      data={[{ id: 'CVE-10' }, { id: 'CVE-11' }, { id: 'CVE-2' }]}
+      getRowId={(item) => item.id}
+      columns={[{ accessorKey: 'id', header: 'CVE' }]}
+      rowLimit={2}
+    />
+  )
+  act(() => host.querySelector<HTMLButtonElement>('thead button')!.click())
+  expect([...host.querySelectorAll('tbody td')].map((cell) => cell.textContent)).toEqual(['CVE-2', 'CVE-10'])
+})
+
+it('windows long event lists and renders the last row on scroll', () => {
+  const data = Array.from({ length: 500 }, (_, index) => ({ id: String(index) }))
+  const props = { label: 'Events', columns: [{ accessorKey: 'id' }], getRowId: (row: { id: string }) => row.id }
+  render(<DataTable {...props} data={data} rowHeight={44} />)
+  const table = host.querySelector('table')!
+  const viewport = table.parentElement!.parentElement!
+  expect(table.getAttribute('aria-rowcount')).toBe('501')
+  expect(table.rows.length).toBeLessThan(50)
+  expect(table.querySelector('[data-row-id="0"]')).not.toBeNull()
+  expect(table.querySelector('[data-row-id="499"]')).toBeNull()
+  act(() => {
+    viewport.scrollTop = 44 * 490
+    viewport.dispatchEvent(new Event('scroll'))
+  })
+  expect(table.querySelector('[data-row-id="0"]')).toBeNull()
+  expect(table.querySelector('[data-row-id="499"]')?.getAttribute('aria-rowindex')).toBe('501')
+  render(<DataTable {...props} data={data.slice(0, 80)} rowHeight={44} />)
+  expect(table.querySelectorAll('tbody tr')).toHaveLength(80)
 })
 
 it('keeps the last disclosure state when an in-flight close is reversed', () => {

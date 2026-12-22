@@ -1,3 +1,5 @@
+import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
+import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -35,7 +37,7 @@ export function ScanBadges({ scan, onView }: { scan: VulnerabilityScanSummary; o
       type="button"
       title={t('ui.security.view')}
       onClick={onView}
-      className="inline-flex gap-1 rounded-lg text-xs font-medium tabular-nums hover:ring-2 hover:ring-ring/30"
+      className="inline-flex max-w-full cursor-pointer flex-wrap gap-1 rounded-lg text-xs font-medium tabular-nums"
     >
       {levels.map((level) =>
         level === 'unknown' && !scan.unknown_count ? null : (
@@ -58,75 +60,87 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
     queryKey: qk.securityReport(envId, scanId),
     queryFn: () => commands.getVulnerabilityScanDetail(envId, scanId),
   })
-  const rows = useMemo(
-    () => filterFindings(report.data?.findings ?? [], level, query, fixed),
-    [report.data, level, query, fixed]
-  )
+  // A report can contain multiple matches with the same package, target and CVE.
+  // Keep their original positions in this immutable scan when filtering or sorting.
+  const findings = report.data?.findings
+  const findingIds = useMemo(() => new Map(findings?.map((item, index) => [item, String(index)])), [findings])
+  const rows = useMemo(() => filterFindings(findings ?? [], level, query, fixed), [findings, level, query, fixed])
   const summary = report.data?.summary
-  const columns: ColumnDef<VulnerabilityFinding>[] = [
-    {
-      accessorKey: 'cve_id',
-      header: t('ui.security.id'),
-      meta: { width: '10.5rem' },
-      cell: ({ row }) => {
-        const finding = row.original
-        const url = advisoryUrl(finding)
-        return url ? (
-          <button
-            type="button"
-            title={url}
-            className="font-medium text-primary hover:underline"
-            onClick={() => void openUrl(url).catch(toastAppError)}
-          >
-            {finding.cve_id}
-          </button>
-        ) : (
-          finding.cve_id
-        )
+  const columns = useMemo<ColumnDef<VulnerabilityFinding>[]>(
+    () => [
+      {
+        id: 'severity',
+        header: t('ui.security.severity'),
+        ...compact('severity'),
+        enableHiding: false,
+        cell: ({ row }) => (
+          <ToneBadge tone={tones[row.original.severity]} dot>
+            {t(labels[row.original.severity])}
+          </ToneBadge>
+        ),
       },
-    },
-    {
-      accessorKey: 'package_name',
-      header: t('ui.security.package'),
-      meta: { width: '9rem' },
-      cell: ({ row }) => (
-        <span title={row.original.target ?? row.original.package_name}>{row.original.package_name}</span>
-      ),
-    },
-    {
-      accessorKey: 'installed_version',
-      header: t('ui.security.installed'),
-      meta: { width: '8rem' },
-      cell: ({ row }) => <span title={row.original.installed_version}>{row.original.installed_version}</span>,
-    },
-    {
-      accessorKey: 'fixed_version',
-      header: t('ui.security.fixed'),
-      meta: { width: '8rem' },
-      cell: ({ row }) => (
-        <span title={row.original.fixed_version ?? undefined}>{row.original.fixed_version || '—'}</span>
-      ),
-    },
-    {
-      accessorKey: 'severity',
-      header: t('ui.security.severity'),
-      meta: { width: '7.5rem' },
-      cell: ({ row }) => (
-        <ToneBadge tone={tones[row.original.severity]} dot>
-          {t(labels[row.original.severity])}
-        </ToneBadge>
-      ),
-    },
-    {
-      accessorKey: 'title',
-      header: t('ui.security.title'),
-      cell: ({ row }) => (
-        <span className="line-clamp-3 whitespace-normal" title={row.original.title ?? undefined}>
-          {row.original.title || '—'}
-        </span>
-      ),
-    },
-  ]
+      {
+        accessorKey: 'cve_id',
+        header: t('ui.security.id'),
+        ...compact('cve'),
+        enableHiding: false,
+        cell: ({ row }) => {
+          const finding = row.original
+          const url = advisoryUrl(finding)
+          return url ? (
+            <button
+              type="button"
+              title={url}
+              className="block max-w-full cursor-pointer truncate"
+              onClick={() => void openUrl(url).catch(toastAppError)}
+            >
+              {finding.cve_id}
+            </button>
+          ) : (
+            finding.cve_id
+          )
+        },
+      },
+      {
+        accessorKey: 'package_name',
+        header: t('ui.security.package'),
+        ...flex(144, 1),
+        enableHiding: false,
+        cell: ({ row }) => (
+          <TableText
+            value={row.original.package_name}
+            title={[row.original.package_name, row.original.target].filter(Boolean).join(' · ')}
+          />
+        ),
+      },
+      {
+        accessorKey: 'installed_version',
+        header: t('ui.security.installed'),
+        ...compact('version'),
+        cell: ({ row }) => <span title={row.original.installed_version}>{row.original.installed_version}</span>,
+      },
+      {
+        accessorKey: 'fixed_version',
+        header: t('ui.security.fixed'),
+        ...compact('version'),
+        cell: ({ row }) => (
+          <span title={row.original.fixed_version ?? undefined}>{row.original.fixed_version || '—'}</span>
+        ),
+      },
+      {
+        accessorKey: 'title',
+        ...flex(224, 3),
+        header: t('ui.security.title'),
+        cell: ({ row }) => (
+          <span className="line-clamp-3 whitespace-normal" title={row.original.title ?? undefined}>
+            {row.original.title || '—'}
+          </span>
+        ),
+      },
+    ],
+    [t]
+  )
+  const controls = useResourceTable('findings', columns)
   return (
     <Dialog
       open
@@ -182,13 +196,19 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
                 />
                 {t('ui.security.fixedOnly')}
               </label>
+              <div className="ml-auto">
+                <ColumnSettings {...controls} />
+              </div>
             </div>
             <div className="flex min-h-0 flex-col">
               <DataTable
-                columns={columns}
-                data={rows.slice(0, limit)}
+                label={t('ui.security.report')}
+                getRowId={(finding) => findingIds.get(finding)!}
+                {...controls}
+                rowLimit={limit}
+                data={rows}
                 className="flex-auto rounded-lg border"
-                tableClassName="min-w-[960px] text-xs"
+                tableClassName="text-xs"
                 empty={{ compact: true, illustration: 'search', title: t('ui.security.noMatches') }}
               />
               {rows.length > limit && (

@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/table'
 import type { GitStackEntry } from '@/types/app-bindings'
 
 interface ListProps {
@@ -43,14 +43,14 @@ export function RepositoryStackList({ entries, pendingId, ...props }: ListProps)
     <Table aria-label={t('ui.gitops.linked')} className="text-xs">
       <TableHeader>
         <TableRow className="bg-surface-subtle *:h-9 *:text-muted-foreground hover:bg-surface-subtle">
-          <TableHead className="w-[21%] min-w-40 pl-4">{t('ui.gitops.stack')}</TableHead>
-          <TableHead className="w-[28%] min-w-44">{t('ui.gitops.composePath')}</TableHead>
+          <TableHead className="w-[22%] min-w-44 pl-4">{t('ui.gitops.stack')}</TableHead>
+          <TableHead className="w-36 min-w-32">{t('ui.gitops.syncStatus')}</TableHead>
+          <TableHead className="w-28 min-w-24">{t('ui.gitops.lastSync')}</TableHead>
+          <TableHead className="w-26 min-w-24">{t('ui.gitops.schedule')}</TableHead>
           <TableHead className="w-[14%] min-w-28">{t('ui.gitops.branch')}</TableHead>
-          <TableHead className="min-w-20 @5xl:min-w-24">{t('ui.gitops.commit')}</TableHead>
-          <TableHead className="min-w-20 @5xl:min-w-28">{t('ui.gitops.schedule')}</TableHead>
-          <TableHead className="min-w-28 @5xl:min-w-32">{t('ui.gitops.syncStatus')}</TableHead>
-          <TableHead className="min-w-20 @5xl:min-w-28">{t('ui.gitops.lastSync')}</TableHead>
-          <TableHead className="sticky right-0 bg-surface-subtle pr-4 text-right @max-4xl:border-l">
+          <TableHead className="w-22 min-w-22">{t('ui.gitops.commit')}</TableHead>
+          <TableHead className="w-[24%] min-w-44">{t('ui.gitops.composePath')}</TableHead>
+          <TableHead pinned className="w-22 min-w-22 pr-4 text-right @max-4xl:border-l">
             {t('ui.common.actions')}
           </TableHead>
         </TableRow>
@@ -94,29 +94,12 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
         <Link
           href={environmentPath(envId, 'stacks', stack_id)}
           title={name}
-          className="group flex w-fit max-w-full items-center gap-2 text-sm font-medium hover:text-primary"
+          className="flex w-fit max-w-full items-center gap-2 text-sm"
         >
           <Layers3 className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate">{name}</span>
-          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/70 group-hover:text-primary" />
+          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/70" />
         </Link>
-      </TableCell>
-      <TableCell className="max-w-0">
-        <code className="block truncate text-muted-foreground select-text" title={compose_path}>
-          {compose_path}
-        </code>
-      </TableCell>
-      <TableCell className="max-w-0">
-        <div className="flex items-center gap-1.5 font-mono select-text" title={branch}>
-          <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{branch}</span>
-        </div>
-      </TableCell>
-      <TableCell className="font-mono select-text" title={last_commit_sha ?? undefined}>
-        {last_commit_sha?.slice(0, 8) ?? '—'}
-      </TableCell>
-      <TableCell className="text-muted-foreground">
-        {interval ? t('ui.gitops.minutes', { minutes: interval / 60 }) : t('ui.gitops.manual')}
       </TableCell>
       <TableCell>
         {syncing ? (
@@ -159,7 +142,24 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
           '—'
         )}
       </TableCell>
-      <TableCell className="py-2.5 pr-4 @max-5xl:sticky @max-5xl:right-0 @max-5xl:bg-card @max-4xl:border-l">
+      <TableCell className="text-muted-foreground">
+        {interval ? t('ui.gitops.minutes', { minutes: interval / 60 }) : t('ui.gitops.manual')}
+      </TableCell>
+      <TableCell className="max-w-0">
+        <div className="flex items-center gap-1.5 font-mono select-text" title={branch}>
+          <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{branch}</span>
+        </div>
+      </TableCell>
+      <TableCell className="font-mono select-text" title={last_commit_sha ?? undefined}>
+        {last_commit_sha?.slice(0, 8) ?? '—'}
+      </TableCell>
+      <TableCell className="max-w-0">
+        <code className="block truncate text-muted-foreground select-text" title={compose_path}>
+          {compose_path}
+        </code>
+      </TableCell>
+      <TableCell pinned className="py-2.5 pr-4 @max-4xl:border-l">
         <div className="flex items-center justify-end gap-1">
           <Button
             variant="ghost"

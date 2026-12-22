@@ -1,3 +1,6 @@
+import { ColumnSettings } from '@/shared/components/data-table'
+import { useImageTable } from '@/features/images/ui/use-image-table'
+import { ImageTable } from '@/features/images/ui/image-table'
 import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
@@ -10,13 +13,11 @@ import { imageRefLabel, listSelectableImageRefs } from '@/shared/lib/docker-imag
 import { ImageTagDialog } from '@/features/images/ui/image-tag-dialog'
 import RunContainerDialog from '@/features/containers/ui/run-container/run-container-dialog'
 import { useImageUpdates, hasUpdate } from '@/features/images/api/use-image-updates'
-import { imageUpdateKey, updateBadges } from '@/features/images/lib/image-updates'
 import { pullImage } from '@/features/images/lib/pull-image-stream'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
 import { useReports } from '@/features/security/ui/use-reports'
-import { ScanBadges } from '@/features/security/ui/report-dialog'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
 import ImageExportDialog from '@/features/images/ui/image-export-dialog'
 import ImageImportDialog from '@/features/images/ui/image-import-dialog'
@@ -28,15 +29,12 @@ import { Checkbox } from '@/shared/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 import {
   ConfirmDialog,
-  DataTable,
   PageShell,
   PageToolbar,
   ToolbarButton,
   PageContent,
   ToolbarSearch,
   RefreshButton,
-  ToneBadge,
-  type ColumnDef,
 } from '@/shared/components'
 import {
   useExportImage,
@@ -47,16 +45,14 @@ import {
   useRemoveImage,
 } from '@/features/images/api/use-images'
 import { ImageActionsMenu } from '@/features/images/ui/image-actions-menu'
-import { useLocation } from 'wouter'
-import { containerSearchPath } from '@/shared/lib/workspace-nav'
 
 interface ImagePanelProps {
   envId: string
 }
 
 export default function ImagePanel({ envId }: ImagePanelProps) {
+  const controls = useImageTable(envId)
   const { t } = useTranslation()
-  const [, navigate] = useLocation()
   const { data: images = [], isPending, isFetching, error, refetch } = useImages(envId)
   const { history, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId)
   const latest = useMemo(() => {
@@ -112,8 +108,8 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const [cleanupTarget, setCleanupTarget] = useState<'dangling' | 'unused' | 'builder' | null>(null)
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return images
-    const q = search.toLowerCase()
+    const q = search.trim().toLowerCase()
+    if (!q) return images
     return images.filter(
       (img) =>
         img.repository.toLowerCase().includes(q) ||
@@ -121,153 +117,6 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         img.id.toLowerCase().includes(q)
     )
   }, [images, search])
-
-  const columns: ColumnDef<Image>[] = useMemo(
-    () => [
-      {
-        id: 'repository',
-        header: t('ui.images.colRepository'),
-        cell: ({ row }) => (
-          <span className="font-medium text-foreground" title={row.original.repository}>
-            {row.original.repository}
-          </span>
-        ),
-      },
-      {
-        id: 'security',
-        meta: { width: '15rem' },
-        header: 'CVE',
-        cell: ({ row }) => {
-          const scan = latest.get(row.original.id)
-          return scan ? <ScanBadges scan={scan} onView={() => view(scan.id)} /> : '—'
-        },
-      },
-      {
-        id: 'updates',
-        header: t('ui.images.updates'),
-        cell: ({ row }) => {
-          const result = updates?.get(imageUpdateKey(imageRefLabel(row.original)))
-          if (!result) return '—'
-          const badge = updateBadges[result.status]
-          return (
-            <span
-              title={
-                result.error
-                  ? t(`backend.errors.${result.error}.message`, { defaultValue: result.error })
-                  : result.checked_at
-              }
-            >
-              <ToneBadge tone={badge.tone}>{t(badge.label)}</ToneBadge>
-            </span>
-          )
-        },
-      },
-      {
-        id: 'id',
-        header: 'ID',
-        cell: ({ row }) => row.original.id.replace('sha256:', '').slice(0, 12),
-      },
-      {
-        id: 'tag',
-        header: t('ui.images.colTags'),
-        cell: ({ row }) =>
-          row.original.tag === '<none>' ? (
-            <span className="font-mono text-xs text-muted-foreground">{t('ui.images.noTags')}</span>
-          ) : (
-            <span className="block truncate font-mono text-xs text-foreground" title={row.original.tag}>
-              {row.original.tag}
-            </span>
-          ),
-      },
-      {
-        id: 'used_by',
-        header: 'Used by',
-        cell: ({ row }) => {
-          const n = row.original.used_by_count
-          if (n <= 0) return 'Unused'
-          const img = row.original
-          const label = `${n} Container${n === 1 ? '' : 's'}`
-          const query = img.tag !== '<none>' ? `${img.repository}:${img.tag}` : img.repository
-          return (
-            <button
-              type="button"
-              className="text-primary underline-offset-2 hover:underline"
-              onClick={() => {
-                navigate(containerSearchPath(envId, query))
-              }}
-            >
-              {label}
-            </button>
-          )
-        },
-      },
-      { id: 'size', header: t('ui.images.colSize'), cell: ({ row }) => row.original.size },
-      {
-        id: 'created',
-        header: t('ui.common.created'),
-        cell: ({ row }) => <span title={row.original.created_at || undefined}>{row.original.created_ago}</span>,
-      },
-      {
-        id: 'actions',
-        header: t('ui.common.actions'),
-        meta: { width: '3rem' },
-        cell: ({ row }) => {
-          const img = row.original
-          return (
-            <ImageActionsMenu
-              image={img}
-              onScan={() => runScan(imageRefLabel(img))}
-              onReport={() => choose(imageRefLabel(img))}
-              onRun={() => setRunTarget(imageRefLabel(img))}
-              onTag={() => setTagTarget(img)}
-              onPush={() => setPushTarget(imageRefLabel(img))}
-              onPull={hasUpdate(updates, imageRefLabel(img)) ? () => pull(imageRefLabel(img)) : undefined}
-              busy={
-                uploading ||
-                scanning ||
-                check.isPending ||
-                push.isPending ||
-                pulling ||
-                removeImage.isPending ||
-                exportImage.isPending ||
-                pruneDanglingImages.isPending ||
-                pruneUnusedImages.isPending ||
-                pruneBuilderCache.isPending
-              }
-              onExport={() => setExportTarget(img)}
-              onLayers={() => setLayersTarget(img)}
-              onInspect={() => setInspectTarget(img)}
-              onRemove={() => {
-                setRemoveForce(false)
-                setRemoveTarget(img)
-              }}
-            />
-          )
-        },
-      },
-    ],
-    [
-      t,
-      envId,
-      navigate,
-      latest,
-      view,
-      choose,
-      runScan,
-      uploading,
-      scanning,
-      updates,
-      pull,
-      pulling,
-      push.isPending,
-      check.isPending,
-      exportImage.isPending,
-      pruneBuilderCache.isPending,
-      pruneDanglingImages.isPending,
-      pruneUnusedImages.isPending,
-      removeImage.isPending,
-    ]
-  )
 
   const cleanupDialog = cleanupTarget
     ? {
@@ -357,6 +206,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <ColumnSettings {...controls} />
             <RefreshButton busy={isFetching} onClick={() => void refetch()} />
           </>
         }
@@ -364,13 +214,44 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         <ToolbarSearch placeholder={t('ui.pageSearch.images')} value={search} onChange={setSearch} />
       </PageToolbar>
       <PageContent bleed>
-        <DataTable<Image>
-          tableClassName="min-w-[1100px]"
-          columns={columns}
+        <ImageTable
+          controls={controls}
           data={filtered}
-          getRowId={(img) => imageRefLabel(img)}
           loading={isPending}
           error={error}
+          latest={latest}
+          view={view}
+          updates={updates}
+          renderActions={(img) => (
+            <ImageActionsMenu
+              image={img}
+              onScan={() => runScan(imageRefLabel(img))}
+              onReport={() => choose(imageRefLabel(img))}
+              onRun={() => setRunTarget(imageRefLabel(img))}
+              onTag={() => setTagTarget(img)}
+              onPush={() => setPushTarget(imageRefLabel(img))}
+              onPull={hasUpdate(updates, imageRefLabel(img)) ? () => pull(imageRefLabel(img)) : undefined}
+              busy={
+                uploading ||
+                scanning ||
+                check.isPending ||
+                push.isPending ||
+                pulling ||
+                removeImage.isPending ||
+                exportImage.isPending ||
+                pruneDanglingImages.isPending ||
+                pruneUnusedImages.isPending ||
+                pruneBuilderCache.isPending
+              }
+              onExport={() => setExportTarget(img)}
+              onLayers={() => setLayersTarget(img)}
+              onInspect={() => setInspectTarget(img)}
+              onRemove={() => {
+                setRemoveForce(false)
+                setRemoveTarget(img)
+              }}
+            />
+          )}
           empty={
             filtering
               ? { illustration: 'search', title: t('ui.images.noMatch', { query: search }) }

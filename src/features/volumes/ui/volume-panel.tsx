@@ -1,3 +1,6 @@
+import { actions, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
+import { useResourceTable } from '@/features/resources/model/use-resource-table'
+import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
 import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
@@ -50,8 +53,8 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   const [cleanupOpen, setCleanupOpen] = useState(false)
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return volumes
-    const q = search.toLowerCase()
+    const q = search.trim().toLowerCase()
+    if (!q) return volumes
     return volumes.filter(
       (v) =>
         v.name.toLowerCase().includes(q) ||
@@ -66,44 +69,24 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   const columns: ColumnDef<Volume>[] = useMemo(
     () => [
       {
-        id: 'name',
+        accessorKey: 'name',
+        ...flex(200, 3),
+        enableHiding: false,
         header: t('ui.common.name'),
-        meta: { width: '16rem' },
-        cell: ({ row }) => (
-          <span className="font-medium text-foreground" title={row.original.name}>
-            {row.original.name}
-          </span>
-        ),
+        cell: ({ row }) => <TableText value={row.original.name} className="font-medium text-foreground" />,
       },
       {
-        id: 'driver',
-        header: 'Driver',
-        meta: { width: '6rem' },
-        cell: ({ row }) => row.original.driver || '-',
-      },
-      {
-        id: 'scope',
-        header: 'Scope',
-        meta: { width: '6rem' },
-        cell: ({ row }) => row.original.scope || '-',
-      },
-      {
-        id: 'stack',
-        header: 'Stack',
-        meta: { width: '10rem' },
-        cell: ({ row }) => row.original.stack || '-',
-      },
-      {
-        id: 'used_by',
-        header: 'Used by',
-        meta: { width: '10rem' },
+        accessorKey: 'used_by',
+        ...flex(120, 2, 360),
+        header: t('ui.table.usedBy'),
         cell: ({ row }) => {
           const v = row.original
           if (!v.used_by) return <span>-</span>
           return (
             <button
               type="button"
-              className="text-primary underline-offset-2 hover:underline"
+              className="block w-full cursor-pointer truncate text-left"
+              title={v.used_by}
               onClick={() => {
                 navigate(containerSearchPath(envId, v.name))
               }}
@@ -114,24 +97,27 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         },
       },
       {
-        id: 'mountpoint',
-        header: 'Mountpoint',
-        cell: ({ row }) => <span title={row.original.mountpoint}>{row.original.mountpoint || '-'}</span>,
+        accessorKey: 'stack',
+        ...flex(104, 1, 260),
+        header: t('ui.table.stack'),
+        cell: ({ row }) => <TableText value={row.original.stack || '-'} />,
       },
       {
-        id: 'created',
-        header: t('ui.common.created'),
-        meta: { width: '12rem' },
-        cell: ({ row }) => <span title={row.original.created_at || undefined}>{row.original.created_ago}</span>,
+        accessorKey: 'mountpoint',
+        ...flex(184, 4),
+        header: t('ui.table.mountpoint'),
+        cell: ({ row }) => <TableText value={row.original.mountpoint || '-'} />,
       },
+      ...driverColumns<Volume>(t),
+      createdColumn<Volume>(t),
       {
         id: 'actions',
+        ...actions(5),
         header: t('ui.common.actions'),
-        meta: { width: '10rem' },
         cell: ({ row }) => {
           const v = row.original
           return (
-            <div className="flex items-center">
+            <div className="flex items-center justify-center">
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -142,7 +128,14 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                 <FolderOpen />
               </Button>
               <VolumeTransfers compact envId={envId} name={v.name} />
-              <Button type="button" variant="ghost" size="icon-sm" title="Inspect" onClick={() => setInspectTarget(v)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title={t('ui.workbench.inspect')}
+                aria-label={t('ui.workbench.inspect')}
+                onClick={() => setInspectTarget(v)}
+              >
                 <ScanSearch />
               </Button>
               <Button
@@ -150,6 +143,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                 variant="ghost"
                 size="icon-sm"
                 title={t('ui.common.delete')}
+                aria-label={t('ui.common.delete')}
                 onClick={() => setRemoveTarget(v)}
                 className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
               >
@@ -163,6 +157,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
     [t, envId, navigate]
   )
 
+  const controls = useResourceTable('volumes', columns)
   const filtering = Boolean(search.trim())
   const showEmptyAction = !filtering && !volumes.length && !isPending && !error
   const createButton = (
@@ -184,6 +179,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               label={t('ui.volumes.pruneTitle')}
               onClick={() => setCleanupOpen(true)}
             />
+            <ColumnSettings {...controls} />
             <RefreshButton busy={isFetching} onClick={() => void refetch()} />
           </>
         }
@@ -192,8 +188,9 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
       </PageToolbar>
       <PageContent bleed>
         <DataTable<Volume>
-          tableClassName="min-w-[1160px]"
-          columns={columns}
+          label={t('ui.workspace.tabVolumes')}
+          pinning={{ right: ['actions'] }}
+          {...controls}
           data={filtered}
           getRowId={(v) => v.name}
           loading={isPending}

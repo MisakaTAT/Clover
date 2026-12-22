@@ -1,3 +1,4 @@
+import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow, TableText } from '@/shared/components/table'
 import { LoadingState, FilterSelect } from '@/shared/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -94,47 +95,53 @@ export default function NetworkDetailDialog({
                 {t('ui.networks.force')}
               </label>
             </div>
-            <div className="max-h-64 overflow-auto rounded-lg border">
-              <table className="w-full text-left text-xs whitespace-nowrap select-text [&_td]:p-2 [&_th]:p-2">
-                <thead className="sticky top-0 bg-muted text-muted-foreground">
-                  <tr>
-                    <th>{t('ui.common.name')}</th>
-                    <th>IPv4</th>
-                    <th>IPv6</th>
-                    <th>MAC</th>
-                    <th>{t('ui.common.actions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {n.containers.map((c) => (
-                    <tr key={c.id}>
-                      <td title={c.id}>{c.name || c.id.slice(0, 12)}</td>
-                      <td>{c.ipv4_address || '—'}</td>
-                      <td>{c.ipv6_address || '—'}</td>
-                      <td>{c.mac_address || '—'}</td>
-                      <td>
-                        <Button
-                          size="xs"
-                          variant="destructive"
-                          disabled={change.isPending}
-                          onClick={() => change.mutate({ disconnect: { container_id: c.id, force } })}
-                        >
-                          <Unplug />
-                          {t('ui.networks.disconnect')}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!n.containers.length && (
-                    <tr>
-                      <td colSpan={5} className="text-center text-muted-foreground">
-                        {t('ui.common.none')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <Table
+              aria-label={t('ui.networks.connected')}
+              containerClassName="max-h-64 min-w-0 overflow-auto rounded-lg border"
+              className="text-xs select-text"
+            >
+              <TableHeader className="sticky top-0 z-10 bg-surface-subtle">
+                <TableRow>
+                  <TableHead className="min-w-40">{t('ui.common.name')}</TableHead>
+                  <TableHead className="w-36">IPv4</TableHead>
+                  <TableHead className="w-32">IPv6</TableHead>
+                  <TableHead className="w-36">MAC</TableHead>
+                  <TableHead pinned className="w-24">
+                    {t('ui.common.actions')}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {n.containers.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="max-w-0">
+                      <TableText value={c.name || c.id.slice(0, 12)} title={c.name ? `${c.name} · ${c.id}` : c.id} />
+                    </TableCell>
+                    <TableCell>{c.ipv4_address || '—'}</TableCell>
+                    <TableCell>{c.ipv6_address || '—'}</TableCell>
+                    <TableCell>{c.mac_address || '—'}</TableCell>
+                    <TableCell pinned>
+                      <Button
+                        size="xs"
+                        variant="destructive"
+                        disabled={change.isPending}
+                        onClick={() => change.mutate({ disconnect: { container_id: c.id, force } })}
+                      >
+                        <Unplug />
+                        {t('ui.networks.disconnect')}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {!n.containers.length && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-muted-foreground">
+                      {t('ui.common.none')}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
             <form
               className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-3"
               onSubmit={(e) => {

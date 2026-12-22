@@ -1,0 +1,6 @@
+export { DataTable } from '@/shared/components/data-table/data-table'
+export { ColumnSettings } from '@/shared/components/data-table/column-settings'
+export { TableText } from '@/shared/components/table'
+export { actions, compact, content, fixed, flex } from '@/shared/components/data-table/column-presets'
+export type { ColumnDef } from '@tanstack/react-table'
+export type { TableControls } from '@/shared/components/data-table/preferences'

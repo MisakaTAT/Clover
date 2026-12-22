@@ -901,6 +901,20 @@
     }
   },
   "ui": {
+    "table": {
+      "columns": "显示列",
+      "reset": "恢复默认布局",
+      "resize": "调整「{{column}}」列宽",
+      "resizeHint": "拖动调整列宽，双击适应内容",
+      "driver": "驱动",
+      "scope": "作用域",
+      "stack": "应用栈",
+      "usedBy": "使用方",
+      "unused": "未使用",
+      "mountpoint": "挂载路径",
+      "containers_one": "{{count}} 个容器",
+      "containers_other": "{{count}} 个容器"
+    },
     "security": {
       "latestReports": "各镜像最近一次已完成报告的漏洞总数",
       "saved": "已保存 Safe-Pull 策略",

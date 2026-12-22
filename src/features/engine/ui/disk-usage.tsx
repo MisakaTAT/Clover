@@ -1,3 +1,4 @@
+import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { DialogPresence } from '@/shared/ui/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -93,49 +94,52 @@ export function DiskUsage({
           )
         })}
       </div>
-      <div className="overflow-auto">
-        <table className="w-full text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums [&_td]:py-2 [&_td]:pl-3 [&_td:first-child]:pl-0 [&_th]:pb-2 [&_th]:font-medium">
-          <thead className="text-muted-foreground">
-            <tr>
-              <th className="text-left">{t('ui.nav.resources')}</th>
-              <th>{t('ui.dashboard.count')}</th>
-              <th>{t('ui.images.colSize')}</th>
-              <th>{t('ui.dashboard.reclaimable')}</th>
-              <th>{t('ui.common.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {categories.map((category) => {
-              const { key, label, color, title } = category
-              const c = usage[key]
-              return (
-                <tr key={key} className="border-t border-border/70 hover:bg-muted/30">
-                  <td className="text-left font-medium text-foreground">
-                    <span className={'mr-2 inline-block size-2 rounded-full ' + color} />
-                    {t(label)}
-                  </td>
-                  <td>{c.count}</td>
-                  <td>{formatBytes(c.size_bytes)}</td>
-                  <td>{formatBytes(c.reclaimable_bytes)}</td>
-                  <td>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      title={t(title)}
-                      aria-label={t(title)}
-                      disabled={prune.isPending || !c.count}
-                      onClick={() => setTarget(category)}
-                    >
-                      <Eraser />
-                      {t('ui.dashboard.clean')}
-                    </Button>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        aria-label={t('ui.dashboard.usage')}
+        className="text-right text-xs text-muted-foreground tabular-nums [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0"
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead className="min-w-28 text-left">{t('ui.nav.resources')}</TableHead>
+            <TableHead className="w-[20%] min-w-22 text-right">{t('ui.images.colSize')}</TableHead>
+            <TableHead className="w-[22%] min-w-26 text-right">{t('ui.dashboard.reclaimable')}</TableHead>
+            <TableHead className="w-[14%] min-w-16 text-right">{t('ui.dashboard.count')}</TableHead>
+            <TableHead pinned className="w-22 min-w-20 bg-card text-right">
+              {t('ui.common.actions')}
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {categories.map((category) => {
+            const { key, label, color, title } = category
+            const c = usage[key]
+            return (
+              <TableRow key={key} className="border-border/70">
+                <TableCell className="text-left font-medium text-foreground">
+                  <span className={'mr-2 inline-block size-2 rounded-full ' + color} />
+                  {t(label)}
+                </TableCell>
+                <TableCell>{formatBytes(c.size_bytes)}</TableCell>
+                <TableCell>{formatBytes(c.reclaimable_bytes)}</TableCell>
+                <TableCell>{c.count}</TableCell>
+                <TableCell pinned className="text-right">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    title={t(title)}
+                    aria-label={t(title)}
+                    disabled={prune.isPending || !c.count}
+                    onClick={() => setTarget(category)}
+                  >
+                    <Eraser />
+                    {t('ui.dashboard.clean')}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
       <DialogPresence>
         {target && (
           <ConfirmDialog

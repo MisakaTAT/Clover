@@ -1,3 +1,4 @@
+import { AppSettingsProvider } from '@/app/settings-provider'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -23,6 +24,7 @@ const flush = async () =>
   })
 it('saves policy settings, loads a report on demand and filters findings', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   const node = document.createElement('div')
   document.body.append(node)
   const root = createRoot(node)
@@ -81,7 +83,9 @@ it('saves policy settings, loads a report on demand and filters findings', async
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <SecurityPage envId="dev" />
+          <AppSettingsProvider>
+            <SecurityPage envId="dev" />
+          </AppSettingsProvider>
         </QueryClientProvider>
       )
     )

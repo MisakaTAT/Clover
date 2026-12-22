@@ -23,7 +23,7 @@ import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableText } from '@/shared/components/table'
 import { ScanBadges } from '@/features/security/ui/report-dialog'
 import { useReports } from '@/features/security/ui/use-reports'
 
@@ -252,37 +252,37 @@ export function SecurityPage({ envId }: { envId: string }) {
         <section className="space-y-3">
           <h2 className="font-semibold">{t('ui.security.history')}</h2>
           <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <Table>
-              <TableHeader className="bg-muted/50 text-xs">
+            <Table aria-label={t('ui.security.history')}>
+              <TableHeader className="bg-surface-subtle text-xs">
                 <TableRow>
-                  <TableHead>{t('ui.security.image')}</TableHead>
-                  <TableHead>{t('ui.security.scanner')}</TableHead>
-                  <TableHead>CVE</TableHead>
-                  <TableHead>{t('ui.security.time')}</TableHead>
-                  <TableHead>{t('ui.common.actions')}</TableHead>
+                  <TableHead className="min-w-52">{t('ui.security.image')}</TableHead>
+                  <TableHead className="w-60 min-w-44">CVE</TableHead>
+                  <TableHead className="w-28">{t('ui.security.scanner')}</TableHead>
+                  <TableHead className="w-48">{t('ui.security.time')}</TableHead>
+                  <TableHead pinned className="w-px">
+                    {t('ui.common.actions')}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {reports?.map((scan) => (
                   <TableRow key={scan.id} className="tabular-nums">
-                    <TableCell>
-                      <div title={scan.image_ref} className="max-w-72 truncate font-medium">
-                        {scan.image_ref}
-                      </div>
+                    <TableCell className="max-w-0">
+                      <TableText value={scan.image_ref} className="font-medium" />
                       <div className="font-mono text-xs text-muted-foreground" title={scan.image_digest ?? undefined}>
                         {scan.image_digest?.replace('sha256:', '').slice(0, 12)}
                       </div>
                     </TableCell>
-                    <TableCell className="capitalize">{scan.scanner}</TableCell>
-                    <TableCell>
+                    <TableCell className="max-w-0">
                       {scan.status === 'completed' ? (
                         <ScanBadges scan={scan} onView={() => view(scan.id)} />
                       ) : (
-                        scan.error_detail || scan.status
+                        <TableText value={scan.error_detail || scan.status} />
                       )}
                     </TableCell>
+                    <TableCell className="capitalize">{scan.scanner}</TableCell>
                     <TableCell>{new Date(scan.scanned_at).toLocaleString()}</TableCell>
-                    <TableCell>
+                    <TableCell pinned>
                       <Button variant="outline" size="sm" onClick={() => view(scan.id)}>
                         {t('ui.security.view')}
                       </Button>

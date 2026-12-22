@@ -2,6 +2,7 @@ src-tauri/target/
 src-tauri/gen/
 target
 Cargo.lock
+src/shared/ui/
 src/types/app-bindings.ts
 node_modules/
 coverage/

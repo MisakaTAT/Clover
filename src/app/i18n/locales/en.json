@@ -901,6 +901,20 @@
     }
   },
   "ui": {
+    "table": {
+      "columns": "Show columns",
+      "reset": "Reset table layout",
+      "resize": "Resize {{column}} column",
+      "resizeHint": "Drag to resize, double-click to fit content",
+      "driver": "Driver",
+      "scope": "Scope",
+      "stack": "Stack",
+      "usedBy": "Used by",
+      "unused": "Unused",
+      "mountpoint": "Mount point",
+      "containers_one": "{{count}} container",
+      "containers_other": "{{count}} containers"
+    },
     "security": {
       "latestReports": "Findings from the latest completed report per image",
       "saved": "Safe-Pull policy saved",

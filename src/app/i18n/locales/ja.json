@@ -901,6 +901,20 @@
     }
   },
   "ui": {
+    "table": {
+      "columns": "表示する列",
+      "reset": "既定のレイアウトに戻す",
+      "resize": "「{{column}}」の列幅を調整",
+      "resizeHint": "ドラッグで列幅を変更、ダブルクリックで内容に合わせる",
+      "driver": "ドライバー",
+      "scope": "スコープ",
+      "stack": "スタック",
+      "usedBy": "使用先",
+      "unused": "未使用",
+      "mountpoint": "マウント先",
+      "containers_one": "{{count}} コンテナ",
+      "containers_other": "{{count}} コンテナ"
+    },
     "security": {
       "latestReports": "イメージごとの最新の完了済みレポートに基づく検出件数",
       "saved": "Safe-Pull ポリシーを保存しました",

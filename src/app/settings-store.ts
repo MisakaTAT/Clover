@@ -1,3 +1,4 @@
+import { tablePreferences, type TablePreferences } from '@/shared/components/data-table/preferences'
 import { createContext, useContext } from 'react'
 import i18n, { isSupportedLanguage, type LanguageSetting } from '@/app/i18n'
 import { DEFAULT_APPSTORE_SOURCES } from '@/shared/lib/appstore-settings'
@@ -11,6 +12,7 @@ export type TerminalCursorStyle = 'block' | 'underline' | 'bar'
 export type TerminalThemeName = (typeof XTERM_THEME_NAMES)[number]
 
 interface AppSettings {
+  tables: Record<string, TablePreferences>
   language: LanguageSetting
   hotkeys: {
     commandPalette: string | null
@@ -40,6 +42,7 @@ interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  tables: {},
   language: 'system',
   hotkeys: {
     commandPalette: 'Mod+K',
@@ -65,6 +68,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 export interface AppSettingsContextValue {
   settings: AppSettings
+  updateTableSettings: (key: string, value: TablePreferences | undefined) => void
   updateLanguage: (language: LanguageSetting) => void
   updateHotkeySettings: (patch: Partial<AppSettings['hotkeys']>) => void
   updateAppStoreSettings: (next: AppSettings['appstore']) => void
@@ -127,6 +131,7 @@ export function normalizeSettings(input: unknown): AppSettings {
   if (!input || typeof input !== 'object') return DEFAULT_SETTINGS
 
   const raw = input as {
+    tables?: unknown
     language?: unknown
     hotkeys?: {
       commandPalette?: unknown
@@ -158,6 +163,7 @@ export function normalizeSettings(input: unknown): AppSettings {
       : DEFAULT_SETTINGS.terminal.cursorStyle
 
   return {
+    tables: tablePreferences.parse(raw.tables),
     language: normalizeLanguage(raw.language),
     hotkeys: {
       commandPalette: normalizeHotkey(raw.hotkeys?.commandPalette) ?? DEFAULT_SETTINGS.hotkeys.commandPalette,

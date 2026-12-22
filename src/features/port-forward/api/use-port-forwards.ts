@@ -1,9 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { commands, events } from '@/types/app-bindings'
+import { events, commands, type ForwardSpeed, type ForwardAction } from '@/types/app-bindings'
 import i18n from '@/app/i18n'
 import { qk } from '@/shared/api/query-keys'
-import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
 export function usePortForwards(enabled = true) {
@@ -12,11 +11,11 @@ export function usePortForwards(enabled = true) {
     queryFn: () => commands.listPortForwardsAll(),
     enabled,
     refetchOnMount: true,
-    placeholderData: [],
+    retry: false,
   })
 }
 
-export function localizeAddressName(name: string) {
+function localizeAddressName(name: string) {
   return name === 'port_forward.all_interfaces' ? i18n.t('backend.port_forward.all_interfaces') : name
 }
 
@@ -37,96 +36,85 @@ export function useLocalAddresses(enabled = true) {
   })
 }
 
-export function useCreatePortForwardRule() {
-  return useInvalidatingMutation({
-    mutationFn: (args: Parameters<typeof commands.createPortForwardRule>) => commands.createPortForwardRule(...args),
-    invalidate: [qk.portForwards()],
-    onSuccess: (created) => {
-      toast.success(i18n.t('ui.portForward.created', { port: String(created.local_port) }))
-    },
+export function useForwardTargets(env: string, container: string) {
+  return useQuery({
+    queryKey: qk.forwardTargets(env, container),
+    queryFn: () => commands.forwardTargets(env, container),
+    enabled: !!env && !!container,
+    staleTime: 0,
+    retry: false,
   })
 }
 
-export function usePortForwardPolling(enabled: boolean) {
-  const qc = useQueryClient()
-  const enabledRef = useRef(enabled)
-  enabledRef.current = enabled
+export function useSaveForward() {
+  return useInvalidatingMutation({
+    mutationFn: (args: Parameters<typeof commands.savePortForward>) => commands.savePortForward(...args),
+    invalidate: [qk.portForwards(), qk.activity()],
+  })
+}
 
+export function useForwardAction() {
+  return useInvalidatingMutation({
+    mutationFn: ({ ids, action }: { ids: string[]; action: ForwardAction }) =>
+      commands.applyPortForwardAction(ids, action),
+    invalidate: [qk.portForwards(), qk.activity()],
+  })
+}
+
+// Subscribe once for the layout. Refetch after registration so that a change
+// between the initial read and the asynchronous listeners cannot be lost.
+export function useForwardEvents() {
+  const client = useQueryClient()
   useEffect(() => {
-    const unlistenPromise = events.portForwardSnapshot.listen(({ payload }) => {
-      if (!enabledRef.current || document.hidden) return
-      qc.setQueryData(qk.portForwards(), payload.forwards)
-    })
+    let closed = false
+    let timer: ReturnType<typeof setTimeout>
+    let fallback: ReturnType<typeof setInterval> | undefined
+    const filters = { queryKey: qk.portForwards() }
     const refresh = () => {
-      if (enabledRef.current && !document.hidden) void qc.invalidateQueries({ queryKey: qk.portForwards() })
+      if (closed || document.hidden) return
+      clearTimeout(timer)
+      timer = setTimeout(async () => {
+        await client.cancelQueries(filters)
+        if (!closed) void client.invalidateQueries(filters)
+      }, 40)
     }
+    const subscriptions = [events.forwardRulesChanged.listen(refresh), events.forwardStatusChanged.listen(refresh)]
+    void Promise.allSettled(subscriptions).then((results) => {
+      if (closed) return
+      if (results.some((r) => r.status === 'rejected')) fallback = setInterval(refresh, 5000)
+      refresh()
+    })
     document.addEventListener('visibilitychange', refresh)
     return () => {
+      closed = true
+      clearTimeout(timer)
+      clearInterval(fallback)
       document.removeEventListener('visibilitychange', refresh)
-      void unlistenPromise.then((unlisten) => unlisten())
+      for (const pending of subscriptions)
+        void pending.then(
+          (unlisten) => unlisten(),
+          () => {}
+        )
     }
-  }, [qc])
+  }, [client])
 }
 
-export function useSetPortForwardEnabled() {
-  return useInvalidatingMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => commands.setPortForwardEnabled(id, enabled),
-    invalidate: [qk.portForwards()],
-    onSuccess: (_r, { enabled }) => {
-      toast.success(i18n.t(enabled ? 'ui.portForward.enabled' : 'ui.portForward.disabled'))
-    },
-  })
-}
-
-export function useRetryPortForward() {
-  return useInvalidatingMutation({
-    mutationFn: (id: string) => commands.startPortForward(id),
-    invalidate: [qk.portForwards()],
-    onSuccess: () => {
-      toast.success(i18n.t('ui.portForward.retried'))
-    },
-  })
-}
-
-export function useSetPortForwardsEnabled() {
-  return useInvalidatingMutation({
-    mutationFn: ({ ids, enabled }: { ids: string[]; enabled: boolean }) =>
-      commands.setPortForwardsEnabled(ids, enabled),
-    invalidate: [qk.portForwards()],
-    onSuccess: (_r, { ids, enabled }) => {
-      toast.success(
-        i18n.t(enabled ? 'ui.portForward.enabledMany' : 'ui.portForward.disabledMany', { count: ids.length })
-      )
-    },
-  })
-}
-
-export function useDeletePortForward() {
-  return useInvalidatingMutation({
-    mutationFn: (id: string) => commands.deletePortForward(id),
-    invalidate: [qk.portForwards()],
-    onSuccess: () => {
-      toast.success(i18n.t('ui.portForward.deleted'))
-    },
-  })
-}
-
-export function useStartAllPortForwards() {
-  return useInvalidatingMutation({
-    mutationFn: () => commands.startAllEnabledGlobal(),
-    invalidate: [qk.portForwards()],
-    onSuccess: () => {
-      toast.success(i18n.t('ui.portForward.startedAll'))
-    },
-  })
-}
-
-export function useStopAllPortForwards() {
-  return useInvalidatingMutation({
-    mutationFn: () => commands.stopAllGlobal(),
-    invalidate: [qk.portForwards()],
-    onSuccess: () => {
-      toast.success(i18n.t('ui.portForward.stoppedAll'))
-    },
-  })
+export function useForwardTraffic() {
+  const [speeds, setSpeeds] = useState(new Map<string, ForwardSpeed>())
+  useEffect(() => {
+    let closed = false
+    const subscription = events.forwardTraffic
+      .listen(({ payload }) => {
+        if (!closed && !document.hidden) setSpeeds(new Map(payload.samples.map((sample) => [sample.id, sample])))
+      })
+      .catch(() => undefined)
+    const clear = () => setSpeeds(new Map())
+    document.addEventListener('visibilitychange', clear)
+    return () => {
+      closed = true
+      document.removeEventListener('visibilitychange', clear)
+      void subscription.then((unlisten) => unlisten?.())
+    }
+  }, [])
+  return speeds
 }

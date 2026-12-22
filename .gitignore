@@ -27,3 +27,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local databases and key material
+/data/
+
+.pnpm-store/

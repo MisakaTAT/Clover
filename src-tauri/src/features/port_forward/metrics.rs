@@ -1,0 +1,363 @@
+use std::collections::BTreeSet;
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+use crate::AppState;
+use network_interface::{NetworkInterface, NetworkInterfaceConfig};
+use tokio::time::MissedTickBehavior;
+
+use super::types::{ForwardSpeed, ForwardStatus};
+use crate::config::timeouts::PORT_FORWARD_SPEED_TICK;
+use crate::error::{AppError, AppResult};
+use crate::events::{ForwardStatusChanged, ForwardTraffic};
+use crate::features::port_forward::types::{LocalAddress, PortForward, PortForwardRule};
+use crate::runtime::{PortForwardRuntimeState, lock_write};
+
+const SPEED_EMA_ALPHA: f64 = 0.4;
+const SPEED_FLOOR_BPS: f64 = 1.0;
+
+fn smooth(previous: f64, instant: f64) -> f64 {
+    let next = SPEED_EMA_ALPHA * instant + (1.0 - SPEED_EMA_ALPHA) * previous;
+    if next < SPEED_FLOOR_BPS { 0.0 } else { next }
+}
+
+pub(super) fn sample_runtime_speeds(runtime_state: &mut PortForwardRuntimeState, now: Instant) {
+    let Some(handle) = runtime_state.handle.as_ref() else {
+        runtime_state.last_sample_at = None;
+        runtime_state.tx_speed_bps = 0.0;
+        runtime_state.rx_speed_bps = 0.0;
+        return;
+    };
+
+    let tx = handle.tx_bytes.load(Ordering::Relaxed);
+    let rx = handle.rx_bytes.load(Ordering::Relaxed);
+
+    if let Some(last_at) = runtime_state.last_sample_at {
+        let dt = now.duration_since(last_at).as_secs_f64();
+        if dt > 0.0 {
+            let tx_instant = tx.saturating_sub(runtime_state.last_tx_bytes) as f64 / dt;
+            let rx_instant = rx.saturating_sub(runtime_state.last_rx_bytes) as f64 / dt;
+            runtime_state.tx_speed_bps = smooth(runtime_state.tx_speed_bps, tx_instant);
+            runtime_state.rx_speed_bps = smooth(runtime_state.rx_speed_bps, rx_instant);
+        }
+    }
+    runtime_state.last_sample_at = Some(now);
+    runtime_state.last_tx_bytes = tx;
+    runtime_state.last_rx_bytes = rx;
+}
+
+pub(super) fn runtime_state_to_port_forward(
+    rule: &PortForwardRule,
+    runtime_state: &PortForwardRuntimeState,
+) -> PortForward {
+    let handle = runtime_state.handle.as_ref();
+    let (status, last_error) = status(runtime_state);
+    PortForward {
+        id: rule.id.clone(),
+        environment_id: rule.environment_id.clone(),
+        container_id: rule.container_id.clone(),
+        container_name: rule.container_name.clone(),
+        auto_start: rule.auto_start,
+        container_port: rule.container_port,
+        bind_address: rule.bind_address.clone(),
+        local_port: rule.local_port,
+        target: handle.map(|h| h.target.clone()),
+        bound_port: handle.map(|h| h.local_port),
+        status,
+        last_error,
+    }
+}
+
+fn status(state: &PortForwardRuntimeState) -> (ForwardStatus, Option<super::types::PortForwardError>) {
+    if state.pending.is_some() {
+        return (ForwardStatus::Starting, None);
+    }
+    let Some(handle) = &state.handle else {
+        return (
+            if state.last_error.is_some() {
+                ForwardStatus::Failed
+            } else {
+                ForwardStatus::Stopped
+            },
+            state.last_error.clone(),
+        );
+    };
+    if state.warmup_retrying {
+        return (
+            if state.last_error.is_some() {
+                ForwardStatus::Reconnecting
+            } else {
+                ForwardStatus::Starting
+            },
+            state.last_error.clone(),
+        );
+    }
+    let error = handle
+        .last_error
+        .lock()
+        .ok()
+        .and_then(|e| e.clone())
+        .or_else(|| state.last_error.clone());
+    (
+        if error.is_some() {
+            ForwardStatus::TransferFailed
+        } else {
+            ForwardStatus::Listening
+        },
+        error,
+    )
+}
+
+pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
+    let weak = std::sync::Arc::downgrade(&ctx);
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(PORT_FORWARD_SPEED_TICK);
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut previous = std::collections::HashMap::new();
+        loop {
+            ticker.tick().await;
+            let Some(ctx) = weak.upgrade() else { break };
+            let Ok(mut runtime) = lock_write(&ctx.runtime.port_forwards, "port_forward.runtime_lock_failed") else {
+                continue;
+            };
+            let now = Instant::now();
+            let mut samples = Vec::new();
+            let mut changed = false;
+            previous.retain(|id, _| runtime.contains_key(id));
+            for (id, entry) in runtime.iter_mut() {
+                if entry
+                    .handle
+                    .as_ref()
+                    .and_then(|h| h.join.as_ref())
+                    .is_some_and(|j| j.is_finished())
+                {
+                    changed = true;
+                    entry.handle = None;
+                    entry.last_error = Some(super::types::PortForwardError::now(AppError::unavailable(
+                        "port_forward.listener_closed",
+                    )));
+                }
+                // Only bridge errors originate outside the command and warmup tasks.
+                let bridge_error = entry
+                    .handle
+                    .as_ref()
+                    .and_then(|h| h.last_error.lock().ok()?.as_ref().map(|e| e.at_ms));
+                changed |= previous.insert(id.clone(), bridge_error).flatten() != bridge_error;
+                if entry.handle.is_some() {
+                    sample_runtime_speeds(entry, now);
+                    samples.push(ForwardSpeed {
+                        id: id.clone(),
+                        tx: entry.tx_speed_bps,
+                        rx: entry.rx_speed_bps,
+                    });
+                }
+            }
+            drop(runtime);
+            if changed {
+                ctx.events.emit(ForwardStatusChanged {});
+            }
+            if !samples.is_empty() {
+                ctx.events.emit(ForwardTraffic { samples });
+            }
+        }
+    });
+}
+
+pub async fn list_local_addresses(_ctx: &AppState) -> AppResult<Vec<LocalAddress>> {
+    let interfaces = NetworkInterface::show()
+        .map_err(|e| AppError::internal("port_forward.interfaces_list_failed").with_source(e))?;
+
+    let mut seen = BTreeSet::new();
+    let mut result: Vec<LocalAddress> = Vec::new();
+
+    result.push(LocalAddress {
+        ip: "0.0.0.0".into(),
+        name: "port_forward.all_interfaces".into(),
+    });
+    seen.insert("0.0.0.0".to_string());
+
+    for iface in &interfaces {
+        for addr in &iface.addr {
+            let ip_str = addr.ip().to_string();
+            if seen.contains(&ip_str) || ip_str.contains(':') {
+                continue;
+            }
+            seen.insert(ip_str.clone());
+            let label = if ip_str == "127.0.0.1" {
+                format!("{ip_str} (localhost)")
+            } else {
+                format!("{ip_str} ({})", iface.name)
+            };
+            result.push(LocalAddress {
+                ip: ip_str,
+                name: label,
+            });
+        }
+    }
+
+    if !seen.contains("127.0.0.1") {
+        result.push(LocalAddress {
+            ip: "127.0.0.1".into(),
+            name: "127.0.0.1 (localhost)".into(),
+        });
+    }
+
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicU64;
+    use std::time::Duration;
+
+    use tokio::sync::watch;
+
+    use super::*;
+    use crate::runtime::PortForwardRuntimeHandle;
+
+    async fn running_state() -> (PortForwardRuntimeState, Arc<AtomicU64>, Arc<AtomicU64>) {
+        let tx_bytes = Arc::new(AtomicU64::new(0));
+        let rx_bytes = Arc::new(AtomicU64::new(0));
+        let (stop_tx, _rx) = watch::channel(false);
+        let state = PortForwardRuntimeState {
+            handle: Some(PortForwardRuntimeHandle {
+                stop_tx,
+                join: None,
+                listener: Arc::new(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap()),
+                target: super::super::types::ForwardTarget {
+                    container_port: 80,
+                    port: 80,
+                    host: "127.0.0.1".into(),
+                    published: false,
+                },
+                local_port: 8080,
+                tx_bytes: Arc::clone(&tx_bytes),
+                rx_bytes: Arc::clone(&rx_bytes),
+                last_error: Arc::new(std::sync::Mutex::new(None)),
+            }),
+            ..PortForwardRuntimeState::default()
+        };
+        (state, tx_bytes, rx_bytes)
+    }
+
+    /// 第一次采样只能建立基线：没有上一次的时间点，算不出速率
+    #[tokio::test]
+    async fn first_sample_only_seeds_the_baseline() {
+        let (mut state, tx, _rx) = running_state().await;
+        tx.store(1_000, Ordering::Relaxed);
+
+        sample_runtime_speeds(&mut state, Instant::now());
+
+        assert_eq!(state.tx_speed_bps, 0.0);
+        assert_eq!(state.last_tx_bytes, 1_000);
+        assert!(state.last_sample_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn burst_decays_smoothly_instead_of_snapping_to_zero() {
+        let (mut state, tx, _rx) = running_state().await;
+        let start = Instant::now();
+        sample_runtime_speeds(&mut state, start);
+
+        // 一秒内来了 500 KB，之后彻底空闲
+        tx.store(500_000, Ordering::Relaxed);
+        sample_runtime_speeds(&mut state, start + Duration::from_secs(1));
+        let peak = state.tx_speed_bps;
+        assert!(peak > 0.0 && peak < 500_000.0, "EMA 应该削峰，实际 {peak}");
+
+        let mut previous = peak;
+        for tick in 2..=6 {
+            sample_runtime_speeds(&mut state, start + Duration::from_secs(tick));
+            assert!(
+                state.tx_speed_bps < previous,
+                "第 {tick} 个 tick 应继续衰减：{previous} -> {}",
+                state.tx_speed_bps
+            );
+            previous = state.tx_speed_bps;
+        }
+        assert!(
+            previous < peak / 4.0,
+            "六个 tick 后应衰减到峰值 1/4 以下，实际 {previous}"
+        );
+    }
+
+    #[tokio::test]
+    async fn steady_traffic_converges_to_the_real_rate() {
+        let (mut state, tx, _rx) = running_state().await;
+        let start = Instant::now();
+        sample_runtime_speeds(&mut state, start);
+
+        // 持续 100 KB/s
+        for tick in 1..=30 {
+            tx.store(100_000 * tick, Ordering::Relaxed);
+            sample_runtime_speeds(&mut state, start + Duration::from_secs(tick));
+        }
+        assert!(
+            (state.tx_speed_bps - 100_000.0).abs() < 1_000.0,
+            "应收敛到 100 KB/s，实际 {}",
+            state.tx_speed_bps
+        );
+    }
+
+    #[tokio::test]
+    async fn decays_all_the_way_to_zero() {
+        let (mut state, tx, _rx) = running_state().await;
+        let start = Instant::now();
+        sample_runtime_speeds(&mut state, start);
+        tx.store(10_000, Ordering::Relaxed);
+        sample_runtime_speeds(&mut state, start + Duration::from_secs(1));
+
+        for tick in 2..=40 {
+            sample_runtime_speeds(&mut state, start + Duration::from_secs(tick));
+        }
+        // 不留 0.3 B/s 的尾巴
+        assert_eq!(state.tx_speed_bps, 0.0);
+    }
+
+    #[tokio::test]
+    async fn stopped_rule_reports_zero_and_forgets_the_baseline() {
+        let (mut state, tx, _rx) = running_state().await;
+        let start = Instant::now();
+        sample_runtime_speeds(&mut state, start);
+        tx.store(500_000, Ordering::Relaxed);
+        sample_runtime_speeds(&mut state, start + Duration::from_secs(1));
+        assert!(state.tx_speed_bps > 0.0);
+
+        state.handle = None;
+        sample_runtime_speeds(&mut state, start + Duration::from_secs(2));
+
+        assert_eq!(state.tx_speed_bps, 0.0);
+        assert_eq!(state.rx_speed_bps, 0.0);
+        assert!(state.last_sample_at.is_none());
+    }
+
+    #[tokio::test]
+    async fn binding_and_health_are_independent_of_saved_configuration() {
+        let (mut state, _, _) = running_state().await;
+        let rule = PortForwardRule {
+            id: "a".into(),
+            environment_id: "env".into(),
+            container_id: "id".into(),
+            container_name: "app".into(),
+            auto_start: false,
+            container_port: 80,
+            bind_address: "127.0.0.1".into(),
+            local_port: 0,
+        };
+        let view = runtime_state_to_port_forward(&rule, &state);
+        assert_eq!(
+            (view.local_port, view.bound_port, view.status),
+            (0, Some(8080), ForwardStatus::Listening)
+        );
+        state.warmup_retrying = true;
+        assert_eq!(status(&state).0, ForwardStatus::Starting);
+        state.last_error = Some(crate::features::port_forward::types::PortForwardError::now(
+            AppError::unavailable("port_forward.remote_unreachable"),
+        ));
+        assert_eq!(status(&state).0, ForwardStatus::Reconnecting);
+        state.warmup_retrying = false;
+        *state.handle.as_ref().unwrap().last_error.lock().unwrap() = state.last_error.take();
+        assert_eq!(status(&state).0, ForwardStatus::TransferFailed);
+    }
+}

@@ -1,0 +1,253 @@
+import { Overview } from '@/features/containers/ui/container-overview'
+import { lazy, Suspense, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation, useSearch } from 'wouter'
+import { hasUpdate, useImageUpdates } from '@/features/images/api/use-image-updates'
+import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  ChartNoAxesCombined,
+  Check,
+  Copy,
+  FileText,
+  Folder,
+  LayoutGrid,
+  Pencil,
+  Play,
+  ArrowDownToLine,
+  RotateCcw,
+  ScanSearch,
+  Square,
+  Terminal,
+  Trash2,
+} from 'lucide-react'
+import type { Environment } from '@/features/environments/model/environment-schema'
+import { ContainerFileBrowser } from '@/features/files/ui/file-browser'
+import TerminalPanel from '@/features/terminal/ui/terminal-panel'
+import { commands } from '@/types/app-bindings'
+import { qk } from '@/shared/api/query-keys'
+import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
+import { environmentPath } from '@/shared/lib/app-router'
+import {
+  LoadingState,
+  ConfirmDialog,
+  ToneBadge,
+  PageShell,
+  PageContent,
+  EntityHero,
+  ToolbarButton,
+  RefreshButton,
+} from '@/shared/components'
+import { CodeViewer } from '@/shared/components/code-viewer'
+import { Button } from '@/shared/ui/button'
+import { ButtonGroup } from '@/shared/ui/button-group'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
+import { useContainerAction } from '@/features/containers/api/use-containers'
+import { canStopContainer, shouldForceRemoveContainer } from '@/features/containers/lib/container-state'
+import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
+import { SpecDialog, type SpecTarget } from '@/features/containers/ui/run-container/spec-dialog'
+import { ContainerLogsView } from '@/features/containers/ui/container-logs-view'
+
+const Stats = lazy(() => import('@/features/containers/ui/container-stats-view'))
+
+function Inspect({ json }: { json: string }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex justify-end p-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            void navigator.clipboard
+              .writeText(json)
+              .then(() => setCopied(true))
+              .catch((e) => toastAppError(e))
+          }
+        >
+          {copied ? <Check /> : <Copy />}
+          {t('ui.common.copyJson')}
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1">
+        <CodeViewer
+          language="json"
+          value={json}
+          options={{ readOnly: true, automaticLayout: true, wordWrap: 'on', scrollBeyondLastLine: false }}
+        />
+      </div>
+    </div>
+  )
+}
+
+export function ContainerDetailPage({ environment, containerId }: { environment: Environment; containerId: string }) {
+  const { t } = useTranslation()
+  const [, navigate] = useLocation()
+  const tab = new URLSearchParams(useSearch()).get('tab')
+  const envId = environment.id
+  const [edit, setEdit] = useState<SpecTarget | null>(null)
+  const [filesDirty, setFilesDirty] = useState(false)
+  const [remove, setRemove] = useState(false)
+  const queryClient = useQueryClient()
+  const updates = useImageUpdates(envId)
+  const update = useInvalidatingMutation({
+    mutationFn: async () => {
+      const spec = await commands.getContainerRecreateSpec(envId, containerId)
+      return commands.recreateContainer(envId, containerId, spec, true)
+    },
+    invalidate: [qk.images(envId), qk.stacks(envId)],
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.containers(envId), exact: true }),
+  })
+  const action = useContainerAction(envId)
+  const query = useQuery({
+    queryKey: [...qk.containers(envId), containerId, 'detail'],
+    queryFn: () => commands.getContainerDetail(envId, containerId),
+    gcTime: 0,
+  })
+  const d = query.data
+  const stacks = useQuery({
+    queryKey: qk.stacks(envId),
+    queryFn: () => commands.listStacks(envId),
+    enabled: !!d?.stack && environment.capabilities.host_shell,
+  })
+  const stack = stacks.data?.find((s) => s.name === d?.stack)
+  const back = () => navigate(environmentPath(envId, 'containers'))
+  const tabs = [
+    ['overview', t('ui.workbench.overview'), LayoutGrid],
+    ['logs', t('ui.containers.logs'), FileText],
+    ['terminal', t('ui.containers.terminal'), Terminal],
+    ['stats', t('ui.containers.stats'), ChartNoAxesCombined],
+    ['files', t('ui.workbench.files'), Folder],
+    ['inspect', t('ui.workbench.inspect'), ScanSearch],
+  ] as const
+  const refresh = <RefreshButton busy={query.isFetching} onClick={() => void query.refetch()} />
+  if (!d)
+    return (
+      <PageShell>
+        <EntityHero backLabel={t('ui.containers.title')} onBack={back} title={containerId} actions={refresh} />
+        <PageContent className="text-sm">{query.error ? getErrorMessage(query.error) : <LoadingState />}</PageContent>
+      </PageShell>
+    )
+  const force = shouldForceRemoveContainer(d.state)
+  return (
+    <PageShell>
+      <Tabs
+        defaultValue={tabs.find(([id]) => id === tab)?.[0] ?? 'overview'}
+        className="@container min-h-0 flex-1 gap-0"
+      >
+        <EntityHero
+          title={d.name}
+          backLabel={t('ui.containers.title')}
+          onBack={back}
+          status={
+            <>
+              <ContainerStateBadge state={d.state} plain />
+              {d.health_status === 'unhealthy' && <ToneBadge tone="danger">{t('ui.containers.unhealthy')}</ToneBadge>}
+              {hasUpdate(updates, d.image) && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
+            </>
+          }
+          actions={
+            <>
+              <ButtonGroup aria-label={d.name}>
+                {(
+                  [
+                    ['start', Play, d.state === 'running'],
+                    ['stop', Square, !canStopContainer(d.state)],
+                    ['restart', RotateCcw, false],
+                  ] as const
+                ).map(([kind, Icon, disabled]) => (
+                  <ToolbarButton
+                    key={kind}
+                    icon={Icon}
+                    label={t(`ui.containers.${kind}`)}
+                    disabled={disabled || action.isPending || update.isPending}
+                    onClick={() => action.mutate({ containerId, action: kind })}
+                  />
+                ))}
+              </ButtonGroup>
+              <ButtonGroup aria-label={t('ui.common.actions')}>
+                {hasUpdate(updates, d.image) && (
+                  <ToolbarButton
+                    icon={ArrowDownToLine}
+                    label={t('ui.images.recreate')}
+                    busy={update.isPending}
+                    disabled={action.isPending || update.isPending || filesDirty}
+                    onClick={() =>
+                      update.mutate(undefined, {
+                        onSuccess: (id) => navigate(environmentPath(envId, 'containers', id), { replace: true }),
+                      })
+                    }
+                  />
+                )}
+                <ToolbarButton
+                  icon={Pencil}
+                  label={t('ui.workbench.recreate')}
+                  disabled={action.isPending || update.isPending}
+                  onClick={() => setEdit({ mode: 'recreate', containerId })}
+                />
+                <ToolbarButton
+                  icon={Copy}
+                  label={t('ui.workbench.duplicate')}
+                  disabled={action.isPending || update.isPending}
+                  onClick={() => setEdit({ mode: 'duplicate', containerId })}
+                />
+              </ButtonGroup>
+              <ToolbarButton
+                iconOnly
+                icon={Trash2}
+                label={t('ui.common.delete')}
+                variant="destructive"
+                disabled={action.isPending || update.isPending}
+                onClick={() => setRemove(true)}
+              />
+              {refresh}
+            </>
+          }
+          tabs={
+            <TabsList variant="line">
+              {tabs.map(([id, label, Icon]) => (
+                <TabsTrigger key={id} value={id} className="px-3" title={label} aria-label={label}>
+                  <Icon />
+                  <span className="@max-3xl:hidden">{label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          }
+        />
+        <PageContent bleed>
+          <TabsContent value="overview" className="min-h-0 overflow-auto">
+            <Overview d={d} environment={environment} stackId={stack?.id} />
+          </TabsContent>
+          <TabsContent value="logs" className="min-h-0">
+            <ContainerLogsView envId={envId} containerId={containerId} containerName={d.name} />
+          </TabsContent>
+          <TabsContent value="terminal" className="min-h-0">
+            <TerminalPanel envId={envId} containerId={containerId} />
+          </TabsContent>
+          <TabsContent value="stats" className="min-h-0 overflow-auto">
+            <Suspense fallback={<LoadingState label={t('ui.stats.loading')} />}>
+              <Stats envId={envId} containerId={d.id} />
+            </Suspense>
+          </TabsContent>
+          <TabsContent value="inspect" className="min-h-0">
+            <Inspect json={d.raw_inspect_json} />
+          </TabsContent>
+          <TabsContent value="files" className="min-h-0 min-w-0" keepMounted={filesDirty}>
+            <ContainerFileBrowser envId={envId} containerId={containerId} onDirtyChange={setFilesDirty} />
+          </TabsContent>
+        </PageContent>{' '}
+      </Tabs>
+      {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}
+      <ConfirmDialog
+        open={remove}
+        onOpenChange={setRemove}
+        destructive
+        title={t('ui.containers.deleteTitle')}
+        description={t(force ? 'ui.containers.forceRemoveDesc' : 'ui.containers.removeDesc', { name: d.name })}
+        confirmText={t(force ? 'ui.containers.forceRemove' : 'ui.common.delete')}
+        onConfirm={() => action.mutate({ containerId, action: 'remove', force }, { onSuccess: back })}
+      />
+    </PageShell>
+  )
+}

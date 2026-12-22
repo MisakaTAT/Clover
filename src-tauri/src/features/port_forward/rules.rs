@@ -1,0 +1,389 @@
+use super::{
+    PORT_FORWARD_BIND_IP,
+    metrics::runtime_state_to_port_forward,
+    runtime::{self, LOCK_ERROR},
+    store, targets,
+    types::*,
+};
+use crate::{
+    AppError, AppResult, AppState,
+    db::port_forwards as db,
+    events::{ForwardRulesChanged, ForwardStatusChanged},
+    features::activity,
+    runtime::{lock_read, lock_write},
+    utils::id::generate_id,
+};
+use futures_util::{StreamExt, stream};
+use std::{collections::HashSet, net::IpAddr, sync::Arc};
+
+/// 绑定地址必须是 IP 字面量，否则 `TcpListener::bind` 会走 DNS 解析
+pub(super) fn resolve_bind_address(raw: Option<&str>) -> AppResult<String> {
+    let bind_addr = raw.unwrap_or(PORT_FORWARD_BIND_IP).trim();
+    if bind_addr.is_empty() {
+        return Ok(PORT_FORWARD_BIND_IP.to_string());
+    }
+    let parsed = bind_addr
+        .parse::<IpAddr>()
+        .map_err(|_| AppError::validation("port_forward.bind_address_invalid").param("bind_addr", bind_addr))?;
+    if parsed.is_multicast() {
+        return Err(AppError::validation("port_forward.bind_address_multicast"));
+    }
+    if !parsed.is_loopback() {
+        // 非回环地址会把远端服务暴露到局域网
+        log::warn!(
+            target: "clover_lib::features::port_forward",
+            "port forward will be reachable beyond localhost; bind_address={}",
+            parsed
+        );
+    }
+    Ok(parsed.to_string())
+}
+
+pub(super) async fn list_all_port_forwards(ctx: &AppState) -> AppResult<Vec<PortForward>> {
+    let _guard = ctx.runtime.forward_changes.lock().await;
+    let rules = store::snapshot(&ctx.db).await?;
+    let registry = lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?;
+    let idle = Default::default();
+    Ok(rules
+        .iter()
+        .map(|rule| runtime_state_to_port_forward(rule, registry.get(&rule.id).unwrap_or(&idle)))
+        .collect())
+}
+
+fn changed() -> AppError {
+    AppError::conflict("port_forward.rule_changed")
+}
+async fn row(ctx: &AppState, id: &str) -> AppResult<db::PortForwardRule> {
+    db::get(&ctx.db, id)
+        .await?
+        .ok_or_else(|| AppError::not_found("port_forward.not_found"))
+}
+
+async fn resolve(ctx: &AppState, env: &str, container: &str, port: u16) -> AppResult<(String, String, ForwardTarget)> {
+    let options = targets::lookup(ctx, env, container).await?;
+    let target = options
+        .targets
+        .into_iter()
+        .find(|p| p.container_port == port)
+        .ok_or_else(|| AppError::validation("port_forward.port_changed"))?;
+    Ok((options.container_id, options.container_name, target))
+}
+
+pub(super) async fn save(
+    ctx: &AppState,
+    id: Option<String>,
+    input: ForwardInput,
+    start: bool,
+) -> AppResult<PortForward> {
+    let editing = id.is_some();
+    let id = id.unwrap_or_else(generate_id);
+    let env = &input.environment_id;
+    let result = async {
+        let bind_address = resolve_bind_address(Some(&input.bind_address))?;
+        let revision = ctx.runtime.connection_revision(env);
+        let previous = if editing { Some(row(ctx, &id).await?) } else { None };
+        // Docker I/O must not hold the environment write lock.
+        let (container_id, container_name, target) =
+            resolve(ctx, env, &input.container_id, input.container_port).await?;
+        let _guard = ctx.runtime.forward_changes.lock().await;
+        if revision != ctx.runtime.connection_revision(env) || (editing && previous != db::get(&ctx.db, &id).await?) {
+            return Err(changed());
+        }
+        let rule = PortForwardRule {
+            id: id.clone(),
+            environment_id: env.clone(),
+            container_id,
+            container_name,
+            container_port: input.container_port,
+            local_port: input.local_port,
+            bind_address,
+            auto_start: input.auto_start,
+        };
+        if lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?
+            .get(&id)
+            .is_some_and(|s| s.pending.is_some() || !start && s.handle.is_some())
+        {
+            return Err(changed());
+        }
+        let prepared = if start {
+            Some(runtime::prepare(ctx, &rule, target).await?)
+        } else {
+            None
+        };
+        store::save(&ctx.db, &rule, editing).await?;
+        match prepared {
+            Some(p) => runtime::install(ctx, &id, p).await?,
+            None => runtime::remove(ctx, &id).await?,
+        }
+        ctx.events.emit(ForwardRulesChanged {});
+        let registry = lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?;
+        Ok(runtime_state_to_port_forward(
+            &rule,
+            registry.get(&id).unwrap_or(&Default::default()),
+        ))
+    }
+    .await;
+    activity::audit(
+        ctx,
+        Some(env),
+        "port_forward",
+        Some(&id),
+        if editing { "update" } else { "create" },
+        &result,
+    )
+    .await;
+    result
+}
+
+// The reservation belongs to this exact start. Stop, delete and environment
+// replacement all remove it, even if the Docker request is still in flight.
+struct Start {
+    rule: PortForwardRule,
+    token: Arc<()>,
+}
+
+impl Start {
+    fn reserve(ctx: &AppState, rule: PortForwardRule) -> AppResult<Self> {
+        let token = Arc::new(());
+        lock_write(&ctx.runtime.port_forwards, LOCK_ERROR)?
+            .entry(rule.id.clone())
+            .or_default()
+            .pending = Some(token.clone());
+        ctx.events.emit(ForwardStatusChanged {});
+        Ok(Self { rule, token })
+    }
+    async fn run(self, ctx: &AppState) -> AppResult<()> {
+        let r = &self.rule;
+        let resolved = resolve(ctx, &r.environment_id, &r.container_id, r.container_port).await;
+        let _guard = ctx.runtime.forward_changes.lock().await;
+        let current = lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?
+            .get(&r.id)
+            .and_then(|s| s.pending.as_ref())
+            .is_some_and(|pending| Arc::ptr_eq(pending, &self.token));
+        if !current {
+            return Err(changed());
+        }
+        let result = async {
+            let (_, _, target) = resolved?;
+            let prepared = runtime::prepare(ctx, r, target).await?;
+            runtime::install(ctx, &r.id, prepared).await
+        }
+        .await;
+        if let Err(error) = &result {
+            // A confirmed missing target must not leave a listener pointing at
+            // an address Docker can reassign to a different container.
+            if matches!(
+                error.code.as_str(),
+                "port_forward.container_changed"
+                    | "port_forward.container_stopped"
+                    | "port_forward.port_changed"
+                    | "port_forward.no_address"
+            ) {
+                runtime::remove(ctx, &r.id).await?;
+            }
+            let mut registry = lock_write(&ctx.runtime.port_forwards, LOCK_ERROR)?;
+            let state = registry.entry(r.id.clone()).or_default();
+            state.pending = None;
+            if state.handle.is_none() {
+                state.last_error = Some(PortForwardError::now(error.clone()))
+            }
+        }
+        ctx.events.emit(ForwardStatusChanged {});
+        result
+    }
+}
+
+fn applicable(action: ForwardAction, active: bool, pending: bool) -> bool {
+    match action {
+        ForwardAction::Start => !active && !pending,
+        ForwardAction::Restart => active && !pending,
+        ForwardAction::Stop => active || pending,
+        ForwardAction::Delete => true,
+    }
+}
+
+async fn perform(ctx: &AppState, id: &str, action: ForwardAction) -> AppResult<bool> {
+    let guard = ctx.runtime.forward_changes.lock().await;
+    let record = row(ctx, id).await?;
+    let env = record.environment_id.clone();
+    let (active, pending) = lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?
+        .get(id)
+        .map(|s| (s.handle.is_some(), s.pending.is_some()))
+        .unwrap_or_default();
+    if !applicable(action, active, pending) {
+        return Ok(false);
+    }
+    let result = async {
+        match action {
+            ForwardAction::Delete | ForwardAction::Stop => {
+                if action == ForwardAction::Delete {
+                    db::delete(&ctx.db, id).await?;
+                }
+                runtime::remove(ctx, id).await?;
+                if action == ForwardAction::Delete {
+                    ctx.events.emit(ForwardRulesChanged {})
+                } else {
+                    ctx.events.emit(ForwardStatusChanged {})
+                }
+                drop(guard);
+                Ok(())
+            }
+            ForwardAction::Start | ForwardAction::Restart => {
+                let start = Start::reserve(ctx, store::decode(record)?)?;
+                drop(guard);
+                start.run(ctx).await
+            }
+        }
+    }
+    .await;
+    let name = match action {
+        ForwardAction::Delete => "delete",
+        ForwardAction::Start => "start",
+        ForwardAction::Stop => "stop",
+        ForwardAction::Restart => "restart",
+    };
+    activity::audit(ctx, Some(&env), "port_forward", Some(id), name, &result).await;
+    result.map(|_| true)
+}
+
+pub(super) async fn apply(ctx: &AppState, ids: Vec<String>, action: ForwardAction) -> AppResult<Vec<ForwardOutcome>> {
+    let mut seen = HashSet::new();
+    let unique: Vec<_> = ids.into_iter().filter(|id| seen.insert(id.clone())).collect();
+    Ok(stream::iter(unique)
+        .map(|id| async move {
+            let result = perform(ctx, &id, action).await;
+            ForwardOutcome {
+                id,
+                skipped: matches!(result, Ok(false)),
+                error: result.err(),
+            }
+        })
+        .buffered(6)
+        .collect()
+        .await)
+}
+
+fn schedule(ctx: &AppState, starts: Vec<Start>) {
+    let ctx = ctx.clone();
+    tokio::spawn(async move {
+        stream::iter(starts)
+            .for_each_concurrent(6, |start| {
+                let ctx = &ctx;
+                async move {
+                    let env = start.rule.environment_id.clone();
+                    let id = start.rule.id.clone();
+                    let result = start.run(ctx).await;
+                    activity::audit(ctx, Some(&env), "port_forward", Some(&id), "start", &result).await;
+                }
+            })
+            .await;
+    });
+}
+
+pub(crate) async fn restore(ctx: &AppState) {
+    let _guard = ctx.runtime.forward_changes.lock().await;
+    let result = async {
+        let mut starts = Vec::new();
+        for rule in store::snapshot(&ctx.db).await?.into_iter().filter(|r| r.auto_start) {
+            if !lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?.contains_key(&rule.id) {
+                starts.push(Start::reserve(ctx, rule)?);
+            }
+        }
+        schedule(ctx, starts);
+        AppResult::Ok(())
+    }
+    .await;
+    if let Err(e) = result {
+        log::error!("Cannot restore port forwards: {e}")
+    }
+}
+
+// Called with forward_changes held. Release old listeners before returning,
+// and let the new requests run after the environment locks are released.
+pub(crate) async fn environment_changed(
+    ctx: &AppState,
+    rows: Vec<db::PortForwardRule>,
+    restart: bool,
+) -> AppResult<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut starts = Vec::new();
+    for row in rows {
+        let active = lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?
+            .get(&row.id)
+            .is_some_and(|s| s.handle.is_some() || s.pending.is_some());
+        runtime::remove(ctx, &row.id).await?;
+        if restart && active {
+            starts.push(Start::reserve(ctx, store::decode(row)?)?);
+        }
+    }
+    schedule(ctx, starts);
+    ctx.events.emit(ForwardRulesChanged {});
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_to_loopback() {
+        assert_eq!(resolve_bind_address(None).unwrap(), "127.0.0.1");
+        assert_eq!(resolve_bind_address(Some("")).unwrap(), "127.0.0.1");
+        assert_eq!(resolve_bind_address(Some("  ")).unwrap(), "127.0.0.1");
+    }
+
+    #[test]
+    fn rejects_non_literal_addresses() {
+        assert!(resolve_bind_address(Some("localhost")).is_err());
+        assert!(resolve_bind_address(Some("example.com")).is_err());
+        assert!(resolve_bind_address(Some("224.0.0.1")).is_err());
+    }
+
+    #[test]
+    fn accepts_literal_addresses() {
+        assert_eq!(resolve_bind_address(Some("0.0.0.0")).unwrap(), "0.0.0.0");
+        assert_eq!(resolve_bind_address(Some(" 192.168.1.5 ")).unwrap(), "192.168.1.5");
+        assert_eq!(resolve_bind_address(Some("::1")).unwrap(), "::1");
+    }
+
+    #[tokio::test]
+    async fn stop_cancels_pending_start_without_changing_auto_start() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = AppState::for_test(dir.path(), [6; 32]).await?;
+        sqlx::query("INSERT INTO environments(id,name,kind,config_json,created_at,updated_at) VALUES ('env','Test','ssh','{}','now','now')").execute(&ctx.db).await?;
+        let rule = PortForwardRule {
+            id: "one".into(),
+            environment_id: "env".into(),
+            auto_start: true,
+            container_id: "0123456789ab".into(),
+            container_name: "test".into(),
+            container_port: 80,
+            local_port: 0,
+            bind_address: "127.0.0.1".into(),
+        };
+        store::save(&ctx.db, &rule, false).await?;
+        let pending = Start::reserve(&ctx, rule)?;
+        assert_eq!(list_all_port_forwards(&ctx).await?[0].status, ForwardStatus::Starting);
+        let results = apply(
+            &ctx,
+            vec!["one".into(), "one".into(), "missing".into()],
+            ForwardAction::Stop,
+        )
+        .await?;
+        assert_eq!(results.len(), 2);
+        assert!(!results[0].skipped && results[0].error.is_none());
+        assert!(results[1].error.is_some());
+        assert_eq!(pending.run(&ctx).await.unwrap_err().code, "port_forward.rule_changed");
+        let stopped = list_all_port_forwards(&ctx).await?.remove(0);
+        assert!(stopped.auto_start);
+        assert_eq!(stopped.status, ForwardStatus::Stopped);
+        assert!(!perform(&ctx, "one", ForwardAction::Restart).await?);
+        assert!(!perform(&ctx, "one", ForwardAction::Stop).await?);
+        assert!(perform(&ctx, "one", ForwardAction::Start).await.is_err());
+        assert_eq!(list_all_port_forwards(&ctx).await?[0].status, ForwardStatus::Failed);
+        assert!(perform(&ctx, "one", ForwardAction::Delete).await?);
+        assert!(list_all_port_forwards(&ctx).await?.is_empty());
+        Ok(())
+    }
+}

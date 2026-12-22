@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { LoadingState } from '@/shared/components/loading-state'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
-import { SettingsActionRow, SettingsPanelShell, SettingsResetRow } from '@/pages/settings/settings-panel-shell'
+import { GitBranch, HardDrive, Loader2, Network, Pencil, Plus, Trash2 } from 'lucide-react'
+import { DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
+import {
+  SettingsActionRow,
+  SettingsGroup,
+  SettingsHeading,
+  SettingsResetCard,
+} from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
 import {
-  DEFAULT_APPSTORE_SOURCES,
   fromCommandAppstoreSettings,
   toCommandAppstoreSettings,
   type LocalAppstoreSettings,
+  type LocalAppstoreSource,
 } from '@/shared/lib/appstore-settings'
-import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
@@ -21,309 +28,270 @@ import {
 } from '@/features/appstore/api/use-appstore'
 import { useSavedDraft } from '@/shared/hooks/use-saved-draft'
 
-export type AppStorePanelSettings = LocalAppstoreSettings
-type AppStoreSource = AppStorePanelSettings['sources'][number]
-
-interface AppStoreSettingsPanelProps {
-  settings: AppStorePanelSettings
-  onSavedChange: (next: AppStorePanelSettings) => void
-}
-
-function createSourceDraft() {
-  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  return {
-    id: `source-${suffix}`,
-    name: '',
-    repoUrl: '',
-    enabled: true,
-  }
-}
-
-function fingerprint(settings: AppStorePanelSettings) {
-  return JSON.stringify(toCommandAppstoreSettings(settings))
-}
-
-export function AppStoreSettingsPanel({ settings, onSavedChange }: AppStoreSettingsPanelProps) {
+export function AppStoreSettingsPanel() {
   const { t } = useTranslation()
-  const { data: remoteSettings } = useAppStoreSettings(toCommandAppstoreSettings(settings))
-  const { data: cacheInfo, isLoading: loading, refetch: refreshCacheInfo } = useAppStoreCacheInfo()
-  const updateSettings = useUpdateAppStoreSettings()
-  const clearCache = useClearAppStoreCache()
-  const lastSyncedHashRef = useRef<string>('')
-
-  const savedSettings = useMemo(
-    () => (remoteSettings ? fromCommandAppstoreSettings(remoteSettings) : settings),
-    [remoteSettings, settings]
+  const { settings, updateAppStoreSettings } = useAppSettings()
+  const query = useAppStoreSettings()
+  const { data: cacheInfo, isLoading: loading } = useAppStoreCacheInfo()
+  // 保存期间用户可能已离开设置页，应用模板仍需收到已保存的源。
+  const update = useUpdateAppStoreSettings((result) => updateAppStoreSettings(fromCommandAppstoreSettings(result)))
+  const clear = useClearAppStoreCache()
+  const [editing, setEditing] = useState<LocalAppstoreSource>()
+  const saved = useMemo(
+    () => (query.data ? fromCommandAppstoreSettings(query.data) : settings.appstore),
+    [query.data, settings.appstore]
   )
-
-  const { draft, setDraft, replaceSaved } = useSavedDraft(savedSettings, {
-    isEqual: (left, right) => fingerprint(left) === fingerprint(right),
-  })
-
+  const proxy = useSavedDraft(saved.proxyUrl)
+  const { sources, proxyEnabled } = saved
+  const saving = update.isPending
   useEffect(() => {
-    const nextHash = fingerprint(savedSettings)
-    if (lastSyncedHashRef.current === nextHash) return
-    lastSyncedHashRef.current = nextHash
-    onSavedChange(savedSettings)
-  }, [onSavedChange, savedSettings])
+    if (!saving && query.data && JSON.stringify(saved) !== JSON.stringify(settings.appstore))
+      updateAppStoreSettings(saved)
+  }, [query.data, saved, saving, settings.appstore, updateAppStoreSettings])
 
-  const persistSettings = useCallback(
-    async (next: AppStorePanelSettings, options?: { successMessage?: string; silent?: boolean }) => {
-      if (fingerprint(next) === fingerprint(savedSettings)) return
-
-      try {
-        const saved = await updateSettings.mutateAsync(toCommandAppstoreSettings(next))
-        const normalized = fromCommandAppstoreSettings(saved)
-        replaceSaved(normalized)
-        lastSyncedHashRef.current = fingerprint(normalized)
-        onSavedChange(normalized)
-        if (!options?.silent) {
-          toast.success(options?.successMessage ?? t('ui.settings.appstore.toast.saved'))
-        }
-      } catch (error) {
-        toast.error(getErrorMessage(error, t('ui.settings.appstore.toast.saveFailed')), {
-          description: getErrorDescription(error),
-        })
-      }
-    },
-    [onSavedChange, replaceSaved, savedSettings, updateSettings, t]
-  )
-
-  const buildPatchedSettings = useCallback(
-    (sourceId: string, patch: Partial<AppStoreSource>): AppStorePanelSettings => ({
-      ...draft,
-      sources: draft.sources.map((source) => (source.id === sourceId ? { ...source, ...patch } : source)),
-    }),
-    [draft]
-  )
-
-  const patchSource = useCallback(
-    (sourceId: string, patch: Partial<AppStoreSource>) => {
-      setDraft((current) => ({
-        ...current,
-        sources: current.sources.map((source) => (source.id === sourceId ? { ...source, ...patch } : source)),
-      }))
-    },
-    [setDraft]
-  )
-
-  const handleSourceBlur = async (sourceId: string) => {
-    const source = draft.sources.find((item) => item.id === sourceId)
-    if (!source) return
-    await persistSettings(buildPatchedSettings(sourceId, { repoUrl: source.repoUrl.trim() }))
-  }
-
-  const handleAddSource = () => {
-    setDraft((current) => ({
-      ...current,
-      sources: [...current.sources, createSourceDraft()],
-    }))
-  }
-
-  const handleToggleSourceEnabled = async (sourceId: string, enabled: boolean) => {
-    const enabledCount = draft.sources.filter((source) => source.enabled).length
-    if (!enabled && enabledCount <= 1) {
-      toast.error(t('ui.settings.appstore.toast.keepOneEnabled'))
-      return
-    }
-
-    const next = {
-      ...draft,
-      sources: draft.sources.map((source) => (source.id === sourceId ? { ...source, enabled } : source)),
-    }
-    setDraft(next)
-    await persistSettings(next, {
-      successMessage: enabled
-        ? t('ui.settings.appstore.toast.sourceEnabled')
-        : t('ui.settings.appstore.toast.sourceDisabled'),
+  function persist(
+    patch: Partial<LocalAppstoreSettings>,
+    message = t('ui.settings.appstore.toast.saved'),
+    afterSave?: () => void
+  ) {
+    update.mutate(toCommandAppstoreSettings({ ...saved, ...patch }), {
+      onSuccess: () => {
+        afterSave?.()
+        toast.success(message)
+      },
     })
   }
 
-  const handleRemoveSource = async (sourceId: string) => {
-    if (draft.sources.length <= 1) {
-      toast.error(t('ui.settings.appstore.toast.keepOneSource'))
+  function toggle(source: LocalAppstoreSource, enabled: boolean) {
+    if (!enabled && !sources.some((item) => item.id !== source.id && item.enabled)) {
+      toast.error(t('ui.settings.appstore.toast.keepOneEnabled'))
       return
     }
-
-    const nextSources = draft.sources.filter((source) => source.id !== sourceId)
-    if (!nextSources.some((source) => source.enabled) && nextSources[0]) {
-      nextSources[0] = { ...nextSources[0], enabled: true }
-    }
-
-    const next = {
-      ...draft,
-      sources: nextSources,
-    }
-    setDraft(next)
-    await persistSettings(next, { successMessage: t('ui.settings.appstore.toast.sourceRemoved') })
+    persist(
+      { sources: sources.map((item) => (item.id === source.id ? { ...item, enabled } : item)) },
+      t(enabled ? 'ui.settings.appstore.toast.sourceEnabled' : 'ui.settings.appstore.toast.sourceDisabled')
+    )
   }
 
-  const handleReset = async () => {
-    const next = {
-      sources: DEFAULT_APPSTORE_SOURCES.map((source) => ({ ...source })),
-      proxyEnabled: false,
-      proxyUrl: 'http://127.0.0.1:7890',
-    }
-    setDraft(next)
-    await persistSettings(next, { successMessage: t('ui.settings.appstore.toast.reset') })
+  function remove(id: string) {
+    const remaining = sources.filter((source) => source.id !== id)
+    if (!remaining.length) return
+    if (!remaining.some((source) => source.enabled)) remaining[0] = { ...remaining[0], enabled: true }
+    persist({ sources: remaining }, t('ui.settings.appstore.toast.sourceRemoved'))
   }
 
-  const handleClearCache = async () => {
-    try {
-      await clearCache.mutateAsync()
-      toast.success(t('ui.settings.appstore.toast.cacheCleared'))
-      await refreshCacheInfo()
-    } catch (error) {
-      toast.error(getErrorMessage(error, t('ui.settings.appstore.toast.cacheClearFailed')), {
-        description: getErrorDescription(error),
-      })
-    }
+  function saveSource() {
+    if (!editing || !editing.name.trim() || !editing.repoUrl.trim()) return
+    const source = { ...editing, name: editing.name.trim(), repoUrl: editing.repoUrl.trim() }
+    const next = sources.some((item) => item.id === source.id)
+      ? sources.map((item) => (item.id === source.id ? source : item))
+      : [...sources, source]
+    persist({ sources: next }, undefined, () => setEditing(undefined))
   }
 
-  const saving = updateSettings.isPending
-  const clearing = clearCache.isPending
+  if (!query.data) {
+    if (query.error)
+      return (
+        <div role="alert" className="flex items-center gap-3 text-sm text-destructive">
+          {getErrorMessage(query.error)}
+          <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+            {t('ui.common.retry')}
+          </Button>
+        </div>
+      )
+    return <LoadingState />
+  }
+
+  const editor = editing && (
+    <form
+      className="space-y-3 bg-muted/25 px-4 py-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        saveSource()
+      }}
+    >
+      <div className="grid gap-3 @lg:grid-cols-[1fr_2fr]">
+        <label className="grid min-w-0 gap-1.5 text-xs font-medium">
+          {t('ui.settings.appstore.sources.namePlaceholder')}
+          <Input
+            autoFocus
+            required
+            value={editing.name}
+            disabled={saving}
+            onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+          />
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-xs font-medium">
+          {t('ui.gitops.url')}
+          <Input
+            required
+            value={editing.repoUrl}
+            spellCheck={false}
+            disabled={saving}
+            placeholder={DEFAULT_SETTINGS.appstore.sources[0].repoUrl}
+            onChange={(e) => setEditing({ ...editing, repoUrl: e.target.value })}
+          />
+        </label>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setEditing(undefined)}>
+          {t('ui.common.cancel')}
+        </Button>
+        <Button type="submit" size="sm" disabled={saving || !editing.name.trim() || !editing.repoUrl.trim()}>
+          {t('ui.common.save')}
+        </Button>
+      </div>
+    </form>
+  )
 
   return (
-    <SettingsPanelShell>
-      <div className="divide-y divide-border/70">
-        <div className="py-5">
-          <div className="mb-3">
-            <h3 className="text-sm font-medium text-foreground">{t('ui.settings.appstore.sources.title')}</h3>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              {t('ui.settings.appstore.sources.description')}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            {draft.sources.map((source) => (
-              <div key={source.id} className="grid grid-cols-[140px_minmax(0,1fr)_44px_32px] gap-2 px-0.5">
-                <Input
-                  value={source.name}
-                  onChange={(event) => patchSource(source.id, { name: event.target.value })}
-                  onBlur={(event) =>
-                    void persistSettings(buildPatchedSettings(source.id, { name: event.target.value }))
-                  }
-                  placeholder={t('ui.settings.appstore.sources.namePlaceholder')}
-                  disabled={saving}
-                />
-                <Input
-                  value={source.repoUrl}
-                  onChange={(event) => patchSource(source.id, { repoUrl: event.target.value })}
-                  onBlur={() => void handleSourceBlur(source.id)}
-                  placeholder={DEFAULT_APPSTORE_SOURCES[0].repoUrl}
-                  disabled={saving}
-                />
-                <div className="flex h-8 items-center justify-center">
-                  <Switch
-                    checked={source.enabled}
-                    onCheckedChange={(checked) => void handleToggleSourceEnabled(source.id, checked)}
-                    disabled={saving}
-                  />
-                </div>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label={t('ui.settings.appstore.sources.delete')}
-                  onClick={() => void handleRemoveSource(source.id)}
-                  disabled={saving || draft.sources.length <= 1}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-2 px-0.5">
+    <>
+      <SettingsGroup>
+        <SettingsHeading
+          icon={GitBranch}
+          title={t('ui.settings.appstore.sources.title')}
+          description={t('ui.settings.appstore.sources.description')}
+          action={
             <Button
+              size="sm"
               variant="outline"
-              onClick={() => void handleAddSource()}
-              disabled={saving}
-              className="w-full border-dashed text-muted-foreground hover:text-foreground"
+              disabled={saving || !!editing}
+              onClick={() => setEditing({ id: crypto.randomUUID(), name: '', repoUrl: '', enabled: true })}
             >
-              <Plus className="size-4" />
+              <Plus />
               {t('ui.settings.appstore.sources.add')}
             </Button>
-          </div>
-        </div>
-
+          }
+        />
+        {sources.map((source) =>
+          editing?.id === source.id ? (
+            <div key={source.id}>{editor}</div>
+          ) : (
+            <div key={source.id} className="flex items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-sm font-medium" title={source.name}>
+                  {source.name}
+                </h3>
+                <p className="mt-1 truncate font-mono text-xs text-muted-foreground select-text" title={source.repoUrl}>
+                  {source.repoUrl}
+                </p>
+              </div>
+              <Switch
+                aria-label={source.name + ' · ' + t('ui.common.enabled')}
+                checked={source.enabled}
+                onCheckedChange={(enabled) => toggle(source, enabled)}
+                disabled={saving || !!editing}
+              />
+              <div className="flex items-center gap-0.5 border-l pl-2 text-muted-foreground">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title={t('ui.common.edit')}
+                  aria-label={t('ui.common.edit') + ' · ' + source.name}
+                  onClick={() => setEditing(source)}
+                  disabled={saving || !!editing}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="hover:text-destructive"
+                  title={t('ui.settings.appstore.sources.delete')}
+                  aria-label={t('ui.settings.appstore.sources.delete') + ' · ' + source.name}
+                  onClick={() => remove(source.id)}
+                  disabled={saving || !!editing || sources.length <= 1}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            </div>
+          )
+        )}
+        {editing && !sources.some((source) => source.id === editing.id) && editor}
+      </SettingsGroup>
+      <SettingsGroup>
         <SettingsActionRow
+          icon={Network}
           title={t('ui.settings.appstore.proxy.enableTitle')}
           description={t('ui.settings.appstore.proxy.enableDesc')}
           action={
-            <label className="flex">
-              <Switch
-                checked={draft.proxyEnabled}
-                onCheckedChange={(checked) => {
-                  const next = { ...draft, proxyEnabled: checked }
-                  setDraft(next)
-                  void persistSettings(next)
-                }}
+            <Switch
+              aria-label={t('ui.settings.appstore.proxy.enableTitle')}
+              checked={proxyEnabled}
+              disabled={saving}
+              onCheckedChange={(enabled) => persist({ proxyEnabled: enabled }, undefined, proxy.resetDraft)}
+            />
+          }
+        />
+        {proxyEnabled && (
+          <form
+            className="flex flex-wrap items-end gap-2 px-4 py-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (proxy.isDirty && proxy.draft.trim())
+                persist({ proxyUrl: proxy.draft.trim() }, undefined, () => proxy.setDraft(proxy.draft.trim()))
+            }}
+          >
+            <label className="grid min-w-0 flex-1 basis-48 gap-1.5 text-xs text-muted-foreground">
+              {t('ui.settings.appstore.proxy.urlTitle')}
+              <Input
+                value={proxy.draft}
+                disabled={saving}
+                placeholder={DEFAULT_SETTINGS.appstore.proxyUrl}
+                title={t('ui.settings.appstore.proxy.urlDesc')}
+                onChange={(event) => proxy.setDraft(event.target.value)}
               />
             </label>
-          }
-        />
-
+            <Button type="submit" variant="outline" disabled={saving || !proxy.isDirty || !proxy.draft.trim()}>
+              {t('ui.common.save')}
+            </Button>
+          </form>
+        )}
+      </SettingsGroup>
+      <SettingsGroup>
         <SettingsActionRow
-          title={t('ui.settings.appstore.proxy.urlTitle')}
-          description={t('ui.settings.appstore.proxy.urlDesc')}
-          action={
-            <div className="w-full max-w-xs">
-              <Input
-                value={draft.proxyUrl}
-                onChange={(event) => setDraft((current) => ({ ...current, proxyUrl: event.target.value }))}
-                onBlur={(event) => void persistSettings({ ...draft, proxyUrl: event.target.value })}
-                placeholder="http://127.0.0.1:7890"
-                disabled={saving}
-              />
-            </div>
+          icon={HardDrive}
+          title={
+            <span className="flex items-center gap-2">
+              {t('ui.settings.appstore.cache.sizeTitle')}
+              {loading ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{cacheInfo?.size ?? '—'}</span>
+              )}
+            </span>
           }
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.appstore.cache.dirTitle')}
-          description={t('ui.settings.appstore.cache.dirDesc')}
-          action={
-            <div className="w-full max-w-xs text-sm break-all text-foreground">{cacheInfo?.cache_dir ?? '-'}</div>
+          description={
+            <code title={t('ui.settings.appstore.cache.dirTitle')} className="break-all select-text">
+              {cacheInfo?.cache_dir ?? '—'}
+            </code>
           }
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.appstore.cache.sizeTitle')}
-          description={t('ui.settings.appstore.cache.sizeDesc')}
-          action={
-            loading ? (
-              <div className="flex h-8 w-full max-w-xs items-center text-sm text-muted-foreground">
-                <Loader2 className="mr-2 size-4 animate-spin" />
-                {t('ui.common.loading')}
-              </div>
-            ) : (
-              <div className="w-full max-w-xs text-sm text-foreground">{cacheInfo?.size ?? '0 B'}</div>
-            )
-          }
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.appstore.cache.clearTitle')}
-          description={t('ui.settings.appstore.cache.clearDesc')}
           action={
             <Button
               variant="outline"
-              className="w-full max-w-xs justify-center"
-              onClick={() => void handleClearCache()}
-              disabled={clearing}
+              size="sm"
+              title={t('ui.settings.appstore.cache.clearDesc')}
+              disabled={clear.isPending}
+              onClick={() =>
+                clear.mutate(undefined, {
+                  onSuccess: () => toast.success(t('ui.settings.appstore.toast.cacheCleared')),
+                })
+              }
             >
-              {clearing ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-              <span>{clearing ? t('ui.settings.appstore.cache.clearing') : t('ui.settings.appstore.cache.clear')}</span>
+              {clear.isPending ? <Loader2 className="animate-spin" /> : <Trash2 />}
+              {t(clear.isPending ? 'ui.settings.appstore.cache.clearing' : 'ui.settings.appstore.cache.clear')}
             </Button>
           }
         />
-
-        <SettingsResetRow
-          description={t('ui.settings.appstore.resetDesc')}
-          onReset={() => void handleReset()}
-          disabled={saving}
-        />
-      </div>
-    </SettingsPanelShell>
+      </SettingsGroup>
+      <SettingsResetCard
+        disabled={saving || !!editing}
+        description={t('ui.settings.appstore.resetDesc')}
+        onReset={() =>
+          persist(DEFAULT_SETTINGS.appstore, t('ui.settings.appstore.toast.reset'), () => proxy.resetDraft())
+        }
+      />
+    </>
   )
 }

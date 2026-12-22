@@ -1,0 +1,238 @@
+use super::*;
+use crate::{
+    error::{HOST_KEY_CHANGED, HOST_KEY_UNKNOWN},
+    ssh::probe_host_key,
+};
+use russh::{
+    Channel, ChannelId,
+    keys::{Algorithm, HashAlg, PrivateKey},
+    server::{self, Auth, Msg, Session},
+};
+use tokio::net::TcpStream;
+
+#[derive(Clone)]
+struct Loopback {
+    port: u16,
+    logins: Arc<AtomicUsize>,
+    probes: Arc<AtomicUsize>,
+    docker: Arc<Mock>,
+}
+
+impl server::Handler for Loopback {
+    type Error = russh::Error;
+
+    async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+        if user == "alice" && password == "test" {
+            self.logins.fetch_add(1, Ordering::SeqCst);
+            Ok(Auth::Accept)
+        } else {
+            Ok(Auth::reject())
+        }
+    }
+
+    async fn channel_open_session(&mut self, _: Channel<Msg>, _: &mut Session) -> Result<bool, Self::Error> {
+        Ok(true)
+    }
+
+    async fn exec_request(&mut self, id: ChannelId, cmd: &[u8], session: &mut Session) -> Result<(), Self::Error> {
+        session.channel_success(id)?;
+        if cmd == b"test-output" {
+            session.data(id, "out")?;
+            session.extended_data(id, 1, "err")?;
+            session.exit_status_request(id, 7)?;
+        } else {
+            assert!(String::from_utf8_lossy(cmd).contains("/etc/docker/daemon.json"));
+            self.probes.fetch_add(1, Ordering::SeqCst);
+            session.data(id, r#"{"hosts":["unix:///custom.sock"]}"#)?;
+            session.exit_status_request(id, 0)?;
+        }
+        session.eof(id)?;
+        session.close(id)
+    }
+
+    async fn channel_open_direct_streamlocal(
+        &mut self,
+        channel: Channel<Msg>,
+        path: &str,
+        _: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        if path != "/custom.sock" {
+            return Ok(false);
+        }
+        tokio::spawn(serve(channel.into_stream(), self.docker.clone()));
+        Ok(true)
+    }
+
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        host: &str,
+        port: u32,
+        _: &str,
+        _: u32,
+        _: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        if !matches!(host, "127.0.0.1" | "destination") {
+            return Ok(false);
+        }
+        if port == 2375 {
+            tokio::spawn(serve(channel.into_stream(), self.docker.clone()));
+        } else if port == u32::from(self.port) {
+            let mut stream = TcpStream::connect(("127.0.0.1", self.port)).await?;
+            tokio::spawn(async move {
+                let _ = tokio::io::copy_bidirectional(&mut stream, &mut channel.into_stream()).await;
+            });
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+}
+
+#[tokio::test]
+async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+    let fingerprint = key.public_key().fingerprint(HashAlg::Sha256).to_string();
+    let config = Arc::new(server::Config {
+        keys: vec![key],
+        auth_rejection_time: Duration::ZERO,
+        ..Default::default()
+    });
+    let state = Loopback {
+        port,
+        logins: Arc::default(),
+        probes: Arc::default(),
+        docker: Arc::default(),
+    };
+    let server = state.clone();
+    let task = tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let handler = server.clone();
+            let config = config.clone();
+            tokio::spawn(async move {
+                if let Ok(session) = server::run_stream(config, socket, handler).await {
+                    let _ = session.await;
+                }
+            });
+        }
+    });
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [42; 32]).await?;
+    let host = "127.0.0.1";
+    let mut env = create(
+        &ctx,
+        EnvironmentConnection::Ssh {
+            host: host.into(),
+            port,
+            username: "alice".into(),
+            auth: SshAuthMethod::Password {
+                password: Some("test".into()),
+            },
+            proxy_jump: None,
+            docker_host_override: None,
+        },
+    )
+    .await?;
+    let remote = ctx.environment_context(&env.id).await?;
+    let hosts = &ctx.ssh_pool.known_hosts;
+    assert_eq!(probe_host_key(host, port).await?, fingerprint);
+    assert!(hosts.pending(host, port).await.is_none());
+    assert_eq!(
+        test_environment_connection(&ctx, &env).await.unwrap_err().code,
+        HOST_KEY_UNKNOWN
+    );
+    assert_eq!(hosts.pending(host, port).await.unwrap().fingerprint, fingerprint);
+    hosts.trust(host, port, "different").await?;
+    assert_eq!(
+        test_environment_connection(&ctx, &env).await.unwrap_err().code,
+        HOST_KEY_CHANGED
+    );
+    assert_eq!(state.logins.load(Ordering::SeqCst), 0);
+    hosts.trust(host, port, &fingerprint).await?;
+    let chunks = Arc::new(std::sync::Mutex::new(String::new()));
+    let sink = chunks.clone();
+    let output = remote
+        .executor
+        .exec_streaming(
+            "test-output",
+            Box::new(move |chunk| sink.lock().unwrap().push_str(&chunk)),
+        )
+        .await?;
+    assert_eq!(
+        (output.stdout.as_str(), output.stderr.as_str(), output.exit_code),
+        ("out", "err", 7)
+    );
+    assert_eq!(chunks.lock().unwrap().as_str(), "outerr");
+    let transport = &remote.docker.transport;
+    for _ in 0..6 {
+        transport
+            .send_pooled(request())
+            .await
+            .unwrap()
+            .into_body()
+            .collect()
+            .await
+            .unwrap();
+    }
+    assert_eq!(state.docker.connections.load(Ordering::SeqCst), 3);
+    transport
+        .send_dedicated(request())
+        .await
+        .unwrap()
+        .into_body()
+        .collect()
+        .await
+        .unwrap();
+    let mut hijack = transport.open_hijack_json(Method::POST, "/exec", &json!({})).await?;
+    let mut buf = [0; 3];
+    assert_eq!(hijack.read(&mut buf).await?, 3);
+    assert_eq!(&buf, b"pty");
+    assert_eq!(state.docker.connections.load(Ordering::SeqCst), 5);
+    assert_eq!(state.probes.load(Ordering::SeqCst), 1);
+    assert_eq!(state.logins.load(Ordering::SeqCst), 1);
+
+    check_exec(&ctx, &env).await?;
+    // Exec negotiates the pooled environment once. The subsequent independent
+    // connection test negotiates its own version.
+    assert_eq!(state.docker.versions.load(Ordering::SeqCst), 1);
+
+    // Testing the same ID and credentials must still perform a fresh handshake.
+    hosts.forget(host, port).await?;
+    assert_eq!(
+        test_environment_connection(&ctx, &env).await.unwrap_err().code,
+        HOST_KEY_UNKNOWN
+    );
+    hosts.trust(host, port, &fingerprint).await?;
+    ctx.ssh_pool.invalidate_environment(&env.id);
+    assert_eq!(remote.executor.exec("test-output").await?.exit_code, 7);
+    assert_eq!(state.logins.load(Ordering::SeqCst), 2);
+
+    // Two jump channels plus the destination, all looped back to this test server.
+    if let EnvironmentConnection::Ssh {
+        host: target,
+        proxy_jump,
+        docker_host_override,
+        ..
+    } = &mut env.connection
+    {
+        *target = "destination".into();
+        *proxy_jump = Some(format!("alice@{host}:{port},alice@{host}:{port}"));
+        *docker_host_override = Some("tcp://127.0.0.1:2375".into());
+    }
+    let inner = test_environment_connection(&ctx, &env).await.unwrap_err();
+    assert_eq!(inner.code, HOST_KEY_UNKNOWN);
+    assert_eq!(inner.params["host"], "destination");
+    assert_eq!(state.logins.load(Ordering::SeqCst), 4);
+    hosts.trust("destination", port, &fingerprint).await?;
+    assert_eq!(
+        test_environment_connection(&ctx, &env).await?.as_deref(),
+        Some("27.5.1")
+    );
+    assert_eq!(state.probes.load(Ordering::SeqCst), 1);
+    assert_eq!(state.logins.load(Ordering::SeqCst), 7);
+    assert_eq!(state.docker.versions.load(Ordering::SeqCst), 2);
+    task.abort();
+    Ok(())
+}

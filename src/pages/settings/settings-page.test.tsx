@@ -1,0 +1,177 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import i18n from '@/app/i18n'
+import { AppSettingsProvider } from '@/app/settings-provider'
+import { DEFAULT_SETTINGS, loadSettings } from '@/app/settings-store'
+import { createQueryClient } from '@/shared/api/query-client'
+import { qk } from '@/shared/api/query-keys'
+import { toCommandAppstoreSettings } from '@/shared/lib/appstore-settings'
+import { matchHotkey } from '@/shared/lib/hotkeys'
+import { commands } from '@/types/app-bindings'
+import SettingsPage from '@/pages/settings'
+
+const client = createQueryClient()
+let root: Root
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  })
+  vi.spyOn(commands, 'listSystemFonts').mockResolvedValue(['Menlo'])
+  root = createRoot(document.body.appendChild(document.createElement('div')))
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  client.clear()
+  document.body.replaceChildren()
+  history.replaceState(null, '', '/')
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function render(tab: string) {
+  history.replaceState(null, '', '/settings?tab=' + tab)
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <AppSettingsProvider>
+          <SettingsPage />
+        </AppSettingsProvider>
+      </QueryClientProvider>
+    )
+  )
+}
+
+function button(label: string, scope: ParentNode = document) {
+  const found = Array.from(scope.querySelectorAll('button')).find((el) => el.textContent === label)
+  if (!found) throw new Error('Missing button ' + label)
+  return found
+}
+
+function input(element: HTMLInputElement, value: string) {
+  act(() => {
+    element.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+}
+
+it('keeps the source form local across focus changes and saves the complete source together', async () => {
+  let saved = toCommandAppstoreSettings(DEFAULT_SETTINGS.appstore)
+  vi.spyOn(commands, 'getAppstoreSettings').mockImplementation(async () => saved)
+  vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: true, size: '0 B' })
+  const update = vi.spyOn(commands, 'updateAppstoreSettings').mockImplementation(async (next) => (saved = next))
+  client.setQueryData(qk.appstoreSettings(), saved)
+  render('appstore')
+  expect(commands.listSystemFonts).not.toHaveBeenCalled()
+  act(() => button(i18n.t('ui.settings.appstore.sources.add')).click())
+  const [name, url] = document.querySelectorAll<HTMLInputElement>('form input')
+  input(name, ' Test ')
+  input(url, ' https://example.org/templates.git ')
+  act(() => url.blur())
+  expect(update).not.toHaveBeenCalled()
+  await act(async () => button(i18n.t('ui.common.save')).click())
+  await settle()
+  expect(update).toHaveBeenCalledTimes(1)
+  expect(saved.sources[saved.sources.length - 1]).toMatchObject({
+    name: 'Test',
+    repo_url: 'https://example.org/templates.git',
+    enabled: true,
+  })
+  expect(loadSettings().appstore.sources).toContainEqual(expect.objectContaining({ name: 'Test' }))
+  expect(document.querySelector('form')).toBeNull()
+})
+
+it('does not disable or delete the only remaining source', async () => {
+  const saved = toCommandAppstoreSettings(DEFAULT_SETTINGS.appstore)
+  saved.sources = saved.sources.slice(0, 1)
+  client.setQueryData(qk.appstoreSettings(), saved)
+  vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: false, size: '0 B' })
+  const update = vi.spyOn(commands, 'updateAppstoreSettings').mockResolvedValue(saved)
+  render('appstore')
+  const toggle = document.querySelector<HTMLElement>('[role=switch]')!
+  await act(async () => toggle.click())
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  expect(
+    document.querySelector<HTMLButtonElement>(`button[title="${i18n.t('ui.settings.appstore.sources.delete')}"]`)!
+      .disabled
+  ).toBe(true)
+  expect(update).not.toHaveBeenCalled()
+})
+
+it('cancels shortcut capture on Escape or blur and confirms before restoring defaults', async () => {
+  render('hotkeys')
+  const record = document.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+  const shortcut = new KeyboardEvent('keydown', { key: 'j', shiftKey: true })
+  act(() => record.click())
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  })
+  expect(loadSettings().hotkeys).toEqual(DEFAULT_SETTINGS.hotkeys)
+  act(() => record.click())
+  act(() => {
+    window.dispatchEvent(shortcut)
+  })
+  expect(loadSettings().hotkeys.commandPalette).toBe('Shift+J')
+  act(() => record.click())
+  expect(matchHotkey(shortcut, 'Shift+J')).toBe(false)
+  const label = i18n.t('ui.common.restoreDefaults')
+  const restore = button(label)
+  act(() => restore.focus())
+  expect(matchHotkey(shortcut, 'Shift+J')).toBe(true)
+  await act(async () => restore.click())
+  expect(loadSettings().hotkeys.commandPalette).toBe('Shift+J')
+  await act(async () => button(label, document.querySelector('[role=alertdialog]')!).click())
+  expect(loadSettings().hotkeys).toEqual(DEFAULT_SETTINGS.hotkeys)
+})
+
+it('applies terminal number fields on Enter and restores the saved value on Escape', async () => {
+  render('terminal')
+  expect(commands.listSystemFonts).toHaveBeenCalledOnce()
+  const size = document.querySelector<HTMLInputElement>('input[type=number]')!
+  input(size, '20')
+  expect(loadSettings().terminal.fontSize).toBe(DEFAULT_SETTINGS.terminal.fontSize)
+  act(() => {
+    size.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  expect(loadSettings().terminal.fontSize).toBe(20)
+  input(size, '2')
+  act(() => {
+    size.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(size.value).toBe('20')
+  await settle()
+})
+
+it('keeps the application source in sync when leaving settings during a save', async () => {
+  const saved = toCommandAppstoreSettings(DEFAULT_SETTINGS.appstore)
+  client.setQueryData(qk.appstoreSettings(), saved)
+  vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: true, size: '0 B' })
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  vi.spyOn(commands, 'updateAppstoreSettings').mockImplementation(async (next) => {
+    await pending
+    return next
+  })
+  render('appstore')
+  await act(async () => document.querySelector<HTMLElement>('[role=switch]')!.click())
+  act(() => history.replaceState(null, '', '/settings?tab=hotkeys'))
+  expect(document.querySelector('[role=switch]')).toBeNull()
+  await act(async () => finish())
+  await settle()
+  expect(loadSettings().appstore.sources[0].enabled).toBe(false)
+})

@@ -8,6 +8,22 @@ const host = process.env.TAURI_DEV_HOST
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Preserve initialization order across circular imports in split vendor modules.
+        strictExecutionOrder: true,
+        codeSplitting: {
+          // Split each entry's static dependencies separately so the editor and terminal stay lazy.
+          groups: [
+            { name: 'app', test: /src[\\/]main\.tsx$/, maxSize: 900_000 },
+            { name: 'editor', test: /[\\/]monaco-editor\.tsx$/, maxSize: 1_000_000 },
+            { name: 'terminal', test: /[\\/]terminal\.tsx$/, maxSize: 450_000 },
+          ],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

@@ -8,11 +8,10 @@ import { getErrorMessage } from '@/shared/lib/errors'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { hostKeyId, type ProbeState } from '@/features/host-keys/model/host-key'
 
-export function useKnownHosts(enabled = true) {
+export function useKnownHosts() {
   return useQuery({
     queryKey: qk.knownHosts(),
     queryFn: () => commands.listKnownHosts(),
-    enabled,
     refetchOnMount: true,
     placeholderData: [],
   })

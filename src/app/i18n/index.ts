@@ -5,12 +5,12 @@ import ja from '@/app/i18n/locales/ja.json'
 import zhCN from '@/app/i18n/locales/zh-CN.json'
 
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en', 'ja'] as const
-export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
+type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
 
 /** 'system' 表示跟随系统，实际语言在运行时由 resolveLanguage 解析。 */
 export type LanguageSetting = SupportedLanguage | 'system'
 
-export const FALLBACK_LANGUAGE: SupportedLanguage = 'en'
+const FALLBACK_LANGUAGE: SupportedLanguage = 'en'
 
 /** 语言选择器里的自称名，用各语言自己的写法，不随界面语言变化。 */
 export const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
@@ -32,7 +32,7 @@ export function isSupportedLanguage(value: unknown): value is SupportedLanguage 
 /**
  * 把 navigator.languages 里的 BCP 47 标签映射到支持的语言。
  */
-export function detectSystemLanguage(): SupportedLanguage {
+function detectSystemLanguage(): SupportedLanguage {
   const candidates = typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language])
 
   for (const raw of candidates) {
@@ -46,7 +46,7 @@ export function detectSystemLanguage(): SupportedLanguage {
   return FALLBACK_LANGUAGE
 }
 
-export function resolveLanguage(setting: LanguageSetting): SupportedLanguage {
+function resolveLanguage(setting: LanguageSetting): SupportedLanguage {
   return setting === 'system' ? detectSystemLanguage() : setting
 }
 

@@ -1,14 +1,14 @@
 import { useTranslation } from 'react-i18next'
-import { invoke } from '@tauri-apps/api/core'
+import { commands } from '@/types/app-bindings'
 import { appLogDir } from '@tauri-apps/api/path'
 import { openPath } from '@tauri-apps/plugin-opener'
-import { Bug, FolderOpen } from 'lucide-react'
+import { Bug, FolderOpen, Logs, Braces } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { SettingsActionRow, SettingsPanelShell } from '@/pages/settings/settings-panel-shell'
+import { SettingsActionRow, SettingsGroup } from '@/pages/settings/settings-panel-shell'
 import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { Button } from '@/shared/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
+import { ButtonGroup } from '@/shared/ui/button-group'
 
 const LOG_LEVELS = ['off', 'error', 'warn', 'info', 'debug', 'trace'] as const
 type LogLevel = (typeof LOG_LEVELS)[number]
@@ -33,8 +33,8 @@ export function DebugSettingsPanel() {
   useEffect(() => {
     let cancelled = false
 
-    const load = (command: string, apply: (level: LogLevel) => void, failedMessage: string) => {
-      invoke<string>(command)
+    const load = (command: () => Promise<string>, apply: (level: LogLevel) => void, failedMessage: string) => {
+      command()
         .then((level) => {
           if (!cancelled && level && isLogLevel(level)) apply(level)
         })
@@ -45,8 +45,12 @@ export function DebugSettingsPanel() {
         })
     }
 
-    load('get_log_level', setLogLevel, t('ui.settings.debug.logLevel.toastLoadFailed'))
-    load('get_dependency_log_level', setDependencyLogLevel, t('ui.settings.debug.dependencyLogLevel.toastLoadFailed'))
+    load(commands.getLogLevel, setLogLevel, t('ui.settings.debug.logLevel.toastLoadFailed'))
+    load(
+      commands.getDependencyLogLevel,
+      setDependencyLogLevel,
+      t('ui.settings.debug.dependencyLogLevel.toastLoadFailed')
+    )
 
     return () => {
       cancelled = true
@@ -56,7 +60,7 @@ export function DebugSettingsPanel() {
   const handleOpenDevtools = async () => {
     setPendingAction('devtools')
     try {
-      await invoke('open_devtools')
+      await commands.openDevtools()
       toast.success(t('ui.settings.debug.devtools.toastOpened'))
     } catch (error) {
       toast.error(getErrorMessage(error, t('ui.settings.debug.devtools.toastFailed')), {
@@ -86,7 +90,7 @@ export function DebugSettingsPanel() {
 
   const changeLogLevel = async (options: {
     level: string
-    command: string
+    command: (level: string) => Promise<string>
     action: PendingAction
     current: LogLevel
     apply: (level: LogLevel) => void
@@ -94,12 +98,12 @@ export function DebugSettingsPanel() {
     failedMessage: string
   }) => {
     const { level, command, action, current, apply, savedMessage, failedMessage } = options
-    if (!isLogLevel(level)) return
+    if (!isLogLevel(level) || level === current) return
 
     apply(level)
     setPendingAction(action)
     try {
-      const saved = await invoke<string>(command, { level })
+      const saved = await command(level)
       if (isLogLevel(saved)) apply(saved)
       toast.success(savedMessage)
     } catch (error) {
@@ -115,7 +119,7 @@ export function DebugSettingsPanel() {
   const handleLogLevelChange = (level: string) =>
     changeLogLevel({
       level,
-      command: 'update_log_level',
+      command: commands.updateLogLevel,
       action: 'log-level',
       current: logLevel,
       apply: setLogLevel,
@@ -126,7 +130,7 @@ export function DebugSettingsPanel() {
   const handleDependencyLogLevelChange = (level: string) =>
     changeLogLevel({
       level,
-      command: 'update_dependency_log_level',
+      command: commands.updateDependencyLogLevel,
       action: 'dependency-log-level',
       current: dependencyLogLevel,
       apply: setDependencyLogLevel,
@@ -135,94 +139,100 @@ export function DebugSettingsPanel() {
     })
 
   return (
-    <SettingsPanelShell>
-      <div className="divide-y divide-border/70">
+    <>
+      <SettingsGroup>
         <SettingsActionRow
+          icon={Logs}
           title={t('ui.settings.debug.logLevel.title')}
           description={t('ui.settings.debug.logLevel.description')}
-          action={<LogLevelSelect value={logLevel} onChange={handleLogLevelChange} disabled={pendingAction !== null} />}
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.debug.dependencyLogLevel.title')}
-          description={t('ui.settings.debug.dependencyLogLevel.description')}
           action={
             <LogLevelSelect
-              value={dependencyLogLevel}
-              onChange={handleDependencyLogLevelChange}
+              label={t('ui.settings.debug.logLevel.title')}
+              value={logLevel}
+              onChange={handleLogLevelChange}
               disabled={pendingAction !== null}
             />
           }
         />
 
         <SettingsActionRow
-          title={t('ui.settings.debug.devtools.title')}
-          description={t('ui.settings.debug.devtools.description')}
+          icon={Braces}
+          title={t('ui.settings.debug.dependencyLogLevel.title')}
+          description={t('ui.settings.debug.dependencyLogLevel.description')}
           action={
-            <Button
-              variant="outline"
-              className="w-full max-w-xs justify-center"
-              onClick={() => void handleOpenDevtools()}
+            <LogLevelSelect
+              label={t('ui.settings.debug.dependencyLogLevel.title')}
+              value={dependencyLogLevel}
+              onChange={handleDependencyLogLevelChange}
               disabled={pendingAction !== null}
-            >
-              <Bug className="size-4" />
-              <span>
-                {pendingAction === 'devtools' ? t('ui.common.opening') : t('ui.settings.debug.devtools.action')}
-              </span>
-            </Button>
+            />
           }
         />
-
-        <SettingsActionRow
-          title={t('ui.settings.debug.logs.title')}
-          description={t('ui.settings.debug.logs.description')}
-          action={
-            <Button
-              variant="outline"
-              className="w-full max-w-xs justify-center"
-              onClick={() => void handleOpenLogDir()}
-              disabled={pendingAction !== null}
-            >
-              <FolderOpen className="size-4" />
-              <span>{pendingAction === 'logs' ? t('ui.common.opening') : t('ui.settings.debug.logs.action')}</span>
+      </SettingsGroup>
+      <div className="grid gap-4 @lg:grid-cols-2">
+        {(
+          [
+            [
+              'devtools',
+              Bug,
+              t('ui.settings.debug.devtools.title'),
+              t('ui.settings.debug.devtools.description'),
+              t('ui.settings.debug.devtools.action'),
+              handleOpenDevtools,
+            ],
+            [
+              'logs',
+              FolderOpen,
+              t('ui.settings.debug.logs.title'),
+              t('ui.settings.debug.logs.description'),
+              t('ui.settings.debug.logs.action'),
+              handleOpenLogDir,
+            ],
+          ] as const
+        ).map(([key, Icon, title, description, action, run]) => (
+          <section key={key} className="flex flex-col items-start rounded-xl border bg-card p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Icon className="size-4 text-muted-foreground" />
+              {title}
+            </h2>
+            <p className="mt-2 mb-4 flex-1 text-xs leading-5 text-muted-foreground">{description}</p>
+            <Button size="sm" variant="outline" onClick={() => void run()} disabled={pendingAction !== null}>
+              {pendingAction === key ? t('ui.common.opening') : action}
             </Button>
-          }
-        />
+          </section>
+        ))}
       </div>
-    </SettingsPanelShell>
+    </>
   )
 }
 
 function LogLevelSelect({
+  label,
   value,
   onChange,
   disabled,
 }: {
+  label: string
   value: LogLevel
   onChange: (level: string) => void
   disabled: boolean
 }) {
   return (
-    <div className="w-full max-w-xs">
-      <Select
-        value={value}
-        onValueChange={(next) => {
-          if (typeof next === 'string') onChange(next)
-        }}
-        disabled={disabled}
-      >
-        <SelectTrigger className="w-full">
-          <SelectValue>{LOG_LEVEL_LABELS[value]}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {LOG_LEVELS.map((level) => (
-            <SelectItem key={level} value={level}>
-              {LOG_LEVEL_LABELS[level]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <ButtonGroup aria-label={label} className="max-w-full">
+      {LOG_LEVELS.map((level) => (
+        <Button
+          key={level}
+          size="sm"
+          variant={level === value ? 'default' : 'outline'}
+          disabled={disabled}
+          aria-pressed={level === value}
+          className="min-w-0 shrink px-1.5 font-mono text-xs @md:px-2.5"
+          onClick={() => onChange(level)}
+        >
+          {LOG_LEVEL_LABELS[level]}
+        </Button>
+      ))}
+    </ButtonGroup>
   )
 }
 

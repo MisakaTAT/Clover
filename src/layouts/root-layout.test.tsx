@@ -1,0 +1,883 @@
+import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { APP_SETTINGS_STORAGE_KEY } from '@/app/settings-store'
+import { appLocation as router } from '@/shared/lib/app-router'
+
+import { formatHotkeyLabel } from '@/shared/lib/hotkeys'
+import { AppSettingsProvider } from '@/app/settings-provider'
+import { createQueryClient } from '@/shared/api/query-client'
+import { qk } from '@/shared/api/query-keys'
+import { toast } from '@/shared/components/toast'
+import { commands } from '@/types/app-bindings'
+import type { Environment } from '@/features/environments/model/environment-schema'
+import Layout from '@/layouts/root-layout'
+import i18n from '@/app/i18n'
+
+vi.mock('@/shared/lib/app-router', async (original) => {
+  const { memoryLocation } = await import('wouter/memory-location')
+  return {
+    ...(await original<typeof import('@/shared/lib/app-router')>()),
+    appLocation: memoryLocation({ record: true }),
+  }
+})
+const appLocation = router as typeof router & { history: string[]; reset: () => void }
+const currentPath = () => new URL(appLocation.history[appLocation.history.length - 1], 'https://example.org')
+
+const stream = vi.hoisted(() => ({ status: 'connected', subscriptions: 0 }))
+vi.mock('@/shared/api/events', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useDockerEventInvalidation(id: string, enabled: boolean) {
+      useEffect(() => {
+        if (!enabled) return
+        stream.subscriptions++
+        return () => {
+          stream.subscriptions--
+        }
+      }, [id, enabled])
+      return { events: [], status: stream.status, clearEvents: vi.fn() }
+    },
+  }
+})
+vi.mock('@/features/containers/ui/container-detail-page', () => ({ ContainerDetailPage: () => null }))
+vi.mock('@/features/containers/ui/container-panel', () => ({ default: () => null }))
+vi.mock('@/pages/port-forward', () => ({ default: () => null }))
+vi.mock('@/features/engine/ui/environment-overview', () => ({
+  default: ({ envId }: { envId: string }) => <div data-dashboard={envId} />,
+}))
+vi.mock('@/features/terminal/ui/terminal-panel', () => ({
+  default: ({ envId }: { envId: string }) => <div data-terminal={envId} />,
+}))
+
+const local: Environment = {
+  id: 'local',
+  name: 'Local',
+  created_at: '',
+  updated_at: '',
+  connection_revision: 0,
+  group_name: null,
+  tags: [],
+  connection: { kind: 'local', socket_path: '/run/docker.sock' },
+  capabilities: { daemon_config: true, port_forward: false, host_shell: true },
+}
+const ssh: Environment = {
+  ...local,
+  id: 'ssh',
+  name: 'Production',
+  connection: {
+    kind: 'ssh',
+    host: 'host.test',
+    port: 22,
+    username: 'alice',
+    auth: { type: 'agent' },
+    proxy_jump: null,
+    docker_host_override: null,
+  },
+  capabilities: { ...local.capabilities, port_forward: true },
+}
+const tls: Environment = {
+  ...local,
+  id: 'remote',
+  name: 'Remote',
+  connection: {
+    kind: 'tcp_tls',
+    endpoint: 'https://example.test',
+    tls_verify: true,
+    ca_cert_pem: null,
+    client_cert_pem: null,
+  },
+  capabilities: { ...local.capabilities, host_shell: false, daemon_config: false },
+}
+
+beforeEach(() => {
+  const values = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  })
+})
+let root: Root
+const client = createQueryClient()
+function mount(path: string, environments: Environment[]) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  appLocation.navigate(path)
+  vi.spyOn(commands, 'listEnvironments').mockResolvedValue(environments)
+  vi.spyOn(commands, 'checkDockerAccess').mockRejectedValue(new Error('Unexpected access check'))
+  vi.spyOn(commands, 'getDockerInfo').mockRejectedValue(new Error('Unexpected info request'))
+  vi.spyOn(commands, 'listKnownHosts').mockResolvedValue([])
+  client.setQueryData(qk.environments(), environments)
+  for (const env of environments)
+    client.setQueryData(qk.dockerAccess(env.id), { containers: '3', containers_running: '2' })
+  const node = document.createElement('div')
+  document.body.appendChild(node)
+  root = createRoot(node)
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <AppSettingsProvider>
+          <Layout />
+        </AppSettingsProvider>
+      </QueryClientProvider>
+    )
+  )
+  return node
+}
+
+afterEach(() => {
+  act(() => root.unmount())
+  stream.status = 'connected'
+  client.clear()
+  document.body.replaceChildren()
+  appLocation.reset()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('restores the last environment and gates direct routes by capabilities', () => {
+  localStorage.setItem('clover.activeEnvironmentId', tls.id)
+  const node = mount('/', [local, tls])
+  expect(currentPath().pathname).toBe('/env/remote/dashboard')
+  expect(node.querySelector('[data-dashboard="remote"]')).toBeTruthy()
+  expect(node.querySelector(`nav [title="${i18n.t('ui.workspace.tabTerminal')}"]`)).toBeNull()
+  act(() => appLocation.navigate('/env/remote/engine'))
+  expect(currentPath().pathname).toBe('/env/remote/dashboard')
+})
+
+it('keeps host terminal navigation out of local Docker environments', () => {
+  const node = mount('/env/local/terminal', [local])
+  expect(currentPath().pathname).toBe('/env/local/dashboard')
+  expect(node.querySelector('[data-terminal]')).toBeNull()
+  expect(labeled('nav', i18n.t('ui.workspace.tabTerminal'))).toBeNull()
+  act(() => appLocation.navigate('/environments'))
+  expect(labeled('article', i18n.t('ui.workspace.tabTerminal'))).toBeNull()
+})
+
+it('respects deep links and keeps the terminal mounted across environment changes', () => {
+  localStorage.setItem('clover.activeEnvironmentId', tls.id)
+  const node = mount('/env/ssh/terminal', [ssh, tls])
+  const terminal = node.querySelector('[data-terminal="ssh"]')
+  expect(terminal).toBeTruthy()
+  expect(localStorage.getItem('clover.activeEnvironmentId')).toBe(ssh.id)
+  act(() => appLocation.navigate('/env/remote/dashboard'))
+  expect(node.querySelector('[data-terminal="ssh"]')).toBe(terminal)
+  expect(terminal?.closest('[aria-hidden="true"]')).toBeTruthy()
+  act(() => appLocation.navigate('/env/ssh/terminal'))
+  expect(node.querySelector('[data-terminal="ssh"]')).toBe(terminal)
+  expect(terminal?.closest('[aria-hidden="true"]')).toBeNull()
+})
+
+it('falls back to the first environment for a stale ID', () => {
+  localStorage.setItem('clover.activeEnvironmentId', 'gone')
+  mount('/env/gone/images', [local, tls])
+  expect(currentPath().pathname).toBe('/env/local/dashboard')
+})
+
+it('offers all onboarding actions without environments', () => {
+  const node = mount('/', [])
+  expect(currentPath().pathname).toBe('/environments')
+  expect(labeled(bar, i18n.t('ui.common.search'))).toBeNull()
+  for (const key of ['ui.env.add', 'ui.env.import', 'ui.env.detect'] as const)
+    expect(node.querySelector('main')?.textContent).toContain(i18n.t(key))
+})
+
+it('opens SSH security settings with filters', () => {
+  const node = mount('/settings?tab=ssh-security&q=alpha', [])
+  expect(currentPath().pathname + currentPath().search).toBe('/settings?tab=ssh-security&q=alpha')
+  expect(node.querySelector('main aside')).toBeNull()
+  expect(node.querySelector('nav [aria-current="page"]')?.textContent).toBe(i18n.t('ui.settings.nav.sshSecurity'))
+  expect(node.querySelector('main > header')?.textContent).toContain(i18n.t('ui.settings.nav.sshSecurity'))
+})
+
+const button = (text: string) =>
+  Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!
+
+async function waitForButton(text: string) {
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(button(text)).toBeDefined()
+  })
+}
+
+it('tests an unnamed draft with the current socket and validates it without creating an environment', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  const create = vi.spyOn(commands, 'createEnvironment').mockResolvedValue('new')
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
+  mount('/environments?new=1', [])
+  const socket = document.querySelector<HTMLInputElement>('input[name=socket_path]')!
+  const changeSocket = (value: string) => {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(socket, value)
+      socket.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const check = button(i18n.t('ui.environmentDialog.testConnection'))
+  changeSocket('invalid')
+  await act(async () => check.click())
+  expect(test).not.toHaveBeenCalled()
+  expect(socket.getAttribute('aria-invalid')).toBe('true')
+  changeSocket(' /run/draft.sock ')
+  await act(async () => check.click())
+  expect(test).toHaveBeenCalledWith({
+    source: 'draft',
+    id: null,
+    connection: { kind: 'local', socket_path: '/run/draft.sock' },
+  })
+  expect(create).not.toHaveBeenCalled()
+  expect(commands.checkDockerAccess).not.toHaveBeenCalled()
+  expect(document.querySelector('form')).toBeTruthy()
+})
+
+it('tests unsaved TLS edits without updating the saved environment or its health', async () => {
+  const update = vi.spyOn(commands, 'updateEnvironment').mockResolvedValue(true)
+  const success = vi.spyOn(toast, 'success')
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue('27.5.1')
+  mount('/environments', [tls])
+  await click('article', i18n.t('ui.common.edit'))
+  await act(async () => document.querySelector<HTMLButtonElement>('[role=switch]')!.click())
+  await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
+  expect(test).toHaveBeenCalledWith({
+    source: 'draft',
+    id: tls.id,
+    connection: { ...tls.connection, tls_verify: false, client_key_pem: null },
+  })
+  expect(success).toHaveBeenCalledWith(i18n.t('ui.env.success'), { description: 'Docker 27.5.1' })
+  expect(update).not.toHaveBeenCalled()
+  expect(commands.checkDockerAccess).not.toHaveBeenCalled()
+  expect(document.querySelector('form')).toBeTruthy()
+})
+
+it('selects a detected socket and saves it with the Environment API', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([
+    { path: '/run/colima.sock', label: 'Colima', exists: true, accessible: true },
+  ])
+  const create = vi.spyOn(commands, 'createEnvironment').mockResolvedValue('new')
+  mount('/environments', [])
+  await act(async () => button(i18n.t('ui.env.detect')).click())
+  await waitForButton('Colima')
+  await act(async () => button('Colima').click())
+  expect(document.querySelector<HTMLInputElement>('input[name=socket_path]')?.value).toBe('/run/colima.sock')
+  await act(async () => document.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ connection: { kind: 'local', socket_path: '/run/colima.sock' } })
+  )
+  expect(document.querySelector('form')).toBeNull()
+})
+
+it('only validates and sends a jump host when enabled', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
+  mount('/environments?new=1', [])
+  const sshTab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role=tab]')).find(
+    (tab) => tab.textContent === i18n.t('ui.env.ssh')
+  )!
+  await act(async () => sshTab.click())
+  const input = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]`)
+  const type = (name: string, value: string) => {
+    const field = input(name)!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  type('host', 'server.test')
+  const toggle = document.querySelector<HTMLButtonElement>('[role=switch]')!
+  const check = button(i18n.t('ui.environmentDialog.testConnection'))
+  expect(input('proxy_jump')).toBeNull()
+  await act(async () => toggle.click())
+  await act(async () => check.click())
+  expect(test).not.toHaveBeenCalled()
+  expect(input('proxy_jump')?.getAttribute('aria-invalid')).toBe('true')
+  type('proxy_jump', 'user@gateway:22')
+  await act(async () => check.click())
+  expect(test).toHaveBeenCalledWith(
+    expect.objectContaining({
+      connection: expect.objectContaining({ proxy_jump: 'user@gateway:22' }),
+    })
+  )
+  await act(async () => toggle.click())
+  expect(input('proxy_jump')).toBeNull()
+  await act(async () => check.click())
+  expect(test).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      connection: expect.objectContaining({ proxy_jump: null }),
+    })
+  )
+})
+
+it.each([null, 'gateway'])('shows only configured jump hosts when editing SSH (%s)', async (proxy_jump) => {
+  if (ssh.connection.kind !== 'ssh') throw new Error('Expected SSH fixture')
+  mount('/environments', [{ ...ssh, connection: { ...ssh.connection, proxy_jump } }])
+  await click('article', i18n.t('ui.common.edit'))
+  const input = document.querySelector<HTMLInputElement>('input[name=proxy_jump]')
+  expect(input?.value ?? null).toBe(proxy_jump)
+  if (input) expect(input.readOnly).toBe(true)
+})
+
+it('imports SSH configuration from the add dialog without creating a test environment', async () => {
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  vi.spyOn(commands, 'listSshConfigHosts').mockResolvedValue([
+    {
+      alias: 'production',
+      hostname: 'host.test',
+      port: 2200,
+      user: 'alice',
+      identity_file: '~/.ssh/key',
+      proxy_jump: 'jump',
+    },
+  ])
+  const create = vi.spyOn(commands, 'createEnvironment').mockResolvedValue('new')
+  mount('/environments?new=1', [])
+  expect(currentPath().search).toBe('')
+  const tab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role=tab]')).find(
+    (b) => b.textContent === i18n.t('ui.env.ssh')
+  )!
+  await act(async () => tab.click())
+  expect(document.querySelector('input[name=proxy_jump]')).toBeNull()
+  await act(async () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] button'))
+      .find((b) => b.textContent === i18n.t('ui.env.import'))!
+      .click()
+  )
+  await waitForButton('production')
+  await act(async () => button('production').click())
+  expect(document.querySelector<HTMLInputElement>('input[name=proxy_jump]')?.value).toBe('jump')
+  expect(document.querySelector<HTMLInputElement>('input[name=key_path]')?.value).toBe('~/.ssh/key')
+  await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
+  expect(test).toHaveBeenCalledWith({
+    source: 'draft',
+    id: null,
+    connection: expect.objectContaining({
+      kind: 'ssh',
+      host: 'host.test',
+      port: 2200,
+      proxy_jump: 'jump',
+      auth: { type: 'key_file', key_path: '~/.ssh/key', passphrase: null },
+    }),
+  })
+  expect(create).not.toHaveBeenCalled()
+  await act(async () => document.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: 'production',
+      connection: {
+        kind: 'ssh',
+        host: 'host.test',
+        port: 2200,
+        username: 'alice',
+        auth: { type: 'key_file', key_path: '~/.ssh/key', passphrase: null },
+        proxy_jump: 'jump',
+        docker_host_override: null,
+      },
+    })
+  )
+})
+
+it('switches from an open terminal to a Docker-only environment via the sidebar', async () => {
+  const node = mount('/env/ssh/terminal', [ssh, tls])
+  await act(async () => node.querySelector<HTMLButtonElement>('nav [aria-label="Production"]')!.click())
+  await act(async () => button('Remote').click())
+  expect(currentPath().pathname).toBe('/env/remote/dashboard')
+  expect(localStorage.getItem('clover.activeEnvironmentId')).toBe(tls.id)
+  expect(node.querySelector('[data-terminal="ssh"]')?.closest('[aria-hidden="true"]')).toBeTruthy()
+})
+
+const labeled = (scope: string, label: string) =>
+  Array.from(document.querySelectorAll<HTMLButtonElement>(`${scope} button`)).find(
+    (button) => button.getAttribute('aria-label') === label
+  ) ?? null
+
+const click = async (scope: string, label: string) => {
+  const target = labeled(scope, label)
+  expect(target, label).toBeTruthy()
+  await act(async () => target!.click())
+}
+
+const bar = 'main > header'
+const rail = 'nav > :first-child'
+const globalPages = [
+  ['environments', '/environments'],
+  ['gitops', '/gitops'],
+  ['registries', '/registries'],
+  ['automation', '/automation'],
+  ['portForward', '/port-forward'],
+  ['activity', '/activity'],
+] as const
+
+function expectContextSidebar(hidden: boolean) {
+  const panel = document.querySelector('nav > :nth-child(2)')!
+  expect(panel.getAttribute('aria-hidden')).toBe(hidden ? 'true' : null)
+  expect(panel.hasAttribute('inert')).toBe(hidden)
+  expect(panel.classList.contains('w-0')).toBe(hidden)
+  expect(panel.classList.contains('w-[220px]')).toBe(!hidden)
+  expect(panel.classList.contains('pointer-events-none')).toBe(hidden)
+  expect(panel.classList.contains('opacity-0')).toBe(hidden)
+  expect(panel.firstElementChild?.classList.contains('-translate-x-2.5')).toBe(hidden)
+}
+
+it('opens each global page directly from the rail and restores the workspace with the same terminal', async () => {
+  const node = mount('/env/ssh/terminal', [ssh, tls])
+  const terminal = node.querySelector('[data-terminal="ssh"]')
+  expect(terminal).toBeTruthy()
+  const workspace = labeled(rail, i18n.t('ui.nav.workspace'))!
+  expect(workspace.getAttribute('aria-current')).toBe('true')
+  expect(labeled(rail, i18n.t('ui.nav.platform'))).toBeNull()
+  expectContextSidebar(false)
+  expect(node.querySelectorAll('nav h2')).toHaveLength(4)
+  expect(node.querySelectorAll('nav h2 ~ button')).toHaveLength(12)
+  expect(labeled('nav', i18n.t('ui.nav.templates'))?.parentElement?.querySelector('h2')?.textContent).toBe(
+    i18n.t('ui.nav.workloads')
+  )
+
+  for (const [key, path] of globalPages) {
+    const label = i18n.t(`ui.nav.${key}`)
+    await click(rail, label)
+    expect(currentPath().pathname).toBe(path)
+    expect(workspace.hasAttribute('aria-current')).toBe(false)
+    expect(node.querySelectorAll(`${rail} [aria-current]`)).toHaveLength(1)
+    expect(labeled(rail, label)?.getAttribute('aria-current')).toBe('page')
+    expect(labeled(rail, label)?.title).toBe(label)
+    expectContextSidebar(true)
+    expect(labeled(bar, i18n.t('ui.nav.collapse'))).toBeNull()
+    expect(labeled(bar, i18n.t('ui.nav.expand'))).toBeNull()
+    expect(labeled(bar, 'Production')).toBeNull()
+    expect(labeled(bar, i18n.t('ui.common.search'))).toBeNull()
+    expect(labeled(rail, i18n.t('ui.palette.title'))).toBeTruthy()
+    expect(labeled(bar, i18n.t('ui.nav.openMenu'))).toBeTruthy()
+    expect(node.querySelector(bar)?.classList.contains('lg:sr-only')).toBe(true)
+    expect(node.querySelector(`${bar} h1`)?.textContent).toBe(label)
+    if (path === '/environments') expect(node.querySelector('main [name=environment-search]')).toBeTruthy()
+    expect(node.querySelector('[data-terminal="ssh"]')).toBe(terminal)
+    expect(terminal?.closest('[aria-hidden="true"]')).toBeTruthy()
+  }
+
+  await click(rail, i18n.t('ui.nav.workspace'))
+  expect(currentPath().pathname).toBe('/env/ssh/dashboard')
+  expectContextSidebar(false)
+  expect(labeled(bar, i18n.t('ui.nav.collapse'))).toBeTruthy()
+  await click('nav', i18n.t('ui.workspace.tabTerminal'))
+  expect(node.querySelector('[data-terminal="ssh"]')).toBe(terminal)
+  expect(terminal?.closest('[aria-hidden="true"]')).toBeNull()
+})
+
+it('restores the settings sidebar from a global page and shows the active section in the breadcrumb', async () => {
+  const node = mount('/activity', [])
+  await click(rail, i18n.t('ui.nav.settings'))
+  expect(currentPath().pathname).toBe('/settings')
+  expect(labeled(rail, i18n.t('ui.nav.settings'))?.getAttribute('aria-current')).toBe('true')
+  expectContextSidebar(false)
+  expect(labeled(bar, i18n.t('ui.nav.collapse'))).toBeTruthy()
+  expect(node.querySelector('main aside')).toBeNull()
+  await click('nav', i18n.t('ui.settings.nav.hotkeys'))
+  expect(currentPath().pathname + currentPath().search).toBe('/settings?tab=hotkeys')
+  expect(node.querySelector('main section h2')?.textContent).toContain(
+    i18n.t('ui.settings.hotkeys.commandPalette.title')
+  )
+  expect(node.querySelector(bar)?.textContent).toContain(
+    i18n.t('ui.nav.settings') + '/' + i18n.t('ui.settings.nav.hotkeys')
+  )
+  expect(node.querySelector(`${bar} h1`)?.textContent).toBe(i18n.t('ui.settings.nav.hotkeys'))
+  await click('nav', i18n.t('ui.settings.nav.general'))
+  expect(currentPath().pathname + currentPath().search).toBe('/settings')
+  await click(rail, i18n.t('ui.nav.workspace'))
+  expect(currentPath().pathname).toBe('/environments')
+  expectContextSidebar(true)
+})
+
+it('returns from a decoded detail breadcrumb and switches environments with the collapsed sidebar', async () => {
+  const node = mount('/env/local/containers/web%2F01', [local, tls])
+  const header = node.querySelector(bar)!
+  expect(header.textContent).toContain('web/01')
+  expect(labeled(bar, 'Local')).toBeNull()
+  await act(async () =>
+    Array.from(header.querySelectorAll('button'))
+      .find((button) => button.textContent === i18n.t('ui.workspace.tabContainers'))!
+      .click()
+  )
+  expect(currentPath().pathname).toBe('/env/local/containers')
+  expect(header.textContent).not.toContain('web/01')
+  expect(header.querySelector('h1')?.textContent).toBe(i18n.t('ui.workspace.tabContainers'))
+  await click(bar, i18n.t('ui.nav.collapse'))
+  expect(labeled(bar, 'Local')?.classList.contains('border')).toBe(false)
+  await click(bar, 'Local')
+  const popover = document.querySelector('[data-slot="popover-content"]')!
+  expect(popover.querySelector('input')?.placeholder).toBe(i18n.t('ui.env.search'))
+  const remote = Array.from(popover.querySelectorAll('button')).find((b) => b.textContent?.includes('Remote'))!
+  await act(async () => remote.click())
+  expect(currentPath().pathname).toBe('/env/remote/containers')
+  expect(labeled(bar, 'Remote')).toBeTruthy()
+  await click(bar, i18n.t('ui.nav.expand'))
+  expect(labeled(bar, 'Remote')).toBeNull()
+  expect(labeled('nav', i18n.t('ui.nav.engine'))).toBeNull()
+})
+
+it('shows the workspace switcher on narrow screens and reacts to changes in window width', () => {
+  const media = Object.assign(new EventTarget(), { matches: false })
+  const matchMedia = vi.fn(() => media)
+  vi.stubGlobal('matchMedia', matchMedia)
+  mount('/env/local/dashboard', [local])
+  expect(matchMedia).toHaveBeenCalledWith('(min-width: 64rem)')
+  expect(labeled(bar, 'Local')).toBeTruthy()
+  expect(labeled(bar, i18n.t('ui.nav.collapse'))).toBeNull()
+  act(() => {
+    media.matches = true
+    media.dispatchEvent(new Event('change'))
+  })
+  expect(labeled(bar, 'Local')).toBeNull()
+  expect(labeled(bar, i18n.t('ui.nav.collapse'))).toBeTruthy()
+})
+
+const paletteInput = () => document.querySelector<HTMLInputElement>('[role=dialog] [role=combobox]')!
+const paletteOptions = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] [role=option]'))
+function enterText(input: HTMLInputElement, text: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+async function keyDown(key: string, options: KeyboardEventInit = {}) {
+  await act(async () => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options })
+    )
+  })
+}
+const mod = /Mac/.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true }
+
+it('opens the rail palette without querying business resources and honors the configured shortcut', async () => {
+  localStorage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify({ hotkeys: { commandPalette: 'Mod+Shift+K' } }))
+  const forwards = vi.spyOn(commands, 'listPortForwardsAll')
+  const apps = vi.spyOn(commands, 'listApps')
+  mount('/env/local/dashboard', [local])
+  const trigger = labeled(rail, i18n.t('ui.palette.title'))!
+  expect(trigger.title).toContain(formatHotkeyLabel('Mod+Shift+K'))
+  expect(labeled(bar, i18n.t('ui.common.search'))).toBeNull()
+  await act(async () => trigger.click())
+  expect(paletteInput().placeholder).toBe(i18n.t('ui.palette.placeholder'))
+  expect(commands.listKnownHosts).not.toHaveBeenCalled()
+  expect(forwards).not.toHaveBeenCalled()
+  expect(apps).not.toHaveBeenCalled()
+  await keyDown('k', { ...mod, shiftKey: true })
+  expect(paletteInput()).toBeNull()
+})
+
+it('prioritizes exact page names and supports aliases and arrow navigation', async () => {
+  mount('/environments', [local])
+  await keyDown('k', mod)
+  paletteInput().focus()
+  const images = i18n.t('ui.palette.open', { page: i18n.t('ui.workspace.tabImages') })
+  for (const term of ['镜像', 'IMAGE', 'images']) {
+    enterText(paletteInput(), term)
+    expect(paletteOptions()[0].textContent).toContain(images)
+  }
+  enterText(paletteInput(), '容器')
+  await keyDown('ArrowDown')
+  expect(paletteOptions()[1].getAttribute('aria-selected')).toBe('true')
+  await keyDown('ArrowUp')
+  await keyDown('Enter')
+  expect(currentPath().pathname).toBe('/env/local/containers')
+})
+
+it('keeps page find editable, preserves other query params and leaves dialog focus alone', async () => {
+  const node = mount('/settings?tab=ssh-security&q=alpha', [])
+  const input = node.querySelector<HTMLInputElement>('main input[data-page-search]')!
+  expect(input.value).toBe('alpha')
+  await keyDown('f', mod)
+  expect(document.activeElement).toBe(input)
+  expect(input.selectionEnd).toBe(5)
+  enterText(input, 'literal %20 + ?')
+  expect(input.value).toBe('literal %20 + ?')
+  enterText(input, 'host:22 & demo')
+  expect(currentPath().searchParams.get('q')).toBe('host:22 & demo')
+  expect(currentPath().searchParams.get('tab')).toBe('ssh-security')
+  await keyDown('Escape')
+  expect(document.activeElement).not.toBe(input)
+  await keyDown('k', mod)
+  paletteInput().focus()
+  await keyDown('f', mod)
+  expect(document.activeElement).toBe(paletteInput())
+  await keyDown('Escape')
+  enterText(input, '')
+  expect(currentPath().search).toBe('?tab=ssh-security')
+})
+
+it('switches environments from a detail page without carrying the resource ID or search', async () => {
+  mount('/env/local/containers/web?q=old', [local, tls])
+  await click(rail, i18n.t('ui.palette.title'))
+  enterText(paletteInput(), 'Remote')
+  expect(paletteOptions()[0].textContent).toContain('Remote')
+  paletteInput().focus()
+  await keyDown('Enter')
+  expect(currentPath().pathname).toBe('/env/remote/containers')
+  expect(currentPath().search).toBe('')
+  await click(rail, i18n.t('ui.palette.title'))
+  expect(paletteInput().value).toBe('')
+  expect(paletteOptions()[0].textContent).toContain('Remote')
+  expect(localStorage.getItem('clover.recentCommands')).toBe('["environment:remote"]')
+  const labels = paletteOptions().map((item) => item.querySelector('span')?.textContent)
+  for (const page of ['ui.workspace.tabTerminal', 'ui.nav.engine', 'ui.nav.stacks'] as const)
+    expect(labels).not.toContain(i18n.t('ui.palette.open', { page: i18n.t(page) }))
+  expect(labels).not.toContain(i18n.t('ui.stacks.create'))
+})
+
+it('opens creation forms from a command without submitting or reopening them', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  const create = vi.spyOn(commands, 'createEnvironment')
+  mount('/env/local/dashboard', [local])
+  await keyDown('k', mod)
+  enterText(paletteInput(), '添加环境')
+  paletteInput().focus()
+  await keyDown('Enter')
+  expect(currentPath().pathname).toBe('/environments')
+  expect(currentPath().search).toBe('')
+  expect(document.querySelector('input[name=socket_path]')).toBeTruthy()
+  expect(create).not.toHaveBeenCalled()
+  await act(async () => button(i18n.t('ui.common.cancel')).click())
+  expect(document.querySelector('form')).toBeNull()
+})
+
+it('keeps filters when creating on the same page and ignores composing Enter', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  mount('/environments?q=local', [local])
+  await keyDown('k', mod)
+  enterText(paletteInput(), '添加环境')
+  paletteInput().focus()
+  await keyDown('Enter', { isComposing: true })
+  expect(paletteInput()).toBeTruthy()
+  await keyDown('Enter')
+  expect(currentPath().search).toBe('?q=local')
+  expect(document.querySelector('input[name=socket_path]')).toBeTruthy()
+  await act(async () => button(i18n.t('ui.common.cancel')).click())
+  expect(document.querySelector<HTMLInputElement>('main input[data-page-search]')?.value).toBe('local')
+})
+
+it('opens the palette from the navigation drawer and uses the dashboard for unsupported sections', async () => {
+  mount('/env/ssh/terminal', [ssh, tls])
+  await click(bar, i18n.t('ui.nav.openMenu'))
+  await click('[role=dialog] nav', i18n.t('ui.palette.title'))
+  expect(document.querySelector('[role=dialog] nav')).toBeNull()
+  enterText(paletteInput(), 'Remote')
+  await act(async () => paletteOptions()[0].click())
+  expect(currentPath().pathname).toBe('/env/remote/dashboard')
+})
+
+it('restores the collapsed preference while keeping the rail, environment switcher and terminal usable', async () => {
+  const key = 'clover.sidebarCollapsed'
+  localStorage.setItem(key, '1')
+  const node = mount('/env/ssh/terminal', [ssh])
+  const terminal = node.querySelector('[data-terminal]')
+  const switcher = labeled('nav', 'Production')
+  expect(switcher).toBeTruthy()
+  expectContextSidebar(true)
+  expect(labeled(bar, 'Production')).toBeTruthy()
+  expect(labeled('nav', i18n.t('ui.nav.workspace'))).toBeTruthy()
+  await click(bar, i18n.t('ui.nav.expand'))
+  expect(localStorage.getItem(key)).toBe('0')
+  expectContextSidebar(false)
+  expect(labeled('nav', 'Production')).toBe(switcher)
+  expect(labeled(bar, 'Production')).toBeNull()
+  await click(bar, i18n.t('ui.nav.collapse'))
+  expect(localStorage.getItem(key)).toBe('1')
+  expectContextSidebar(true)
+  expect(labeled('nav', 'Production')).toBe(switcher)
+  expect(labeled(bar, 'Production')).toBeTruthy()
+  await click(rail, i18n.t('ui.nav.environments'))
+  expect(labeled(bar, i18n.t('ui.nav.expand'))).toBeNull()
+  await click(rail, i18n.t('ui.nav.workspace'))
+  expectContextSidebar(true)
+  expect(labeled(bar, i18n.t('ui.nav.expand'))).toBeTruthy()
+  expect(node.querySelector('[data-terminal]')).toBe(terminal)
+})
+
+it('opens the full drawer even when the sidebar is collapsed and dismisses on Escape and navigation', async () => {
+  localStorage.setItem('clover.sidebarCollapsed', '1')
+  mount('/env/local/dashboard', [local])
+  const drawer = '[role="dialog"] nav'
+  await click(bar, i18n.t('ui.nav.openMenu'))
+  expect(labeled(drawer, 'Local')).toBeTruthy()
+  await act(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(document.querySelector(drawer)).toBeNull()
+  await click(bar, i18n.t('ui.nav.openMenu'))
+  await click(drawer, i18n.t('ui.nav.environments'))
+  expect(currentPath().pathname).toBe('/environments')
+  expect(document.querySelector(drawer)).toBeNull()
+  await click(bar, i18n.t('ui.nav.openMenu'))
+  const list = `${drawer} > :last-child`
+  expect(document.querySelector(list)?.textContent).toContain(i18n.t('ui.nav.platform'))
+  for (const [key] of globalPages) {
+    const label = i18n.t(`ui.nav.${key}`)
+    expect(labeled(list, label)?.textContent).toBe(label)
+  }
+  await click(list, i18n.t('ui.nav.activity'))
+  expect(currentPath().pathname).toBe('/activity')
+  expect(document.querySelector(drawer)).toBeNull()
+  await click(bar, i18n.t('ui.nav.openMenu'))
+  await act(async () => appLocation.navigate('/settings?tab=hotkeys'))
+  expect(document.querySelector(drawer)).toBeNull()
+  expect(localStorage.getItem('clover.sidebarCollapsed')).toBe('1')
+})
+
+it('closes the drawer when the backdrop is clicked', async () => {
+  mount('/environments', [])
+  await click(bar, i18n.t('ui.nav.openMenu'))
+  const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')!
+  await act(async () => {
+    overlay.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))
+    overlay.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    overlay.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    overlay.click()
+  })
+  expect(document.querySelector('[role="dialog"] nav')).toBeNull()
+})
+
+it('shares one live stream with the Events page and follows reconnect and stop transitions', async () => {
+  mount('/env/ssh/dashboard', [ssh])
+  expect(stream.subscriptions).toBe(1)
+  const buttons = () => document.querySelectorAll(`${bar} button`).length
+  const healthy = buttons()
+  stream.status = 'connecting'
+  await click('nav', i18n.t('ui.workspace.tabTerminal'))
+  expect(labeled(bar, i18n.t('ui.topbar.eventsReconnecting'))).toBeTruthy()
+  expect(buttons()).toBe(healthy + 1)
+  stream.status = 'disconnected'
+  await click(bar, i18n.t('ui.topbar.eventsReconnecting'))
+  expect(currentPath().pathname).toBe('/env/ssh/events')
+  expect(labeled(bar, i18n.t('ui.topbar.eventsReconnecting'))).toBeTruthy()
+  expect(document.querySelector('main')?.textContent).toContain(i18n.t('ui.events.reconnecting'))
+  expect(stream.subscriptions).toBe(1)
+  stream.status = 'stopped'
+  await click('nav', i18n.t('ui.nav.dashboard'))
+  expect(labeled(bar, i18n.t('ui.topbar.eventsOffline'))).toBeTruthy()
+})
+
+it('reacts to the latest cached problems in this environment without requesting summaries, containers or forwards', async () => {
+  const containers = vi.spyOn(commands, 'listContainers')
+  const dashboard = vi.spyOn(commands, 'getDashboardSummary')
+  const forwards = vi.spyOn(commands, 'listPortForwardsAll')
+  mount('/env/local/dashboard', [local, tls])
+  const alert = (count: number) => labeled(bar, i18n.t('ui.topbar.problemContainers', { count }))
+  act(() => {
+    client.setQueryData(qk.dashboard(tls.id), { problem_containers: [{}] })
+    client.setQueryData(qk.portForwards(), [{ status: 'listening' }])
+  })
+  expect(alert(1)).toBeNull()
+  expect(labeled(bar, i18n.t('ui.topbar.activeForwards', { count: 1 }))).toBeNull()
+  act(() => {
+    client.setQueryData(qk.dashboard(local.id), { problem_containers: [{}] }, { updatedAt: 1 })
+  })
+  expect(alert(1)).toBeTruthy()
+  act(() => {
+    client.setQueryData(
+      qk.containers(local.id),
+      [
+        { state: 'running', status: 'Up (unhealthy)' },
+        { state: 'exited', status: 'Exited (1)' },
+        { state: 'exited', status: 'Exited (0)' },
+        { state: 'running', status: 'Up' },
+      ],
+      { updatedAt: 2 }
+    )
+  })
+  expect(alert(2)).toBeTruthy()
+  act(() => {
+    client.setQueryData(qk.dashboard(local.id), { problem_containers: [] }, { updatedAt: 3 })
+  })
+  expect(alert(2)).toBeNull()
+  act(() => client.removeQueries({ queryKey: qk.dashboard(local.id) }))
+  await click(bar, i18n.t('ui.topbar.problemContainers', { count: 2 }))
+  expect(currentPath().pathname + currentPath().search).toBe('/env/local/containers?state=problem')
+  expect(containers).not.toHaveBeenCalled()
+  expect(dashboard).not.toHaveBeenCalled()
+  expect(forwards).not.toHaveBeenCalled()
+})
+
+it('counts listening forwards when any environment supports forwarding', async () => {
+  const forwards = vi.spyOn(commands, 'listPortForwardsAll').mockResolvedValue([])
+  client.setQueryData(qk.portForwards(), [{ status: 'listening' }, { status: 'stopped' }])
+  mount('/env/remote/dashboard', [tls, { ...local, capabilities: { ...local.capabilities, port_forward: true } }])
+  await click(bar, i18n.t('ui.topbar.activeForwards', { count: 1 }))
+  expect(currentPath().pathname).toBe('/port-forward')
+  expect(forwards).not.toHaveBeenCalled()
+})
+
+it('keeps failed auto-starts visible without counting them as listeners', () => {
+  client.setQueryData(qk.portForwards(), [{ status: 'failed' }, { status: 'reconnecting' }, { status: 'stopped' }])
+  mount('/env/ssh/dashboard', [ssh])
+  expect(
+    labeled(bar, i18n.t('ui.topbar.activeForwards', { count: 0 }) + ' · ' + i18n.t('ui.portForward.issues') + ' 2')
+  ).toBeTruthy()
+})
+
+it('filters by connection and opens the requested environment', async () => {
+  const node = mount('/environments', [ssh, tls])
+  expect(node.querySelectorAll('article')).toHaveLength(2)
+  expect(labeled('article', i18n.t('ui.workspace.tabTerminal'))).toBeTruthy()
+  await (await openFilter(i18n.t('ui.env.type'))).choose(i18n.t('ui.env.tcpTls'))
+  expect(node.querySelectorAll('article')).toHaveLength(1)
+  expect(node.querySelector('article h2')?.textContent).toBe(tls.name)
+  expect(labeled('article', i18n.t('ui.workspace.tabTerminal'))).toBeNull()
+  await act(async () => button(i18n.t('ui.env.open')).click())
+  expect(currentPath().pathname).toBe('/env/remote/dashboard')
+})
+
+it('tests the saved connection from the environment row', async () => {
+  const success = vi.spyOn(toast, 'success')
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue('27.5.1')
+  mount('/environments', [local])
+  await click('article', i18n.t('ui.environmentDialog.testConnection'))
+  expect(test).toHaveBeenCalledWith({ source: 'saved', id: local.id })
+  expect(success).toHaveBeenCalledWith(i18n.t('ui.env.success'), { description: 'Docker 27.5.1' })
+  expect(commands.checkDockerAccess).not.toHaveBeenCalled()
+  expect(commands.getDockerInfo).toHaveBeenCalledWith(local.id)
+  expect(currentPath().pathname).toBe('/environments')
+})
+
+it('opens a shell directly from a shell-capable environment card', async () => {
+  mount('/environments', [tls, ssh])
+  await click('article', i18n.t('ui.workspace.tabTerminal'))
+  expect(currentPath().pathname).toBe('/env/ssh/terminal')
+})
+
+it('groups environments and filters by tags, health and connection without opening the workspace', async () => {
+  const node = mount('/environments', [
+    { ...ssh, group_name: 'Edge', tags: ['primary', 'proxy', 'public', 'canary'] },
+    { ...tls, group_name: 'Edge' },
+    local,
+  ])
+  expect(node.querySelectorAll('section[aria-label="Edge"] article')).toHaveLength(2)
+  expect(node.querySelector('article[aria-current=true] h2')?.textContent).toBe(ssh.name)
+  expect(node.querySelector('article')?.textContent).toContain('2 / 3')
+  const search = node.querySelector<HTMLInputElement>('[name=environment-search]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'CANARY')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(node.querySelectorAll('article')).toHaveLength(1)
+  await (await openFilter(i18n.t('ui.env.type'))).choose(i18n.t('ui.env.ssh'))
+  await act(async () => button(i18n.t('ui.env.offline')).click())
+  expect(node.querySelector('article')).toBeNull()
+  expect(node.textContent).toContain(i18n.t('ui.common.noMatch'))
+  await act(async () => button(i18n.t('ui.filter.clear')).click())
+  expect(search.value).toBe('')
+  expect(node.querySelectorAll('article')).toHaveLength(3)
+  expect(currentPath().pathname).toBe('/environments')
+})
+
+it('keeps the import and local detection options in the add menu', async () => {
+  vi.spyOn(commands, 'listSshConfigHosts').mockResolvedValue([])
+  mount('/environments', [local])
+  await click('main', i18n.t('ui.common.moreActions'))
+  const items = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]'))
+  expect(items.map((item) => item.textContent)).toEqual([i18n.t('ui.env.detect'), i18n.t('ui.env.import')])
+  await act(async () => items[1].click())
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.env.import'))
+  expect(currentPath().pathname).toBe('/environments')
+})

@@ -8,11 +8,12 @@ export function normalizeImageReference(input: string): string {
   const t = input.trim()
   if (!t) return t
   if (t.includes('@')) return t
-  if (t.includes(':')) return t
+  if (t.lastIndexOf(':') > t.lastIndexOf('/')) return t
   return `${t}:latest`
 }
 
 export function imageRefExistsOnHost(refInput: string, images: Image[]): boolean {
+  if (images.some((img) => img.id === refInput)) return true
   const norm = normalizeImageReference(refInput).toLowerCase()
   for (const img of images) {
     if (imageRefLabel(img).toLowerCase() === norm) return true

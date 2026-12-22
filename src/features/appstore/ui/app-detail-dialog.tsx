@@ -1,4 +1,11 @@
-import { useEffect, useState, useCallback } from 'react'
+import { LoadingState, FilterSelect } from '@/shared/components'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'wouter'
+import { environmentPath } from '@/shared/lib/app-router'
+import { useEnvironments } from '@/features/environments/api/use-environments'
+import { defaultStackName, validStackName } from '@/features/stacks/model/env-vars'
+import { StackNameField } from '@/features/stacks/ui/stack-editors'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { Controller, useForm } from 'react-hook-form'
 import { CheckCircle2, Circle, Globe, Loader2, Stone, XCircle } from 'lucide-react'
 import { useAppDetail, useInstallApp } from '@/features/appstore/api/use-appstore'
@@ -6,18 +13,16 @@ import { translateStep } from '@/features/appstore/model/install-step'
 import { FormFieldLabel, FormFieldRow } from '@/shared/components/form-field'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
-import { toast } from '@/shared/components/toast'
+import type { Environment } from '@/features/environments/model/environment-schema'
 import { Button } from '@/shared/ui/button'
-import { Badge } from '@/shared/ui/badge'
 import { Input } from '@/shared/ui/input'
-import type {
-  AppVersionInfo_Serialize,
-  FormField_Serialize,
-  InstallStepEvent,
-  ServerConfig,
+import {
+  events,
+  type AppVersionInfo_Serialize,
+  type FormField_Serialize,
+  type InstallStepEvent,
 } from '@/types/app-bindings'
 import { useTranslation } from 'react-i18next'
-import { listen } from '@tauri-apps/api/event'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { HighlightLog } from '@/features/appstore/ui/highlight-log'
 import { MarkdownViewer } from '@/features/appstore/ui/markdown-viewer'
@@ -35,7 +40,7 @@ function buildDefaultContainerName(appKey: string) {
   const shortId = Array.from(bytes, (byte) => byte.toString(36).padStart(2, '0'))
     .join('')
     .slice(0, 6)
-  return `shipyardx-${appKey}-${shortId}`
+  return `clover-${appKey}-${shortId}`
 }
 
 const CONTAINER_NAME_FIELD: FormField_Serialize = {
@@ -59,24 +64,29 @@ const CONTAINER_NAME_FIELD: FormField_Serialize = {
 }
 
 interface AppDetailDialogProps {
-  sourceId: string | null
-  appKey: string | null
-  servers: ServerConfig[]
+  sourceId: string
+  appKey: string
+  environment: Environment
   mode: 'readme' | 'install'
   onClose: () => void
 }
 
-export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: AppDetailDialogProps) {
+export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }: AppDetailDialogProps) {
   const { t, i18n } = useTranslation()
-  const { data: detail, isLoading } = useAppDetail(sourceId, appKey)
+  const { data: detail, error } = useAppDetail(sourceId, appKey)
   const install = useInstallApp()
+  const [, navigate] = useLocation()
+  const environments = useEnvironments()
+  const targets = (environments.data ?? [environment]).filter((item) => item.capabilities.host_shell)
+  const [targetId, setTargetId] = useState(environment.capabilities.host_shell ? environment.id : '')
+  const target = targets.find((item) => item.id === targetId)
+  const [stackName, setStackName] = useState(() => defaultStackName(appKey))
   const [selectedVersion, setSelectedVersion] = useState<AppVersionInfo_Serialize | null>(null)
-  const [selectedServerId, setSelectedServerId] = useState<string>('')
   const [installSteps, setInstallSteps] = useState<Map<string, InstallStepEvent>>(new Map())
   const [stepOutputs, setStepOutputs] = useState<Map<string, string[]>>(new Map())
   const form = useForm<Record<string, string>>({
     defaultValues: {
-      CONTAINER_NAME: appKey ? buildDefaultContainerName(appKey) : '',
+      CONTAINER_NAME: buildDefaultContainerName(appKey),
     },
     mode: 'onSubmit',
   })
@@ -97,8 +107,7 @@ export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: Ap
 
   // 监听安装步骤事件
   useEffect(() => {
-    const unlisten = listen<InstallStepEvent>('install-step-event', (event) => {
-      const payload = event.payload
+    const unlisten = events.installStepEvent.listen(({ payload }) => {
       if (payload.output_chunk) {
         // 流式输出片段
         setStepOutputs((prev) => {
@@ -121,43 +130,20 @@ export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: Ap
     }
   }, [])
 
-  // 重置安装状态
-  const resetInstall = useCallback(() => {
-    setInstallSteps(new Map())
-    setStepOutputs(new Map())
-  }, [])
-
-  // 自动预选第一台服务器
-  useEffect(() => {
-    if (appKey && servers.length > 0 && !selectedServerId) {
-      setSelectedServerId(servers[0].id)
-    }
-  }, [appKey, servers, selectedServerId])
-
-  if (!appKey) return null
-
   const handleOpenChange = (open: boolean) => {
-    if (!open && install.isPending) {
-      return
-    }
-    if (!open) {
-      setSelectedVersion(null)
-      setSelectedServerId('')
-      reset({ CONTAINER_NAME: appKey ? buildDefaultContainerName(appKey) : '' })
-      resetInstall()
-      install.reset()
-      onClose()
-    }
+    if (!open && !install.isPending) onClose()
   }
 
   const handleInstall = (values: Record<string, string>) => {
-    if (!detail || !selectedVersion || !selectedServerId) return
+    if (!detail || !selectedVersion || !target || !validStackName(stackName) || install.isPending) return
 
-    resetInstall()
+    setInstallSteps(new Map())
+    setStepOutputs(new Map())
     install.mutate({
-      serverId: selectedServerId,
+      envId: target.id,
       req: {
-        server_id: selectedServerId,
+        source_id: sourceId,
+        stack_name: stackName,
         app_key: detail.key,
         version: selectedVersion.version,
         env_values: values,
@@ -165,53 +151,37 @@ export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: Ap
     })
   }
 
-  const submitInstallWithToast = createToastFormSubmit(
-    form,
-    async (values) => {
-      if (!selectedServerId) {
-        toast.warning(t('ui.appstore.selectServer'))
-        return
-      }
-      handleInstall(values)
-    },
-    t('ui.appstore.installFailed')
-  )
+  const submitInstallWithToast = createToastFormSubmit(form, handleInstall, t('ui.appstore.installFailed'))
 
-  const isLoadingContent = isLoading || !detail
   const readme = detail ? pickAppReadme(detail, i18n.language) : ''
 
   return (
     <StandardDialog
-      open={!!appKey}
+      open
       onOpenChange={handleOpenChange}
-      title={isLoadingContent ? t('ui.appstore.loadingTitle') : detail.name}
+      title={detail?.name ?? appKey}
       icon={Stone}
       widthClassName="w-[640px]"
       disableClose={install.isPending}
       footer={
-        mode === 'readme' ? null : install.isSuccess || install.isError ? (
+        !detail || mode === 'readme' ? null : install.isSuccess || install.isError ? (
           <div className="flex items-center justify-end gap-2">
+            {install.isSuccess && (
+              <Button onClick={() => navigate(environmentPath(install.data.environment_id, 'stacks', install.data.id))}>
+                {t('ui.stacks.go')}
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => handleOpenChange(false)}>
               {t('ui.common.close')}
             </Button>
           </div>
         ) : selectedVersion ? (
           <div className="flex items-center justify-end gap-2">
-            <div className="flex items-center gap-1.5">
-              <select
-                value={selectedServerId}
-                onChange={(e) => setSelectedServerId(e.target.value)}
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
-              >
-                <option value="">{t('ui.appstore.selectServerPlaceholder')}</option>
-                {servers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.host})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <Button onClick={() => void submitInstallWithToast()} disabled={install.isPending || !selectedServerId}>
+            <span className="truncate text-xs text-muted-foreground">{target?.name}</span>
+            <Button
+              onClick={() => void submitInstallWithToast()}
+              disabled={install.isPending || !target || !validStackName(stackName)}
+            >
               {install.isPending && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
               {t('ui.common.install')}
             </Button>
@@ -219,10 +189,10 @@ export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: Ap
         ) : null
       }
     >
-      {isLoadingContent ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="size-5 animate-spin text-muted-foreground" />
-        </div>
+      {!detail && error ? (
+        <p role="alert">{getErrorMessage(error)}</p>
+      ) : !detail ? (
+        <LoadingState className="min-h-32" />
       ) : mode === 'readme' ? (
         /* Readme 浏览 */
         <div className="space-y-4">
@@ -238,13 +208,9 @@ export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: Ap
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 {pickAppShortDesc(detail, i18n.language)}
               </p>
-              <div className="mt-2 flex flex-wrap gap-1">
-                {pickAppTags(detail, i18n.language).map((tag) => (
-                  <Badge key={tag} variant="secondary" className="text-[10px]">
-                    {tag}
-                  </Badge>
-                ))}
-              </div>
+              <p className="mt-1 truncate text-xs text-muted-foreground empty:hidden">
+                {pickAppTags(detail, i18n.language).join(' · ')}
+              </p>
             </div>
           </div>
           <div className="flex gap-2">
@@ -278,6 +244,16 @@ export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: Ap
       ) : install.isPending || install.isSuccess || install.isError ? (
         /* 安装进度 / 结果 */
         <div>
+          {install.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {getErrorMessage(install.error)}
+            </p>
+          )}
+          {install.isSuccess && (
+            <p className="mb-3 text-sm font-medium">
+              {install.data.name} · {t('ui.stacks.success')}
+            </p>
+          )}
           {['prepare', 'deploy', 'network', 'start'].map((stepKey) => {
             const step = installSteps.get(stepKey)
             const labelKey = STEP_LABEL_KEYS[stepKey]
@@ -320,6 +296,23 @@ export function AppDetailDialog({ sourceId, appKey, servers, mode, onClose }: Ap
         </div>
       ) : (
         <form className="space-y-4" onSubmit={submitInstallWithToast}>
+          <div className="grid grid-cols-2 items-start gap-3">
+            <label className="grid gap-1.5 text-sm">
+              {t('ui.stacks.target')}
+              <FilterSelect
+                size="default"
+                className="w-full min-w-0"
+                label={t('ui.stacks.target')}
+                value={target?.id ?? ''}
+                onValueChange={setTargetId}
+                placeholder={t('ui.env.choose')}
+                options={targets.map((item) => ({ value: item.id, label: item.name }))}
+              />
+            </label>
+            <StackNameField value={stackName} onChange={setStackName} />
+          </div>
+          {environments.error && <p role="alert">{getErrorMessage(environments.error)}</p>}
+          {!target && <p className="text-sm text-muted-foreground">{t('ui.stacks.unsupported')}</p>}
           {/* Version selection */}
           <div>
             <FormFieldLabel className="mb-2">{t('ui.appstore.selectVersion')}</FormFieldLabel>
@@ -429,18 +422,17 @@ function FormFieldInput({
           name={field.envKey}
           rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
           render={({ field: formField }) => (
-            <select
+            <FilterSelect
+              size="default"
+              className="w-full min-w-0"
+              label={label}
               value={formField.value || ''}
-              onChange={(e) => formField.onChange(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
-            >
-              <option value="">{t('ui.common.selectPlaceholder')}</option>
-              {field.values.map((v) => (
-                <option key={v.value} value={v.value}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={formField.onChange}
+              options={[
+                { value: '', label: t('ui.common.selectPlaceholder') },
+                ...field.values.filter((v) => v.value !== ''),
+              ]}
+            />
           )}
         />
       </FormFieldRow>

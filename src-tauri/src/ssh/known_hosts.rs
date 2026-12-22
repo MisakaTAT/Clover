@@ -1,155 +1,119 @@
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
-use log::{info, warn};
-use tauri::AppHandle;
-use tauri_specta::Event;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use sqlx::SqlitePool;
+use tokio::sync::Mutex;
 
-use crate::config::store::atomic_write;
-use crate::dto::events::HostKeyPromptRequired;
-use crate::dto::server::{HostKeyPrompt, KnownHostEntry};
-use crate::error::{AppError, AppResult};
+use crate::{
+    AppError, AppResult,
+    db::known_hosts as db,
+    error::{HOST_KEY_CHANGED, HOST_KEY_UNKNOWN},
+    state::AppEvents,
+};
 
-const KNOWN_HOSTS_FILE: &str = "known_hosts.json";
-
-static KNOWN_HOSTS_PATH: OnceLock<PathBuf> = OnceLock::new();
-static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
-static PENDING_PROMPT: Mutex<Option<HostKeyPrompt>> = Mutex::new(None);
-
-pub fn init(app: &AppHandle, data_dir: &Path) {
-    let path = data_dir.join(KNOWN_HOSTS_FILE);
-    info!(target: "shipyardx_lib::ssh::known_hosts", "known hosts store: {}", path.display());
-    let _ = KNOWN_HOSTS_PATH.set(path);
-    let _ = APP_HANDLE.set(app.clone());
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+pub struct HostKeyPrompt {
+    pub host: String,
+    pub port: u16,
+    pub fingerprint: String,
+    pub known_fingerprint: Option<String>,
 }
 
-fn store_path() -> AppResult<&'static PathBuf> {
-    KNOWN_HOSTS_PATH
-        .get()
-        .ok_or_else(|| AppError::internal("ssh.known_hosts_uninitialized"))
+/// 主机密钥校验失败时通知前端弹出确认框
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct HostKeyPromptRequired {
+    pub prompt: HostKeyPrompt,
 }
 
-/// 大小写和空白差异视为同一条目
-pub fn entry_key(host: &str, port: u16) -> String {
-    format!("{}:{}", host.trim().to_lowercase(), port)
+type Pending = std::collections::HashMap<(String, u16), (Instant, HostKeyPrompt)>;
+pub struct KnownHosts {
+    db: SqlitePool,
+    events: AppEvents,
+    pending: Mutex<Pending>,
 }
 
-fn load() -> AppResult<BTreeMap<String, String>> {
-    let path = store_path()?;
-    let Ok(raw) = std::fs::read_to_string(path) else {
-        return Ok(BTreeMap::new());
-    };
-    if raw.trim().is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    serde_json::from_str(&raw).map_err(|e| AppError::internal("ssh.known_hosts_parse_failed").with_source(e))
+fn key(host: &str, port: u16) -> (String, u16) {
+    (host.trim().to_lowercase(), port)
 }
 
-fn persist(entries: &BTreeMap<String, String>) -> AppResult<()> {
-    let path = store_path()?;
-    let payload = serde_json::to_vec_pretty(entries)
-        .map_err(|e| AppError::internal("ssh.known_hosts_serialize_failed").with_source(e))?;
-    atomic_write(path, &payload)
-}
-
-/// 端口固定在末段，IPv6 地址里的冒号不会被误切
-fn split_entry_key(key: &str) -> Option<(String, u16)> {
-    let (host, port) = key.rsplit_once(':')?;
-    Some((host.to_string(), port.parse().ok()?))
-}
-
-pub fn list() -> AppResult<Vec<KnownHostEntry>> {
-    let entries = load()?;
-    Ok(entries
-        .into_iter()
-        .filter_map(|(key, fingerprint)| {
-            let (host, port) = split_entry_key(&key)?;
-            Some(KnownHostEntry {
-                host,
-                port,
-                fingerprint,
-            })
-        })
-        .collect())
-}
-
-pub fn forget(host: &str, port: u16) -> AppResult<bool> {
-    let _guard = WRITE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut entries = load()?;
-    let removed = entries.remove(&entry_key(host, port)).is_some();
-    if removed {
-        persist(&entries)?;
-        info!(target: "shipyardx_lib::ssh::known_hosts", "host key forgotten; host={} port={}", host, port);
-    }
-    Ok(removed)
-}
-
-pub fn clear() -> AppResult<usize> {
-    let _guard = WRITE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let count = load()?.len();
-    persist(&BTreeMap::new())?;
-    info!(target: "shipyardx_lib::ssh::known_hosts", "all host keys cleared; count={}", count);
-    Ok(count)
-}
-
-pub fn lookup(host: &str, port: u16) -> Option<String> {
-    match load() {
-        Ok(entries) => entries.get(&entry_key(host, port)).cloned(),
-        Err(error) => {
-            warn!(
-                target: "shipyardx_lib::ssh::known_hosts",
-                "failed to read known hosts, treating host as untrusted; host={} port={} message={}",
-                host,
-                port,
-                error
-            );
-            None
+impl KnownHosts {
+    pub(crate) fn new(db: SqlitePool, events: AppEvents) -> Self {
+        Self {
+            db,
+            events,
+            pending: Mutex::default(),
         }
     }
-}
 
-pub fn trust(host: &str, port: u16, fingerprint: &str) -> AppResult<()> {
-    let _guard = WRITE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut entries = load()?;
-    entries.insert(entry_key(host, port), fingerprint.to_string());
-    persist(&entries)?;
-    info!(
-        target: "shipyardx_lib::ssh::known_hosts",
-        "host key trusted; host={} port={} fingerprint={}",
-        host,
-        port,
-        fingerprint
-    );
-    clear_pending_for(host, port);
-    Ok(())
-}
-
-/// 记录待确认的主机密钥并通知前端；错误码在冒泡途中会被多处重写，前端不能只靠它识别
-pub fn set_pending(prompt: HostKeyPrompt) {
-    if let Ok(mut slot) = PENDING_PROMPT.lock() {
-        *slot = Some(prompt.clone());
+    pub async fn lookup(&self, host: &str, port: u16) -> AppResult<Option<String>> {
+        Ok(db::get(&self.db, host, port).await?.map(|entry| entry.fingerprint))
     }
-    let Some(app) = APP_HANDLE.get() else {
-        return;
-    };
-    if let Err(error) = (HostKeyPromptRequired { prompt }).emit(app) {
-        warn!(target: "shipyardx_lib::ssh::known_hosts", "failed to emit host key prompt event; error={}", error);
+
+    pub async fn list(&self) -> AppResult<Vec<db::KnownHost>> {
+        db::list(&self.db).await
     }
-}
 
-pub fn pending() -> Option<HostKeyPrompt> {
-    PENDING_PROMPT.lock().ok().and_then(|slot| slot.clone())
-}
+    pub async fn trust(&self, host: &str, port: u16, fingerprint: &str) -> AppResult<()> {
+        let mut pending = self.pending.lock().await;
+        db::trust(&self.db, host, port, fingerprint).await?;
+        pending.remove(&key(host, port));
+        Ok(())
+    }
 
-fn clear_pending_for(host: &str, port: u16) {
-    if let Ok(mut slot) = PENDING_PROMPT.lock()
-        && slot
-            .as_ref()
-            .is_some_and(|prompt| entry_key(&prompt.host, prompt.port) == entry_key(host, port))
-    {
-        *slot = None;
+    pub async fn forget(&self, host: &str, port: u16) -> AppResult<bool> {
+        let mut pending = self.pending.lock().await;
+        let removed = db::delete(&self.db, host, port).await?;
+        pending.remove(&key(host, port));
+        Ok(removed)
+    }
+
+    pub async fn clear(&self) -> AppResult<u64> {
+        let mut pending = self.pending.lock().await;
+        let count = db::clear(&self.db).await?;
+        pending.clear();
+        Ok(count)
+    }
+
+    #[cfg(test)]
+    pub async fn pending(&self, host: &str, port: u16) -> Option<HostKeyPrompt> {
+        self.pending
+            .lock()
+            .await
+            .get(&key(host, port))
+            .map(|(_, prompt)| prompt.clone())
+    }
+
+    pub async fn latest_pending(&self) -> Option<HostKeyPrompt> {
+        self.pending
+            .lock()
+            .await
+            .values()
+            .max_by_key(|(time, _)| time)
+            .map(|(_, prompt)| prompt.clone())
+    }
+
+    pub async fn verify(&self, host: &str, port: u16, fingerprint: &str) -> AppResult<()> {
+        // Serialize the lookup and prompt with trust/forget so a late prompt cannot undo confirmation.
+        let mut pending = self.pending.lock().await;
+        let known_fingerprint = self.lookup(host, port).await?;
+        let (code, detail) = match &known_fingerprint {
+            Some(expected) if expected == fingerprint => return Ok(()),
+            Some(expected) => (HOST_KEY_CHANGED, format!("known: {expected}; current: {fingerprint}")),
+            None => (HOST_KEY_UNKNOWN, fingerprint.to_owned()),
+        };
+        let prompt = HostKeyPrompt {
+            host: host.into(),
+            port,
+            fingerprint: fingerprint.into(),
+            known_fingerprint,
+        };
+        pending.insert(key(host, port), (Instant::now(), prompt.clone()));
+        self.events.emit(HostKeyPromptRequired { prompt });
+        Err(AppError::auth(code)
+            .param("host", host)
+            .param("port", port)
+            .with_detail(detail))
     }
 }
 
@@ -159,16 +123,43 @@ mod tests {
 
     #[test]
     fn normalizes_entry_keys() {
-        assert_eq!(entry_key(" Example.COM ", 22), "example.com:22");
-        assert_eq!(entry_key("example.com", 2222), "example.com:2222");
-        assert_ne!(entry_key("example.com", 22), entry_key("example.com", 2222));
+        assert_eq!(key(" Example.COM ", 22), ("example.com".to_owned(), 22));
+        assert_ne!(key("example.com", 22), key("example.com", 2222));
     }
 
-    #[test]
-    fn splits_entry_keys_back() {
-        assert_eq!(split_entry_key("example.com:22"), Some(("example.com".into(), 22)));
-        assert_eq!(split_entry_key("::1:2222"), Some(("::1".into(), 2222)));
-        assert_eq!(split_entry_key("example.com"), None);
-        assert_eq!(split_entry_key("example.com:port"), None);
+    #[tokio::test]
+    async fn trust_prompts_are_per_instance_and_per_endpoint() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let pool = crate::db::init_pool(dir.path()).await?;
+        let events = AppEvents::mock();
+        let mut rx = events.listen::<HostKeyPromptRequired>();
+        let hosts = KnownHosts::new(pool.clone(), events);
+        let other = KnownHosts::new(pool, AppEvents::mock());
+        assert_eq!(
+            hosts.verify("Example.COM", 22, "first").await.unwrap_err().code,
+            HOST_KEY_UNKNOWN
+        );
+        let prompt = hosts.pending(" example.com ", 22).await.unwrap();
+        assert_eq!(prompt.known_fingerprint, None);
+        assert!(other.pending("example.com", 22).await.is_none());
+        assert_eq!(rx.try_recv().unwrap().prompt, prompt);
+        hosts.trust("example.com", 22, "first").await?;
+        assert!(hosts.pending("Example.COM", 22).await.is_none());
+        other.verify("example.com", 22, "first").await?;
+        hosts.verify("Example.COM", 22, "first").await?;
+        assert!(rx.try_recv().is_err());
+        let err = hosts.verify("example.com", 22, "second").await.unwrap_err();
+        assert_eq!(err.code, HOST_KEY_CHANGED);
+        assert_eq!(err.params["port"], "22");
+        let changed = rx.try_recv().unwrap().prompt;
+        assert_eq!(changed.known_fingerprint.as_deref(), Some("first"));
+        assert_eq!(changed.fingerprint, "second");
+        assert_eq!(hosts.list().await?[0].fingerprint, "first");
+        assert!(hosts.forget("example.com", 22).await?);
+        assert!(hosts.lookup("example.com", 22).await?.is_none());
+        hosts.trust("::1", 2222, "key").await?;
+        assert_eq!(hosts.clear().await?, 1);
+        assert!(hosts.list().await?.is_empty());
+        Ok(())
     }
 }

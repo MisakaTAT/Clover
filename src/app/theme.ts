@@ -1,6 +1,6 @@
 import { useTheme as useNextTheme } from 'next-themes'
 
-export const STORAGE_KEY = 'shipyardx-theme'
+export const STORAGE_KEY = 'clover-theme'
 
 export function useTheme() {
   return useNextTheme()

@@ -1,0 +1,48 @@
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+#[derive(Debug, Serialize, Deserialize, Clone, Type)]
+pub struct Image {
+    pub id: String,
+    pub repository: String,
+    pub tag: String,
+    pub size: String,
+    pub created_at: String,
+    pub created_ago: String,
+    pub used_by_count: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Type)]
+pub struct ImageLayer {
+    pub id: String,
+    pub created_at: String,
+    pub size: String,
+    pub command: String,
+    pub comment: String,
+}
+
+#[derive(Serialize, Deserialize, Type)]
+pub struct ImageTagInput {
+    pub source_image: String,
+    pub repo: String,
+    pub tag: String,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageUpdateStatus {
+    UpToDate,
+    UpdateAvailable,
+    Unknown,
+    Error,
+}
+
+#[derive(Serialize, Deserialize, Type)]
+pub struct ImageUpdateCheckResult {
+    pub image: String,
+    pub local_digest: Option<String>,
+    pub remote_digest: Option<String>,
+    pub status: ImageUpdateStatus,
+    pub checked_at: String,
+    pub error: Option<String>,
+}

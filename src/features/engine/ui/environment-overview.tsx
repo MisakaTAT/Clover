@@ -1,0 +1,266 @@
+import { lazy, Suspense } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowUpRight, ChevronRight, Database, Layers3, Package } from 'lucide-react'
+import { useLocation } from 'wouter'
+import { commands, type DashboardSummary, type DockerEngineInfo } from '@/types/app-bindings'
+import { qk } from '@/shared/api/query-keys'
+import { getErrorMessage } from '@/shared/lib/errors'
+import { environmentPath } from '@/shared/lib/app-router'
+import { formatBytes } from '@/shared/lib/format'
+import { cn } from '@/shared/lib/utils'
+import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/components'
+import { ProblemList } from '@/features/engine/ui/problem-list'
+import { DiskUsage } from '@/features/engine/ui/disk-usage'
+
+const HostResources = lazy(() => import('@/features/engine/ui/host-resources'))
+
+interface EnvironmentOverviewProps {
+  envId: string
+  engine?: DockerEngineInfo
+  canConfigureEngine?: boolean
+}
+
+export default function EnvironmentOverview({ envId, engine, canConfigureEngine = false }: EnvironmentOverviewProps) {
+  const { t } = useTranslation()
+  const { data, error, isPending, isFetching, refetch } = useQuery({
+    queryKey: qk.dashboard(envId),
+    queryFn: () => commands.getDashboardSummary(envId),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    staleTime: 0,
+    retry: false,
+  })
+  const info = data?.info ?? engine
+  const metrics = data?.host_metrics
+  const uptime = metrics?.uptime_secs
+  const engineInfo = info && (
+    <EngineInfo envId={envId} info={info} canConfigureEngine={canConfigureEngine} showCapacity={!metrics} />
+  )
+  return (
+    <PageShell>
+      <PageContent innerClassName="flex min-h-full flex-col gap-4 text-sm">
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
+              {info?.name || t('ui.nav.dashboard')}
+            </h1>
+            {(info?.os || info?.architecture) && (
+              <p className="mt-0.5 truncate text-xs leading-tight text-muted-foreground">
+                {[info?.os, info?.architecture].filter(Boolean).join(' · ')}
+              </p>
+            )}
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
+            {metrics && (
+              <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
+                <div className="min-w-0">
+                  <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.uptime')}</dt>
+                  <dd className="mt-0.5 text-xs leading-tight font-medium text-foreground">
+                    {uptime == null
+                      ? '—'
+                      : t('ui.dashboard.duration', {
+                          days: Math.floor(uptime / 86400),
+                          hours: Math.floor(uptime / 3600) % 24,
+                          minutes: Math.floor(uptime / 60) % 60,
+                        })}
+                  </dd>
+                </div>
+                <span aria-hidden className="hidden h-6 w-px bg-border sm:block" />
+                <div className="min-w-0" title={t('ui.dashboard.minutes')}>
+                  <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.load')}</dt>
+                  <dd className="mt-0.5 flex items-baseline gap-1 text-xs leading-tight">
+                    {metrics.load_avg ? (
+                      metrics.load_avg.map((n, idx) => (
+                        <span key={idx} className="inline-flex items-baseline gap-1">
+                          {idx > 0 && <span className="text-muted-foreground/45">/</span>}
+                          <span className={idx === 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}>
+                            {n?.toFixed(2) ?? '—'}
+                          </span>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="font-medium text-foreground">—</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            )}
+            <RefreshButton busy={isFetching} onClick={() => void refetch()} />
+          </div>
+        </header>
+        {error && (
+          <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-destructive">
+            {getErrorMessage(error)}
+          </p>
+        )}
+        {isPending && <LoadingState className="min-h-32" label={t('ui.overview.loadingHost')} />}
+        {data && <ProblemList envId={envId} items={data.problem_containers} />}
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          {metrics && (
+            <Suspense
+              fallback={<LoadingState className="min-h-32 xl:col-span-8" label={t('ui.overview.loadingHost')} />}
+            >
+              <HostResources metrics={metrics} history={data.metrics_history} ncpu={info?.ncpu} />
+            </Suspense>
+          )}
+          <WorkloadOverview envId={envId} info={info} data={data} />
+          {!metrics && engineInfo}
+          {data && <DiskUsage envId={envId} usage={data.disk_usage} fullWidth={!metrics} />}
+          {metrics && engineInfo}
+        </div>
+      </PageContent>
+    </PageShell>
+  )
+}
+
+function WorkloadOverview({ envId, info, data }: { envId: string; info?: DockerEngineInfo; data?: DashboardSummary }) {
+  const { t } = useTranslation()
+  const [, navigate] = useLocation()
+  const usage = data?.disk_usage
+  const statuses = [
+    { label: t('ui.overview.running'), count: Number(info?.containers_running), color: 'bg-emerald-500' },
+    { label: t('ui.overview.paused'), count: Number(info?.containers_paused), color: 'bg-amber-400' },
+    { label: t('ui.overview.stopped'), count: Number(info?.containers_stopped), color: 'bg-muted-foreground/30' },
+  ]
+  const rows = [
+    { section: 'stacks', icon: Layers3, label: t('ui.nav.stacks'), count: data?.stack_count, size: undefined },
+    {
+      section: 'images',
+      icon: Package,
+      label: t('ui.overview.images'),
+      count: info?.images,
+      size: usage?.images.size_bytes,
+    },
+    {
+      section: 'volumes',
+      icon: Database,
+      label: t('ui.workspace.tabVolumes'),
+      count: usage?.volumes.count,
+      size: usage?.volumes.size_bytes,
+    },
+  ] as const
+  return (
+    <section
+      className={cn(
+        'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
+        data?.host_metrics ? 'xl:col-span-4' : info ? 'xl:col-span-6' : 'xl:col-span-12'
+      )}
+    >
+      <button
+        type="button"
+        className="flex w-full flex-1 flex-col items-stretch justify-center gap-3 text-left transition-colors hover:text-primary"
+        onClick={() => navigate(environmentPath(envId, 'containers'))}
+      >
+        <span className="flex items-center justify-between font-semibold">
+          {t('ui.overview.containers')}
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </span>
+        <span className="flex items-baseline gap-2">
+          <span className="text-3xl font-semibold tracking-tight tabular-nums">{info?.containers_running ?? '—'}</span>
+          <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
+        </span>
+        <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
+          {statuses.map(({ label, count, color }) =>
+            Number.isFinite(count) && count > 0 ? (
+              <span key={label} className={color} style={{ flexGrow: count }} />
+            ) : null
+          )}
+        </span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {statuses.map(({ count, label }) => (Number.isFinite(count) ? count : '—') + ' ' + label).join(' · ')}
+        </span>
+      </button>
+      <div className="mt-4 divide-y divide-border border-t border-border">
+        {rows.map(({ section, icon: Icon, label, count, size }) => (
+          <button
+            type="button"
+            key={section}
+            className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:text-primary"
+            onClick={() => navigate(environmentPath(envId, section))}
+          >
+            <span className="flex items-center gap-2">
+              <Icon className="size-4 text-muted-foreground" />
+              {label}
+            </span>
+            <span className="flex items-center gap-2 tabular-nums">
+              {count ?? '—'}
+              {size != null && <span className="text-xs text-muted-foreground">· {formatBytes(size)}</span>}
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function EngineInfo({
+  envId,
+  info,
+  canConfigureEngine,
+  showCapacity,
+}: {
+  envId: string
+  info: DockerEngineInfo
+  canConfigureEngine: boolean
+  showCapacity: boolean
+}) {
+  const { t } = useTranslation()
+  const [, navigate] = useLocation()
+  const specs = [
+    [t('ui.dashboard.version'), info.server_version],
+    [t('ui.dashboard.apiVersion'), info.api_version],
+    [t('ui.overview.storageDriver'), info.storage_driver],
+    [t('ui.overview.kernel'), info.kernel_version],
+  ]
+  if (showCapacity)
+    specs.push(['CPU / ' + t('ui.overview.memory'), [info.ncpu, info.mem_total].filter(Boolean).join(' · ')])
+  return (
+    <section
+      className={cn(
+        'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
+        showCapacity ? 'xl:col-span-6' : 'xl:col-span-5'
+      )}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">{t('ui.overview.engine')}</h2>
+        {canConfigureEngine && (
+          <button
+            type="button"
+            className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
+            onClick={() => navigate(environmentPath(envId, 'engine'))}
+          >
+            {t('ui.nav.engine')}
+            <ArrowUpRight className="size-3.5" />
+          </button>
+        )}
+      </div>
+      <dl className="mt-2 divide-y divide-border text-xs tabular-nums">
+        {specs.map(([label, value]) => (
+          <div className="flex justify-between gap-4 py-3" key={label}>
+            <dt className="shrink-0 text-muted-foreground">{label}</dt>
+            <dd className="text-right break-all select-text">{value || '—'}</dd>
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-4 py-3">
+          <dt className="text-muted-foreground">Live Restore</dt>
+          <dd
+            className={info.live_restore_enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}
+          >
+            {t(info.live_restore_enabled ? 'ui.common.enabled' : 'ui.common.notEnabled')}
+          </dd>
+        </div>
+      </dl>
+      {info.warning_details.length > 0 && (
+        <details className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+          <summary className="cursor-pointer">
+            {t('ui.overview.warningCount', { count: String(info.warning_details.length) })}
+          </summary>
+          <pre className="mt-2 break-all whitespace-pre-wrap select-text">{info.warning_details.join('\n')}</pre>
+        </details>
+      )}
+    </section>
+  )
+}

@@ -1,0 +1,427 @@
+use super::*;
+use crate::{features::containers::types::*, features::containers::*};
+use std::sync::Mutex;
+
+#[derive(Default)]
+struct Engine {
+    calls: Mutex<Vec<String>>,
+    fail: &'static str,
+    samples: AtomicUsize,
+    created_config: Mutex<serde_json::Value>,
+    pull_auth: Mutex<Option<serde_json::Value>>,
+}
+
+async fn fixture(fail: &'static str) -> AppResult<(tempfile::TempDir, Arc<AppState>, String, Arc<Engine>)> {
+    let dir = tempfile::tempdir()?;
+    let ctx = Arc::new(context(&dir).await?);
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let engine = Arc::new(Engine {
+        fail,
+        ..Default::default()
+    });
+    let mock = engine.clone();
+    tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            tokio::spawn(respond(socket, mock.clone()));
+        }
+    });
+    let env = create(
+        &ctx,
+        EnvironmentConnection::TcpTls {
+            endpoint: format!("tcp://{addr}"),
+            tls_verify: false,
+            ca_cert_pem: None,
+            client_cert_pem: None,
+            client_key_pem: None,
+        },
+    )
+    .await?;
+    Ok((dir, ctx, env.id, engine))
+}
+
+async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io::Result<()> {
+    let mut socket = BufReader::new(socket);
+    let mut line = String::new();
+    socket.read_line(&mut line).await?;
+    let Some(path) = line.split_whitespace().nth(1).map(str::to_string) else {
+        return Ok(());
+    };
+    let mut size = 0;
+    loop {
+        line.clear();
+        if socket.read_line(&mut line).await? == 0 || line == "\r\n" {
+            break;
+        }
+        if path.contains("/images/create") && line.to_ascii_lowercase().starts_with("x-registry-auth:") {
+            use base64::{Engine as _, engine::general_purpose::STANDARD};
+            let encoded = line.split_once(':').unwrap().1.trim();
+            let bytes = STANDARD.decode(encoded).unwrap();
+            *engine.pull_auth.lock().unwrap() = serde_json::from_slice(&bytes).ok();
+        }
+        if let Some(length) = line.to_lowercase().strip_prefix("content-length: ") {
+            size = length.trim().parse().unwrap()
+        }
+    }
+    let mut payload = vec![0; size];
+    socket.read_exact(&mut payload).await?;
+    let failure = !engine.fail.is_empty() && path.contains(engine.fail);
+    engine.calls.lock().unwrap().push(path.clone());
+    let body = if failure {
+        json!({"message":"mock failure"}).to_string()
+    } else if path.ends_with("/version") {
+        json!({"ApiVersion":"1.41"}).to_string()
+    } else if path.contains("/new/json") {
+        json!({"Id":"new","Image":mock_image_id(),"Config":engine.created_config.lock().unwrap().clone()}).to_string()
+    } else if path.contains("/old/json") {
+        json!({"Id":"old","Name":"/web","State":{"Running":true,"Status":"running","Health":{"Status":"healthy"}},
+            "Config":{"Image":"web:latest","Env":["A=x=y "],"Cmd":["echo","a b"],"Entrypoint":["sh"],"Tty":true,"OpenStdin":true,"Labels":{"com.docker.compose.project":"demo"}},
+            "HostConfig":{"Tmpfs":{"/cache":"size=1m"},"CpuShares":512,"NanoCpus":1500000000,"Memory":134217728,"Privileged":true,"NetworkMode":"app",
+              "RestartPolicy":{"Name":"on-failure","MaximumRetryCount":3},
+              "PortBindings":{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"},{"HostIp":"::1","HostPort":"8080"}]}},
+            "Mounts":[{"Type":"volume","Name":"data","Source":"/var/lib/docker/volumes/data","Destination":"/data","RW":false},
+                {"Type":"bind","Source":"/tmp/src","Destination":"/src","RW":true}],
+            "NetworkSettings":{"Networks":{"app":{"Aliases":["api"],"IPAMConfig":{"IPv4Address":"172.19.0.8","IPv6Address":"fd00::8"}},"other":{"IPAddress":"10.0.0.2"}}}
+        }).to_string()
+    } else if path.contains("/images/") && path.contains("/json") {
+        json!({"Id":mock_image_id()}).to_string()
+    } else if path.contains("/containers/create") {
+        let body: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        assert_eq!(
+            body["HostConfig"]["PortBindings"]["80/tcp"].as_array().unwrap().len(),
+            2
+        );
+        *engine.created_config.lock().unwrap() = body.clone();
+        assert_eq!(body["Env"][0], "A=x=y ");
+        assert_eq!(body["HostConfig"]["Tmpfs"]["/cache"], "size=1m");
+        assert_eq!(body["NetworkingConfig"]["EndpointsConfig"]["app"]["Aliases"][0], "api");
+        json!({"Id":"new","Warnings":[]}).to_string()
+    } else if path.contains("/images/create") {
+        "{\"status\":\"done\"}\n".into()
+    } else if path.contains("/logs?") {
+        "\x01\0\0\0\0\0\0\x04out\n\x02\0\0\0\0\0\0\x04err\n".into()
+    } else if path.contains("/stats?") {
+        let n = engine.samples.fetch_add(1, Ordering::SeqCst) + 1;
+        format!(
+            "{}\n",
+            json!({"cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":1800,"online_cpus":4},
+            "precpu_stats":{"cpu_usage":{"total_usage":100},"system_cpu_usage":1000},
+            "memory_stats":{"usage":n*100,"limit":1000},"networks":{"eth0":{"rx_bytes":42,"tx_bytes":16}}})
+        )
+    } else {
+        String::new()
+    };
+    let status = if failure { "500 Error" } else { "200 OK" };
+    socket
+        .write_all(
+            format!(
+                "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn get_container_recreate_spec_preserves_bindings_mounts_and_static_ips() -> AppResult<()> {
+    let (_dir, ctx, env, _) = fixture("").await?;
+    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    assert_eq!(s.name.as_deref(), Some("web"));
+    assert_eq!(s.image, "web:latest");
+    assert_eq!(s.env, ["A=x=y "]);
+    assert_eq!(s.command, ["echo", "a b"]);
+    assert_eq!(s.entrypoint, ["sh"]);
+    assert_eq!(s.labels, ["com.docker.compose.project=demo"]);
+    assert!(s.privileged && s.tty && s.open_stdin);
+    assert_eq!((s.cpu_shares, s.cpu_quota_cores, s.memory_mb), (512, 1.5, 128));
+    assert_eq!(s.restart_policy, "on-failure");
+    assert_eq!(s.restart_max_retry, Some(3));
+    assert_eq!(s.ports[0].host_ip, "127.0.0.1");
+    assert_eq!(s.ports[0].host_port, Some(8080));
+    assert_eq!(s.volumes[0].host_path, "data");
+    assert!(s.volumes[0].read_only);
+    assert_eq!(s.volumes[1].host_path, "/tmp/src");
+    assert_eq!(s.network, "app");
+    assert_eq!(s.ipv4_address, "172.19.0.8");
+    assert_eq!(s.ipv6_address, "fd00::8");
+    assert_eq!(s.extra_networks[0].ipv4_address, "");
+    let d = get_container_detail(&ctx, env, "old".into()).await?;
+    assert_eq!(d.health_status, "healthy");
+    assert_eq!(d.stack, "demo");
+    assert_eq!(d.networks[1].ipv4_address, "10.0.0.2");
+    Ok(())
+}
+
+#[tokio::test]
+async fn recreate_container_pulls_before_stop_and_audits_success() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("").await?;
+    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    crate::features::registries::create_registry(
+        &ctx,
+        crate::features::registries::types::CreateRegistryInput {
+            name: "Hub".into(),
+            server_address: "docker.io".into(),
+            username: "alice".into(),
+            password: format!("mock-{}", "password"),
+            is_default: true,
+        },
+    )
+    .await?;
+    let new_id = recreate_container(&ctx, env.clone(), "old".into(), s, true).await?;
+    assert_eq!(new_id, "new");
+    let auth = engine.pull_auth.lock().unwrap().take().unwrap();
+    assert_eq!(auth["username"], "alice");
+    assert_eq!(auth["password"], "mock-password");
+    let audit = db::activity::list(&ctx.db, Some(&env), 10).await?;
+    assert_eq!(audit[0].resource_id.as_deref(), Some("new"));
+    let calls = engine.calls.lock().unwrap();
+    let last = &calls[calls.len() - 6..];
+    for (path, expected) in last.iter().zip([
+        "/images/create",
+        "/old/stop",
+        "/old/rename?name=web-clover-backup-",
+        "/containers/create?name=web",
+        "/new/start",
+        "/containers/old",
+    ]) {
+        assert!(path.contains(expected), "{calls:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn recreate_container_rolls_back_start_failure() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("/new/start").await?;
+    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    let err = recreate_container(&ctx, env.clone(), "old".into(), s, false)
+        .await
+        .unwrap_err();
+    assert_eq!(err.detail.as_deref(), Some("mock failure"));
+    let logs = db::activity::list(&ctx.db, Some(&env), 10).await?;
+    assert_eq!(logs[0].action, "recreate");
+    assert_eq!(logs[0].status, "error");
+    let calls = engine.calls.lock().unwrap();
+    let last = &calls[calls.len() - 3..];
+    assert!(last[0].contains("/containers/new?") && last[0].contains("force=true"));
+    assert!(last[1].ends_with("/old/rename?name=web"));
+    assert!(last[2].contains("/old/start"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn batch_container_action_keeps_errors_in_order() -> AppResult<()> {
+    let (_dir, ctx, env, _) = fixture("/bad/start").await?;
+    let result = batch_container_action(
+        &ctx,
+        env,
+        vec!["one".into(), "bad".into(), "two".into()],
+        BatchContainerAction::Start,
+    )
+    .await?;
+    assert_eq!(
+        result.items.iter().map(|i| i.success).collect::<Vec<_>>(),
+        [true, false, true]
+    );
+    assert_eq!(result.items[1].error.as_ref().unwrap().code, "docker.api_server_error");
+    Ok(())
+}
+
+#[tokio::test]
+async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("").await?;
+    let lines = get_container_logs_structured(
+        &ctx,
+        env,
+        "old".into(),
+        ContainerLogsQuery {
+            tail: 12,
+            timestamps: true,
+            stdout: true,
+            stderr: true,
+            since: Some(20),
+            until: Some(40),
+        },
+    )
+    .await?;
+    assert_eq!(lines.len(), 2);
+    assert_eq!((&*lines[0].stream, &*lines[0].line), ("stdout", "out"));
+    assert_eq!((&*lines[1].stream, &*lines[1].line), ("stderr", "err"));
+    let calls = engine.calls.lock().unwrap();
+    let path = calls.last().unwrap();
+    assert!(
+        path.contains("since=20")
+            && path.contains("until=40")
+            && path.contains("tail=12")
+            && path.contains("timestamps=true")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn sample_container_stats_history_persists_in_chronological_order() -> AppResult<()> {
+    let (_dir, ctx, env, _) = fixture("").await?;
+    for _ in 0..2 {
+        sample_container_stats_history(&ctx, env.clone(), "old".into(), 1).await?;
+    }
+    let history = sample_container_stats_history(&ctx, env.clone(), "old".into(), 2).await?;
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0].mem_used_bytes, 200);
+    assert_eq!(history[1].mem_percent, 30.);
+    assert_eq!(history[1].net_rx_bytes, 42);
+    assert_eq!(history[1].cpu_percent, 50.);
+    assert!(history[0].sampled_at <= history[1].sampled_at);
+    assert_eq!(db::metrics::list(&ctx.db, &env, Some("old"), 10).await?.len(), 3);
+    Ok(())
+}
+
+#[tokio::test]
+async fn recreate_container_does_not_stop_on_pull_failure() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("/images/create").await?;
+    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    let err = recreate_container(&ctx, env, "old".into(), s, true).await.unwrap_err();
+    assert_eq!(err.detail.as_deref(), Some("mock failure"));
+    assert!(!engine.calls.lock().unwrap().iter().any(|p| p.contains("/stop")));
+    Ok(())
+}
+
+#[tokio::test]
+async fn recreate_container_restores_after_rename_or_create_failure() -> AppResult<()> {
+    for fail in ["/old/rename?name=web-clover", "/containers/create"] {
+        let (_dir, ctx, env, engine) = fixture(fail).await?;
+        let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+        let err = recreate_container(&ctx, env, "old".into(), s, false).await.unwrap_err();
+        assert_eq!(err.detail.as_deref(), Some("mock failure"));
+        let calls = engine.calls.lock().unwrap();
+        assert!(calls.last().unwrap().contains("/old/start"));
+        assert_eq!(
+            calls.iter().any(|p| p.ends_with("/old/rename?name=web")),
+            fail == "/containers/create"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn duplicate_start_failure_cleans_up_only_the_new_container() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("/new/start").await?;
+    let mut s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    s.name = Some("web-copy".into());
+    let err = run_container(&ctx, env, s).await.unwrap_err();
+    assert_eq!(err.detail.as_deref(), Some("mock failure"));
+    let calls = engine.calls.lock().unwrap();
+    assert!(calls.last().unwrap().ends_with("/containers/new"));
+    assert!(
+        !calls
+            .iter()
+            .any(|p| p.contains("/old/stop") || p.contains("/old/rename"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn history_cap_is_per_container_even_for_large_limits() -> AppResult<()> {
+    let (_dir, ctx, env, _) = fixture("").await?;
+    sample_container_stats_history(&ctx, env.clone(), "other".into(), 1).await?;
+    let mut row = db::metrics::list(&ctx.db, &env, Some("other"), 1).await?.remove(0);
+    row.container_id = Some("old".into());
+    let mut tx = ctx.db.begin().await?;
+    for t in 0..160 {
+        row.sampled_at = t;
+        db::metrics::insert(&mut *tx, &row).await?;
+    }
+    tx.commit().await?;
+    let history = sample_container_stats_history(&ctx, env.clone(), "old".into(), 500).await?;
+    assert_eq!(history.len(), 150);
+    assert_eq!(history[0].sampled_at, 11);
+    assert_eq!(db::metrics::list(&ctx.db, &env, Some("other"), 5).await?.len(), 1);
+    assert_eq!(db::metrics::list(&ctx.db, &env, Some("old"), 500).await?.len(), 150);
+    Ok(())
+}
+
+fn mock_image_id() -> String {
+    format!("sha256:{}", "a".repeat(64))
+}
+
+#[tokio::test]
+async fn safe_pull_checks_exact_report_before_any_disruption() -> AppResult<()> {
+    use crate::{features::security::types::*, features::security::*};
+    let (_dir, ctx, env, engine) = fixture("").await?;
+    let policy = |max_critical| UpdateSecurityPolicyInput {
+        safe_pull_enabled: true,
+        block_severity: "critical".into(),
+        max_critical,
+        max_high: None,
+        preferred_scanner: "auto".into(),
+        ignore_unfixed: false,
+    };
+    update_security_policy(&ctx, &env, policy(0)).await?;
+    let report = |id: String| ImportSecurityReportInput {
+        image_ref: "web:latest".into(),
+        report_json: json!({
+            "Metadata":{"ImageID":id},
+            "Results":[{
+                "Target":"demo", "Class":"os-pkgs",
+                "Vulnerabilities":[{
+                    "VulnerabilityID":"CVE-2025-0001", "PkgName":"demo", "InstalledVersion":"1", "Severity":"CRITICAL"
+                }]
+            }]
+        })
+        .to_string(),
+    };
+    assert_eq!(
+        import_security_report(&ctx, &env, report(format!("sha256:{}", "b".repeat(64))))
+            .await
+            .unwrap_err()
+            .code,
+        "security.image_mismatch"
+    );
+    for reason in ["security.report_not_found", "security.threshold_exceeded"] {
+        let spec = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+        engine.calls.lock().unwrap().clear();
+        let err = recreate_container(&ctx, env.clone(), "old".into(), spec, true)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "security.safe_pull_blocked");
+        assert_eq!(err.detail.as_deref(), Some(reason));
+        let calls = engine.calls.lock().unwrap().clone();
+        let pull = calls.iter().position(|p| p.contains("/images/create")).unwrap();
+        assert!(calls[pull + 1].contains("/images/") && calls[pull + 1].contains("/json"));
+        assert!(
+            !calls
+                .iter()
+                .any(|p| p.contains("/stop") || p.contains("/rename") || p.contains("/containers/create"))
+        );
+        assert!(
+            db::activity::list(&ctx.db, Some(&env), 10)
+                .await?
+                .iter()
+                .any(|a| a.action == "safe_pull" && a.detail.as_deref() == Some(reason))
+        );
+        if reason == "security.report_not_found" {
+            let doc = import_security_report(&ctx, &env, report(mock_image_id())).await?;
+            assert_eq!(doc.summary.critical_count, 1);
+            let rows = list_vulnerability_scans(&ctx, &env).await?;
+            assert_eq!(rows.len(), 1);
+            assert_eq!(
+                get_vulnerability_scan_detail(&ctx, &env, &rows[0].id)
+                    .await?
+                    .findings
+                    .len(),
+                1
+            );
+            assert!(get_vulnerability_scan_detail(&ctx, "other", &rows[0].id).await.is_err());
+        }
+    }
+    update_security_policy(&ctx, &env, policy(1)).await?;
+    let spec = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    assert_eq!(
+        recreate_container(&ctx, env.clone(), "old".into(), spec, true).await?,
+        "new"
+    );
+    assert_eq!(engine.created_config.lock().unwrap()["Image"], mock_image_id());
+    let next = get_container_recreate_spec(&ctx, env, "new".into()).await?;
+    assert_eq!(next.image, "web:latest");
+    assert!(engine.calls.lock().unwrap().iter().any(|p| p.contains("/new/start")));
+    Ok(())
+}

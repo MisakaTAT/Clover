@@ -1,30 +1,58 @@
-import type { ComponentType, ReactNode } from 'react'
-import type { LucideProps } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { EmptyIllustration, type IllustrationName } from '@/shared/components/empty-illustrations'
 import { cn } from '@/shared/lib/utils'
 
-interface EmptyStateProps {
-  icon?: ComponentType<LucideProps>
-  title?: ReactNode
+export interface EmptyStateProps {
+  illustration?: IllustrationName
+  title: ReactNode
   description?: ReactNode
   action?: ReactNode
-  className?: string
-  size?: 'sm' | 'md' | 'lg'
+  secondaryActions?: ReactNode
+  compact?: boolean
 }
 
-export function EmptyState({ icon: Icon, title, description, action, className, size = 'md' }: EmptyStateProps) {
-  const minH = size === 'sm' ? 'min-h-32' : size === 'lg' ? 'min-h-80' : 'min-h-48'
-  const iconSize = size === 'lg' ? 'size-7' : size === 'sm' ? 'size-5' : 'size-7'
+export function EmptyState({
+  illustration,
+  title,
+  description,
+  action,
+  secondaryActions,
+  compact = false,
+}: EmptyStateProps) {
+  const Heading = compact ? 'h2' : 'h1'
 
   return (
-    <div className={cn('flex w-full flex-col items-center justify-center px-4 py-6 text-center', minH, className)}>
-      {Icon ? (
-        <div className={cn('flex justify-center text-border', `[&_svg]:${iconSize}`)}>
-          <Icon />
+    <div
+      className={cn(
+        'flex min-w-0 flex-col items-center justify-center px-4 py-6 text-center wrap-anywhere',
+        !compact && 'min-h-full flex-1',
+        // Balance the space above the illustration with the secondary action area below.
+        secondaryActions && 'before:grow before:basis-0'
+      )}
+    >
+      {illustration && <EmptyIllustration name={illustration} compact={compact} />}
+      <Heading className={cn('max-w-md font-semibold tracking-tight text-balance', compact ? 'text-sm' : 'text-xl')}>
+        {title}
+      </Heading>
+      {description && (
+        <p
+          className={cn(
+            'w-full max-w-md text-muted-foreground',
+            compact ? 'mt-1 text-xs' : 'mt-2 text-sm',
+            'leading-relaxed'
+          )}
+        >
+          {description}
+        </p>
+      )}
+      {action && (
+        <div className={cn('flex max-w-full flex-wrap justify-center gap-2', compact ? 'mt-4' : 'mt-5')}>{action}</div>
+      )}
+      {secondaryActions && (
+        <div className="w-full grow basis-0">
+          <div className="flex flex-wrap justify-center gap-1 pt-3 text-muted-foreground">{secondaryActions}</div>
         </div>
-      ) : null}
-      {title ? <p className="mt-2 text-sm font-medium text-foreground">{title}</p> : null}
-      {description ? <p className="mt-1 max-w-xs text-xs text-muted-foreground">{description}</p> : null}
-      {action ? <div className="mt-4">{action}</div> : null}
+      )}
     </div>
   )
 }

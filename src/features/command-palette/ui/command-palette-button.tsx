@@ -1,29 +1,30 @@
+import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search } from 'lucide-react'
+import { Command } from 'lucide-react'
 import { useAppSettings } from '@/app/settings-store'
 import { formatHotkeyLabel } from '@/shared/lib/hotkeys'
 import { Button } from '@/shared/ui/button'
-import { openCommandPalette } from '@/features/command-palette/model/palette-control'
+import { OpenCommandPalette } from '@/features/command-palette/model/palette-context'
 
-export function CommandPaletteButton() {
+export function CommandPaletteButton({ onClose }: { onClose?: () => void }) {
   const { t } = useTranslation()
-  const {
-    settings: {
-      hotkeys: { commandPalette },
-    },
-  } = useAppSettings()
+  const { settings } = useAppSettings()
+  const open = useContext(OpenCommandPalette)
+  const hotkey = formatHotkeyLabel(settings.hotkeys.commandPalette)
 
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="icon"
-      className="text-muted-foreground"
-      aria-label={t('ui.common.search')}
-      title={t('ui.palette.buttonTitle', { hotkey: formatHotkeyLabel(commandPalette) })}
-      onClick={() => openCommandPalette()}
+      aria-label={t('ui.palette.title')}
+      title={t('ui.palette.buttonTitle', { hotkey })}
+      onClick={() => {
+        onClose?.()
+        open()
+      }}
     >
-      <Search />
+      <Command />
     </Button>
   )
 }

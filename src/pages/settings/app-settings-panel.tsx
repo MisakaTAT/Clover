@@ -1,29 +1,75 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getVersion } from '@tauri-apps/api/app'
-import { check, type DownloadEvent, type Update } from '@tauri-apps/plugin-updater'
-import { Download, Loader2, RefreshCw } from 'lucide-react'
+import { check, type Update } from '@tauri-apps/plugin-updater'
+import { APP_NAME, getAppInfo } from '@/shared/lib/app-info'
+import { Check, Download, Languages, Loader2, Palette, RefreshCw, Package } from 'lucide-react'
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, type LanguageSetting } from '@/app/i18n'
 import { useAppSettings } from '@/app/settings-store'
 import { runThemeTransition, useTheme } from '@/app/theme'
-import { SettingsActionRow, SettingsPanelShell } from '@/pages/settings/settings-panel-shell'
+import { SettingsActionRow, SettingsGroup, SettingsHeading } from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
-import { ButtonGroup } from '@/shared/ui/button-group'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
+import { cn } from '@/shared/lib/utils'
+import { FilterSelect } from '@/shared/components'
 
 type UpdateStatus = 'idle' | 'checking' | 'available' | 'latest' | 'downloading' | 'installed' | 'error'
 
 type AppearanceTheme = 'light' | 'dark' | 'system'
 
 const THEME_OPTIONS = [
+  { value: 'system', labelKey: 'ui.settings.general.theme.system', descKey: 'ui.settings.general.theme.systemDesc' },
   { value: 'light', labelKey: 'ui.settings.general.theme.light', descKey: 'ui.settings.general.theme.lightDesc' },
   { value: 'dark', labelKey: 'ui.settings.general.theme.dark', descKey: 'ui.settings.general.theme.darkDesc' },
-  { value: 'system', labelKey: 'ui.settings.general.theme.system', descKey: 'ui.settings.general.theme.systemDesc' },
 ] as const satisfies ReadonlyArray<{ value: AppearanceTheme; labelKey: string; descKey: string }>
+
+function ThemePreview({ theme }: { theme: AppearanceTheme }) {
+  return (
+    <div
+      aria-hidden
+      className="relative h-18 overflow-hidden rounded-md border border-black/10 @lg:h-28 dark:border-white/10"
+    >
+      {(['light', 'dark'] as const).map((mode) => (
+        <div
+          key={mode}
+          hidden={theme !== 'system' && theme !== mode}
+          style={{
+            clipPath: theme === 'system' && mode === 'dark' ? 'polygon(55% 0,100% 0,100% 100%,45% 100%)' : undefined,
+          }}
+          className={cn(
+            'absolute inset-0 flex',
+            mode === 'dark' ? 'bg-zinc-900 text-zinc-100' : 'bg-white text-slate-800'
+          )}
+        >
+          <div className="flex w-[12%] flex-col items-center gap-2 bg-current/10 py-2">
+            <span className="size-2 rounded-sm bg-blue-500" />
+            <span className="size-1.5 rounded-sm bg-current/30" />
+            <span className="size-1.5 rounded-sm bg-current/30" />
+          </div>
+          <div className="hidden w-[24%] space-y-2 bg-current/5 px-1.5 py-3 @sm:block">
+            <div className="h-1 w-2/3 rounded-full bg-current/30" />
+            <div className="h-2.5 rounded-sm bg-blue-500/25" />
+            <div className="h-1 w-3/4 rounded-full bg-current/15" />
+          </div>
+          <div className="flex flex-1 flex-col gap-2 p-2 @lg:p-3">
+            <div className="flex items-center justify-between">
+              <div className="h-1.5 w-2/5 rounded bg-current/60" />
+              <div className="h-2.5 w-1/5 rounded-sm bg-blue-500" />
+            </div>
+            {[1, 2].map((i) => (
+              <div key={i} className="flex flex-1 items-center gap-1.5 rounded border border-current/10 px-1.5">
+                <div className="size-1.5 rounded-full bg-emerald-500" />
+                <div className="h-1 w-1/2 rounded bg-current/20" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function GeneralSettingsPanel() {
   const { t } = useTranslation()
@@ -55,8 +101,8 @@ export function GeneralSettingsPanel() {
 
   useEffect(() => {
     let cancelled = false
-    void getVersion()
-      .then((version) => {
+    void getAppInfo()
+      .then(({ version }) => {
         if (!cancelled) setCurrentVersion(version)
       })
       .catch(() => {
@@ -106,7 +152,7 @@ export function GeneralSettingsPanel() {
     setTotalBytes(null)
 
     try {
-      await pendingUpdate.downloadAndInstall((event: DownloadEvent) => {
+      await pendingUpdate.downloadAndInstall((event) => {
         if (event.event === 'Started') {
           setDownloadedBytes(0)
           setTotalBytes(event.data.contentLength ?? null)
@@ -119,7 +165,7 @@ export function GeneralSettingsPanel() {
 
       setUpdateStatus('installed')
       toast.success(
-        t('ui.settings.general.update.toastInstalled', { name: 'ShipyardX', version: pendingUpdate.version }),
+        t('ui.settings.general.update.toastInstalled', { name: APP_NAME, version: pendingUpdate.version }),
         {
           description: t('ui.settings.general.update.toastInstalledDesc'),
         }
@@ -158,8 +204,6 @@ export function GeneralSettingsPanel() {
           : t('ui.settings.general.update.check')
 
   const currentTheme = (theme ?? 'system') as AppearanceTheme
-  const themeDescriptionKey =
-    THEME_OPTIONS.find((option) => option.value === currentTheme)?.descKey ?? 'ui.settings.general.theme.systemDesc'
   const updateSummary =
     updateStatus === 'checking'
       ? t('ui.settings.general.version.checking')
@@ -176,103 +220,101 @@ export function GeneralSettingsPanel() {
                 : t('ui.settings.general.version.notChecked')
 
   return (
-    <SettingsPanelShell>
-      <div className="divide-y divide-border/70">
+    <>
+      <SettingsGroup>
+        <div>
+          <SettingsHeading title={t('ui.settings.general.theme.title')} icon={Palette} />
+          <div className="grid grid-cols-3 gap-2 px-4 pb-4 @lg:gap-4">
+            {THEME_OPTIONS.map((option) => {
+              const active = currentTheme === option.value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  title={t(option.descKey)}
+                  className={cn(
+                    'min-w-0 cursor-pointer rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring @lg:p-2',
+                    active
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'hover:border-primary/50 hover:bg-muted/30'
+                  )}
+                  onClick={(event) => {
+                    if (active) return
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    runThemeTransition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, () =>
+                      setTheme(option.value)
+                    )
+                  }}
+                >
+                  <ThemePreview theme={option.value} />
+                  <span className="mt-2 flex items-center justify-between gap-1 px-0.5 text-xs font-medium @sm:text-sm">
+                    <span className={cn(active && 'text-primary')}>{t(option.labelKey)}</span>
+                    <span
+                      className={cn(
+                        'flex size-3.5 shrink-0 items-center justify-center rounded-full border',
+                        active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40'
+                      )}
+                    >
+                      {active && <Check className="size-2.5" strokeWidth={3} />}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
         <SettingsActionRow
-          title={t('ui.settings.general.theme.title')}
-          description={t(themeDescriptionKey)}
-          action={
-            <ButtonGroup className="w-full max-w-xs">
-              {THEME_OPTIONS.map((option) => {
-                const active = currentTheme === option.value
-                return (
-                  <Button
-                    key={option.value}
-                    type="button"
-                    onClick={(event) => {
-                      const rect = event.currentTarget.getBoundingClientRect()
-                      runThemeTransition(
-                        {
-                          x: rect.left + rect.width / 2,
-                          y: rect.top + rect.height / 2,
-                        },
-                        () => setTheme(option.value)
-                      )
-                    }}
-                    variant={active ? 'default' : 'outline'}
-                    className="flex-1"
-                  >
-                    {t(option.labelKey)}
-                  </Button>
-                )
-              })}
-            </ButtonGroup>
-          }
-        />
-
-        <SettingsActionRow
+          icon={Languages}
           title={t('ui.settings.general.language.title')}
           description={t('ui.settings.general.language.description')}
           action={
-            <div className="w-full max-w-xs">
-              <Select value={settings.language} onValueChange={(value) => updateLanguage(value as LanguageSetting)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    {settings.language === 'system'
-                      ? t('ui.settings.general.language.system')
-                      : LANGUAGE_LABELS[settings.language]}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="system">{t('ui.settings.general.language.system')}</SelectItem>
-                  {SUPPORTED_LANGUAGES.map((language) => (
-                    <SelectItem key={language} value={language}>
-                      {LANGUAGE_LABELS[language]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <FilterSelect
+              size="default"
+              className="w-48 max-w-full"
+              label={t('ui.settings.general.language.title')}
+              value={settings.language}
+              onValueChange={(value) => updateLanguage(value as LanguageSetting)}
+              options={[
+                { value: 'system', label: t('ui.settings.general.language.system') },
+                ...SUPPORTED_LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] })),
+              ]}
+            />
           }
         />
-
+      </SettingsGroup>
+      <SettingsGroup>
         <SettingsActionRow
-          title={t('ui.settings.general.version.title')}
-          description={updateDescription}
+          icon={Package}
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {t('ui.settings.general.version.title')}
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs select-text">{currentVersion}</span>
+            </span>
+          }
+          description={
+            <span role="status" title={updateSummary}>
+              {updateStatus === 'error' && !pendingUpdate ? updateSummary : updateDescription}
+            </span>
+          }
           action={
-            <div className="w-full max-w-xs text-right">
-              <div className="text-sm font-medium text-foreground">
-                {t('ui.settings.general.version.current', { version: currentVersion })}
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground">{updateSummary}</div>
-            </div>
+            <Button
+              variant={pendingUpdate ? 'default' : 'outline'}
+              onClick={() => void (pendingUpdate ? handleInstallUpdate() : handleCheckUpdate())}
+              disabled={updateStatus === 'checking' || updateStatus === 'downloading' || updateStatus === 'installed'}
+            >
+              {updateStatus === 'checking' || updateStatus === 'downloading' ? (
+                <Loader2 className="animate-spin" />
+              ) : pendingUpdate ? (
+                <Download />
+              ) : (
+                <RefreshCw />
+              )}
+              {updateStatus === 'installed' ? updateSummary : updateActionLabel}
+            </Button>
           }
         />
-
-        <SettingsActionRow
-          title={t('ui.settings.general.update.title')}
-          description={t('ui.settings.general.update.description')}
-          action={
-            <div className="flex w-full max-w-xs justify-end">
-              <Button
-                variant={pendingUpdate ? 'default' : 'outline'}
-                className="justify-center"
-                onClick={() => void (pendingUpdate ? handleInstallUpdate() : handleCheckUpdate())}
-                disabled={updateStatus === 'checking' || updateStatus === 'downloading' || updateStatus === 'installed'}
-              >
-                {updateStatus === 'checking' || updateStatus === 'downloading' ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : pendingUpdate ? (
-                  <Download className="size-4" />
-                ) : (
-                  <RefreshCw className="size-4" />
-                )}
-                <span>{updateActionLabel}</span>
-              </Button>
-            </div>
-          }
-        />
-      </div>
-    </SettingsPanelShell>
+      </SettingsGroup>
+    </>
   )
 }

@@ -1,77 +1,70 @@
-mod app_state;
-mod port_forward_rules;
+use std::path::PathBuf;
+use std::sync::Arc;
 
-use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use sqlx::SqlitePool;
 
-pub use app_state::AppState;
-pub(crate) use app_state::{
-    EventStreamHandle, PortForwardRuntimeHandle, PortForwardRuntimeState, StreamHandle, TerminalHandle,
-    TerminalHandshakeState, TerminalMsg,
-};
-pub(crate) use port_forward_rules::PortForwardRuleStore;
+use crate::{AppResult, crypto, db, runtime, ssh, transport};
+use crypto::SecretProvider;
+use ssh::{KnownHosts, SshPool};
+use tauri_specta::Event;
+use transport::{DefaultSshTransportFactory, EnvironmentContext, TransportRegistry};
 
-use tauri::State;
-use tokio::sync::watch;
-
-use crate::dto::server::ServerConfig;
-use crate::error::{AppError, AppResult};
-
-pub(crate) fn lock_mutex<'a, T>(mutex: &'a Mutex<T>, code: &'static str) -> AppResult<MutexGuard<'a, T>> {
-    mutex
-        .lock()
-        .map_err(|e| AppError::internal(code).with_detail(e.to_string()))
+#[derive(Clone)]
+pub struct AppState {
+    pub data_dir: PathBuf,
+    pub db: SqlitePool,
+    pub secrets: Arc<dyn SecretProvider>,
+    pub runtime: Arc<runtime::RuntimeRegistry>,
+    pub(crate) events: AppEvents,
+    pub ssh_pool: Arc<SshPool>,
+    pub transports: Arc<TransportRegistry>,
 }
 
-pub(crate) fn lock_read<'a, T>(lock: &'a RwLock<T>, code: &'static str) -> AppResult<RwLockReadGuard<'a, T>> {
-    lock.read()
-        .map_err(|e| AppError::internal(code).with_detail(e.to_string()))
+impl AppState {
+    pub(crate) async fn init(
+        data_dir: impl Into<PathBuf>,
+        secrets: Arc<dyn SecretProvider>,
+        events: AppEvents,
+    ) -> AppResult<Self> {
+        let data_dir = data_dir.into();
+        let db = db::init_pool(&data_dir).await?;
+        let ssh_pool = Arc::new(SshPool::new(Arc::new(KnownHosts::new(db.clone(), events.clone()))));
+        ssh_pool.spawn_idle_reaper();
+        let transports = Arc::new(TransportRegistry::new(DefaultSshTransportFactory(ssh_pool.clone())));
+        Ok(Self {
+            data_dir,
+            db,
+            secrets,
+            events,
+            runtime: Default::default(),
+            ssh_pool,
+            transports,
+        })
+    }
+
+    pub async fn environment_context(&self, id: &str) -> AppResult<Arc<EnvironmentContext>> {
+        self.transports
+            .get(id, crate::features::environments::get_environment(self, id))
+            .await
+    }
 }
 
-pub(crate) fn lock_write<'a, T>(lock: &'a RwLock<T>, code: &'static str) -> AppResult<RwLockWriteGuard<'a, T>> {
-    lock.write()
-        .map_err(|e| AppError::internal(code).with_detail(e.to_string()))
+#[derive(Clone)]
+pub(crate) enum AppEvents {
+    Tauri(tauri::AppHandle),
+    #[cfg(test)]
+    Mock(tauri::AppHandle<tauri::test::MockRuntime>),
 }
 
-pub fn get_server_config(state: &State<AppState>, id: &str) -> AppResult<ServerConfig> {
-    lock_read(&state.servers, "state.servers_lock_failed")?
-        .iter()
-        .find(|s| s.id == id)
-        .cloned()
-        .ok_or_else(|| AppError::not_found("server.not_found"))
-}
-
-pub(crate) fn register_stream_handle(
-    state: &State<AppState>,
-    stream_id: String,
-    stop_tx: watch::Sender<bool>,
-    code: &'static str,
-) -> AppResult<()> {
-    lock_mutex(&state.streams, code)?.insert(stream_id, StreamHandle { stop_tx });
-    Ok(())
-}
-
-pub(crate) fn remove_stream_handle(
-    state: &State<AppState>,
-    stream_id: &str,
-    code: &'static str,
-) -> AppResult<Option<StreamHandle>> {
-    Ok(lock_mutex(&state.streams, code)?.remove(stream_id))
-}
-
-pub(crate) fn register_event_stream_handle(
-    state: &State<AppState>,
-    server_id: String,
-    handle: EventStreamHandle,
-    code: &'static str,
-) -> AppResult<()> {
-    lock_write(&state.event_streams, code)?.insert(server_id, handle);
-    Ok(())
-}
-
-pub(crate) fn remove_event_stream_handle(
-    state: &State<AppState>,
-    server_id: &str,
-    code: &'static str,
-) -> AppResult<Option<EventStreamHandle>> {
-    Ok(lock_write(&state.event_streams, code)?.remove(server_id))
+impl AppEvents {
+    pub(crate) fn emit<E: Event + serde::Serialize + Clone>(&self, event: E) {
+        let result = match self {
+            Self::Tauri(handle) => event.emit(handle),
+            #[cfg(test)]
+            Self::Mock(handle) => event.emit(handle),
+        };
+        if let Err(error) = result {
+            log::warn!("Failed to emit {}: {error}", E::NAME);
+        }
+    }
 }

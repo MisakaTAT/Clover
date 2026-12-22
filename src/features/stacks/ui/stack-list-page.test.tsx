@@ -1,0 +1,341 @@
+import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { it, expect, vi, beforeEach, afterEach } from 'vitest'
+import i18n from '@/app/i18n'
+import * as dialogs from '@/shared/lib/file-dialogs'
+import { createQueryClient } from '@/shared/api/query-client'
+import { qk } from '@/shared/api/query-keys'
+import {
+  events,
+  commands,
+  type StackSummary,
+  type StackOpDone,
+  type StackOpOutput,
+  type StackDetail,
+} from '@/types/app-bindings'
+import { StackListPage } from '@/features/stacks/ui/stack-list-page'
+import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
+import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
+import type { Environment } from '@/features/environments/model/environment-schema'
+
+vi.mock('@/shared/components/code-viewer', () => ({ CodeViewer: () => null }))
+
+const env: Environment = {
+  id: 'dev',
+  name: 'Development',
+  group_name: null,
+  tags: [],
+  created_at: '',
+  updated_at: '',
+  connection_revision: 0,
+  capabilities: { host_shell: true, daemon_config: true, port_forward: false },
+  connection: { kind: 'local', socket_path: null },
+}
+const stack: StackSummary = {
+  environment_id: env.id,
+  id: 's1',
+  name: 'website',
+  working_dir: '/srv/site',
+  compose_file: 'compose.yaml',
+  source_type: 'manual',
+  status: 'running',
+  running_containers: 2,
+  total_containers: 2,
+  ports: ['0.0.0.0:8080->80/tcp'],
+  source_meta: null,
+  created_at: '',
+  updated_at: '2026-01-01T00:00:00Z',
+}
+const detail: StackDetail = {
+  summary: stack,
+  containers: [],
+  services: ['web'],
+  compose_yaml: 'services: {}',
+  env_vars: [{ key: 'TOKEN', value: 'abc', secret: true }],
+}
+const external = {
+  project_name: 'legacy',
+  working_dir: '/srv/legacy',
+  compose_file: 'custom.yml',
+  running_containers: 1,
+  total_containers: 2,
+  services: ['cache', 'db'],
+}
+const client = createQueryClient()
+let root: Root
+function render(page: ReactNode) {
+  act(() => root.render(<QueryClientProvider client={client}>{page}</QueryClientProvider>))
+}
+function button(text: string) {
+  const buttons = Array.from(document.querySelectorAll('button'))
+  const found =
+    buttons.find((el) => el.getAttribute('aria-label') === text || el.textContent === text) ??
+    buttons.find((el) => el.textContent?.startsWith(text))
+  if (!found) throw new Error('Missing button ' + text)
+  return found
+}
+async function click(label: string) {
+  await act(async () => button(label).click())
+}
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+}
+function input(element: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const node = document.createElement('div')
+  document.body.append(node)
+  root = createRoot(node)
+  vi.spyOn(commands, 'listStacks').mockResolvedValue([stack])
+  vi.spyOn(commands, 'discoverExternalStacks').mockResolvedValue([external])
+  client.setQueryData(qk.stacks(env.id), [stack])
+  client.setQueryData(qk.externalStacks(env.id), [external])
+})
+afterEach(() => {
+  act(() => root.unmount())
+  client.clear()
+  document.body.replaceChildren()
+  history.replaceState(null, '', '/')
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('groups all first-stack actions below the illustration without duplicating toolbar actions', async () => {
+  client.setQueryData(qk.stacks(env.id), [])
+  vi.mocked(commands.listStacks).mockResolvedValue([])
+  render(<StackListPage environment={env} />)
+  const empty = document.querySelector('h1')!.parentElement!
+  expect(empty.querySelector('[aria-hidden=true] svg')).not.toBeNull()
+  for (const label of [i18n.t('ui.stacks.create'), i18n.t('ui.stacks.discover'), i18n.t('ui.gitops.fromGit')]) {
+    const actions = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.startsWith(label))
+    expect(actions).toHaveLength(1)
+    expect(empty.contains(actions[0])).toBe(true)
+  }
+  await click(i18n.t('ui.stacks.discover'))
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('legacy')
+})
+
+it('renders managed stacks, lets the operator correct a discovered path and opens the adopted stack', async () => {
+  const adopt = vi
+    .spyOn(commands, 'adoptStack')
+    .mockResolvedValue({ ...detail, summary: { ...stack, id: 's2', name: 'legacy' } })
+  render(<StackListPage environment={env} />)
+  expect(document.body.textContent).toContain('website')
+  expect(document.body.textContent).toContain(i18n.t('ui.stacks.running'))
+  expect(document.body.textContent).not.toContain('2/2')
+  expect(document.body.textContent).toContain(stack.ports[0])
+  expect(button(i18n.t('ui.stacks.discover')).textContent).toContain('1')
+  await click(i18n.t('ui.stacks.discover'))
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('legacy')
+  expect(dialog.textContent).toContain('cache, db')
+  const directory = dialog.querySelector('input')!
+  expect(directory.value).toBe('/srv/legacy')
+  input(directory, '/srv/fixed')
+  await click(i18n.t('ui.stacks.adopt'))
+  await settle()
+  expect(adopt).toHaveBeenCalledWith('dev', {
+    project_name: 'legacy',
+    working_dir: '/srv/fixed',
+    compose_file: 'custom.yml',
+  })
+  expect(location.pathname).toBe('/env/dev/stacks/s2')
+})
+
+it.each([true, false])(
+  'correlates early and live operation output and refreshes on completion (success=%s)',
+  async (success) => {
+    let output!: (e: StackOpOutput) => void
+    let done!: (e: StackOpDone) => void
+    const release = vi.fn()
+    vi.spyOn(events.stackOpOutput, 'listen').mockImplementation(async (listener) => {
+      output = (payload) => listener({ event: 'stack-op-output', id: 1, payload })
+      return release
+    })
+    vi.spyOn(events.stackOpDone, 'listen').mockImplementation(async (listener) => {
+      done = (payload) => listener({ event: 'stack-op-done', id: 1, payload })
+      return release
+    })
+    const op = { stack_id: 's1', op_id: '42' }
+    vi.spyOn(commands, 'stackUp').mockImplementation(async () => {
+      output({ ...op, chunk: 'first' })
+      output({ ...op, op_id: 'unrelated', chunk: 'ignore' })
+      return op
+    })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    render(<StackListPage environment={env} />)
+    await click(i18n.t('ui.stacks.up'))
+    act(() => {
+      done({ ...op, op_id: 'unrelated', success: true, error: null })
+      output({ ...op, stack_id: 's2', chunk: 'ignore' })
+      output({ ...op, chunk: ' second' })
+    })
+    expect(document.querySelector('[role=log]')?.textContent).toBe('first second')
+    expect(document.body.textContent).toContain(i18n.t('ui.stacks.inProgress'))
+    await act(async () => done({ ...op, success, error: null }))
+    await settle()
+    expect(document.body.textContent).toContain(i18n.t(success ? 'ui.stacks.success' : 'ui.stacks.failed'))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stackDetail('dev', 's1') })
+    expect(commands.listStacks).toHaveBeenCalledWith('dev')
+    expect(release).toHaveBeenCalledTimes(2)
+  }
+)
+
+it('keeps stack removal in the actions menu and opens the confirmation before deleting', async () => {
+  const remove = vi.spyOn(commands, 'deleteStack')
+  const down = vi.spyOn(commands, 'stackDown')
+  render(<StackListPage environment={env} />)
+  expect(document.body.textContent).not.toContain(i18n.t('ui.stacks.down'))
+  await click(i18n.t('ui.common.moreActions'))
+  const items = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]'))
+  expect(items.map((item) => item.textContent)).toEqual([
+    i18n.t('ui.stacks.pull'),
+    i18n.t('ui.stacks.down'),
+    i18n.t('ui.common.delete'),
+  ])
+  await act(async () => items[2].click())
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain(stack.name)
+  expect(remove).not.toHaveBeenCalled()
+  expect(down).not.toHaveBeenCalled()
+})
+
+it('keeps secret metadata on a raw edit and submits both fields when redeploying', async () => {
+  client.setQueryData(qk.stackDetail('dev', 's1'), detail)
+  client.setQueryData(qk.composeCli('dev'), { binary: 'docker compose', version: '2.20' })
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(detail)
+  const update = vi.spyOn(commands, 'updateStack').mockResolvedValue(detail)
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  const header = document.querySelector('header')!
+  const save = () => button(i18n.t('ui.common.save'))
+  expect(header.textContent).toContain('/srv/site/compose.yaml')
+  expect(header.contains(save())).toBe(true)
+  expect(save().disabled).toBe(true)
+  await click(i18n.t('ui.stacks.env'))
+  expect(header.textContent).toContain('/srv/site/.env')
+  expect(document.querySelector('input[type=password]')).toBeTruthy()
+  await click(i18n.t('ui.stacks.raw'))
+  const textarea = document.querySelector('textarea')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'TOKEN=changed')
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(save().disabled).toBe(false)
+  await click(i18n.t('ui.workspace.tabContainers'))
+  expect(document.querySelector('header')?.textContent).not.toContain(i18n.t('ui.stacks.redeploy'))
+  await click(i18n.t('ui.stacks.compose'))
+  expect(save().disabled).toBe(true)
+  await click(i18n.t('ui.stacks.env'))
+  expect(document.querySelector('textarea')?.value).toBe('TOKEN=changed')
+  await click(i18n.t('ui.stacks.redeploy'))
+  await settle()
+  expect(update).toHaveBeenCalledWith('dev', 's1', {
+    compose_yaml: detail.compose_yaml,
+    env_vars: [{ key: 'TOKEN', value: 'changed', secret: true }],
+    redeploy: true,
+  })
+})
+
+it('installs a third-party template on the chosen shell environment and follows the returned stack ID', async () => {
+  const remote = { ...env, id: 'remote', name: 'Remote' }
+  client.setQueryData(qk.environments(), [
+    env,
+    remote,
+    { ...env, id: 'tls', capabilities: { ...env.capabilities, host_shell: false } },
+  ])
+  client.setQueryData(qk.appDetail('custom', '_My.App'), {
+    source_id: 'custom',
+    key: '_My.App',
+    name: 'My App',
+    versions: [{ version: '1.2', form_fields: [], compose_preview: '' }],
+    readme_en: '',
+    readme_zh: '',
+  })
+  vi.spyOn(events.installStepEvent, 'listen').mockResolvedValue(vi.fn())
+  const install = vi.spyOn(commands, 'installApp').mockResolvedValue({ ...stack, environment_id: 'remote', id: 's3' })
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  render(<AppDetailDialog environment={env} appKey="_My.App" sourceId="custom" mode="install" onClose={vi.fn()} />)
+  const target = await openFilter(i18n.t('ui.stacks.target'))
+  expect(target.trigger.querySelector('[data-slot=select-value]')?.textContent).toBe(env.name)
+  expect(target.options.map((item) => item.textContent)).toEqual([env.name, remote.name])
+  await target.choose(remote.name)
+  const name = document.querySelector<HTMLInputElement>('input[required]')!
+  expect(name.value).toBe('my-app')
+  input(name, 'custom-name')
+  await click('1.2')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).toHaveBeenCalledWith(
+    'remote',
+    expect.objectContaining({
+      source_id: 'custom',
+      stack_name: 'custom-name',
+      app_key: '_My.App',
+      version: '1.2',
+    })
+  )
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stacks('remote') })
+  await click(i18n.t('ui.stacks.go'))
+  expect(location.pathname).toBe('/env/remote/stacks/s3')
+})
+
+it('filters aggregate logs by service, highlights literal matches and exports the original text', async () => {
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
+  client.setQueryData(qk.stackDetail('dev', 's1'), detail)
+  client.setQueryData(qk.composeCli('dev'), { binary: 'docker compose', version: '2.20' })
+  const text = 'web | [OK] listening'
+  const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue(text)
+  const save = vi.spyOn(dialogs, 'saveTextFile').mockResolvedValue(true)
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  expect(logs).toHaveBeenCalledWith('dev', 's1', 100, false, null)
+  const service = await openFilter(i18n.t('ui.stacks.allServices'))
+  await service.choose('web')
+  await settle()
+  expect(logs).toHaveBeenLastCalledWith('dev', 's1', 100, false, 'web')
+  input(document.querySelector<HTMLInputElement>('input[type=search]')!, '[ok]')
+  expect(document.querySelector('mark')?.textContent).toBe('[OK]')
+  await click(i18n.t('ui.common.export'))
+  expect(save).toHaveBeenCalledWith('website.log', text)
+})
+
+it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack containers', async (kind) => {
+  const partial = { ...stack, status: 'partial' as const, running_containers: 1 }
+  const container = {
+    name: 'web',
+    stack: stack.name,
+    image: 'web:1',
+    ip: '',
+    ports: '',
+    volumes: [],
+    status: '',
+    created_at: '',
+    created_ago: '',
+  }
+  client.setQueryData(qk.stacks(env.id), [partial])
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue({
+    ...detail,
+    summary: partial,
+    containers: [
+      { ...container, id: 'active', state: 'running' },
+      { ...container, id: 'inactive', state: 'exited' },
+      { ...container, id: 'paused', state: 'paused' },
+    ],
+  })
+  const batch = vi.spyOn(commands, 'batchContainerAction').mockResolvedValue({ items: [] })
+  const down = vi.spyOn(commands, 'stackDown')
+  render(<StackListPage environment={env} />)
+  await click(i18n.t(`ui.containers.${kind}`))
+  await settle()
+  expect(batch).toHaveBeenCalledWith('dev', [kind === 'start' ? 'inactive' : 'active'], { kind })
+  expect(down).not.toHaveBeenCalled()
+})

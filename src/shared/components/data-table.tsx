@@ -1,9 +1,9 @@
-import type { ComponentType, CSSProperties, ReactNode } from 'react'
-import type { LucideProps } from 'lucide-react'
-import { Loader2 } from 'lucide-react'
+import { LoadingState } from '@/shared/components/loading-state'
+import type { CSSProperties } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type RowData } from '@tanstack/react-table'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
-import { EmptyState } from '@/shared/components/empty-state'
+import { EmptyState, type EmptyStateProps } from '@/shared/components/empty-state'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { cn } from '@/shared/lib/utils'
 
 declare module '@tanstack/react-table' {
@@ -15,18 +15,13 @@ declare module '@tanstack/react-table' {
   }
 }
 
-interface EmptyOption {
-  icon?: ComponentType<LucideProps>
-  title?: ReactNode
-  description?: ReactNode
-}
-
 interface DataTableProps<TData, TValue = unknown> {
   columns: ColumnDef<TData, TValue>[]
   data: TData[]
   getRowId?: (row: TData, index: number) => string
   loading?: boolean
-  empty?: EmptyOption
+  error?: unknown
+  empty?: EmptyStateProps
   className?: string
   tableClassName?: string
   onRowClick?: (row: TData) => void
@@ -37,6 +32,7 @@ export function DataTable<TData, TValue = unknown>({
   data,
   getRowId,
   loading,
+  error,
   empty,
   className,
   tableClassName,
@@ -52,13 +48,15 @@ export function DataTable<TData, TValue = unknown>({
   const rows = table.getRowModel().rows
 
   return (
-    <div className={cn('flex-1 overflow-auto bg-card', className)}>
+    <div className={cn('flex-1 overflow-auto', rows.length > 0 && 'bg-card', className)}>
       {loading && data.length === 0 ? (
-        <div className="flex h-full min-h-48 items-center justify-center">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        </div>
+        <LoadingState />
+      ) : error && !data.length ? (
+        <p role="alert" className="p-6 text-sm text-destructive">
+          {getErrorMessage(error)}
+        </p>
       ) : rows.length === 0 ? (
-        <EmptyState icon={empty?.icon} title={empty?.title} description={empty?.description} />
+        empty && <EmptyState {...empty} />
       ) : (
         <table
           className={cn(
@@ -79,8 +77,8 @@ export function DataTable<TData, TValue = unknown>({
                     <TableHead
                       key={header.id}
                       className={cn(
-                        'sticky top-0 z-10 border-b border-border bg-card',
-                        'truncate',
+                        'sticky top-0 z-10 h-9 truncate border-b border-border bg-surface-subtle/90 px-3 backdrop-blur-xs first:pl-4 last:pr-4',
+                        'text-[11px] font-medium tracking-wider text-muted-foreground uppercase',
                         meta?.headerClassName,
                         meta?.className
                       )}
@@ -98,7 +96,7 @@ export function DataTable<TData, TValue = unknown>({
               <TableRow
                 key={row.id}
                 onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                className={onRowClick ? 'cursor-pointer' : undefined}
+                className={cn('transition-colors hover:bg-muted/40', onRowClick && 'cursor-pointer')}
               >
                 {row.getVisibleCells().map((cell) => {
                   const meta = cell.column.columnDef.meta
@@ -108,7 +106,10 @@ export function DataTable<TData, TValue = unknown>({
                   return (
                     <TableCell
                       key={cell.id}
-                      className={cn('text-muted-foreground', 'truncate *:max-w-full *:truncate', meta?.className)}
+                      className={cn(
+                        'truncate px-3 py-2.5 text-muted-foreground tabular-nums *:max-w-full *:truncate first:pl-4 last:pr-4',
+                        meta?.className
+                      )}
                       style={style}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}

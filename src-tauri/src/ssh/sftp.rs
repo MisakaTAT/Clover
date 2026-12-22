@@ -1,32 +1,53 @@
-use std::path::{Path, PathBuf};
+use russh::{Channel, client::Msg};
+use russh_sftp::{
+    client::{SftpSession, error::Error as SftpError},
+    protocol::StatusCode,
+};
+use tokio::io::AsyncWriteExt;
 
-use log::{debug, info};
-use russh::client::Handle;
-use russh_sftp::client::{SftpSession, error::Error as SftpError};
-use russh_sftp::protocol::StatusCode;
-use tokio::fs;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-use crate::dto::server::ServerConfig;
-use crate::error::{AppError, AppResult};
-
-use super::client::{SshClientHandler, connect};
-
-const COPY_BUFFER_BYTES: usize = 256 * 1024;
+use crate::{AppError, AppResult};
 
 pub struct SshSftpSession {
-    _handle: Handle<SshClientHandler>,
     session: SftpSession,
-    home_dir: String,
+    home: String,
+}
+
+fn invalid() -> AppError {
+    AppError::validation("environment.invalid_config")
+}
+
+fn resolve(home: &str, path: &str) -> AppResult<String> {
+    if path.trim().is_empty() || path.contains('\0') || path.split('/').any(|p| p == "..") {
+        return Err(invalid());
+    }
+    let mut parts = path.split('/').filter(|p| !p.is_empty() && *p != ".").peekable();
+    let mut full = if path.starts_with('/') {
+        String::new()
+    } else {
+        if parts.peek() == Some(&"~") {
+            parts.next();
+        }
+        home.trim_end_matches('/').to_owned()
+    };
+    for part in parts {
+        full.push('/');
+        full.push_str(part);
+    }
+    if full.is_empty() {
+        full.push('/');
+    }
+    Ok(full)
+}
+
+fn check_removal(home: &str, path: &str) -> AppResult<()> {
+    if path == "/" || path == home || home.strip_prefix(path).is_some_and(|suffix| suffix.starts_with('/')) {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 impl SshSftpSession {
-    pub async fn connect(config: &ServerConfig) -> AppResult<Self> {
-        let handle = connect(config).await?;
-        let channel = handle
-            .channel_open_session()
-            .await
-            .map_err(|e| AppError::unavailable("sftp.channel_open_failed").with_source(e))?;
+    pub(super) async fn open(channel: Channel<Msg>) -> AppResult<Self> {
         channel
             .request_subsystem(true, "sftp")
             .await
@@ -34,104 +55,73 @@ impl SshSftpSession {
         let session = SftpSession::new(channel.into_stream())
             .await
             .map_err(map_sftp_error("sftp.session_init_failed"))?;
-        let home_dir = session
+        Self::from_session(session).await
+    }
+
+    async fn from_session(session: SftpSession) -> AppResult<Self> {
+        let home = session
             .canonicalize(".")
             .await
             .map_err(map_sftp_error("sftp.resolve_home_failed"))?;
-
-        info!(target: "shipyardx_lib::ssh::sftp", "sftp session ready; server_id={} home_dir={}", config.id, home_dir);
-        Ok(Self {
-            _handle: handle,
-            session,
-            home_dir,
-        })
+        Ok(Self { session, home })
     }
 
-    pub fn home_path(&self, relative_path: &str) -> String {
-        let relative = relative_path.trim_matches('/');
-        if relative.is_empty() {
-            return self.home_dir.clone();
-        }
-        format!("{}/{}", self.home_dir.trim_end_matches('/'), relative)
+    pub fn home_dir(&self) -> &str {
+        &self.home
     }
 
-    pub async fn create_dir_all(&self, remote_dir: &str) -> AppResult<()> {
-        let remote_dir = remote_dir.trim();
-        if remote_dir.is_empty() || remote_dir == "/" {
-            return Ok(());
+    pub async fn file_exists(&self, path: &str) -> AppResult<bool> {
+        match self.session.symlink_metadata(resolve(&self.home, path)?).await {
+            Ok(meta) if meta.is_regular() && !meta.is_symlink() => Ok(true),
+            Ok(_) => Err(invalid()),
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(false),
+            Err(e) => Err(map_sftp_error("sftp.stat_failed")(e)),
         }
-
-        let normalized = normalize_remote_path(remote_dir);
-        let mut current = if normalized.starts_with('/') {
-            "/".to_string()
-        } else {
-            String::new()
-        };
-
-        for segment in normalized.split('/').filter(|segment| !segment.is_empty()) {
-            if current.is_empty() || current == "/" {
-                current.push_str(segment);
-            } else {
-                current.push('/');
-                current.push_str(segment);
-            }
-            if normalized.starts_with('/') {
-                current.insert(0, '/');
-                current = normalize_remote_path(&current);
-            }
-
-            match self.session.metadata(current.clone()).await {
-                Ok(meta) => {
-                    if !meta.is_dir() {
-                        return Err(AppError::conflict("sftp.remote_path_conflict").param("path", current));
-                    }
-                }
-                Err(SftpError::Status(status)) if status.status_code == StatusCode::NoSuchFile => {
-                    self.session
-                        .create_dir(current.clone())
-                        .await
-                        .map_err(map_sftp_error_at("sftp.mkdir_failed", &current))?;
-                }
-                Err(err) => return Err(map_sftp_error("sftp.stat_failed")(err)),
-            }
-        }
-
-        Ok(())
     }
 
-    pub async fn upload_bytes(&self, remote_path: &str, bytes: &[u8]) -> AppResult<()> {
-        if let Some(parent) = remote_parent(remote_path) {
-            self.create_dir_all(parent).await?;
-        }
-        let mut remote_file = self
-            .session
-            .create(remote_path)
+    pub async fn read_file(&self, path: &str) -> AppResult<Vec<u8>> {
+        self.session
+            .read(resolve(&self.home, path)?)
             .await
-            .map_err(map_sftp_error_at("sftp.create_file_failed", remote_path))?;
-        remote_file
-            .write_all(bytes)
+            .map_err(map_sftp_error("sftp.read_failed"))
+    }
+
+    pub async fn write_file(&self, path: &str, bytes: &[u8]) -> AppResult<()> {
+        let path = resolve(&self.home, path)?;
+        use russh_sftp::protocol::{FileAttributes, OpenFlags};
+        let private = FileAttributes {
+            permissions: Some(0o600),
+            ..FileAttributes::empty()
+        };
+        let mut file = self
+            .session
+            .open_with_flags_and_attributes(
+                &path,
+                OpenFlags::CREATE | OpenFlags::WRITE | OpenFlags::TRUNCATE,
+                private.clone(),
+            )
+            .await
+            .map_err(map_sftp_error_at("sftp.create_file_failed", &path))?;
+        file.set_metadata(private)
+            .await
+            .map_err(map_sftp_error("sftp.write_failed"))?;
+        file.write_all(bytes)
             .await
             .map_err(|e| AppError::internal("sftp.write_failed").with_source(e))?;
-        remote_file
-            .shutdown()
+        file.shutdown()
             .await
-            .map_err(|e| AppError::internal("sftp.shutdown_failed").with_source(e))?;
-        Ok(())
+            .map_err(|e| AppError::internal("sftp.shutdown_failed").with_source(e))
     }
 
-    pub async fn upload_local_file_with_progress<F>(
+    pub async fn upload_file(
         &self,
-        local_path: &Path,
+        local_path: &std::path::Path,
         remote_path: &str,
-        mut on_progress: F,
-    ) -> AppResult<u64>
-    where
-        F: FnMut(u64),
-    {
-        if let Some(parent) = remote_parent(remote_path) {
-            self.create_dir_all(parent).await?;
-        }
-
+        on_progress: &mut (dyn FnMut(u64) + Send),
+    ) -> AppResult<u64> {
+        use tokio::{fs, io::AsyncReadExt};
+        let resolved = resolve(&self.home, remote_path)?;
+        let remote_path = resolved.as_str();
         let mut local_file = fs::File::open(local_path)
             .await
             .map_err(|e| AppError::internal("sftp.local_file_open_failed").with_source(e))?;
@@ -141,7 +131,7 @@ impl SshSftpSession {
             .await
             .map_err(map_sftp_error_at("sftp.create_file_failed", remote_path))?;
 
-        let mut buffer = vec![0u8; COPY_BUFFER_BYTES];
+        let mut buffer = vec![0u8; 64 * 1024];
         let mut transferred = 0u64;
         loop {
             let read = local_file
@@ -166,95 +156,92 @@ impl SshSftpSession {
         Ok(transferred)
     }
 
-    pub async fn upload_dir_recursive<F>(
-        &self,
-        local_dir: &Path,
-        remote_dir: &str,
-        mut on_progress: F,
-    ) -> AppResult<u64>
-    where
-        F: FnMut(u64),
-    {
-        self.create_dir_all(remote_dir).await?;
+    pub async fn mkdir_all(&self, path: &str) -> AppResult<()> {
+        let path = resolve(&self.home, path)?;
+        let mut current = String::new();
+        for part in path.split('/').filter(|s| !s.is_empty()) {
+            current.push('/');
+            current.push_str(part);
+            match self.session.metadata(&current).await {
+                Ok(meta) if meta.is_dir() => {}
+                Ok(_) => return Err(AppError::conflict("sftp.remote_path_conflict").param("path", current)),
+                Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => {
+                    if let Err(e) = self.session.create_dir(&current).await
+                        && !self.session.metadata(&current).await.is_ok_and(|m| m.is_dir())
+                    {
+                        return Err(map_sftp_error_at("sftp.mkdir_failed", &current)(e));
+                    }
+                }
+                Err(e) => return Err(map_sftp_error("sftp.stat_failed")(e)),
+            }
+        }
+        Ok(())
+    }
 
-        let mut transferred_total = 0u64;
-        let mut stack: Vec<(PathBuf, String)> = vec![(local_dir.to_path_buf(), normalize_remote_path(remote_dir))];
+    pub async fn remove_file(&self, path: &str) -> AppResult<()> {
+        self.session
+            .remove_file(resolve(&self.home, path)?)
+            .await
+            .map_err(map_sftp_error("sftp.remove_failed"))
+    }
 
-        while let Some((current_local_dir, current_remote_dir)) = stack.pop() {
-            self.create_dir_all(&current_remote_dir).await?;
-            let mut entries = fs::read_dir(&current_local_dir)
+    pub async fn remove_dir_all(&self, path: &str) -> AppResult<()> {
+        let root = resolve(&self.home, path)?;
+        check_removal(&self.home, &root)?;
+        // Refuse symlink ancestors. Descendant symlinks are unlinked, never traversed.
+        for (i, _) in root.match_indices('/').skip(1) {
+            if self
+                .session
+                .symlink_metadata(&root[..i])
                 .await
-                .map_err(|e| AppError::internal("sftp.local_dir_read_failed").with_source(e))?;
-
-            while let Some(entry) = entries
-                .next_entry()
-                .await
-                .map_err(|e| AppError::internal("sftp.local_dir_entry_failed").with_source(e))?
+                .map_err(map_sftp_error("sftp.stat_failed"))?
+                .is_symlink()
             {
-                let entry_path = entry.path();
-                let entry_name = entry.file_name().to_string_lossy().to_string();
-                let remote_entry = format!("{}/{}", current_remote_dir.trim_end_matches('/'), entry_name);
-                let metadata = entry
-                    .metadata()
+                return Err(invalid());
+            }
+        }
+        let mut stack = vec![(root.clone(), false)];
+        while let Some((path, visited)) = stack.pop() {
+            if visited {
+                self.session
+                    .remove_dir(&path)
                     .await
-                    .map_err(|e| AppError::internal("sftp.local_metadata_failed").with_source(e))?;
-
-                if metadata.is_dir() {
-                    stack.push((entry_path, remote_entry));
-                    continue;
+                    .map_err(map_sftp_error("sftp.remove_failed"))?;
+                continue;
+            }
+            let meta = self
+                .session
+                .symlink_metadata(&path)
+                .await
+                .map_err(map_sftp_error("sftp.stat_failed"))?;
+            if meta.is_symlink() || !meta.is_dir() {
+                if path == root && !meta.is_symlink() {
+                    return Err(invalid());
                 }
-                if !metadata.is_file() {
-                    debug!(target: "shipyardx_lib::ssh::sftp", "skipping non-regular entry during upload; path={}", entry_path.display());
-                    continue;
+                self.session
+                    .remove_file(&path)
+                    .await
+                    .map_err(map_sftp_error("sftp.remove_failed"))?;
+                continue;
+            }
+            let entries = self
+                .session
+                .read_dir(&path)
+                .await
+                .map_err(map_sftp_error("sftp.read_failed"))?;
+            stack.push((path, true));
+            for entry in entries {
+                let name = entry.file_name();
+                if name.is_empty() || name.contains(['/', '\0']) || name == "." || name == ".." {
+                    return Err(invalid());
                 }
-
-                let uploaded = self
-                    .upload_local_file_with_progress(&entry_path, &remote_entry, |file_transferred| {
-                        on_progress(transferred_total.saturating_add(file_transferred));
-                    })
-                    .await?;
-                transferred_total = transferred_total.saturating_add(uploaded);
-                on_progress(transferred_total);
+                stack.push((entry.path(), false));
             }
         }
-
-        Ok(transferred_total)
+        Ok(())
     }
 }
 
-fn remote_parent(remote_path: &str) -> Option<&str> {
-    remote_path
-        .rsplit_once('/')
-        .map(|(parent, _)| parent)
-        .filter(|parent| !parent.is_empty())
-}
-
-fn normalize_remote_path(path: &str) -> String {
-    let is_absolute = path.starts_with('/');
-    let mut parts = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            value => parts.push(value),
-        }
-    }
-
-    let joined = parts.join("/");
-    if is_absolute {
-        if joined.is_empty() {
-            "/".to_string()
-        } else {
-            format!("/{}", joined)
-        }
-    } else {
-        joined
-    }
-}
-
-/// 带远程路径的变体：路径以 param 形式带给词条，而不是拼进文案
 fn map_sftp_error_at(code: impl Into<String>, path: &str) -> impl FnOnce(SftpError) -> AppError {
     let path = path.to_string();
     let inner = map_sftp_error(code);
@@ -274,5 +261,86 @@ fn map_sftp_error(code: impl Into<String>) -> impl FnOnce(SftpError) -> AppError
         other => AppError::unavailable(code.clone())
             .with_detail(other.to_string())
             .retryable(true),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn file_operations_with_openssh_sftp_server() -> AppResult<()> {
+        use std::{os::unix::fs::symlink, process::Stdio};
+        let Some(binary) = [
+            "/usr/libexec/sftp-server",
+            "/usr/lib/openssh/sftp-server",
+            "/usr/lib/ssh/sftp-server",
+        ]
+        .into_iter()
+        .find(|path| std::path::Path::new(path).is_file()) else {
+            return Ok(());
+        };
+        let dir = tempfile::tempdir()?;
+        let mut process = tokio::process::Command::new(binary)
+            .current_dir(dir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let stream = tokio::io::join(process.stdout.take().unwrap(), process.stdin.take().unwrap());
+        let session = SshSftpSession::from_session(SftpSession::new(stream).await.unwrap()).await?;
+        assert_eq!(std::path::Path::new(session.home_dir()), dir.path().canonicalize()?);
+        session.mkdir_all("~/dir/sub").await?;
+        session.mkdir_all("dir/sub").await?;
+        assert!(!session.file_exists("dir/sub/data").await?);
+        session.write_file("dir/sub/data", b"long string").await?;
+        assert!(session.file_exists("dir/sub/data").await?);
+        assert_eq!(
+            session
+                .session
+                .metadata("dir/sub/data")
+                .await
+                .unwrap()
+                .permissions
+                .unwrap()
+                & 0o777,
+            0o600
+        );
+        session.write_file("dir/sub/data", b"x\0y").await?;
+        assert_eq!(session.read_file("~/dir/sub/data").await?, b"x\0y");
+        session.mkdir_all("keep").await?;
+        symlink(dir.path().join("keep"), dir.path().join("dir/link"))?;
+        assert!(session.remove_dir_all("dir/link/sub").await.is_err());
+        session.remove_dir_all("~/dir").await?;
+        assert!(!dir.path().join("dir").exists());
+        assert!(dir.path().join("keep").is_dir());
+        process.kill().await?;
+        Ok(())
+    }
+
+    #[test]
+    fn remote_paths_use_posix_separators_and_protect_home() {
+        let home = "/home/alice";
+        for path in ["~/a b/./sub", "a b//sub", "/home/alice/a b/sub"] {
+            assert_eq!(resolve(home, path).unwrap(), "/home/alice/a b/sub");
+        }
+        for path in [
+            "",
+            ".",
+            "~",
+            "~/.",
+            "//",
+            "/home",
+            "/home//alice/",
+            "a/..",
+            "../dir",
+            "a\0b",
+        ] {
+            assert!(
+                resolve(home, path).and_then(|p| check_removal(home, &p)).is_err(),
+                "{path}"
+            );
+        }
     }
 }

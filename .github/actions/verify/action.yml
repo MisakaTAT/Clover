@@ -1,0 +1,55 @@
+name: Verify Clover
+description: Check the desktop project and regenerate Specta bindings
+runs:
+  using: composite
+  steps:
+    - name: Install Linux build dependencies
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy, rustfmt
+
+    - name: Restore Rust cache
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          src-tauri -> target
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        run_install: false
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: "24.16.0"
+        cache: "pnpm"
+
+    - name: Install frontend dependencies
+      shell: bash
+      run: |
+        pnpm --version
+        pnpm install --frozen-lockfile
+
+    - name: Check Rust and regenerate Specta bindings
+      shell: bash
+      run: |
+        cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+        cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+        cargo test --manifest-path src-tauri/Cargo.toml --locked
+        git diff --exit-code -- src/types/app-bindings.ts
+
+    - name: Check frontend and feature boundaries
+      shell: bash
+      run: |
+        pnpm check:architecture
+        pnpm typecheck
+        pnpm lint
+        pnpm check:i18n
+        pnpm test

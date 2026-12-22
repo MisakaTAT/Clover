@@ -1,0 +1,72 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { it, expect, vi } from 'vitest'
+import i18n from '@/app/i18n'
+import { createQueryClient } from '@/shared/api/query-client'
+import { qk } from '@/shared/api/query-keys'
+import { commands } from '@/types/app-bindings'
+import ContainerPanel from '@/features/containers/ui/container-panel'
+
+it('keeps batch actions scoped to selected rows matching the active state and search', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const node = document.createElement('div')
+  document.body.append(node)
+  const root = createRoot(node)
+  const client = createQueryClient()
+  const base = { image: 'web:1', stack: '', ip: '', ports: '', volumes: [], created_at: '', created_ago: '' }
+  const rows = [
+    { ...base, id: 'a', name: 'api', state: 'running', status: 'Up (healthy)' },
+    { ...base, id: 'b', name: 'db', state: 'running', status: 'Up (unhealthy)' },
+    { ...base, id: 'c', name: 'old', state: 'exited', status: 'Exited (0)' },
+  ]
+  client.setQueryData(qk.containers('dev'), rows)
+  client.setQueryData(qk.imageUpdates('dev'), [])
+  vi.spyOn(commands, 'listContainers').mockResolvedValue(rows)
+  const batch = vi
+    .spyOn(commands, 'batchContainerAction')
+    .mockResolvedValue({ items: [{ container_id: 'b', success: true, error: null }] })
+  const click = async (label: string) =>
+    act(async () =>
+      Array.from(node.querySelectorAll('button'))
+        .find((el) => el.textContent === label)!
+        .click()
+    )
+  const count = () => node.querySelectorAll('tbody tr').length
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ContainerPanel envId="dev" />
+        </QueryClientProvider>
+      )
+    )
+    expect(count()).toBe(3)
+    await click(i18n.t('ui.containers.stateExited'))
+    expect(count()).toBe(1)
+    await click(i18n.t('ui.containers.stateRunning'))
+    expect(count()).toBe(2)
+    await act(async () => node.querySelector<HTMLElement>('thead [role=checkbox]')!.click())
+    await click(i18n.t('ui.containers.problem'))
+    expect(count()).toBe(1)
+    const search = node.querySelector<HTMLInputElement>('input[placeholder]')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'api')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(count()).toBe(0)
+    expect(node.textContent).not.toContain(i18n.t('ui.workbench.selected', { count: '1' }))
+    await act(async () =>
+      node.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('ui.common.clearSearch')}"]`)!.click()
+    )
+    expect(node.textContent).toContain(i18n.t('ui.workbench.selected', { count: '1' }))
+    await click(i18n.t('ui.containers.restart'))
+    expect(batch).toHaveBeenCalledWith('dev', ['b'], { kind: 'restart' })
+  } finally {
+    act(() => root.unmount())
+    node.remove()
+    client.clear()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

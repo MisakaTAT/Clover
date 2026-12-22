@@ -4,6 +4,67 @@
       "unnamed_source": "名称未設定のソース"
     },
     "errors": {
+      "security": {
+        "invalid_report": {
+          "message": "イメージ ID を含む完全な Trivy または Grype のレポート（16 MB まで）を選択してください。"
+        },
+        "invalid_policy": {
+          "message": "Safe-Pull ポリシーが無効です"
+        },
+        "image_mismatch": {
+          "message": "レポートと選択したイメージの ID が一致しません。"
+        },
+        "report_not_found": {
+          "message": "一致するレポートがありません。"
+        },
+        "threshold_exceeded": {
+          "message": "検出件数が上限を超えています。"
+        },
+        "safe_pull_blocked": {
+          "message": "Safe-Pull が更新をブロックしました。既存のコンテナに変更はありません。"
+        },
+        "scanner_unavailable": {
+          "message": "このホストでは脆弱性スキャナー（Trivy、Grype、または Docker CLI）が利用できません。"
+        },
+        "scan_failed": {
+          "message": "脆弱性スキャンに失敗しました。"
+        }
+      },
+      "stack": {
+        "already_exists": {
+          "message": "この名前または作業ディレクトリは別のスタックが使用しています"
+        },
+        "compose_cli_missing": {
+          "message": "このホストに docker compose または docker-compose をインストールしてください"
+        },
+        "compose_file_invalid": {
+          "message": "ディレクトリを含まない Compose ファイル名を指定してください"
+        },
+        "compose_file_missing": {
+          "message": "作業ディレクトリに Compose ファイルが見つかりません"
+        },
+        "compose_yaml_invalid": {
+          "message": "services にサービスを定義した有効な Compose YAML を指定してください"
+        },
+        "env_invalid": {
+          "message": ".env の形式とキーの重複を確認してください"
+        },
+        "files_exist": {
+          "message": "Compose ファイルまたは .env が存在します。既存のスタックを取り込むか、別のディレクトリを選択してください。"
+        },
+        "name_invalid": {
+          "message": "名前の先頭は英小文字または数字にし、英小文字、数字、-、_ のみを使用してください"
+        },
+        "not_found": {
+          "message": "この環境にスタックが見つかりません"
+        },
+        "service_invalid": {
+          "message": "Compose のサービス名が無効です"
+        },
+        "working_dir_invalid": {
+          "message": "スタック専用の安全なディレクトリを絶対パスで指定してください"
+        }
+      },
       "app": {
         "main_window_missing": {
           "message": "メインウィンドウが見つかりません"
@@ -70,15 +131,8 @@
         "cache_state_join_failed": {
           "message": "アプリストアのキャッシュ状態を確認できませんでした"
         },
-        "compose_render_invalid": {
-          "action": "入力した値に引用符やコロンなど YAML の構造を壊す文字が含まれていないか確認してください",
-          "message": "生成された docker-compose.yml が正しい YAML ではありません"
-        },
         "compose_template_read_failed": {
           "message": "デプロイテンプレートを読み取れませんでした"
-        },
-        "compose_up_failed": {
-          "message": "コンテナの起動に失敗しました"
         },
         "data_dir_entry_failed": {
           "message": "データディレクトリの項目を読み取れませんでした"
@@ -88,9 +142,6 @@
         },
         "data_dir_stat_failed": {
           "message": "データディレクトリの情報を読み取れませんでした"
-        },
-        "data_dir_unavailable": {
-          "message": "アプリのデータディレクトリを取得できませんでした"
         },
         "env_key_invalid": {
           "action": "英数字とアンダースコアのみ使用でき、数字で始めることはできません",
@@ -114,18 +165,6 @@
         },
         "settings_parse_failed": {
           "message": "アプリストアの設定を解析できませんでした"
-        },
-        "settings_read_failed": {
-          "message": "アプリストアの設定を読み取れませんでした"
-        },
-        "settings_serialize_failed": {
-          "message": "アプリストア設定のシリアライズに失敗しました"
-        },
-        "settings_write_join_failed": {
-          "message": "アプリストアの設定を書き込めませんでした"
-        },
-        "source_missing": {
-          "message": "アプリストアソースが設定されていません"
         },
         "source_not_found": {
           "message": "アプリストアソースが見つかりません: {{source_id}}"
@@ -195,12 +234,6 @@
         "password_utf8_invalid": {
           "message": "復号したパスワードデータが不正です"
         },
-        "server_serialize_failed": {
-          "message": "サーバー設定のシリアライズに失敗しました"
-        },
-        "server_write_failed": {
-          "message": "サーバー設定を書き込めませんでした"
-        },
         "tempfile_create_failed": {
           "message": "一時設定ファイルを作成できませんでした"
         },
@@ -214,11 +247,40 @@
       "container": {
         "stats_empty": {
           "message": "コンテナの統計情報が空です"
+        },
+        "invalid_recreate": {
+          "message": "コンテナ ID、元の名前、稼働状態、またはイメージがありません。"
+        },
+        "auto_remove_recreate": {
+          "message": "このコンテナは停止時に自動削除されます。元のコンテナを残すには複製してください。"
+        },
+        "invalid_logs_query": {
+          "message": "出力ストリームと有効な時間範囲を指定してください。"
+        },
+        "recreating": {
+          "message": "このコンテナは再作成中です。"
         }
       },
       "daemon": {
         "serialize_failed": {
           "message": "Docker daemon 設定のシリアライズに失敗しました"
+        }
+      },
+      "environment": {
+        "host_exec_unsupported": {
+          "message": "この環境では Docker API のみ利用できます。ホストのコマンドやファイルは利用できません。"
+        },
+        "target_locked": {
+          "message": "この環境の接続先はロックされています。"
+        },
+        "invalid_config": {
+          "message": "環境名、接続設定、ファイルパスを確認してください。"
+        },
+        "not_found": {
+          "message": "環境が見つかりません。"
+        },
+        "command_failed": {
+          "message": "ホストコマンドが終了コード {{status}} で終了しました"
         }
       },
       "docker": {
@@ -231,23 +293,14 @@
         "api_server_error": {
           "message": "Docker が一時的に利用できません (HTTP {{status}})"
         },
-        "api_version_cache_lock_failed": {
-          "message": "Docker API バージョンのキャッシュを更新できませんでした"
-        },
         "connect_failed": {
           "message": "Docker に接続できませんでした"
-        },
-        "endpoint_cache_lock_failed": {
-          "message": "Docker エンドポイントのキャッシュを更新できませんでした"
         },
         "events_start_failed": {
           "message": "Docker イベントストリームを開始できませんでした"
         },
         "hijack_closed": {
           "message": "Docker hijack 接続が閉じられました"
-        },
-        "hijack_error_timeout": {
-          "message": "Docker のエラー応答の読み取りがタイムアウトしました"
         },
         "hijack_head_too_large": {
           "message": "Docker hijack の応答ヘッダーが長すぎます"
@@ -261,35 +314,17 @@
         "host_unsupported": {
           "message": "サポートされていない Docker ホストです: {{raw}}"
         },
-        "http_handshake_failed": {
-          "message": "Docker への HTTP 接続を確立できませんでした"
-        },
-        "http_pool_lock_failed": {
-          "message": "Docker HTTP 接続プールを更新できませんでした"
-        },
         "permission_denied": {
           "message": "Docker ソケット {{path}} へのアクセス権限がありません"
         },
-        "pooled_connection_missing": {
-          "message": "Docker HTTP 接続プールの状態が異常です: 接続がありません"
-        },
-        "request_encode_failed": {
-          "message": "Docker リクエストボディのシリアライズに失敗しました"
-        },
         "request_failed": {
           "message": "Docker リクエストに失敗しました"
-        },
-        "request_send_failed": {
-          "message": "Docker への HTTP リクエストを送信できませんでした"
         },
         "request_timeout": {
           "message": "Docker リクエストがタイムアウトしました"
         },
         "response_format_failed": {
           "message": "JSON の整形に失敗しました"
-        },
-        "response_read_failed": {
-          "message": "Docker の HTTP 応答を読み取れませんでした"
         },
         "socket_open_failed": {
           "message": "Docker ソケットチャネルを開けませんでした"
@@ -380,6 +415,12 @@
         },
         "pull_streams_lock_failed": {
           "message": "イメージ取得の状態を記録できませんでした"
+        },
+        "invalid_reference": {
+          "message": "イメージのリポジトリ、タグ、またはダイジェストが無効です。"
+        },
+        "push_failed": {
+          "message": "イメージをプッシュできませんでした。"
         }
       },
       "io": {
@@ -430,18 +471,6 @@
         "remote_unreachable": {
           "message": "転送先のポートに到達できません"
         },
-        "rule_disabled": {
-          "message": "このルールは無効になっています"
-        },
-        "rules_lock_failed": {
-          "message": "ポートフォワード規則テーブルの読み取りに失敗しました"
-        },
-        "rules_serialize_failed": {
-          "message": "ポートフォワード設定のシリアライズに失敗しました"
-        },
-        "rules_write_failed": {
-          "message": "port_forwards.json を書き込めませんでした"
-        },
         "runtime_lock_failed": {
           "message": "ポートフォワードの実行状態を更新できませんでした"
         },
@@ -451,6 +480,27 @@
         "warmup_timeout": {
           "message": "{{host}} への接続がタイムアウトしました",
           "action": "ホストに到達できるか、ファイアウォールやセキュリティグループの設定を確認してください"
+        },
+        "requires_ssh": {
+          "message": "ポート転送には SSH 環境が必要です"
+        },
+        "container_changed": {
+          "message": "コンテナが削除または再作成されました。選択し直してください。"
+        },
+        "container_stopped": {
+          "message": "コンテナを先に起動してください。"
+        },
+        "no_address": {
+          "message": "利用できるコンテナ IP または公開ポートがありません。"
+        },
+        "port_changed": {
+          "message": "選択した TCP ポートは利用できません。選択し直してください。"
+        },
+        "rule_changed": {
+          "message": "ルールまたは環境が変更されました。もう一度お試しください。"
+        },
+        "listener_closed": {
+          "message": "ローカルの待ち受けが中断されました。再試行してください。"
         }
       },
       "serde": {
@@ -461,43 +511,9 @@
           "message": "YAML の処理に失敗しました"
         }
       },
-      "server": {
-        "not_found": {
-          "message": "サーバーが見つかりません"
-        }
-      },
-      "servers": {
-        "add_lock_failed": {
-          "message": "サーバー一覧を書き込めませんでした"
-        },
-        "data_file_lock_failed": {
-          "message": "サーバー設定のパスを読み取れませんでした"
-        },
-        "delete_lock_failed": {
-          "message": "サーバー一覧を書き込めませんでした"
-        },
-        "list_lock_failed": {
-          "message": "サーバー一覧を読み取れませんでした"
-        },
-        "store_lock_failed": {
-          "message": "サーバー設定を更新できませんでした"
-        },
-        "update_lock_failed": {
-          "message": "サーバー一覧を書き込めませんでした"
-        }
-      },
       "sftp": {
-        "channel_open_failed": {
-          "message": "SFTP セッションを開けませんでした"
-        },
         "create_file_failed": {
           "message": "リモートファイル {{path}} を作成できませんでした"
-        },
-        "local_dir_entry_failed": {
-          "message": "ローカルディレクトリの項目を読み取れませんでした"
-        },
-        "local_dir_read_failed": {
-          "message": "ローカルディレクトリを読み取れませんでした"
         },
         "local_file_open_failed": {
           "message": "ローカルファイルを開けませんでした"
@@ -505,14 +521,17 @@
         "local_file_read_failed": {
           "message": "ローカルファイルを読み取れませんでした"
         },
-        "local_metadata_failed": {
-          "message": "ローカルファイルの情報を読み取れませんでした"
-        },
         "mkdir_failed": {
           "message": "リモートディレクトリ {{path}} を作成できませんでした"
         },
+        "read_failed": {
+          "message": "リモートのファイルまたはディレクトリを読み取れませんでした"
+        },
         "remote_path_conflict": {
           "message": "{{path}} は既に存在し、ディレクトリではありません"
+        },
+        "remove_failed": {
+          "message": "リモートのファイルまたはディレクトリを削除できませんでした"
         },
         "resolve_home_failed": {
           "message": "リモートのホームディレクトリを解決できませんでした"
@@ -537,6 +556,9 @@
         "address_invalid": {
           "message": "アドレスまたはポートが不正です"
         },
+        "agent_unavailable": {
+          "message": "SSH エージェントへの接続または鍵一覧の取得に失敗しました"
+        },
         "auth_incomplete": {
           "action": "ユーザー名、パスワード、または鍵の設定を確認してください",
           "message": "認証が完了しませんでした"
@@ -545,14 +567,8 @@
           "action": "サーバーが受け付ける方式に切り替えてください",
           "message": "この認証方式はサポートされていません"
         },
-        "auth_type_invalid": {
-          "message": "サポートされていない認証タイプです: {{authType}}"
-        },
         "channel_open_failed": {
           "message": "SSH チャネルを開けませんでした"
-        },
-        "command_failed": {
-          "message": "リモートコマンドの実行に失敗しました"
         },
         "config_invalid": {
           "message": "設定が不正です"
@@ -601,6 +617,9 @@
           "action": "接続先のサーバーが正しいか、ホスト鍵が変更されていないか確認してください",
           "message": "ホストの識別情報の検証に失敗しました"
         },
+        "key_decryption_failed": {
+          "message": "秘密鍵を復号できませんでした。パスフレーズと鍵ファイルを確認してください"
+        },
         "key_not_found": {
           "message": "鍵ファイルが存在しないか読み取れません: {{path}}"
         },
@@ -611,15 +630,6 @@
         "key_read_failed": {
           "message": "秘密鍵を読み取れませんでした"
         },
-        "known_hosts_parse_failed": {
-          "message": "信頼済みホスト鍵を解析できませんでした"
-        },
-        "known_hosts_serialize_failed": {
-          "message": "信頼済みホスト鍵のシリアライズに失敗しました"
-        },
-        "known_hosts_uninitialized": {
-          "message": "ホスト鍵ストアが初期化されていません"
-        },
         "no_common_algo": {
           "action": "SSH サーバーまたはクライアントが対応するアルゴリズムを調整してから再試行してください",
           "message": "互換性のあるアルゴリズムがありません"
@@ -628,11 +638,14 @@
           "action": "ユーザー名、パスワード、または鍵の設定を確認してください",
           "message": "認証がまだ完了していません"
         },
+        "passphrase_required": {
+          "message": "暗号化された秘密鍵のパスフレーズを入力してください"
+        },
         "password_auth_failed": {
           "message": "パスワード認証に失敗しました"
         },
-        "pool_handle_missing": {
-          "message": "SSH 接続プールの状態が異常です: ハンドルがありません"
+        "proxy_jump_invalid": {
+          "message": "ProxyJump が無効です。[user@]host[:port] 形式で指定し、複数の踏み台をカンマで区切ってください"
         },
         "public_key_auth_failed": {
           "message": "鍵認証に失敗しました"
@@ -640,19 +653,11 @@
         "rsa_probe_failed": {
           "message": "RSA 署名アルゴリズムの検出に失敗しました"
         },
-        "runtime_init_failed": {
-          "message": "SSH ランタイムの初期化に失敗しました"
-        },
         "stdin_close_failed": {
           "message": "リモートコマンドの入力を閉じられませんでした"
         },
         "stdin_write_failed": {
           "message": "リモートコマンドの入力に書き込めませんでした"
-        }
-      },
-      "state": {
-        "servers_lock_failed": {
-          "message": "サーバー一覧を読み取れませんでした"
         }
       },
       "system": {
@@ -697,9 +702,6 @@
         }
       },
       "terminal": {
-        "channel_open_failed": {
-          "message": "ターミナルチャネルを開けませんでした"
-        },
         "container_id_invalid": {
           "message": "コンテナ ID または名前に使用できない文字が含まれています"
         },
@@ -708,27 +710,6 @@
         },
         "exec_write_failed": {
           "message": "コンテナのターミナルに書き込めませんでした"
-        },
-        "export_dir_missing": {
-          "message": "書き出し先のディレクトリが存在しません"
-        },
-        "export_path_forbidden": {
-          "message": "アプリのデータディレクトリには書き出せません"
-        },
-        "export_path_invalid": {
-          "message": "書き出しパスが不正です"
-        },
-        "export_path_not_absolute": {
-          "message": "書き出しパスは絶対パスである必要があります"
-        },
-        "export_path_symlink": {
-          "message": "シンボリックリンクは上書きできません"
-        },
-        "export_write_failed": {
-          "message": "ターミナルの書き出しファイルに書き込めませんでした"
-        },
-        "handshake_lock_failed": {
-          "message": "ターミナルのハンドシェイク状態を削除できませんでした"
         },
         "pty_request_failed": {
           "message": "ターミナル PTY を要求できませんでした"
@@ -739,21 +720,138 @@
         "shell_start_failed": {
           "message": "リモートシェルを起動できませんでした"
         },
-        "ws_addr_failed": {
-          "message": "ターミナル WebSocket のアドレスを読み取れませんでした"
+        "session_missing": {
+          "message": "ターミナルセッションが見つかりません"
         },
-        "ws_bind_failed": {
-          "message": "ターミナル WebSocket サーバーを起動できませんでした"
-        },
-        "ws_clients_lock_failed": {
-          "message": "ターミナル WebSocket クライアントを削除できませんでした"
-        },
-        "ws_not_initialized": {
-          "message": "ターミナル WebSocket サーバーが初期化されていません"
+        "host_requires_ssh": {
+          "message": "ホストのターミナルには SSH 環境が必要です"
         }
       },
       "unknown": {
         "message": "操作に失敗しました"
+      },
+      "db": {
+        "not_found": {
+          "message": "データベースに該当するレコードがありません"
+        },
+        "constraint": {
+          "message": "この変更は既存のレコードと競合します"
+        },
+        "query_failed": {
+          "message": "データベースの操作に失敗しました"
+        },
+        "migration_failed": {
+          "message": "データベースのスキーマを更新できませんでした"
+        }
+      },
+      "files": {
+        "local_dir_missing": {
+          "message": "選択したディレクトリが存在しません"
+        },
+        "local_path_forbidden": {
+          "message": "アプリのデータディレクトリ内のファイルにはアクセスできません"
+        },
+        "local_path_invalid": {
+          "message": "ローカルパスが無効です"
+        },
+        "local_path_not_absolute": {
+          "message": "ローカルパスには絶対パスを指定してください"
+        },
+        "local_path_symlink": {
+          "message": "シンボリックリンクではなくファイルを選択してください"
+        },
+        "write_failed": {
+          "message": "選択したファイルに書き込めませんでした"
+        },
+        "path": {
+          "message": "パスまたは名前が無効です。アップロードとフォルダー作成には .. や区切り文字を含まない名前を使用してください。"
+        },
+        "root": {
+          "message": "ルートディレクトリは削除できません。"
+        },
+        "archive": {
+          "message": "アーカイブが破損しているか、未対応または安全でない項目が含まれています。"
+        },
+        "not_file": {
+          "message": "通常ファイルを選択してください。"
+        },
+        "not_directory": {
+          "message": "ディレクトリを選択してください。"
+        },
+        "exec": {
+          "message": "コマンドに失敗しました。コンテナの起動状態、必要なツールと権限を確認してください。"
+        },
+        "helper_image": {
+          "message": "ボリュームにアクセスするには、この環境で busybox:stable または alpine を取得してください。"
+        },
+        "cleanup": {
+          "message": "一時コンテナ {{id}} を削除できません。Docker 接続を確認し、手動で削除してください。"
+        },
+        "upload": {
+          "message": "アップロードするファイルを 1 つ選択してください。"
+        }
+      },
+      "registry": {
+        "request_failed": {
+          "message": "レジストリへの接続に失敗しました。アドレスとネットワークを確認してください。"
+        },
+        "auth_failed": {
+          "message": "レジストリの認証に失敗しました。アカウント、トークン、権限を確認してください。"
+        },
+        "not_found": {
+          "message": "レジストリが見つかりません。"
+        },
+        "invalid": {
+          "message": "名前、レジストリのホスト名（ポートは任意）、ユーザー名、パスワードを入力してください。"
+        },
+        "duplicate": {
+          "message": "このレジストリの認証情報は登録済みです。"
+        }
+      },
+      "gitops": {
+        "invalid": {
+          "message": "リポジトリ名、URL、ブランチ、同期間隔を確認してください。"
+        },
+        "secret_required": {
+          "message": "この URL と認証方法に対応する認証情報を入力してください。"
+        },
+        "repository_missing": {
+          "message": "Git リポジトリが見つかりません。"
+        },
+        "remote_failed": {
+          "message": "Git リポジトリに接続できません。URL、ブランチ、認証情報、ホストの信頼設定を確認してください。"
+        },
+        "path_invalid": {
+          "message": "リポジトリ内の通常ファイルを相対パスで指定してください。親ディレクトリとシンボリックリンクは使用できません。"
+        },
+        "binding_missing": {
+          "message": "このスタックには Git リポジトリが設定されていません。"
+        },
+        "file_missing": {
+          "message": "指定されたブランチにファイルが見つかりません。"
+        },
+        "branch_missing": {
+          "message": "リモートブランチが見つかりません。"
+        },
+        "repository_in_use": {
+          "message": "スタックに関連付けられているリポジトリは削除できません。"
+        }
+      },
+      "notifications": {
+        "invalid": {
+          "message": "通知先、サービス、URL、イベントを確認してください。"
+        },
+        "delivery_failed": {
+          "message": "通知を送信できません。URL を確認してください。"
+        }
+      },
+      "scheduler": {
+        "invalid": {
+          "message": "ジョブの種類、環境、間隔と設定を確認してください。"
+        },
+        "busy": {
+          "message": "このジョブは実行中です。"
+        }
       }
     },
     "image_pull": {
@@ -774,9 +872,10 @@
       "data_copy_progress_unknown": "{{transferred}} をアップロード済み",
       "data_copy_running": "データディレクトリをコピーしています…",
       "deploy_done": "ファイルの配置が完了しました",
-      "deploy_running": "リモートサーバーにファイルを配置しています…",
+      "deploy_running": "ホストにファイルを配置しています…",
       "env_upload_failed": ".env をアップロードできませんでした",
       "env_validate_failed": "変数の検証に失敗しました",
+      "network_failed": "Docker ネットワークを準備できませんでした",
       "network_done": "Docker ネットワークの準備ができました",
       "network_running": "Docker ネットワークを作成しています…",
       "prepare_done": "デプロイテンプレートの準備が完了しました",
@@ -791,31 +890,63 @@
     },
     "port_forward": {
       "all_interfaces": "すべてのインターフェース (0.0.0.0)"
+    },
+    "registry": {
+      "connected": "レジストリに接続しました。"
+    },
+    "network": {
+      "detail": "ネットワークの詳細を表示",
+      "connect": "コンテナを接続",
+      "disconnect": "コンテナを切断"
     }
   },
   "ui": {
+    "security": {
+      "latestReports": "イメージごとの最新の完了済みレポートに基づく検出件数",
+      "saved": "Safe-Pull ポリシーを保存しました",
+      "hint": "取得したイメージ ID と一致する最新のインポート済みレポートを確認します。レポートがない場合や上限を超える場合、既存のコンテナを停止せずに更新を中止します。High の上限は空欄の場合 0 です。信頼できる完全な Trivy または Grype の JSON レポート（16 MB まで）のみを使用してください。",
+      "block": "ブロック対象",
+      "maxCritical": "Critical の上限",
+      "maxHigh": "High の上限",
+      "source": "レポートの取得元",
+      "auto": "自動（最新）",
+      "ignore": "修正版がない項目を除外",
+      "history": "イメージレポート",
+      "importOnly": "インポートのみ",
+      "image": "イメージ",
+      "import": "CVE レポートをインポート",
+      "scan": "イメージをスキャン",
+      "rescan": "再スキャン",
+      "scanner": "スキャナー",
+      "time": "インポート日時",
+      "view": "レポートを表示",
+      "empty": "この環境にはレポートがありません",
+      "report": "脆弱性レポート",
+      "search": "CVE またはパッケージ名を検索",
+      "fixedOnly": "修正版ありのみ",
+      "id": "CVE ID",
+      "package": "パッケージ",
+      "installed": "現在のバージョン",
+      "fixed": "修正版",
+      "severity": "深刻度",
+      "title": "タイトル",
+      "all": "すべて",
+      "critical": "緊急",
+      "high": "高",
+      "medium": "中",
+      "low": "低",
+      "unknown": "不明",
+      "noMatches": "一致する項目がありません",
+      "more": "さらに表示"
+    },
     "accessGuide": {
-      "causes": "考えられる原因と対処:",
-      "checkFirst": "まず次を確認してください:",
-      "configSteps": "次の手順で設定してください:",
       "failedBody": "リモートの Docker サービスに接続できません。サーバーの状態を確認してください。",
       "failedTitle": "Docker に接続できません",
       "notReadyBody": "サーバー上に Docker ソケットが見つかりません。Docker がインストールされ稼働しているか確認してください。",
-      "notReadyStep1": "Docker が未インストール",
-      "notReadyStep2": "Docker サービスが起動していない",
-      "notReadyStep3": "起動時に自動実行するよう設定",
       "notReadyTitle": "Docker の準備ができていません",
       "permBody": "ユーザー {{username}} に Docker ソケットへのアクセス権がありません。docker グループに追加してください。",
-      "permStep1": "ユーザーを docker グループに追加",
-      "permStep2": "再ログインしてグループ変更を反映",
-      "permStep3": "権限を確認",
       "permTitle": "Docker の権限が不足しています",
       "sshBody": "SSH 接続が確立していません。ホスト・ポート・認証情報・ネットワークの到達性を確認してください。",
-      "sshStep1": "ホストとポート",
-      "sshStep1Body": "IP / ドメイン、SSH ポート、ネットワークポリシーを確認",
-      "sshStep2": "認証情報",
-      "sshStep2Body": "ユーザー名、パスワード、秘密鍵の設定を確認",
-      "sshStep3": "SSH を手動で確認",
       "sshTitle": "サーバーに接続できません"
     },
     "appstore": {
@@ -823,10 +954,7 @@
       "defaultSourceName": "アプリストア {{index}}",
       "fieldRequired": "{{label}} を入力してください",
       "installFailed": "インストール設定を確認して再試行してください",
-      "loadingTitle": "読み込み中…",
       "markdownFailed": "Markdown を表示できませんでした",
-      "selectServer": "サーバーを選択してください",
-      "selectServerPlaceholder": "サーバーを選択…",
       "selectVersion": "バージョンを選択",
       "stepDeploy": "ファイルを配置中",
       "stepNetwork": "ネットワークを作成中",
@@ -853,13 +981,9 @@
       "syncingTitle": "アプリストアを同期しています",
       "syncNow": "今すぐ同期",
       "syncProgress": "同期の進捗",
-      "title": "アプリストア",
       "updatingBody": "有効なアプリストアリポジトリを更新しています",
       "waitingRemote": "リモートからのオブジェクト情報を待っています",
-      "moreTags": "+{{count}}",
-      "collapse": "折りたたむ",
-      "showAllTags": "すべてのタグを表示",
-      "collapseTags": "タグを折りたたむ"
+      "moreTags": "その他のタグ"
     },
     "common": {
       "actions": "操作",
@@ -902,21 +1026,17 @@
       "selectFile": "ファイルを選択",
       "selectPlaceholder": "選択してください"
     },
-    "connections": {
-      "add": "サーバーを追加",
-      "deleteDesc": "このサーバー設定を削除しますか？この操作は取り消せません。",
-      "deleteTitle": "サーバーを削除",
-      "emptyBody": "接続を追加すると、Docker のコンテナやイメージを管理し、内蔵ターミナルを利用できます。認証情報はこの端末にのみ保存され、外部には送信されません。",
-      "emptyTitle": "サーバーが未設定です",
-      "noMatch": "一致するサーバーがありません",
-      "title": "サーバー"
-    },
     "containers": {
+      "copyId": "コンテナ ID をコピー",
+      "unhealthy": "異常",
+      "problem": "要確認",
+      "all": "すべて",
       "colImage": "イメージ",
       "colPorts": "ポート",
       "colState": "状態",
       "deleteTitle": "コンテナを削除",
       "empty": "コンテナがありません",
+      "emptyBody": "イメージからコンテナを起動して、アプリを実行できます。",
       "forceRemove": "強制削除",
       "forceRemoveDesc": "コンテナ「{{name}}」は実行中のため、強制的に削除されます。",
       "logs": "ログ",
@@ -984,13 +1104,11 @@
       "reconnecting": "切断されました。再接続中…",
       "stopped": "停止済み",
       "streamFailed": "Docker イベントストリームに接続できません",
-      "title": "イベント",
       "typeFilter": "種類で絞り込み",
       "waiting": "Docker イベントを待機中…"
     },
     "filter": {
-      "clear": "フィルターをクリア",
-      "edit": "フィルターを変更"
+      "clear": "フィルターをクリア"
     },
     "form": {
       "validationFailed": "入力内容を確認してください"
@@ -1037,11 +1155,10 @@
       "matches": "サーバーと一致",
       "mismatch": "フィンガープリントが不一致",
       "noMatch": "「{{query}}」に一致するフィンガープリントはありません",
-      "orphans": "{{count}} 件のフィンガープリントに対応するサーバー設定がありません",
+      "orphans": "環境に紐づかないフィンガープリント（{{count}} 件）",
       "portLabel": "ポート",
       "probeAll": "すべて確認",
       "recheck": "再確認",
-      "title": "ホストフィンガープリント",
       "trusted": "{{host}}:{{port}} のフィンガープリントを信頼しました",
       "trustInstead": "こちらを信頼"
     },
@@ -1053,6 +1170,7 @@
       "deleteDesc": "イメージ「{{name}}」を削除しますか？\n\n既定では、使用中のコンテナがあると削除は失敗します。強制削除を選ぶと参照を外して削除しますが、実行中のコンテナに影響する可能性があります。",
       "deleteTitle": "イメージを削除",
       "empty": "イメージがありません",
+      "emptyBody": "レジストリからイメージを取得するか、ローカルのイメージファイルを読み込めます。",
       "exported": "イメージを書き出しました",
       "exporting": "書き出し中",
       "exportProgress": "エクスポートの進捗",
@@ -1089,7 +1207,22 @@
       "saveDirectoryHint": "イメージは tar アーカイブとしてこのフォルダーに保存されます。",
       "selectDirectoryPlaceholder": "ローカルフォルダーを選択",
       "selectFilePlaceholder": "ローカルのイメージ tar を選択",
-      "title": "イメージ"
+      "hasUpdate": "更新あり",
+      "recreate": "プルして再作成",
+      "current": "最新",
+      "available": "新バージョンあり",
+      "unknown": "ダイジェストなし",
+      "checkFailed": "確認失敗",
+      "pullUpdate": "更新をプル",
+      "run": "コンテナを実行",
+      "tag": "タグを付ける",
+      "push": "イメージをプッシュ",
+      "pushed": "{{image}} をプッシュしました",
+      "pulled": "{{image}} をプルしました",
+      "updates": "更新状況",
+      "pushing": "プッシュ中…",
+      "check": "更新を確認",
+      "pushConfirm": "{{image}} をレジストリにプッシュしますか？リモートの同名タグが置き換わる場合があります。"
     },
     "logs": {
       "connecting": "ログストリームに接続中…",
@@ -1105,14 +1238,40 @@
       "tail": "末尾 {{count}} 行",
       "timestamps": "タイムスタンプ"
     },
+    "topbar": {
+      "eventsReconnecting": "再接続中",
+      "eventsOffline": "オフライン",
+      "problemContainers": "問題のあるコンテナ（{{count}} 件）",
+      "activeForwards": "待ち受け中のポート転送（{{count}} 件）"
+    },
     "nav": {
-      "appStore": "アプリストア",
-      "hostKeys": "ホスト鍵",
+      "workspace": "ワークスペース",
+      "platform": "プラットフォーム",
+      "openMenu": "メニューを開く",
+      "closeMenu": "メニューを閉じる",
+      "navigation": "ナビゲーション",
+      "security": "セキュリティ",
       "portForward": "ポート転送",
-      "servers": "サーバー",
       "settings": "設定",
       "switchToDark": "ダークに切り替え",
-      "switchToLight": "ライトに切り替え"
+      "switchToLight": "ライトに切り替え",
+      "dashboard": "ダッシュボード",
+      "overview": "概要",
+      "workloads": "ワークロード",
+      "resources": "リソース",
+      "operations": "診断と運用",
+      "engine": "エンジン",
+      "stacks": "スタック",
+      "templates": "テンプレート",
+      "environments": "環境管理",
+      "expand": "サイドバーを展開",
+      "collapse": "サイドバーを折りたたむ",
+      "github": "GitHub",
+      "registries": "レジストリ",
+      "topology": "トポロジー",
+      "activity": "アクティビティ",
+      "gitops": "GitOPS",
+      "automation": "自動化"
     },
     "networks": {
       "attachable": "Attachable（他のエンジンからコンテナを接続可能）",
@@ -1124,6 +1283,7 @@
       "deleteDesc": "ネットワーク「{{name}}」を削除しますか？\n\nコンテナが接続されたままだと削除は失敗します。",
       "deleteTitle": "ネットワークを削除",
       "empty": "ネットワークがありません",
+      "emptyBody": "ネットワークを作成すると、コンテナ同士が名前で通信できます。",
       "gateway": "ゲートウェイ（任意）",
       "internal": "Internal（外部ルーティングなし）",
       "noMatch": "「{{query}}」に一致するネットワークはありません",
@@ -1133,137 +1293,117 @@
       "pruneTitle": "未使用ネットワークを整理",
       "subnet": "サブネット（任意）",
       "subnetHint": "サブネットを空にすると Docker がアドレスプールを割り当てます",
-      "title": "ネットワーク"
+      "title": "ネットワーク",
+      "manage": "コンテナを管理",
+      "connected": "接続中のコンテナ",
+      "force": "強制切断",
+      "connect": "コンテナを接続",
+      "disconnect": "切断",
+      "noCandidates": "接続可能なコンテナなし",
+      "staticIp": "固定 IPv4（任意）",
+      "aliases": "エイリアス（任意）"
     },
     "overview": {
-      "apiVersion": "API バージョン",
-      "arch": "アーキテクチャ",
-      "authPlugin": "認可プラグイン",
-      "capabilities": "コンテナ機能",
       "containers": "コンテナ",
-      "copyWarnings": "すべての通知をコピー",
-      "defaultRuntime": "既定のランタイム",
-      "dockerVersion": "Docker バージョン",
       "engine": "Docker エンジン",
-      "engineVersion": "エンジンバージョン",
-      "firewallInfo": "ファイアウォール情報",
-      "hasWarnings": "警告あり",
-      "hostInfo": "ホスト情報",
-      "hostLabels": "ホストラベル",
       "images": "イメージ",
       "kernel": "カーネルバージョン",
       "loadingHost": "ホスト情報を読み込み中…",
-      "loggingDriver": "ロギングドライバー",
-      "logPlugin": "ログプラグイン",
-      "lowLevel": "低レベル情報",
       "memory": "メモリ",
-      "networkPlugin": "ネットワークプラグイン",
-      "networkPlugins": "ネットワークと拡張",
-      "noLabels": "ラベルはありません",
-      "noNotices": "追加の通知はありません",
-      "os": "OS",
-      "osType": "OS 種別",
       "paused": "一時停止",
-      "refreshing": "更新中",
-      "riskStatus": "リスク状況",
       "running": "実行中",
-      "runtimes": "利用可能なランタイム",
-      "runtimeState": "稼働状況",
-      "securityOptions": "セキュリティオプション",
-      "stable": "安定稼働",
       "stopped": "停止済み",
       "storageDriver": "ストレージドライバー",
-      "storageRuntime": "ストレージとランタイム",
-      "storageStatus": "ストレージドライバーの詳細",
-      "unidentified": "未識別",
-      "unknownHost": "不明なホスト",
-      "volumePlugin": "ボリュームプラグイン",
-      "warningCount": "{{count}} 件の通知",
-      "warningsCopied": "警告をコピーしました"
+      "warningCount": "{{count}} 件の通知"
     },
     "palette": {
-      "addForward": "転送ルールを作成",
-      "addHostKey": "フィンガープリントを追加",
-      "addServer": "サーバーを追加",
-      "buttonTitle": "サーバー・転送ルール・フィンガープリントの検索やコマンドの実行（{{hotkey}}）",
-      "groupApp": "アプリストア",
-      "groupCommand": "コマンド",
-      "groupForward": "ポート転送",
-      "groupHostKey": "ホストフィンガープリント",
-      "groupServer": "サーバー",
-      "hintClose": "閉じる",
-      "hintOpen": "開く",
-      "hintSelect": "選択",
-      "hintToggle": "パレットを開く",
-      "kwAddForward": "port forward add new ポート 追加",
-      "kwAddHostKey": "host key fingerprint add new 追加",
-      "kwAddServer": "server add new サーバー 追加",
-      "kwOpenSettings": "settings preferences 設定",
-      "kwOpenStore": "appstore apps アプリ",
-      "kwToggleTheme": "theme dark light テーマ",
-      "noResults": "一致する結果はありません",
-      "openAppStore": "アプリストアを開く",
-      "openSettings": "設定を開く",
-      "placeholder": "サーバー・転送ルール・フィンガープリント・アプリ・コマンドを検索",
+      "buttonTitle": "コマンドパレット（{{hotkey}}）",
+      "placeholder": "コマンド、ページ、環境名を入力…",
+      "open": "{{page}}を開く",
+      "recent": "最近使用した項目",
+      "environments": "環境を切り替え",
+      "actions": "クイック操作",
+      "hintOpen": "実行",
+      "noResults": "一致するコマンド、ページ、環境はありません",
+      "addGitRepo": "GitOPS リポジトリを追加",
+      "addRegistry": "イメージレジストリを追加",
+      "title": "コマンドパレット",
       "themeDark": "ダークテーマに切り替え",
       "themeLight": "ライトテーマに切り替え",
-      "title": "コマンドパレット"
-    },
-    "panel": {
-      "updatedAt": "{{time}} に更新"
+      "hintSelect": "選択",
+      "hintClose": "閉じる"
     },
     "portForward": {
-      "allRules": "すべてのルール",
       "bindAddress": "バインドアドレス",
       "colContainer": "コンテナ",
-      "colHost": "ホスト",
       "colLocalPort": "ローカルポート",
       "containerPort": "コンテナポート",
-      "create": "作成",
-      "createFailed": "ポート転送の設定を確認して再試行してください",
       "createTitle": "転送ルールを作成",
-      "created": "転送ルールを作成しました（ローカルポート: {{port}}）",
       "deleted": "ルールを削除しました",
-      "disable": "無効化",
-      "disableAll": "すべて無効化",
-      "disabled": "ルールを無効にしました",
-      "disabledMany": "{{count}} 件のルールを無効にしました",
       "emptyBody": "ルールを作成すると、リモートコンテナの TCP ポートを SSH トンネル経由でローカルに転送でき、開発やデバッグに便利です。",
       "emptyTitle": "転送ルールがありません",
-      "enable": "有効化",
-      "enableAll": "すべて有効化",
-      "enabled": "ルールを有効にしました",
-      "enabledMany": "{{count}} 件のルールを有効にしました",
-      "errorDetail": "詳細",
-      "errorRetry": "再試行",
-      "errorRetrying": "再試行中…",
-      "errorTitle": "直近のエラー",
-      "kpiFailed": "エラー",
-      "kpiRunning": "稼働中",
       "kpiRx": "受信",
       "kpiTx": "送信",
-      "localPortHint": "0 を入力するとローカルポートは自動で割り当てられます",
-      "noMatch": "「{{query}}」に一致するルールがありません",
       "noTcpPorts": "このコンテナに利用可能な TCP ポートがありません",
-      "openLocal": "{{address}} をブラウザーで開く",
-      "randomPort": "自動割り当て",
-      "retried": "ルールを再起動しました",
-      "scopeEmpty": "この範囲にルールはありません",
-      "scopeNav": "転送範囲",
       "selectContainer": "コンテナを選択",
-      "selectContainerPort": "コンテナポートを選択",
-      "selectHost": "ホストを選択",
       "start": "開始",
-      "startedAll": "有効なルールをすべて起動しました",
-      "statusDisabled": "無効",
-      "statusFailed": "失敗",
       "statusListening": "待ち受け中",
-      "statusPending": "未起動",
       "stop": "停止",
-      "stoppedAll": "すべての転送を停止しました",
-      "title": "ポート転送",
       "traffic": "リアルタイム通信量",
-      "trafficIdle": "通信はまだありません"
+      "trafficIdle": "通信はまだありません",
+      "all": "すべて",
+      "create": "新規",
+      "starting": "起動中",
+      "stopped": "停止中",
+      "failed": "起動失敗",
+      "transferFailed": "転送失敗",
+      "reconnecting": "SSH 再接続中",
+      "issues": "異常",
+      "restart": "再起動",
+      "editTitle": "転送ルールを編集",
+      "environment": "SSH 環境",
+      "selectEnv": "環境を選択",
+      "remote": "転送先",
+      "local": "ローカル待ち受け",
+      "saveOnly": "保存のみ",
+      "saveStart": "保存して起動",
+      "saveRestart": "保存して再起動",
+      "restartHint": "保存すると転送が再起動し、現在の接続が切断されます。",
+      "saved": "転送ルールを保存しました",
+      "bound": "{{address}} で待ち受け中",
+      "auto": "自動割り当て",
+      "autoStart": "Clover 起動時に自動転送",
+      "yes": "はい",
+      "no": "いいえ",
+      "expose": "このアドレスから他のデバイスもリモートサービスにアクセスできる場合があります。",
+      "invalidPort": "1～65535 の整数を入力してください",
+      "useAuto": "自動割り当てに変更",
+      "noContainers": "この環境には実行中のコンテナがありません",
+      "duplicate": "このコンテナポートには既存のルールがあります",
+      "locate": "ルールを表示",
+      "clone": "ルールを複製",
+      "openWeb": "ブラウザで開く",
+      "copyAddress": "ローカルアドレスをコピー",
+      "copied": "{{address}} をコピーしました",
+      "failureInfo": "エラー詳細",
+      "fix": "ルールを編集",
+      "selectGroup": "{{name}} の表示中のルールを選択",
+      "groupActions": "この環境の表示中のルールを操作",
+      "selectRule": "{{name}} のポート {{port}} を選択",
+      "selected": "{{count}} 件選択中",
+      "deleteTitle": "転送ルールを {{count}} 件削除しますか？",
+      "result": "成功 {{success}} 件・失敗 {{failed}} 件・スキップ {{skipped}} 件",
+      "stopDone": "転送を停止しました",
+      "listenDone": "ローカルで待ち受けを開始しました",
+      "needSsh": "SSH 環境を追加してください",
+      "sshHint": "SSH 経由でリモートコンテナの TCP ポートをローカルに転送します。",
+      "addEnv": "環境を追加",
+      "method": "転送方式",
+      "published": "ホストの公開ポート",
+      "hostNetwork": "ホストネットワーク",
+      "containerIp": "コンテナ IP に直接接続",
+      "remoteAddress": "リモートアドレス",
+      "targetContainer": "転送先コンテナ"
     },
     "run": {
       "abortPull": "取得を中止",
@@ -1313,10 +1453,9 @@
       "imagePlaceholder": "例: nginx:alpine または registry.example.com/project:tag",
       "imageReady": "イメージの準備ができました",
       "imageStep": "イメージの準備",
-      "labelsHint": "メタデータ向けです。例: `app=shipyardx`、`env=prod`。",
+      "labelsHint": "メタデータ向けです。例: `app=clover`、`env=prod`。",
       "labelsTitle": "ラベル（Labels）",
       "loadImagesFailed": "イメージ一覧を取得できませんでした",
-      "loading": "読み込み中…",
       "loadNetworksFailed": "ネットワーク一覧を取得できませんでした",
       "maxRetry": "最大再試行回数（on-failure）",
       "memoryLimit": "メモリ上限（MB）",
@@ -1369,28 +1508,16 @@
       "volumes": "ボリューム",
       "volumesHint": "現在はホストパスのバインドマウントのみ対応です。設定・データ・ログのディレクトリに向いています。"
     },
-    "serverDialog": {
-      "addTitle": "サーバーを追加",
-      "authKey": "SSH 鍵",
+    "environmentDialog": {
+      "testFailed": "接続テストに失敗しました",
       "authPassword": "パスワード",
       "authType": "認証方式",
-      "editTitle": "サーバーを編集",
       "host": "ホスト",
       "keyPath": "鍵のパス",
-      "name": "サーバー名",
-      "namePlaceholder": "本番サーバー",
       "password": "パスワード",
-      "passwordPlaceholder": "SSH ログインパスワード",
       "port": "ポート",
       "testConnection": "接続をテスト",
       "username": "ユーザー名"
-    },
-    "servers": {
-      "checkFailed": "接続の確認に失敗しました",
-      "connectionOk": "サーバー接続は正常です",
-      "connectOk": "サーバーに接続しました",
-      "testFailed": "接続テストに失敗しました",
-      "unreachable": "サーバーに接続できません"
     },
     "settings": {
       "about": {
@@ -1414,10 +1541,7 @@
           "clear": "キャッシュを削除",
           "clearDesc": "ローカルキャッシュを削除します。次回ストアを開くと再取得されます",
           "clearing": "削除中…",
-          "clearTitle": "キャッシュを削除",
-          "dirDesc": "ストアのリポジトリとメタデータをローカルに保存する場所",
           "dirTitle": "キャッシュディレクトリ",
-          "sizeDesc": "ローカルキャッシュが使用している容量",
           "sizeTitle": "キャッシュサイズ"
         },
         "proxy": {
@@ -1436,12 +1560,9 @@
         },
         "toast": {
           "cacheCleared": "アプリストアのキャッシュを削除しました",
-          "cacheClearFailed": "アプリストアのキャッシュを削除できませんでした",
           "keepOneEnabled": "有効なソースを 1 つ以上残してください",
-          "keepOneSource": "ソースを 1 つ以上残してください",
           "reset": "アプリストアの設定をデフォルトに戻しました",
           "saved": "アプリストアの設定を保存しました",
-          "saveFailed": "アプリストアの設定を保存できませんでした",
           "sourceDisabled": "ソースを無効にしました",
           "sourceEnabled": "ソースを有効にしました",
           "sourceRemoved": "ソースを削除しました"
@@ -1463,7 +1584,7 @@
           "toastOpened": "DevTools を開きました"
         },
         "logLevel": {
-          "description": "ShipyardX 自身のログレベルを選びます",
+          "description": "Clover 自身のログレベルを選びます",
           "title": "ログレベル",
           "toastLoadFailed": "ログレベルを読み込めませんでした",
           "toastSaved": "ログレベルを保存しました",
@@ -1505,7 +1626,6 @@
           "latestDesc": "すでに最新バージョンです",
           "progressDownloaded": "{{size}} をダウンロード済み",
           "progressPreparing": "ダウンロードの準備中…",
-          "title": "更新を確認",
           "toastCheckFailed": "更新の確認に失敗しました",
           "toastCheckFailedDesc": "updater の設定を確認してから再試行してください",
           "toastFound": "新しいバージョン {{version}} があります",
@@ -1519,7 +1639,6 @@
         "version": {
           "available": "新しいバージョン {{version}} があります",
           "checking": "更新を確認しています",
-          "current": "バージョン {{version}}",
           "downloading": "更新をダウンロードしています",
           "error": "更新の確認に失敗しました",
           "installed": "再起動待ち",
@@ -1530,7 +1649,7 @@
       },
       "hotkeys": {
         "commandPalette": {
-          "description": "サーバー、転送ルール、ホストキーを検索したり、コマンドを実行します",
+          "description": "ページの移動、環境の切り替え、クイック操作を実行",
           "title": "コマンドパレット"
         },
         "recording": "キーを押してください…",
@@ -1547,20 +1666,20 @@
       },
       "nav": {
         "about": "このアプリについて",
-        "appstore": "アプリストア",
+        "appstore": "テンプレート",
         "debug": "デバッグ",
         "general": "一般",
         "hotkeys": "ホットキー",
-        "terminal": "ターミナル"
+        "terminal": "ターミナル",
+        "sshSecurity": "ホストのフィンガープリント"
       },
       "reset": {
         "confirmSuffix": "。この操作は取り消せません。",
-        "confirmTitle": "設定をデフォルトに戻しますか？",
-        "title": "デフォルトに戻す"
+        "confirmTitle": "設定をデフォルトに戻しますか？"
       },
       "terminal": {
+        "preview": "ターミナルのプレビュー",
         "cursorBlink": {
-          "description": "カーソルの点滅アニメーションを切り替えます",
           "title": "カーソルの点滅"
         },
         "cursorStyle": {
@@ -1613,8 +1732,7 @@
       "memLimit": "上限: {{limit}}",
       "memPercent": "メモリ使用率",
       "memUsage": "メモリ",
-      "network": "ネットワーク 受信 / 送信",
-      "updatedAt": "更新: {{time}}"
+      "network": "ネットワーク 受信 / 送信"
     },
     "sudo": {
       "hint": "この操作には sudo 権限が必要です。サーバーユーザーのパスワードを入力してください。",
@@ -1623,7 +1741,6 @@
     },
     "terminal": {
       "connect": "接続",
-      "connecting": "接続中",
       "connectingExec": "コンテナのターミナルを起動して接続しています…",
       "connectingRemote": "リモートターミナルに接続しています…",
       "customShell": "カスタムシェル",
@@ -1654,7 +1771,6 @@
       "fingerprint": "フィンガープリントを入力してください",
       "fingerprintFormat": "形式は SHA256:<43 文字の base64> です",
       "host": "ホストアドレスを入力してください",
-      "hostFirst": "先にホストアドレスを入力してください",
       "hostPortDuplicate": "ホストポート {{port}} は重複しています（{{protocol}}）",
       "hostPortRange": "ホストポートは空、0、または 1〜65535 にしてください",
       "imageArchive": "有効なイメージアーカイブを選択してください",
@@ -1666,8 +1782,6 @@
       "keyPath": "鍵のパスを入力してください",
       "labelFormat": "ラベルは KEY=value 形式にしてください: {{entry}}",
       "labelKeyEmpty": "ラベルのキーは空にできません: {{entry}}",
-      "localPortNegative": "ローカルポートに負の値は使えません",
-      "localPortTooLarge": "ローカルポートは 65535 以下にしてください",
       "logFiles": "ログローテーションを有効にする場合はファイル数を入力してください",
       "logSize": "ログローテーションを有効にする場合はログサイズを入力してください",
       "memoryNegative": "メモリ上限に負の値は使えません",
@@ -1678,23 +1792,17 @@
       "nfsMount": "NFS のマウントポイントを入力してください",
       "password": "パスワードを入力してください",
       "portInvalid": "ポートが不正です",
-      "portProtocol": "ポートのプロトコルは tcp か udp のみです",
+      "portProtocol": "TCP、UDP または SCTP を指定してください",
       "portRange": "ポートは 1〜65535 の範囲で指定してください",
       "portTooLarge": "ポートは 65535 以下にしてください",
       "registryMirror": "レジストリミラーには有効な http/https の URL を指定してください",
       "registryMirrorInvalid": "レジストリミラーの形式が不正です",
       "restartMaxRetry": "最大再試行回数は 0 以上の整数にしてください",
       "restartPolicy": "未対応の再起動ポリシーです: {{policy}}（利用可能: no、always、unless-stopped、on-failure）",
-      "selectBindAddress": "バインドアドレスを選択してください",
-      "selectContainer": "コンテナを選択してください",
-      "selectContainerPort": "コンテナポートを選択してください",
-      "selectHost": "ホストを選択してください",
-      "serverName": "サーバー名を入力してください",
       "socketPath": "ソケットパスは unix:// または tcp:// で始めてください",
       "staticIpNetwork": "固定 IPv4/IPv6 はユーザー定義ネットワークでのみ使えます。bridge / host / none 以外を選んでください",
       "sudoPassword": "sudo パスワードを入力してください",
       "username": "ユーザー名を入力してください",
-      "usernameFirst": "先にユーザー名を入力してください",
       "volumeContainerPath": "ボリュームのコンテナパスは必須です",
       "volumeHostPath": "ボリュームのホストパスは必須です",
       "volumeName": "ボリューム名を入力してください"
@@ -1705,6 +1813,7 @@
       "deleteDesc": "ボリューム「{{name}}」を削除しますか？\n\nコンテナが使用中の場合、削除は失敗します。",
       "deleteTitle": "ボリュームを削除",
       "empty": "ボリュームがありません",
+      "emptyBody": "ボリュームを作成すると、コンテナを再作成してもデータを保持できます。",
       "enableNfs": "NFS ストレージを使う",
       "mode": "モード",
       "nfsAddr": "アドレス",
@@ -1716,23 +1825,451 @@
       "pruned": "未使用ボリュームを整理しました",
       "prunedDesc": "{{count}} 件を削除、{{size}} を解放",
       "pruneDesc": "どのコンテナからも使われていないローカルボリュームを削除します。中のデータは復元できません。",
-      "pruneTitle": "未使用ボリュームを整理",
-      "title": "ボリューム"
+      "pruneTitle": "未使用ボリュームを整理"
     },
     "workspace": {
-      "disconnect": "切断",
-      "disconnected": "{{name}} との接続を切断しました",
       "openTerminal": "ターミナルを開く",
       "recheck": "再確認",
-      "recheckDocker": "Docker を再確認",
       "tabContainers": "コンテナ",
-      "tabDocker": "設定",
       "tabEvents": "イベント",
       "tabImages": "イメージ",
       "tabNetworks": "ネットワーク",
-      "tabOverview": "概要",
       "tabTerminal": "ターミナル",
       "tabVolumes": "ボリューム"
+    },
+    "env": {
+      "all": "すべて",
+      "status": "接続状態",
+      "current": "現在",
+      "containerCounts": "稼働中のコンテナ / コンテナ総数",
+      "allTypes": "すべての接続タイプ",
+      "type": "接続タイプ",
+      "local": "LOCAL",
+      "ssh": "SSH",
+      "tcp_tls": "TLS",
+      "localDocker": "ローカル Docker",
+      "tcpTls": "TCP + TLS",
+      "group": "グループ（任意）",
+      "tags": "タグ（カンマ区切り）",
+      "socket": "ソケットのパス",
+      "detect": "ローカル Docker を検出",
+      "accessible": "アクセス可",
+      "denied": "アクセス不可",
+      "missing": "未検出",
+      "noSockets": "ソケットが見つかりません。下にパスを入力してください。",
+      "import": "~/.ssh/config からインポート",
+      "searchConfig": "別名、ホスト、ユーザーを検索",
+      "noHosts": "~/.ssh/config にインポート可能なホストがありません。",
+      "keyFile": "秘密鍵ファイル",
+      "agent": "SSH エージェント",
+      "passphrase": "パスフレーズ（任意）",
+      "useJump": "踏み台を使用",
+      "proxy": "踏み台ホスト",
+      "jumpExample": "ユーザー@踏み台:22",
+      "override": "Docker ホストの上書き（任意）",
+      "endpoint": "エンドポイント",
+      "verify": "TLS 証明書を検証",
+      "ca": "CA 証明書（PEM、任意）",
+      "cert": "クライアント証明書（PEM、任意）",
+      "key": "クライアント秘密鍵（PEM、任意）",
+      "plainTcp": "tcp:// は暗号化されず、TLS 設定は適用されません。TLS には https:// を使用してください。",
+      "noVerify": "サーバーの身元は検証されません。",
+      "keep": "空欄の場合は保存済みの値を維持",
+      "requiredName": "環境名を入力してください。",
+      "invalidHost": "ポートを除いたホスト名または IP アドレスを入力してください。",
+      "invalidSocket": "ソケットの絶対パスまたは名前付きパイプを入力してください。",
+      "invalidJump": "[ユーザー@]ホスト[:ポート] を入力し、複数の踏み台はカンマで区切ってください。",
+      "invalidOverride": "unix:///パス、tcp://ホスト:ポート、http://ホスト のいずれかを入力してください。",
+      "invalidEndpoint": "https://ホスト[:ポート] または tcp://ホスト:ポート を入力してください。",
+      "invalidPem": "PEM の内容と BEGIN 行、END 行を確認してください。",
+      "pair": "対応するクライアント証明書と秘密鍵を指定してください。",
+      "loadError": "環境一覧を読み込めませんでした",
+      "success": "接続に成功しました",
+      "online": "オンライン",
+      "offline": "オフライン",
+      "checking": "確認中…",
+      "choose": "環境を選択",
+      "ungrouped": "グループなし",
+      "search": "環境名を検索",
+      "searchAll": "環境名、アドレス、グループ、タグを検索",
+      "manage": "すべての環境を管理",
+      "add": "環境を追加",
+      "edit": "環境を編集",
+      "open": "開く",
+      "deleteTitle": "環境を削除しますか？",
+      "deleteBody": "「{{name}}」とそのポート転送ルールを削除しますか？ホストの Docker リソースは残ります。",
+      "empty": "環境がありません",
+      "emptyBody": "ローカルの Docker を検出するか、SSH または TCP でリモートエンジンに接続してください。",
+      "localHint": "ローカルの Docker エンジンを起動し、ソケットのパスとアクセス権を確認してください。",
+      "tlsHint": "エンドポイントとネットワーク接続を確認してください。HTTPS の場合は CA とクライアント証明書も確認してください。",
+      "tcp": "TCP",
+      "autoSocket": "ソケットを自動検出"
+    },
+    "stacks": {
+      "gitSync": "Git 同期",
+      "unsupported": "Stacks の管理にはホストのシェルへのアクセスが必要です。ローカルまたは SSH 環境を選択してください。",
+      "search": "名前、パス、ポートを検索",
+      "allStatuses": "すべての状態",
+      "allSources": "すべてのソース",
+      "running": "稼働中",
+      "partial": "一部稼働中",
+      "stopped": "停止中",
+      "empty": "コンテナなし",
+      "unknown": "不明",
+      "manual": "ローカル",
+      "adopted": "取り込み済み",
+      "appstore": "テンプレート",
+      "git": "Git",
+      "create": "Stack を作成",
+      "discover": "スタックを取り込む",
+      "none": "Compose ファイルから複数のサービスをデプロイするか、既存の Compose プロジェクトを取り込めます。",
+      "updated": "更新日時 {{date}}",
+      "name": "Stack 名",
+      "directory": "作業ディレクトリ",
+      "file": "Compose ファイル名",
+      "deploy": "今すぐデプロイ",
+      "adopt": "取り込む",
+      "adoptHint": "パスを確認して Compose ファイルと .env を取り込みます。実行中のコンテナには影響しません。",
+      "noExternal": "未管理の Compose プロジェクトはありません。",
+      "autoFile": "自動検出",
+      "servicesCount": "サービス数 · {{count}}",
+      "deleteTitle": "Stack「{{name}}」を削除しますか？",
+      "downFirst": "先に Compose down でコンテナとネットワークを削除",
+      "volumes": "ボリュームとそのデータを完全に削除",
+      "files": "このディレクトリ内の無関係なファイルも含め、すべてを完全に削除",
+      "up": "デプロイ",
+      "down": "Compose down",
+      "pull": "取得して再デプロイ",
+      "operation": "操作ログ",
+      "inProgress": "実行中",
+      "success": "成功",
+      "failed": "失敗",
+      "services": "サービスとコンテナ",
+      "compose": "Compose YAML",
+      "env": ".env",
+      "dirty": "未保存の変更",
+      "redeploy": "保存して再デプロイ",
+      "saved": "設定を保存しました",
+      "structured": "キーと値",
+      "raw": ".env テキスト",
+      "rawHint": "ここでは機密値も表示されます。キーと値のみ保存されます。",
+      "key": "キー",
+      "value": "値",
+      "secret": "機密",
+      "show": "値を表示",
+      "hide": "値を非表示",
+      "invalidLine": "{{line}} 行目の構文、キーの重複、使用できない文字を確認してください。",
+      "allServices": "すべてのサービス",
+      "noLogs": "ログはありません",
+      "target": "インストール先の環境",
+      "go": "Stack の詳細を開く"
+    },
+    "workbench": {
+      "all": "すべての出力",
+      "allTime": "全期間",
+      "directory": "作業ディレクトリ",
+      "duplicate": "コンテナを複製",
+      "duplicateHint": "複製先は元のマウントを共有します。起動前にホストポートと固定 IP の競合を確認してください。",
+      "files": "ファイル",
+      "finished": "終了時刻",
+      "forward": "ポート転送",
+      "health": "ヘルスチェック",
+      "hide": "機密値を隠す",
+      "hostIp": "ホスト IP",
+      "hostname": "ホスト名",
+      "inline": "CPU / RAM をリアルタイム表示",
+      "inspect": "検査",
+      "invalidRegex": "無効な正規表現",
+      "mounts": "マウント",
+      "next": "次の一致",
+      "overview": "概要",
+      "platform": "プラットフォーム",
+      "previous": "前の一致",
+      "pull": "再作成前に最新のイメージを取得",
+      "range": "時間範囲",
+      "read": "読み取り",
+      "recreate": "編集して再作成",
+      "regex": "正規表現",
+      "removeMany": "{{count}} 個のコンテナを削除しますか？ 実行中のコンテナは強制削除されます。元に戻せません。",
+      "restarts": "再起動回数",
+      "results": "一括操作の結果 · {{total}} 件中 {{ok}} 件成功",
+      "reveal": "機密値を表示",
+      "rollback": "再作成時に元のコンテナを停止します。作成または起動に失敗した場合、元の名前と稼働状態への復元を自動で試みます。",
+      "runtime": "実行情報と制限",
+      "search": "ログを検索",
+      "selectAll": "絞り込み結果をすべて選択",
+      "selected": "{{count}} 件選択中",
+      "started": "起動時刻",
+      "stream": "出力ストリーム",
+      "success": "成功",
+      "tail": "末尾の行数",
+      "write": "書き込み"
+    },
+    "files": {
+      "browse": "ファイルを参照",
+      "backup": "バックアップを出力 (.tar.gz)",
+      "restore": "バックアップを復元",
+      "restoreConfirm": "アーカイブを {{name}} に展開しますか？同名のファイルは上書きされ、他のファイルは残ります。",
+      "backedUp": "バックアップを出力しました",
+      "restored": "バックアップを復元しました",
+      "path": "ディレクトリのパス",
+      "go": "ディレクトリに移動",
+      "mkdir": "新規フォルダー",
+      "upload": "アップロード",
+      "uploaded": "アップロードしました",
+      "download": "ダウンロード",
+      "filter": "名前で絞り込む",
+      "size": "サイズ",
+      "mode": "権限",
+      "modified": "更新日時",
+      "empty": "空のディレクトリです",
+      "select": "編集するテキストファイルを選択してください",
+      "dirty": "未保存の変更",
+      "discard": "未保存の変更を破棄しますか？",
+      "saved": "保存しました",
+      "binary": "バイナリファイルです。ダウンロードして確認してください。",
+      "large": "2 MiB を超えるファイルはダウンロードのみ可能です。",
+      "deleteConfirm": "{{path}} とその内容を完全に削除しますか？"
+    },
+    "registries": {
+      "copied": "レジストリアドレスをコピーしました",
+      "aliyun": "Alibaba Cloud ACR",
+      "tencent": "Tencent Cloud ACR",
+      "add": "レジストリを追加",
+      "empty": "レジストリを追加すると、各環境でイメージのプル、プッシュ、更新確認時に自動で認証します。",
+      "test": "ログインをテスト",
+      "makeDefault": "デフォルトに設定",
+      "remove": "{{name}} の認証情報を削除しますか？",
+      "edit": "レジストリを編集",
+      "presets": "クイック設定",
+      "address": "レジストリのアドレス",
+      "user": "ユーザー名",
+      "password": "パスワードまたはアクセストークン",
+      "keep": "空欄の場合は現在のパスワードを保持"
+    },
+    "dashboard": {
+      "apiVersion": "API バージョン",
+      "version": "エンジンのバージョン",
+      "cores": "コア数",
+      "problems": "要確認のコンテナ",
+      "viewProblems": "表示",
+      "showLess": "折りたたむ",
+      "disk": "ルートディスク",
+      "load": "平均負荷",
+      "minutes": "1・5・15 分",
+      "uptime": "稼働時間",
+      "duration": "{{days}}日 {{hours}}時間 {{minutes}}分",
+      "usage": "Docker ディスク使用量",
+      "cache": "ビルドキャッシュ",
+      "reclaimable": "回収可能",
+      "count": "件数",
+      "clean": "削除",
+      "reclaimed": "{{size}} を回収しました"
+    },
+    "topology": {
+      "all": "すべてのスタック",
+      "isolated": "孤立ノード",
+      "empty": "該当するリソースはありません",
+      "emptyBody": "コンテナ、ネットワーク、ボリュームを作成すると、それらの接続関係を確認できます。",
+      "in": "拡大",
+      "out": "縮小",
+      "reset": "表示をリセット"
+    },
+    "activity": {
+      "time": "日時",
+      "status": "結果",
+      "actor": "実行者",
+      "environment": "環境",
+      "resource": "リソースの種類",
+      "action": "操作",
+      "detail": "詳細",
+      "allEnvs": "すべての環境",
+      "allResources": "すべての種類",
+      "allStatuses": "すべて",
+      "ok": "成功",
+      "error": "失敗",
+      "clear": "履歴を削除",
+      "warning": "現在のフィルターに関係なく、すべての環境から選択した期間のログを完全に削除します。",
+      "retention": "削除対象期間",
+      "older": "{{days}} 日より前のログ",
+      "allLogs": "すべてのログ",
+      "empty": "条件に一致する履歴はありません。",
+      "emptyBody": "各環境での操作とその実行結果がここに表示されます。",
+      "search": "監査ログを検索",
+      "prev": "前のページ",
+      "next": "次のページ",
+      "range": "全 {{total}} 件中 {{from}}–{{to}} 件",
+      "types": {
+        "file": "ファイル",
+        "environment": "環境",
+        "container": "コンテナ",
+        "image": "イメージ",
+        "network": "ネットワーク",
+        "volume": "ボリューム",
+        "stack": "スタック",
+        "registry": "レジストリ",
+        "git_repository": "Git リポジトリ",
+        "scheduled_job": "定期ジョブ",
+        "notification_channel": "通知先",
+        "security": "セキュリティポリシー",
+        "port_forward": "ポート転送"
+      },
+      "resourceId": "リソース ID",
+      "reset": "フィルターをリセット",
+      "today": "今日",
+      "yesterday": "昨日",
+      "global": "グローバル",
+      "copied": "監査記録をコピーしました",
+      "cleared": "ログの削除が完了しました",
+      "actions": {
+        "create": "作成",
+        "update": "更新",
+        "delete": "削除",
+        "remove": "削除",
+        "run": "実行",
+        "start": "起動",
+        "stop": "停止",
+        "restart": "再起動",
+        "recreate": "再作成",
+        "batch": "一括操作",
+        "prune": "クリーンアップ",
+        "import": "インポート",
+        "tag": "タグ付け",
+        "push": "プッシュ",
+        "pull": "プル",
+        "prune_builder_cache": "ビルドキャッシュを削除",
+        "prune_dangling": "未タグのイメージを削除",
+        "prune_unused": "未使用のイメージを削除",
+        "scan_image": "脆弱性スキャン",
+        "update_policy": "ポリシーを更新",
+        "import_security_report": "レポートをインポート",
+        "safe_pull": "安全にプル",
+        "network.detail": "詳細を表示",
+        "network.connect": "コンテナを接続",
+        "network.disconnect": "コンテナの接続を解除",
+        "adopt": "管理対象に追加",
+        "up": "デプロイ",
+        "down": "停止して削除",
+        "pull_redeploy": "プルして再デプロイ",
+        "logs": "ログを表示",
+        "git_binding_update": "Git 連携を更新",
+        "git_create": "Git から作成",
+        "git_sync": "Git と同期",
+        "git_redeploy": "Git から再デプロイ",
+        "write": "書き込み",
+        "mkdir": "フォルダーを作成",
+        "upload": "アップロード",
+        "restore": "復元",
+        "test": "テスト",
+        "send": "送信"
+      }
+    },
+    "gitops": {
+      "createStack": "スタックを作成",
+      "createDeploy": "作成してデプロイ",
+      "stack": "スタック",
+      "commit": "コミット",
+      "syncStatus": "同期状態",
+      "schedule": "同期方法",
+      "lastSync": "最終同期",
+      "syncing": "同期中",
+      "retrySync": "同期を再試行",
+      "missingBranch": "接続できましたが、デフォルトブランチ「{{branch}}」が見つかりません。リポジトリ設定を確認してください。",
+      "confirmForce": "「{{branch}}」から最新の設定を取得し、変更がなくても「{{env}}」の「{{stack}}」を再デプロイしますか？",
+      "noLinkedStacks": "この環境には、このリポジトリにリンクされたスタックがありません。",
+      "repositories": "リポジトリ",
+      "search": "名前、URL、ブランチを検索",
+      "updated": "設定の更新日時",
+      "copied": "リポジトリ URL をコピーしました",
+      "linked": "連携中のスタック",
+      "startStack": "ブランチと Compose ファイルを選び、この環境にスタックをデプロイします。",
+      "target": "デプロイ先",
+      "title": "GitOPS リポジトリ管理",
+      "add": "リポジトリを追加",
+      "edit": "リポジトリを編集",
+      "empty": "Git リポジトリを追加すると、Compose ファイルからスタックを作成し、自動同期を設定できます。",
+      "url": "リポジトリ URL",
+      "defaultBranch": "デフォルトブランチ",
+      "auth": "認証方法",
+      "none": "公開",
+      "https_token": "HTTPS トークン",
+      "ssh_key": "SSH 秘密鍵",
+      "keep": "URL が同じ場合は空欄で保存済みの認証情報を維持します。",
+      "test": "接続テスト",
+      "connected": "接続成功 · ブランチ数 {{total}}",
+      "remove": "Clover からリポジトリ「{{name}}」を削除しますか？",
+      "fromGit": "Git からデプロイ",
+      "repository": "Git リポジトリ",
+      "choose": "リポジトリを選択",
+      "branch": "ブランチ",
+      "interval": "自動同期間隔",
+      "manual": "手動",
+      "minutes": "{{minutes}} 分ごと",
+      "composePath": "Compose ファイルのパス",
+      "envPath": ".env のパス（任意）",
+      "overrides": "リポジトリの環境変数を上書き",
+      "sync": "今すぐ同期",
+      "force": "強制再デプロイ",
+      "settings": "同期設定",
+      "last": "最終同期 {{date}}",
+      "deployed": "デプロイ済み",
+      "unchanged": "変更なし",
+      "synced": "同期済み",
+      "deploying": "デプロイ中",
+      "deploy_failed": "デプロイ失敗",
+      "error": "同期失敗"
+    },
+    "automation": {
+      "jobs": "定期ジョブ",
+      "channels": "通知",
+      "addJob": "ジョブを作成",
+      "addChannel": "通知先を追加",
+      "editJob": "ジョブを編集",
+      "editChannel": "通知先を編集",
+      "noJobs": "定期メンテナンス用のジョブを作成してください。",
+      "noChannels": "通知先を追加するとアラートを受け取れます。",
+      "type": "ジョブの種類",
+      "interval": "実行間隔",
+      "all": "すべての環境",
+      "retention": "保存日数",
+      "stack": "スタック ID（空欄ですべての Git スタック）",
+      "pruneNote": "停止済みコンテナ、未使用ネットワーク、未タグのイメージと未使用のビルドキャッシュを削除します。ボリュームは保持します。",
+      "provider": "サービス",
+      "endpoint": "Webhook または Apprise の URL",
+      "keep": "空欄で現在の URL を保持",
+      "events": "通知するイベント",
+      "run": "今すぐ実行",
+      "test": "テスト送信",
+      "sent": "テスト通知を送信しました",
+      "delete": "「{{name}}」を削除しますか？",
+      "ok": "成功",
+      "failed": "失敗",
+      "last": "前回実行",
+      "next": "次回実行",
+      "never": "未実行",
+      "output": "前回の出力",
+      "image_update_check": "イメージの更新を確認",
+      "docker_prune": "Docker リソースを整理",
+      "git_sync": "Git スタックを同期",
+      "metrics_cleanup": "古いメトリクスを削除",
+      "activity_cleanup": "古い操作ログを削除",
+      "container_exit": "コンテナの異常終了",
+      "container_unhealthy": "コンテナのヘルスチェック失敗",
+      "image_update": "イメージの更新あり",
+      "git_sync_failed": "Git 同期失敗",
+      "scheduled_job_failed": "定期ジョブ失敗",
+      "safe_pull_blocked": "Safe-Pull によるブロック"
+    },
+    "pageSearch": {
+      "containers": "コンテナ、イメージ、ID を検索",
+      "images": "イメージ、タグ、ID を検索",
+      "volumes": "ボリューム、ドライバー、マウント先を検索",
+      "networks": "ネットワーク、サブネット、ID を検索",
+      "events": "イベント、操作、リソースを検索",
+      "topology": "トポロジーノードを検索",
+      "templates": "アプリテンプレートを検索",
+      "forwards": "コンテナ、環境、ポートを検索",
+      "hostKeys": "ホスト、ポート、フィンガープリント、環境を検索"
     }
   }
 }

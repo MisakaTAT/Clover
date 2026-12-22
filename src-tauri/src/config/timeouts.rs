@@ -9,7 +9,7 @@ pub const DOCKER_HIJACK_HEAD_READ_TIMEOUT: Duration = Duration::from_secs(12);
 pub const DOCKER_HIJACK_ERROR_READ_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub const DOCKER_EVENT_RECONNECT_DELAYS_SECS: &[u64] = &[1, 2, 4, 8, 15, 30];
-pub const DOCKER_EVENT_REFRESH_THROTTLE_MS: u128 = 500;
+pub const DOCKER_EVENT_REFRESH_BATCH_MS: u64 = 500;
 
 pub const PORT_FORWARD_ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 pub const PORT_FORWARD_SPEED_TICK: Duration = Duration::from_secs(1);

@@ -13,6 +13,7 @@ interface SearchInputProps {
   inputClassName?: string
   clearButtonClassName?: string
   clearable?: boolean
+  pageSearch?: boolean
   autoFocus?: boolean
   name?: string
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>
@@ -27,6 +28,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
     inputClassName,
     clearButtonClassName,
     clearable = true,
+    pageSearch,
     autoFocus,
     name,
     onKeyDown,
@@ -46,15 +48,22 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
       <Input
         ref={innerRef}
         name={name}
+        data-page-search={pageSearch || undefined}
         autoFocus={autoFocus}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (pageSearch && event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing)
+            event.currentTarget.blur()
+        }}
+        aria-label={placeholder ?? t('ui.common.search')}
         placeholder={placeholder ?? t('ui.common.search')}
         className={cn('w-full pl-9', clearable && value ? 'pr-8' : '', inputClassName)}
       />
       {clearable && value ? (
         <Button
+          type="button"
           variant="ghost"
           size="icon"
           className={cn(

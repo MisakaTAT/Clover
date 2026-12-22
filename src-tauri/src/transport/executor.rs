@@ -1,0 +1,323 @@
+use std::{
+    path::{Component, Path, PathBuf},
+    process::Stdio,
+};
+
+use async_trait::async_trait;
+use futures_util::{StreamExt, stream};
+use tokio::{fs, process::Command};
+use tokio_util::io::ReaderStream;
+
+use crate::{AppError, AppResult};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecOutput {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+}
+
+impl ExecOutput {
+    pub(crate) fn checked(self) -> AppResult<String> {
+        if self.exit_code == 0 {
+            return Ok(self.stdout);
+        }
+        let detail = if self.stderr.trim().is_empty() {
+            self.stdout
+        } else {
+            self.stderr
+        };
+        Err(AppError::unavailable("environment.command_failed")
+            .param("status", self.exit_code)
+            .with_detail(detail))
+    }
+}
+pub type ChunkCallback<'a> = Box<dyn FnMut(String) + Send + 'a>;
+
+#[async_trait]
+pub trait HostExecutor: Send + Sync {
+    /// Commands are trusted shell scripts. Pass user paths through the filesystem methods.
+    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput>;
+    async fn exec_with_stdin(&self, _cmd: &str, _stdin: &[u8]) -> AppResult<ExecOutput> {
+        Err(unsupported())
+    }
+    async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput>;
+    /// Run a Docker CLI command with literal arguments. SSH uses a POSIX shell,
+    /// local execution passes arguments directly to the OS (including Windows).
+    async fn exec_docker(
+        &self,
+        dir: &str,
+        docker_host: Option<&str>,
+        argv: &[&str],
+        on_chunk: ChunkCallback<'_>,
+    ) -> AppResult<ExecOutput> {
+        use crate::scripts::shell_quote;
+        let args = argv.iter().map(|arg| shell_quote(arg)).collect::<Vec<_>>().join(" ");
+        let host = docker_host
+            .map(|v| format!("unset DOCKER_CONTEXT && export DOCKER_HOST={} && ", shell_quote(v)))
+            .unwrap_or_default();
+        self.exec_streaming(&format!("cd {} && {host}{args}", shell_quote(dir)), on_chunk)
+            .await
+    }
+    /// Only a missing path returns false. Refuse symlinks and special files.
+    async fn file_exists(&self, _path: &str) -> AppResult<bool> {
+        Err(unsupported())
+    }
+    async fn upload_file(&self, _src: &Path, _dst: &str, _progress: &mut (dyn FnMut(u64) + Send)) -> AppResult<u64> {
+        Err(unsupported())
+    }
+    async fn read_file(&self, path: &str) -> AppResult<Vec<u8>>;
+    async fn write_file(&self, path: &str, bytes: &[u8]) -> AppResult<()>;
+    async fn mkdir_all(&self, path: &str) -> AppResult<()>;
+    async fn remove_file(&self, _path: &str) -> AppResult<()> {
+        Err(unsupported())
+    }
+    async fn remove_dir_all(&self, path: &str) -> AppResult<()>;
+    async fn home_dir(&self) -> AppResult<String>;
+}
+
+pub struct LocalHostExecutor;
+pub struct UnsupportedHostExecutor;
+
+fn invalid() -> AppError {
+    AppError::validation("environment.invalid_config")
+}
+
+fn local_path(raw: &str) -> AppResult<PathBuf> {
+    let path = Path::new(raw);
+    if raw.trim().is_empty() || raw.contains('\0') || path.components().any(|c| c == Component::ParentDir) {
+        return Err(invalid());
+    }
+    if let Ok(relative) = path.strip_prefix("~") {
+        return Ok(dirs::home_dir().ok_or_else(invalid)?.join(relative));
+    }
+    Ok(path.to_owned())
+}
+
+#[derive(Default)]
+pub(crate) struct OutputBuffer {
+    bytes: Vec<u8>,
+    sent: usize,
+}
+
+impl OutputBuffer {
+    pub(crate) fn push(&mut self, chunk: &[u8], callback: &mut ChunkCallback<'_>) {
+        self.bytes.extend_from_slice(chunk);
+        let pending = &self.bytes[self.sent..];
+        // Keep an incomplete UTF-8 character for the next read on this same pipe.
+        let len = match std::str::from_utf8(pending) {
+            Err(e) if e.error_len().is_none() => e.valid_up_to(),
+            _ => pending.len(),
+        };
+        if len > 0 {
+            callback(String::from_utf8_lossy(&pending[..len]).into_owned());
+            self.sent += len;
+        }
+    }
+    pub(crate) fn finish(self, callback: &mut ChunkCallback<'_>) -> String {
+        if self.sent < self.bytes.len() {
+            callback(String::from_utf8_lossy(&self.bytes[self.sent..]).into_owned());
+        }
+        String::from_utf8_lossy(&self.bytes).into_owned()
+    }
+}
+
+fn shell_command(cmd: &str) -> Command {
+    #[cfg(unix)]
+    let mut command = Command::new("/bin/sh");
+    #[cfg(unix)]
+    command.arg("-c").arg(cmd);
+    #[cfg(windows)]
+    let mut command = Command::new("cmd.exe");
+    #[cfg(windows)]
+    command.args(["/D", "/C"]).raw_arg(cmd);
+
+    command
+}
+async fn run_streaming(mut command: Command, mut on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+    let stdout = ReaderStream::new(child.stdout.take().expect("piped stdout"));
+    let stderr = ReaderStream::new(child.stderr.take().expect("piped stderr"));
+    let mut chunks = stream::select(stdout.map(|c| (false, c)), stderr.map(|c| (true, c)));
+    let mut out = OutputBuffer::default();
+    let mut err = OutputBuffer::default();
+    while let Some((is_error, chunk)) = chunks.next().await {
+        let buffer = if is_error { &mut err } else { &mut out };
+        buffer.push(&chunk?, &mut on_chunk);
+    }
+    Ok(ExecOutput {
+        stdout: out.finish(&mut on_chunk),
+        stderr: err.finish(&mut on_chunk),
+        exit_code: child.wait().await?.code().unwrap_or(-1),
+    })
+}
+
+#[async_trait]
+impl HostExecutor for LocalHostExecutor {
+    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
+        self.exec_streaming(cmd, Box::new(|_| {})).await
+    }
+
+    async fn exec_with_stdin(&self, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
+        use tokio::io::AsyncWriteExt;
+        let mut child = shell_command(cmd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut pipe = child.stdin.take().expect("piped stdin");
+        let ((), output) = tokio::try_join!(async move { pipe.write_all(stdin).await }, child.wait_with_output())?;
+        Ok(ExecOutput {
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            exit_code: output.status.code().unwrap_or(-1),
+        })
+    }
+    async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput> {
+        let command = shell_command(cmd);
+        run_streaming(command, on_chunk).await
+    }
+
+    async fn exec_docker(
+        &self,
+        dir: &str,
+        docker_host: Option<&str>,
+        argv: &[&str],
+        on_chunk: ChunkCallback<'_>,
+    ) -> AppResult<ExecOutput> {
+        let (program, args) = argv.split_first().ok_or_else(invalid)?;
+        let mut command = Command::new(program);
+        command.args(args).current_dir(local_path(dir)?);
+        if let Some(host) = docker_host {
+            command.env_remove("DOCKER_CONTEXT").env("DOCKER_HOST", host);
+        }
+        run_streaming(command, on_chunk).await
+    }
+
+    async fn file_exists(&self, path: &str) -> AppResult<bool> {
+        match fs::symlink_metadata(local_path(path)?).await {
+            Ok(meta) if meta.is_file() => Ok(true),
+            Ok(_) => Err(invalid()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    async fn upload_file(&self, src: &Path, dst: &str, progress: &mut (dyn FnMut(u64) + Send)) -> AppResult<u64> {
+        let size = fs::copy(src, local_path(dst)?).await?;
+        progress(size);
+        Ok(size)
+    }
+    async fn read_file(&self, path: &str) -> AppResult<Vec<u8>> {
+        Ok(fs::read(local_path(path)?).await?)
+    }
+    async fn write_file(&self, path: &str, bytes: &[u8]) -> AppResult<()> {
+        let path = local_path(path)?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let tmp = tempfile::NamedTempFile::new_in(parent)?.into_temp_path();
+        fs::write(&tmp, bytes).await?;
+        tmp.persist(path).map_err(|e| e.error)?;
+        Ok(())
+    }
+    async fn mkdir_all(&self, path: &str) -> AppResult<()> {
+        Ok(fs::create_dir_all(local_path(path)?).await?)
+    }
+    async fn remove_file(&self, path: &str) -> AppResult<()> {
+        Ok(fs::remove_file(local_path(path)?).await?)
+    }
+    async fn remove_dir_all(&self, path: &str) -> AppResult<()> {
+        let path = local_path(path)?;
+        let resolved = fs::canonicalize(&path).await?;
+        let home = fs::canonicalize(dirs::home_dir().ok_or_else(invalid)?).await?;
+        if path.file_name().is_none() || resolved.file_name().is_none() || home.starts_with(&resolved) {
+            return Err(invalid());
+        }
+        Ok(fs::remove_dir_all(path).await?)
+    }
+    async fn home_dir(&self) -> AppResult<String> {
+        Ok(dirs::home_dir().ok_or_else(invalid)?.to_string_lossy().into_owned())
+    }
+}
+
+fn unsupported() -> AppError {
+    AppError::validation("environment.host_exec_unsupported")
+}
+
+#[async_trait]
+impl HostExecutor for UnsupportedHostExecutor {
+    async fn exec(&self, _: &str) -> AppResult<ExecOutput> {
+        Err(unsupported())
+    }
+    async fn exec_streaming(&self, _: &str, _: ChunkCallback<'_>) -> AppResult<ExecOutput> {
+        Err(unsupported())
+    }
+    async fn read_file(&self, _: &str) -> AppResult<Vec<u8>> {
+        Err(unsupported())
+    }
+    async fn write_file(&self, _: &str, _: &[u8]) -> AppResult<()> {
+        Err(unsupported())
+    }
+    async fn mkdir_all(&self, _: &str) -> AppResult<()> {
+        Err(unsupported())
+    }
+    async fn remove_dir_all(&self, _: &str) -> AppResult<()> {
+        Err(unsupported())
+    }
+    async fn home_dir(&self) -> AppResult<String> {
+        Err(unsupported())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn filesystem_and_commands() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("a b").join("sub");
+        let file = root.join("test $file");
+        let host = LocalHostExecutor;
+        host.mkdir_all(root.to_str().unwrap()).await?;
+        host.write_file(file.to_str().unwrap(), b"x\0y").await?;
+        assert_eq!(host.read_file(file.to_str().unwrap()).await?, b"x\0y");
+        assert!(!host.home_dir().await?.is_empty());
+        assert!(host.remove_dir_all("..").await.is_err());
+        assert!(host.remove_dir_all(".").await.is_err());
+        host.remove_dir_all(root.to_str().unwrap()).await?;
+        assert!(!root.exists());
+        assert_eq!(host.exec("echo hello").await?.stdout.trim(), "hello");
+        let captured = Arc::new(Mutex::new(String::new()));
+        let copy = captured.clone();
+        #[cfg(unix)]
+        let cmd = "printf hello; printf error >&2; exit 7";
+        #[cfg(windows)]
+        let cmd = "echo hello & echo error 1>&2 & exit /b 7";
+        let output = host
+            .exec_streaming(cmd, Box::new(move |s| copy.lock().unwrap().push_str(&s)))
+            .await?;
+        assert_eq!(output.stdout.trim(), "hello");
+        assert_eq!(output.stderr.trim(), "error");
+        assert_eq!(output.exit_code, 7);
+        let text = captured.lock().unwrap();
+        assert!(text.contains("hello") && text.contains("error"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn tcp_cannot_execute() {
+        let err = UnsupportedHostExecutor.exec("echo hello").await.unwrap_err();
+        assert_eq!(err.code, "environment.host_exec_unsupported");
+        assert_eq!(err.kind, crate::AppErrorKind::Validation);
+    }
+}

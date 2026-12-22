@@ -1,7 +1,24 @@
-use crate::dto::container::Container;
-use crate::dto::image::Image;
+use crate::features::containers::types::Container;
+use crate::features::images::types::Image;
 use crate::utils::formatting::{format_bytes_i64, format_time_ago_from_unix, format_unix_seconds};
 use bollard::models::{ContainerSummary, ImageSummary, MountPoint, PortSummary};
+
+pub(crate) const SAFE_PULL_SOURCE: &str = "com.clover.safe-pull.source";
+
+/// Docker stores the pinned image ID in Config.Image. Keep the source tag for future updates
+/// only while it is associated with the same pin.
+pub(crate) fn source_image(image: String, labels: Option<&std::collections::HashMap<String, String>>) -> String {
+    if let Some((pin, source)) = labels
+        .and_then(|m| m.get(SAFE_PULL_SOURCE))
+        .and_then(|s| s.split_once(' '))
+        && pin.starts_with("sha256:")
+        && pin == image
+        && !source.is_empty()
+    {
+        return source.to_owned();
+    }
+    image
+}
 
 fn format_port_ip(ip: &str) -> String {
     if ip.contains(':') && !ip.starts_with('[') {
@@ -72,7 +89,7 @@ pub fn api_container_to_dto(c: ContainerSummary) -> Container {
     Container {
         id: short_container_id(c.id.as_deref().unwrap_or_default()),
         name,
-        image: c.image.unwrap_or_default(),
+        image: source_image(c.image.unwrap_or_default(), c.labels.as_ref()),
         state: c.state.map(|v| v.to_string()).unwrap_or_default(),
         status: c.status.unwrap_or_default(),
         stack,
@@ -84,22 +101,15 @@ pub fn api_container_to_dto(c: ContainerSummary) -> Container {
     }
 }
 
-pub fn api_image_to_dto(img: ImageSummary, used_by_count: u32) -> Image {
-    let (repository, tag) = img
-        .repo_tags
-        .iter()
-        .find(|t| *t != "<none>:<none>")
-        .map(|t| {
-            t.rfind(':')
-                .map(|i| (t[..i].to_string(), t[i + 1..].to_string()))
-                .unwrap_or_else(|| (t.to_string(), "latest".to_string()))
-        })
-        .unwrap_or_else(|| ("<none>".to_string(), "<none>".to_string()));
-
+pub fn api_image_to_dto(img: &ImageSummary, reference: &str, used_by_count: u32) -> Image {
+    let (repository, tag) = reference
+        .rsplit_once(':')
+        .filter(|(_, tag)| !tag.contains('/'))
+        .unwrap_or((reference, "latest"));
     Image {
-        id: img.id,
-        repository,
-        tag,
+        id: img.id.clone(),
+        repository: repository.into(),
+        tag: tag.into(),
         size: format_bytes_i64(img.size),
         created_at: format_unix_seconds(img.created),
         created_ago: format_time_ago_from_unix(img.created),

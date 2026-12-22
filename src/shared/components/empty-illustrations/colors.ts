@@ -1,0 +1,6 @@
+export const blue = 'var(--primary)'
+export const violet = 'var(--chart-2)'
+export const paper = 'var(--card)'
+export const white = 'var(--primary-foreground)'
+export const ice = 'color-mix(in oklab, var(--primary) 14%, var(--card))'
+export const lilac = 'color-mix(in oklab, var(--chart-2) 16%, var(--card))'

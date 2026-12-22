@@ -156,5 +156,3 @@ export const XTERM_THEME_NAMES = [
   'deep',
   'idleToes',
 ] as const
-
-export type XtermThemeName = (typeof XTERM_THEME_NAMES)[number]

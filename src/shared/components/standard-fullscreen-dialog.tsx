@@ -4,9 +4,8 @@ import { X } from 'lucide-react'
 import { Dialog, DialogContent } from '@/shared/ui/dialog'
 import { Button } from '@/shared/ui/button'
 import { fullScreenDialogContent } from '@/shared/styles/variants'
-import { cn } from '@/shared/lib/utils'
 
-export interface StandardFullScreenDialogProps {
+interface StandardFullScreenDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 
@@ -17,10 +16,7 @@ export interface StandardFullScreenDialogProps {
 
   children: ReactNode
 
-  disableClose?: boolean
-  showCloseButton?: boolean
   showHeader?: boolean
-  headerClassName?: string
 }
 
 export function StandardFullScreenDialog({
@@ -31,27 +27,13 @@ export function StandardFullScreenDialog({
   icon: Icon,
   headerActions,
   children,
-  disableClose = false,
-  showCloseButton = true,
   showHeader = true,
-  headerClassName,
 }: StandardFullScreenDialogProps) {
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && disableClose) return
-        onOpenChange(next)
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={fullScreenDialogContent} showCloseButton={false}>
         {showHeader ? (
-          <div
-            className={cn(
-              'flex h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3',
-              headerClassName
-            )}
-          >
+          <div className="flex h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3">
             {Icon ? (
               <span className="flex shrink-0 text-primary [&_svg]:size-4">
                 <Icon />
@@ -62,19 +44,11 @@ export function StandardFullScreenDialog({
 
             {headerActions}
 
-            {showCloseButton ? (
-              <div className="ml-auto flex items-center gap-0">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => onOpenChange(false)}
-                  disabled={disableClose}
-                >
-                  <X className="size-4" />
-                </Button>
-              </div>
-            ) : null}
+            <div className="ml-auto flex items-center gap-0">
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => onOpenChange(false)}>
+                <X className="size-4" />
+              </Button>
+            </div>
           </div>
         ) : null}
         {children}

@@ -1,23 +1,50 @@
-use crate::dto::server::ServerConfig;
-use crate::error::AppResult;
-use log::debug;
+use russh::{Channel, ChannelMsg, client};
 
-use super::pool;
+use crate::{
+    AppError, AppResult,
+    transport::executor::{ChunkCallback, ExecOutput, OutputBuffer},
+};
 
-pub async fn ssh_exec_streaming<F>(config: &ServerConfig, command: &str, on_chunk: F) -> AppResult<String>
-where
-    F: FnMut(&str),
-{
-    debug!(target: "shipyardx_lib::ssh::exec", "running ssh streaming command; server_id={} command_bytes={}", config.id, command.len());
-    pool::exec_streaming(config, command, on_chunk).await
-}
-
-pub async fn ssh_exec(config: &ServerConfig, command: &str) -> AppResult<String> {
-    debug!(target: "shipyardx_lib::ssh::exec", "running ssh command; server_id={} command_bytes={}", config.id, command.len());
-    pool::exec(config, command.trim()).await
-}
-
-pub async fn ssh_exec_with_stdin(config: &ServerConfig, command: &str, stdin: Vec<u8>) -> AppResult<String> {
-    debug!(target: "shipyardx_lib::ssh::exec", "running ssh command with stdin; server_id={} command_bytes={} stdin_bytes={}", config.id, command.len(), stdin.len());
-    pool::exec_with_stdin(config, command.trim(), stdin).await
+pub(super) async fn run(
+    mut channel: Channel<client::Msg>,
+    cmd: &str,
+    stdin: &[u8],
+    mut on_chunk: ChunkCallback<'_>,
+) -> AppResult<ExecOutput> {
+    channel
+        .exec(true, cmd)
+        .await
+        .map_err(|e| AppError::unavailable("ssh.exec_failed").with_source(e))?;
+    if !stdin.is_empty() {
+        channel
+            .data(stdin)
+            .await
+            .map_err(|e| AppError::unavailable("ssh.stdin_write_failed").with_source(e))?;
+    }
+    channel
+        .eof()
+        .await
+        .map_err(|e| AppError::unavailable("ssh.stdin_close_failed").with_source(e))?;
+    let mut out = OutputBuffer::default();
+    let mut err = OutputBuffer::default();
+    let mut code = None;
+    while let Some(msg) = channel.wait().await {
+        match msg {
+            ChannelMsg::Data { data } => out.push(&data, &mut on_chunk),
+            ChannelMsg::ExtendedData { data, .. } => err.push(&data, &mut on_chunk),
+            ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status as i32),
+            ChannelMsg::ExitSignal { error_message, .. } => {
+                err.push(error_message.as_bytes(), &mut on_chunk);
+                code = Some(-1);
+            }
+            ChannelMsg::Failure => return Err(AppError::unavailable("ssh.exec_failed")),
+            ChannelMsg::Close => break,
+            _ => {}
+        }
+    }
+    Ok(ExecOutput {
+        stdout: out.finish(&mut on_chunk),
+        stderr: err.finish(&mut on_chunk),
+        exit_code: code.ok_or_else(|| AppError::unavailable("ssh.disconnected"))?,
+    })
 }

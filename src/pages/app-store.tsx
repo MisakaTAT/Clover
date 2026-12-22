@@ -1,29 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2, PackagePlus, Search, Settings2, Stone } from 'lucide-react'
+import { RefreshCw, Loader2, PackagePlus, Settings2, Stone } from 'lucide-react'
 import { useLocation } from 'wouter'
 import { useApps, useAppStoreSync, useAppStoreSyncIndicator } from '@/features/appstore/api/use-appstore'
-import { useServers } from '@/features/servers/api/use-servers'
+import type { Environment } from '@/features/environments/model/environment-schema'
 import { useAppSettings } from '@/app/settings-store'
 import { Button } from '@/shared/ui/button'
-import { Badge } from '@/shared/ui/badge'
-import { Spinner } from '@/shared/ui/spinner'
-import { ActiveFilterChip } from '@/shared/components/active-filter-chip'
+import { ButtonGroup } from '@/shared/ui/button-group'
+import { PageShell, PageToolbar, PageContent, ToolbarSearch, EmptyState, FilterSelect } from '@/shared/components'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
-import { CommandPaletteButton } from '@/features/command-palette/ui/command-palette-button'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import { TagFilterBar } from '@/features/appstore/ui/tag-filter-bar'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/shared/ui/select'
 import { qk } from '@/shared/api/query-keys'
-import { AppListItem, type AppstoreSyncProgress } from '@/types/app-bindings'
+import type { AppListItem, AppstoreSyncProgress } from '@/types/app-bindings'
 import { APP_PATHS } from '@/shared/lib/app-router'
-import { usePageQuery } from '@/shared/hooks/use-page-query'
-import { useSelectedAppSource } from '@/features/appstore/model/source-selection'
+import { usePageSearch } from '@/shared/hooks/use-page-search'
+import { useStoredPreference } from '@/shared/lib/use-stored-preference'
 import { pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
 import { cn } from '@/shared/lib/utils'
 
-export default function AppStorePage() {
+export default function AppStorePage({ environment }: { environment: Environment }) {
   const { t, i18n } = useTranslation()
   const [, navigate] = useLocation()
   const qc = useQueryClient()
@@ -34,14 +31,14 @@ export default function AppStorePage() {
     () => appSettings.appstore.sources.filter((source) => source.enabled && source.repoUrl.trim()),
     [appSettings.appstore.sources]
   )
-  const [activeSourceId, setSelectedSourceId] = useSelectedAppSource(enabledSources)
-  const activeSource = enabledSources.find((source) => source.id === activeSourceId) ?? null
+  const [selectedSourceId, setSelectedSourceId] = useStoredPreference('clover-appstore-source')
+  const activeSourceId =
+    enabledSources.find((source) => source.id === selectedSourceId)?.id ?? enabledSources[0]?.id ?? ''
   const { data: apps = [], isLoading, isFetching } = useApps(activeSourceId || null)
-  const { data: servers = [] } = useServers()
   const [switchingSource, setSwitchingSource] = useState(false)
-  const { query: search, clearQuery } = usePageQuery(APP_PATHS.store)
+  const [search, setSearch] = usePageSearch()
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set())
-  const [selectedAppKey, setSelectedAppKey] = useState<string | null>(null)
+  const [selectedApp, setSelectedApp] = useState<Pick<AppListItem, 'source_id' | 'key'> | null>(null)
   const [dialogMode, setDialogMode] = useState<'readme' | 'install'>('readme')
 
   const language = i18n.language
@@ -96,134 +93,105 @@ export default function AppStorePage() {
     setSwitchingSource(false)
   }
 
-  if (isLoading || (isFetching && apps.length === 0)) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    )
-  }
-
   const isEmpty = apps.length === 0
-
   return (
-    <div className={`flex h-full flex-col ${!isEmpty ? 'gap-3' : ''}`}>
-      {!isEmpty && (
-        <div className="shrink-0">
-          <div className="flex h-8 items-center justify-between">
-            <div>
-              <h1 className="text-lg font-semibold text-foreground">{t('ui.appStore.title')}</h1>
-            </div>
-            <div className="flex items-center gap-2">
-              <CommandPaletteButton />
-              {enabledSources.length > 0 ? (
-                <Select
-                  value={activeSourceId}
-                  onValueChange={(value) => {
-                    if (!value) return
-                    void handleSourceChange(value)
-                  }}
-                  disabled={sync.isPending || switchingSource}
-                >
-                  <SelectTrigger className="h-8 max-w-56 min-w-40 text-xs">
-                    <span className="truncate">{activeSource?.name ?? t('ui.appStore.selectSource')}</span>
-                  </SelectTrigger>
-                  <SelectContent align="end">
-                    {enabledSources.map((source) => (
-                      <SelectItem key={source.id} value={source.id}>
-                        {source.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
+    <PageShell>
+      <PageToolbar
+        right={
+          <>
+            {enabledSources.length > 0 && (
+              <FilterSelect
+                size="default"
+                className="max-w-56 min-w-40"
+                label={t('ui.appStore.selectSource')}
+                placeholder={t('ui.appStore.selectSource')}
+                value={activeSourceId}
+                onValueChange={handleSourceChange}
+                disabled={sync.isPending || switchingSource}
+                options={enabledSources.map((source) => ({ value: source.id, label: source.name }))}
+              />
+            )}
+            <ButtonGroup aria-label={t('ui.appStore.selectSource')}>
+              {sync.isPending ? (
+                <SyncProgressPopover progress={syncPercent} initialSync={isEmpty} />
+              ) : (
+                !isEmpty && (
+                  <Button
+                    variant="outline"
+                    onClick={() => sync.mutate()}
+                    disabled={switchingSource || enabledSources.length === 0}
+                  >
+                    <RefreshCw />
+                    {t('ui.appStore.sync')}
+                  </Button>
+                )
+              )}
               <Button
-                size="icon-sm"
+                size="icon"
                 variant="outline"
-                onClick={() => navigate(`${APP_PATHS.settings}?section=appstore`)}
+                onClick={() => navigate(`${APP_PATHS.settings}?tab=appstore`)}
                 aria-label={t('ui.appStore.openSettings')}
+                title={t('ui.appStore.openSettings')}
                 disabled={switchingSource}
               >
-                <Settings2 className="size-4" />
+                <Settings2 />
               </Button>
-              {sync.isPending ? <SyncProgressPopover progress={syncPercent} initialSync={isEmpty} /> : null}
-              <Button
-                size="sm"
-                onClick={() => sync.mutate()}
-                disabled={sync.isPending || switchingSource || enabledSources.length === 0}
-              >
-                {sync.isPending ? <Spinner data-icon="inline-start" /> : null}
-                <span>{sync.isPending ? t('ui.appStore.syncing') : t('ui.appStore.sync')}</span>
-              </Button>
-            </div>
-          </div>
-
-          {search ? <ActiveFilterChip query={search} count={filtered.length} onClear={clearQuery} /> : null}
-
-          <TagFilterBar tags={allTags} selected={selectedTags} onToggle={toggleTag} />
-        </div>
-      )}
-
-      {isEmpty ? (
-        <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
-          <div className="max-w-xs text-center">
-            <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-xl bg-primary/10 text-primary [&_svg]:size-7">
-              {sync.isPending ? <Loader2 className="animate-spin" /> : <Stone />}
-            </div>
-            <h2 className="text-sm font-semibold text-foreground">
-              {sync.isPending ? t('ui.appStore.syncingTitle') : t('ui.appStore.notSyncedTitle')}
-            </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              {sync.isPending ? t('ui.appStore.firstSyncHint') : t('ui.appStore.notSyncedBody')}
-            </p>
-            {sync.isPending ? (
-              <SyncProgressBar progress={syncPercent} className="mt-4 text-left" compact />
-            ) : (
-              <div className="mt-5">
-                <Button onClick={() => sync.mutate()} disabled={sync.isPending}>
+            </ButtonGroup>
+          </>
+        }
+      >
+        <ToolbarSearch placeholder={t('ui.pageSearch.templates')} value={search} onChange={setSearch} />
+        <TagFilterBar tags={allTags} selected={selectedTags} onToggle={toggleTag} />
+      </PageToolbar>
+      <PageContent loading={isLoading || (isFetching && isEmpty)}>
+        {isEmpty ? (
+          <EmptyState
+            illustration="templates"
+            title={t(sync.isPending ? 'ui.appStore.syncingTitle' : 'ui.appStore.notSyncedTitle')}
+            description={t(sync.isPending ? 'ui.appStore.firstSyncHint' : 'ui.appStore.notSyncedBody')}
+            action={
+              sync.isPending ? (
+                <SyncProgressBar progress={syncPercent} className="w-64 text-left" compact />
+              ) : (
+                <Button onClick={() => sync.mutate()} disabled={switchingSource || !enabledSources.length}>
                   {t('ui.appStore.syncNow')}
                 </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center">
-          <div className="text-center">
-            <Search className="mx-auto size-8 text-muted-foreground/60" />
-            <p className="mt-2 text-sm text-muted-foreground">{t('ui.appStore.noMatch')}</p>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 overflow-auto pr-1">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+              )
+            }
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState illustration="search" title={t('ui.appStore.noMatch')} />
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
             {filtered.map((app) => (
               <AppCard
-                key={app.key}
+                key={`${app.source_id}:${app.key}`}
                 app={app}
                 onClick={() => {
-                  setSelectedAppKey(app.key)
+                  setSelectedApp(app)
                   setDialogMode('readme')
                 }}
                 onInstall={(e) => {
                   e.stopPropagation()
-                  setSelectedAppKey(app.key)
+                  setSelectedApp(app)
                   setDialogMode('install')
                 }}
               />
             ))}
           </div>
-        </div>
+        )}
+      </PageContent>
+      {selectedApp && (
+        <AppDetailDialog
+          key={JSON.stringify([environment.id, selectedApp.source_id, selectedApp.key])}
+          sourceId={selectedApp.source_id}
+          appKey={selectedApp.key}
+          environment={environment}
+          mode={dialogMode}
+          onClose={() => setSelectedApp(null)}
+        />
       )}
-
-      <AppDetailDialog
-        sourceId={activeSourceId || null}
-        appKey={selectedAppKey}
-        servers={servers}
-        mode={dialogMode}
-        onClose={() => setSelectedAppKey(null)}
-      />
-    </div>
+    </PageShell>
   )
 }
 
@@ -282,12 +250,9 @@ function SyncProgressPopover({
 
   return (
     <Popover>
-      <PopoverTrigger
-        className={cn(
-          'inline-flex items-center gap-2 rounded-md border border-border/70 bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-accent/40'
-        )}
-      >
-        <span className="font-medium tabular-nums">{percent}%</span>
+      <PopoverTrigger data-slot="button" render={<Button variant="outline" aria-label={t('ui.appStore.syncing')} />}>
+        <Loader2 className="animate-spin" />
+        <span className="tabular-nums">{percent}%</span>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="w-72 p-3">
         <div className="space-y-3">
@@ -318,7 +283,7 @@ function AppCard({
   const { t, i18n } = useTranslation()
   return (
     <div
-      className="group cursor-pointer rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/30 hover:bg-accent/30"
+      className="group cursor-pointer rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/30"
       onClick={onClick}
     >
       <div className="flex items-start gap-2.5">
@@ -343,15 +308,6 @@ function AppCard({
           <p className="mt-0.5 line-clamp-1 text-[11px] leading-relaxed text-muted-foreground">
             {pickAppShortDesc(app, i18n.language) || t('ui.appStore.noDescription')}
           </p>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {pickAppTags(app, i18n.language)
-              .slice(0, 3)
-              .map((tag) => (
-                <Badge key={tag} variant="secondary" className="px-1.5 py-0 text-[10px]">
-                  {tag}
-                </Badge>
-              ))}
-          </div>
         </div>
       </div>
     </div>

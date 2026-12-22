@@ -1,137 +1,176 @@
-use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::{net::Ipv6Addr, sync::Arc};
 
-use log::{debug, info, warn};
-use russh::keys::{PrivateKeyWithHashAlg, load_secret_key};
-use russh::{Disconnect, Error as RusshError, client};
-use tokio::runtime::{Builder, Runtime};
+use russh::{
+    Error as RusshError, client,
+    keys::{
+        self, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
+        agent::{AgentIdentity, client::AgentClient},
+        load_secret_key,
+    },
+};
+use tokio::time::timeout;
 
-use crate::config::timeouts::{SSH_CONNECT_TIMEOUT, SSH_KEEPALIVE_INTERVAL, SSH_SOCKET_IO_TIMEOUT};
-use crate::dto::server::{HostKeyPrompt, ServerConfig};
-use crate::error::{AppError, AppResult, HOST_KEY_CHANGED, HOST_KEY_UNKNOWN};
-use crate::ssh::known_hosts;
+use super::{
+    KnownHosts,
+    ssh_config::{SshConfigHost, expand_home, list_ssh_config_hosts},
+};
+use crate::{
+    AppError, AppResult,
+    features::environments::types::{EnvironmentConnection, SshAuthMethod},
+};
 
-#[derive(Debug, Clone)]
-enum HostKeyVerdict {
-    Trusted,
-    Unknown { fingerprint: String },
-    Changed { expected: String, actual: String },
+use crate::config::timeouts::{SSH_CONNECT_TIMEOUT as CONNECT_TIMEOUT, SSH_KEEPALIVE_INTERVAL, SSH_SOCKET_IO_TIMEOUT};
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct JumpHost {
+    pub host: String,
+    pub port: Option<u16>,
+    pub user: Option<String>,
 }
 
-pub(crate) struct SshClientHandler {
+fn invalid_jump() -> AppError {
+    AppError::validation("ssh.proxy_jump_invalid")
+}
+
+pub fn parse_proxy_jump(spec: &str) -> AppResult<Vec<JumpHost>> {
+    spec.split(',')
+        .map(|raw| {
+            let raw = raw.trim();
+            if raw.is_empty() || raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err(invalid_jump());
+            }
+            let (user, target) = match raw.split_once('@') {
+                Some((user, target)) if !user.is_empty() && !user.contains([':', '/', '[', ']']) => {
+                    (Some(user.to_owned()), target)
+                }
+                Some(_) => return Err(invalid_jump()),
+                None => (None, raw),
+            };
+            let (host, port) = if let Some(ip) = target.strip_prefix('[') {
+                let (ip, rest) = ip.split_once(']').ok_or_else(invalid_jump)?;
+                ip.parse::<Ipv6Addr>().map_err(|_| invalid_jump())?;
+                (
+                    ip,
+                    if rest.is_empty() {
+                        None
+                    } else {
+                        Some(rest.strip_prefix(':').ok_or_else(invalid_jump)?)
+                    },
+                )
+            } else {
+                let (host, port) = target.split_once(':').map_or((target, None), |(h, p)| (h, Some(p)));
+                if host.is_empty()
+                    || host.starts_with('-')
+                    || !host
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                {
+                    return Err(invalid_jump());
+                }
+                (host, port)
+            };
+            let port = port
+                .map(|s| {
+                    s.parse::<u16>()
+                        .ok()
+                        .filter(|p| *p > 0 && !s.starts_with('+'))
+                        .ok_or_else(invalid_jump)
+                })
+                .transpose()?;
+            Ok(JumpHost {
+                host: host.into(),
+                port,
+                user,
+            })
+        })
+        .collect()
+}
+
+struct Target {
     host: String,
     port: u16,
-    verdict: Arc<Mutex<Option<HostKeyVerdict>>>,
+    user: String,
+    auth: SshAuthMethod,
 }
 
-fn fingerprint_of(key: &russh::keys::ssh_key::PublicKey) -> String {
-    key.fingerprint(russh::keys::ssh_key::HashAlg::Sha256).to_string()
-}
-
-impl client::Handler for SshClientHandler {
-    type Error = russh::Error;
-
-    async fn check_server_key(
-        &mut self,
-        server_public_key: &russh::keys::ssh_key::PublicKey,
-    ) -> Result<bool, Self::Error> {
-        let fingerprint = fingerprint_of(server_public_key);
-        let known = known_hosts::lookup(&self.host, self.port);
-        let verdict = match known.clone() {
-            Some(expected) if expected == fingerprint => HostKeyVerdict::Trusted,
-            Some(expected) => HostKeyVerdict::Changed {
-                expected,
-                actual: fingerprint.clone(),
+impl JumpHost {
+    fn resolve(self, configs: &[SshConfigHost], user: &str, auth: &SshAuthMethod) -> Target {
+        let config = configs.iter().find(|c| c.alias.eq_ignore_ascii_case(&self.host));
+        let identity = config.and_then(|c| c.identity_file.as_ref());
+        let auth = match identity {
+            Some(path) => SshAuthMethod::KeyFile {
+                key_path: path.clone(),
+                passphrase: match auth {
+                    SshAuthMethod::KeyFile { key_path, passphrase } if expand_home(key_path) == *path => {
+                        passphrase.clone()
+                    }
+                    _ => None,
+                },
             },
-            None => HostKeyVerdict::Unknown {
-                fingerprint: fingerprint.clone(),
-            },
+            None => auth.clone(),
         };
-        let trusted = matches!(verdict, HostKeyVerdict::Trusted);
-
-        if !trusted {
-            warn!(
-                target: "shipyardx_lib::ssh::client",
-                "host key verification failed; host={} port={} fingerprint={} known={:?}",
-                self.host,
-                self.port,
-                fingerprint,
-                known
-            );
-            known_hosts::set_pending(HostKeyPrompt {
-                host: self.host.clone(),
-                port: self.port,
-                fingerprint,
-                known_fingerprint: known,
-            });
+        Target {
+            host: config.and_then(|c| c.hostname.clone()).unwrap_or(self.host),
+            port: self.port.or_else(|| config.and_then(|c| c.port)).unwrap_or(22),
+            user: self
+                .user
+                .or_else(|| config.and_then(|c| c.user.clone()))
+                .unwrap_or_else(|| user.into()),
+            auth,
         }
-
-        if let Ok(mut slot) = self.verdict.lock() {
-            *slot = Some(verdict);
-        }
-        Ok(trusted)
     }
 }
 
-fn host_key_error(config: &ServerConfig, verdict: HostKeyVerdict) -> Option<AppError> {
-    match verdict {
-        HostKeyVerdict::Trusted => None,
-        HostKeyVerdict::Unknown { fingerprint } => Some(
-            AppError::auth(HOST_KEY_UNKNOWN)
-                .param("host", &config.host)
-                .param("port", config.port)
-                .with_detail(fingerprint),
-        ),
-        HostKeyVerdict::Changed { expected, actual } => Some(
-            AppError::auth(HOST_KEY_CHANGED)
-                .param("host", &config.host)
-                .param("port", config.port)
-                .with_detail(format!("known: {expected}; current: {actual}")),
-        ),
+#[derive(Debug)]
+pub(super) enum HandshakeError {
+    Protocol(RusshError),
+    Verification(AppError),
+    Probed(String),
+}
+
+impl From<RusshError> for HandshakeError {
+    fn from(error: RusshError) -> Self {
+        Self::Protocol(error)
     }
 }
 
-fn expand_key_path(raw: &str) -> String {
-    if let Some(rest) = raw.strip_prefix("~/") {
-        format!("{}/{}", std::env::var("HOME").unwrap_or_default(), rest)
-    } else {
-        raw.to_string()
+pub(super) struct Handler {
+    host: String,
+    port: u16,
+    known_hosts: Option<Arc<KnownHosts>>,
+}
+
+impl client::Handler for Handler {
+    type Error = HandshakeError;
+
+    async fn check_server_key(&mut self, key: &PublicKey) -> Result<bool, Self::Error> {
+        let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+        let Some(hosts) = &self.known_hosts else {
+            // A probe ends here, before user authentication or any change to trust.
+            return Err(HandshakeError::Probed(fingerprint));
+        };
+        hosts
+            .verify(&self.host, self.port, &fingerprint)
+            .await
+            .map_err(HandshakeError::Verification)?;
+        Ok(true)
     }
 }
 
-fn ssh_runtime() -> AppResult<&'static Runtime> {
-    static RUNTIME: OnceLock<AppResult<Runtime>> = OnceLock::new();
-    let runtime = RUNTIME.get_or_init(|| {
-        debug!(target: "shipyardx_lib::ssh::client", "initializing dedicated ssh runtime");
-        Builder::new_multi_thread()
-            .enable_all()
-            .thread_name("shipyardx-russh")
-            .build()
-            .map_err(|e| AppError::internal("ssh.runtime_init_failed").with_source(e))
-    });
+pub(super) type Handle = client::Handle<Handler>;
 
-    match runtime {
-        Ok(runtime) => Ok(runtime),
-        Err(error) => Err(error.clone()),
-    }
-}
-
-pub fn spawn_on_runtime<F>(future: F) -> AppResult<tokio::task::JoinHandle<F::Output>>
-where
-    F: std::future::Future + Send + 'static,
-    F::Output: Send + 'static,
-{
-    Ok(ssh_runtime()?.handle().spawn(future))
+fn connect_timeout(host: &str, port: u16) -> AppError {
+    AppError::timeout("ssh.connect_timeout")
+        .param("host", host)
+        .param("port", port)
+        .retryable(true)
 }
 
 fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
     use std::io::ErrorKind;
 
     match error {
-        RusshError::ConnectionTimeout => AppError::timeout("ssh.connect_timeout")
-            .param("host", host)
-            .param("port", port)
-            .retryable(true),
+        RusshError::ConnectionTimeout => connect_timeout(host, port),
         RusshError::KeepaliveTimeout | RusshError::InactivityTimeout => {
             AppError::timeout("ssh.connection_lost").retryable(true)
         }
@@ -160,10 +199,7 @@ fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
         RusshError::IO(io_error) => {
             let base = match io_error.kind() {
                 ErrorKind::ConnectionRefused => AppError::unavailable("ssh.connection_refused"),
-                ErrorKind::TimedOut => AppError::timeout("ssh.connect_timeout")
-                    .param("host", host)
-                    .param("port", port)
-                    .retryable(true),
+                ErrorKind::TimedOut => connect_timeout(host, port),
                 ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::NotConnected => {
                     AppError::unavailable("ssh.connection_interrupted").retryable(true)
                 }
@@ -178,145 +214,319 @@ fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
     }
 }
 
-pub async fn connect(config: &ServerConfig) -> AppResult<client::Handle<SshClientHandler>> {
-    info!(target: "shipyardx_lib::ssh::client", "opening ssh connection; server_id={} host={} port={} auth_type={}", config.id, config.host, config.port, config.auth_type);
-    let client_config = Arc::new(client::Config {
+pub async fn probe_host_key(host: &str, port: u16) -> AppResult<String> {
+    let handler = Handler {
+        host: host.into(),
+        port,
+        known_hosts: None,
+    };
+    match timeout(CONNECT_TIMEOUT, client::connect(Arc::default(), (host, port), handler)).await {
+        Err(_) => Err(connect_timeout(host, port)),
+        Ok(Err(HandshakeError::Probed(fingerprint))) => Ok(fingerprint),
+        Ok(Err(HandshakeError::Protocol(e))) => Err(map_ssh_connect_error(host, port, e)),
+        _ => Err(AppError::internal("ssh.host_key_probe_failed")),
+    }
+}
+
+async fn load_key(path: &str, passphrase: Option<String>) -> AppResult<PrivateKey> {
+    let key_path = expand_home(path);
+    tokio::task::spawn_blocking(move || {
+        load_secret_key(&key_path, passphrase.as_deref()).map_err(|error| {
+            match error {
+                keys::Error::IO(_) => AppError::validation("ssh.key_not_found").param("path", key_path),
+                keys::Error::KeyIsEncrypted => AppError::auth("ssh.passphrase_required"),
+                _ if passphrase.is_some() => AppError::auth("ssh.key_decryption_failed"),
+                _ => AppError::validation("ssh.key_read_failed"),
+            }
+            .with_source(error)
+        })
+    })
+    .await?
+}
+
+async fn rsa_hash(handle: &Handle, key: &PublicKey) -> AppResult<Option<HashAlg>> {
+    if !key.algorithm().is_rsa() {
+        return Ok(None);
+    }
+    handle
+        .best_supported_rsa_hash()
+        .await
+        .map(Option::flatten)
+        .map_err(|e| AppError::internal("ssh.rsa_probe_failed").with_source(e))
+}
+
+async fn agent_auth(handle: &mut Handle, user: &str) -> AppResult<bool> {
+    #[cfg(unix)]
+    let agent = AgentClient::connect_env().await;
+    #[cfg(windows)]
+    let agent = AgentClient::connect_named_pipe(
+        std::env::var_os("SSH_AUTH_SOCK").unwrap_or_else(|| r"\\.\pipe\openssh-ssh-agent".into()),
+    )
+    .await;
+    let mut agent = agent.map_err(|e| AppError::unavailable("ssh.agent_unavailable").with_source(e))?;
+    authenticate_identities(handle, user, &mut agent).await
+}
+
+async fn authenticate_identities(
+    handle: &mut Handle,
+    user: &str,
+    agent: &mut AgentClient<impl keys::agent::client::AgentStream + Unpin + Send>,
+) -> AppResult<bool> {
+    let identities = agent
+        .request_identities()
+        .await
+        .map_err(|e| AppError::unavailable("ssh.agent_unavailable").with_source(e))?;
+    for identity in identities {
+        let hash = rsa_hash(handle, &identity.public_key()).await?;
+        let result = match identity {
+            AgentIdentity::PublicKey { key, .. } => handle.authenticate_publickey_with(user, key, hash, agent).await,
+            AgentIdentity::Certificate { certificate, .. } => {
+                handle
+                    .authenticate_certificate_with(user, certificate, hash, agent)
+                    .await
+            }
+        }
+        .map_err(|e| AppError::auth("ssh.public_key_auth_failed").with_source(e))?;
+        if result.success() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+async fn authenticate(handle: &mut Handle, user: &str, auth: SshAuthMethod) -> AppResult<()> {
+    let success = match auth {
+        SshAuthMethod::Password { password } => handle
+            .authenticate_password(user, password.unwrap_or_default())
+            .await
+            .map_err(|e| AppError::auth("ssh.password_auth_failed").with_source(e))?
+            .success(),
+        SshAuthMethod::KeyFile { key_path, passphrase } => {
+            let key = load_key(&key_path, passphrase).await?;
+            let hash = rsa_hash(handle, key.public_key()).await?;
+            handle
+                .authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
+                .await
+                .map_err(|e| AppError::auth("ssh.public_key_auth_failed").with_source(e))?
+                .success()
+        }
+        SshAuthMethod::Agent => agent_auth(handle, user).await?,
+    };
+    if !success {
+        return Err(AppError::auth("ssh.auth_incomplete"));
+    }
+    Ok(())
+}
+
+async fn connect_hop(target: Target, outer: Option<&Handle>, hosts: Arc<KnownHosts>) -> AppResult<Handle> {
+    let Target { host, port, user, auth } = target;
+    let config = Arc::new(client::Config {
         inactivity_timeout: Some(SSH_SOCKET_IO_TIMEOUT),
         keepalive_interval: Some(SSH_KEEPALIVE_INTERVAL),
         keepalive_max: 4,
         ..Default::default()
     });
-
-    let verdict: Arc<Mutex<Option<HostKeyVerdict>>> = Arc::new(Mutex::new(None));
-    let handler = SshClientHandler {
-        host: config.host.clone(),
-        port: config.port,
-        verdict: Arc::clone(&verdict),
+    let handler = Handler {
+        host: host.clone(),
+        port,
+        known_hosts: Some(hosts),
     };
-
-    let mut handle = tokio::time::timeout(
-        SSH_CONNECT_TIMEOUT,
-        client::connect(client_config, (config.host.as_str(), config.port), handler),
-    )
-    .await
-    .map_err(|_| {
-        AppError::timeout("ssh.connect_timeout")
-            .param("host", &config.host)
-            .param("port", config.port)
-            .retryable(true)
-    })?
-    .map_err(|e| {
-        verdict
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.take())
-            .and_then(|verdict| host_key_error(config, verdict))
-            .unwrap_or_else(|| map_ssh_connect_error(&config.host, config.port, e))
-    })?;
-
-    let auth = match config.auth_type.as_str() {
-        "password" => {
-            debug!(target: "shipyardx_lib::ssh::client", "authenticating over ssh with password; server_id={} username={}", config.id, config.username);
-            let password = config.password.as_deref().unwrap_or("");
-            handle
-                .authenticate_password(config.username.clone(), password.to_string())
+    let handshake = async {
+        let mut handle = if let Some(outer) = outer {
+            let channel = outer
+                .channel_open_direct_tcpip(&host, u32::from(port), "127.0.0.1", 0)
                 .await
-                .map_err(|e| AppError::auth("ssh.password_auth_failed").with_detail(e.to_string()))?
+                .map_err(|e| AppError::unavailable("ssh.channel_open_failed").with_source(e))?;
+            client::connect_stream(config, channel.into_stream(), handler).await
+        } else {
+            client::connect(config, (host.as_str(), port), handler).await
         }
-        "key" => {
-            let raw = config.key_path.as_deref().unwrap_or("~/.ssh/id_rsa");
-            let expanded = expand_key_path(raw);
-            debug!(target: "shipyardx_lib::ssh::client", "authenticating over ssh with key; server_id={} username={} key_path={}", config.id, config.username, expanded);
-            let key_path = Path::new(&expanded);
-            if !key_path.is_file() {
-                return Err(AppError::validation("ssh.key_not_found").param("path", expanded));
+        .map_err(|err| match err {
+            HandshakeError::Verification(e) => e,
+            HandshakeError::Protocol(e) => map_ssh_connect_error(&host, port, e),
+            HandshakeError::Probed(_) => AppError::auth("ssh.host_key_verification_failed"),
+        })?;
+        authenticate(&mut handle, &user, auth).await?;
+        Ok(handle)
+    };
+    timeout(CONNECT_TIMEOUT, handshake)
+        .await
+        .map_err(|_| connect_timeout(&host, port))?
+}
+
+pub(super) async fn connect(connection: &EnvironmentConnection, hosts: Arc<KnownHosts>) -> AppResult<Handle> {
+    let EnvironmentConnection::Ssh {
+        host,
+        port,
+        username,
+        auth,
+        proxy_jump,
+        ..
+    } = connection
+    else {
+        return Err(AppError::validation("environment.invalid_config"));
+    };
+    let mut outer = None;
+    if let Some(spec) = proxy_jump.as_deref().filter(|s| !s.trim().is_empty()) {
+        let jumps = parse_proxy_jump(spec)?;
+        let configs = list_ssh_config_hosts().await?;
+        for jump in jumps {
+            let target = jump.resolve(&configs, username, auth);
+            // Each ChannelStream retains the sender of its parent session.
+            outer = Some(connect_hop(target, outer.as_ref(), hosts.clone()).await?);
+        }
+    }
+    let target = Target {
+        host: host.clone(),
+        port: *port,
+        user: username.clone(),
+        auth: auth.clone(),
+    };
+    connect_hop(target, outer.as_ref(), hosts).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jumps_use_explicit_then_alias_then_environment_defaults() {
+        let auth = SshAuthMethod::Agent;
+        let single = parse_proxy_jump("jump")
+            .unwrap()
+            .pop()
+            .unwrap()
+            .resolve(&[], "alice", &auth);
+        assert_eq!(
+            (single.host.as_str(), single.port, single.user.as_str()),
+            ("jump", 22, "alice")
+        );
+        let configs = crate::ssh::ssh_config::parse_ssh_config(
+            "Host gw\nHostName example.com\nUser bob\nPort 2200\nIdentityFile /keys/bob",
+        );
+        let mut jumps = parse_proxy_jump("gw, root@gw:23,joe@[::1]:2222,[2001:db8::1]")
+            .unwrap()
+            .into_iter();
+        let alias = jumps.next().unwrap().resolve(&configs, "alice", &auth);
+        assert_eq!(
+            (alias.host.as_str(), alias.port, alias.user.as_str()),
+            ("example.com", 2200, "bob")
+        );
+        assert!(matches!(alias.auth,SshAuthMethod::KeyFile{key_path,..} if key_path=="/keys/bob"));
+        let explicit = jumps.next().unwrap().resolve(&configs, "alice", &auth);
+        assert_eq!((explicit.port, explicit.user.as_str()), (23, "root"));
+        let ip = jumps.next().unwrap();
+        assert_eq!(
+            ip,
+            JumpHost {
+                host: "::1".into(),
+                user: Some("joe".into()),
+                port: Some(2222)
             }
-
-            let key = load_secret_key(key_path, None)
-                .map_err(|e| AppError::validation("ssh.key_read_failed").with_detail(e.to_string()))?;
-            let rsa_hash = handle
-                .best_supported_rsa_hash()
-                .await
-                .map_err(|e| AppError::internal("ssh.rsa_probe_failed").with_detail(e.to_string()))?
-                .flatten();
-
-            handle
-                .authenticate_publickey(
-                    config.username.clone(),
-                    PrivateKeyWithHashAlg::new(Arc::new(key), rsa_hash),
-                )
-                .await
-                .map_err(|e| AppError::auth("ssh.public_key_auth_failed").with_detail(e.to_string()))?
-        }
-        other => {
-            warn!(target: "shipyardx_lib::ssh::client", "unsupported ssh auth type; server_id={} auth_type={}", config.id, other);
-            return Err(AppError::validation("ssh.auth_type_invalid").param("authType", other));
-        }
-    };
-
-    if !auth.success() {
-        warn!(target: "shipyardx_lib::ssh::client", "ssh authentication incomplete; server_id={} username={}", config.id, config.username);
-        return Err(AppError::auth("ssh.auth_incomplete"));
+        );
+        assert_eq!(jumps.next().unwrap().host, "2001:db8::1");
+        assert!(jumps.next().is_none());
     }
 
-    info!(target: "shipyardx_lib::ssh::client", "ssh connection authenticated; server_id={} username={}", config.id, config.username);
-    Ok(handle)
-}
-
-struct HostKeyProbeHandler {
-    fingerprint: Arc<Mutex<Option<String>>>,
-}
-
-impl client::Handler for HostKeyProbeHandler {
-    type Error = russh::Error;
-
-    async fn check_server_key(
-        &mut self,
-        server_public_key: &russh::keys::ssh_key::PublicKey,
-    ) -> Result<bool, Self::Error> {
-        if let Ok(mut slot) = self.fingerprint.lock() {
-            *slot = Some(fingerprint_of(server_public_key));
+    #[test]
+    fn rejects_malformed_jumps() {
+        for spec in [
+            "",
+            "abc,",
+            "a,,b",
+            "@jump",
+            "u@",
+            "a@b@c",
+            "host:",
+            "host:0",
+            "host:+1",
+            "h:65536",
+            "h:p",
+            "a b",
+            "[bad]",
+            "[::1]x",
+            "[::1",
+            "::1",
+            "[::]:0",
+            "ssh://host",
+            ":22",
+        ] {
+            assert_eq!(
+                parse_proxy_jump(spec).unwrap_err().code,
+                "ssh.proxy_jump_invalid",
+                "{spec}"
+            );
         }
-        Ok(true)
     }
-}
 
-/// 读取服务器当前指纹：只做密钥交换就断开，不认证、不比对、不写入信任记录
-pub async fn probe_host_key(host: &str, port: u16) -> AppResult<String> {
-    info!(target: "shipyardx_lib::ssh::client", "probing host key; host={} port={}", host, port);
-    let client_config = Arc::new(client::Config {
-        inactivity_timeout: Some(SSH_SOCKET_IO_TIMEOUT),
-        ..Default::default()
-    });
+    #[tokio::test]
+    async fn agent_tries_another_identity_after_rejection() -> AppResult<()> {
+        use russh::server::{self, Auth};
+        struct AcceptSecond(Option<PublicKey>);
+        impl server::Handler for AcceptSecond {
+            type Error = russh::Error;
 
-    let fingerprint: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-    let handler = HostKeyProbeHandler {
-        fingerprint: Arc::clone(&fingerprint),
-    };
+            async fn auth_publickey(&mut self, _: &str, key: &PublicKey) -> Result<Auth, Self::Error> {
+                if self.0.as_ref().is_some_and(|first| first != key) {
+                    return Ok(Auth::Accept);
+                }
+                self.0 = Some(key.clone());
+                Ok(Auth::reject())
+            }
+        }
 
-    let mut handle = tokio::time::timeout(
-        SSH_CONNECT_TIMEOUT,
-        client::connect(client_config, (host, port), handler),
-    )
-    .await
-    .map_err(|_| {
-        AppError::timeout("ssh.connect_timeout")
-            .param("host", host)
-            .param("port", port)
-            .retryable(true)
-    })?
-    .map_err(|e| map_ssh_connect_error(host, port, e))?;
+        let generate = || PrivateKey::random(&mut rand::rng(), keys::Algorithm::Ed25519).unwrap();
+        let (socket, peer) = tokio::io::duplex(8192);
+        let sockets = futures_util::stream::iter([Ok(peer)]);
+        tokio::spawn(keys::agent::server::serve(sockets, ()));
+        let mut agent = AgentClient::connect(socket);
+        for _ in 0..2 {
+            agent.add_identity(&generate(), &[]).await.unwrap();
+        }
+        let key = generate();
+        let dir = tempfile::tempdir()?;
+        let hosts = KnownHosts::new(crate::db::init_pool(dir.path()).await?, crate::state::AppEvents::mock());
+        hosts
+            .trust("test", 22, &key.public_key().fingerprint(HashAlg::Sha256).to_string())
+            .await?;
+        let config = Arc::new(server::Config {
+            keys: vec![key],
+            auth_rejection_time: std::time::Duration::ZERO,
+            ..Default::default()
+        });
+        let (socket, peer) = tokio::io::duplex(8192);
+        tokio::spawn(async move {
+            let session = server::run_stream(config, peer, AcceptSecond(None)).await.unwrap();
+            let _ = session.await;
+        });
+        let handler = Handler {
+            host: "test".into(),
+            port: 22,
+            known_hosts: Some(Arc::new(hosts)),
+        };
+        let mut handle = client::connect_stream(Arc::default(), socket, handler).await.unwrap();
+        assert!(authenticate_identities(&mut handle, "user", &mut agent).await?);
+        Ok(())
+    }
 
-    disconnect(&mut handle).await;
-
-    fingerprint
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-        .ok_or_else(|| AppError::internal("ssh.host_key_probe_failed"))
-}
-
-pub async fn disconnect<H: client::Handler>(handle: &mut client::Handle<H>) {
-    debug!(target: "shipyardx_lib::ssh::client", "closing ssh connection");
-    let _ = handle.disconnect(Disconnect::ByApplication, "", "").await;
+    #[tokio::test]
+    async fn encrypted_openssh_private_key() {
+        let key = PrivateKey::random(&mut rand::rng(), keys::Algorithm::Ed25519).unwrap();
+        let encrypted = key.encrypt(&mut rand::rng(), "correct").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("identity");
+        encrypted
+            .write_openssh_file(&path, keys::ssh_key::LineEnding::LF)
+            .unwrap();
+        let path = path.to_str().unwrap();
+        assert_eq!(
+            load_key(path, Some("correct".into())).await.unwrap().public_key(),
+            key.public_key()
+        );
+        assert_eq!(load_key(path, None).await.unwrap_err().code, "ssh.passphrase_required");
+        assert_eq!(
+            load_key(path, Some("wrong".into())).await.unwrap_err().code,
+            "ssh.key_decryption_failed"
+        );
+    }
 }

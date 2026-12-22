@@ -1,0 +1,41 @@
+import type { ReactNode } from 'react'
+import { ChevronDown, Terminal } from 'lucide-react'
+import { cn } from '@/shared/lib/utils'
+
+interface OutputDetailsProps {
+  label: string
+  output: string
+  failed: boolean
+  action?: ReactNode
+}
+
+export function OutputDetails({ label, output, failed, action }: OutputDetailsProps) {
+  return (
+    <details
+      className={cn(
+        'group mt-2.5 rounded-md text-xs',
+        failed ? 'bg-destructive/5 text-red-700 dark:text-red-400' : 'bg-surface-subtle/60 text-muted-foreground'
+      )}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2.5 py-1.5 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <Terminal aria-hidden className="size-3.5 shrink-0" />
+        <span className="shrink-0 font-medium">{label}</span>
+        <span aria-hidden className="truncate border-l border-current/25 pl-2.5 font-mono group-open:hidden">
+          {output}
+        </span>
+        <ChevronDown aria-hidden className="ml-auto size-3.5 shrink-0 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="flex items-start gap-2 border-t border-current/10 px-2.5 py-2">
+        <pre
+          className={cn(
+            'max-h-40 min-w-0 flex-1 overflow-auto font-mono leading-5 wrap-anywhere whitespace-pre-wrap select-text',
+            !failed && 'text-foreground'
+          )}
+        >
+          {output}
+        </pre>
+        {action}
+      </div>
+    </details>
+  )
+}

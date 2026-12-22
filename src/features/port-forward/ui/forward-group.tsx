@@ -1,0 +1,347 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import {
+  ChevronRight,
+  Copy,
+  CopyPlus,
+  Ellipsis,
+  ExternalLink,
+  Loader2,
+  Pencil,
+  Play,
+  RotateCw,
+  Square,
+  Trash2,
+} from 'lucide-react'
+import type { ForwardAction, ForwardSpeed, PortForward, PortForwardError } from '@/types/app-bindings'
+import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/shared/ui/dropdown-menu'
+import { toast } from '@/shared/components'
+import { OutputDetails } from '@/shared/components/output-details'
+import { cn } from '@/shared/lib/utils'
+import { resolveAppError, toastAppError } from '@/shared/lib/errors'
+import { formatNowTime } from '@/shared/lib/datetime'
+import {
+  duplicateDraft,
+  type ForwardDraft,
+  actionLabels,
+  endpoint,
+  localAddress,
+  statusLabels,
+  webUrl,
+  type groupForwards,
+} from '@/features/port-forward/model/forward-state'
+import { ForwardPath } from '@/features/port-forward/ui/forward-path'
+import { Rates } from '@/features/port-forward/ui/forward-traffic'
+
+const icons = { start: Play, stop: Square, restart: RotateCw, delete: Trash2 }
+const colors = {
+  listening: 'bg-emerald-500',
+  stopped: 'bg-muted-foreground/60',
+  starting: 'bg-sky-500 animate-pulse',
+  reconnecting: 'bg-amber-500 animate-pulse',
+  transfer_failed: 'bg-amber-500',
+  failed: 'bg-destructive',
+}
+
+interface Actions {
+  busy: boolean
+  run: (action: ForwardAction, rules: PortForward[]) => void
+}
+interface Controls extends Actions {
+  edit: (draft: ForwardDraft) => void
+  selected: Set<string>
+  toggle: (rules: PortForward[], checked: boolean) => void
+}
+
+export function BulkActions({ rules, busy, run, menu = false }: Actions & { rules: PortForward[]; menu?: boolean }) {
+  const { t } = useTranslation()
+  return (Object.keys(icons) as ForwardAction[]).map((action) => {
+    const Icon = icons[action]
+    const disabled =
+      busy ||
+      !rules.some(
+        (r) =>
+          action === 'delete' ||
+          (action === 'stop'
+            ? r.bound_port || r.status === 'starting'
+            : r.status !== 'starting' && (action === 'start' ? !r.bound_port : !!r.bound_port))
+      )
+    const label = t(actionLabels[action])
+    return menu ? (
+      <DropdownMenuItem
+        key={action}
+        disabled={disabled}
+        variant={action === 'delete' ? 'destructive' : 'default'}
+        onClick={() => run(action, rules)}
+      >
+        <Icon />
+        {label}
+      </DropdownMenuItem>
+    ) : (
+      <Button
+        key={action}
+        variant="ghost"
+        size="sm"
+        disabled={disabled}
+        aria-label={label}
+        title={label}
+        className={action === 'delete' ? 'text-destructive' : ''}
+        onClick={() => run(action, rules)}
+      >
+        <Icon />
+        <span className="hidden @xl:inline">{label}</span>
+      </Button>
+    )
+  })
+}
+
+function More({ label, disabled }: { label: string; disabled: boolean }) {
+  return (
+    <DropdownMenuTrigger
+      disabled={disabled}
+      render={<Button variant="ghost" size="icon-sm" title={label} aria-label={label} />}
+    >
+      <Ellipsis />
+    </DropdownMenuTrigger>
+  )
+}
+
+export function ForwardGroup({
+  group,
+  speeds,
+  controls,
+}: {
+  group: ReturnType<typeof groupForwards>[number]
+  speeds: Map<string, ForwardSpeed>
+  controls: Controls
+}) {
+  const { t } = useTranslation()
+  const { environment: env, rules, id } = group
+  const { selected, toggle, busy, run } = controls
+  const [collapsed, setCollapsed] = useState(false)
+  const count = rules.filter((r) => selected.has(r.id)).length
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card">
+      <div className="flex h-11 items-center gap-3 bg-muted/40 px-3">
+        <Checkbox
+          aria-label={t('ui.portForward.selectGroup', { name: env?.name ?? id })}
+          disabled={busy || collapsed}
+          checked={count === rules.length}
+          indeterminate={count > 0 && count < rules.length}
+          onCheckedChange={(checked) => toggle(rules, checked)}
+        />
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium"
+          aria-expanded={!collapsed}
+          onClick={() => {
+            if (!collapsed) toggle(rules, false)
+            setCollapsed(!collapsed)
+          }}
+        >
+          <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground', !collapsed && 'rotate-90')} />
+          <span className="truncate">{env?.name ?? id}</span>
+        </button>
+        <DropdownMenu>
+          <More label={t('ui.portForward.groupActions')} disabled={busy || collapsed} />
+          <DropdownMenuContent align="end" className="w-44">
+            <BulkActions rules={rules} menu busy={busy} run={run} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {!collapsed &&
+        rules.map((rule) => <ForwardRow key={rule.id} rule={rule} speed={speeds.get(rule.id)} controls={controls} />)}
+    </section>
+  )
+}
+
+function formatForwardError({ error, at_ms }: PortForwardError) {
+  const { message, detail } = resolveAppError(error)
+  const summary = `${formatNowTime(at_ms)} · ${message}`
+  return detail && detail !== message ? `${summary}\n${detail}` : summary
+}
+
+function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: ForwardSpeed; controls: Controls }) {
+  const { t } = useTranslation()
+  const { busy, run, edit, toggle, selected } = controls
+  const [open, setOpen] = useState(false)
+  const address = localAddress(r)
+  const url = webUrl(r)
+  const openInBrowser = url ? () => void openUrl(url).catch((e) => toastAppError(e)) : undefined
+  const name = r.container_name || r.container_id.slice(0, 12)
+  const port = r.bound_port ?? r.local_port
+  const local = port ? endpoint(r.bind_address, port) : t('ui.portForward.auto')
+  const method = r.target?.published
+    ? t('ui.portForward.published')
+    : r.target?.host === '127.0.0.1'
+      ? t('ui.portForward.hostNetwork')
+      : t('ui.portForward.containerIp')
+  const active = !!r.bound_port
+  const starting = r.status === 'starting'
+  const retry = r.status === 'failed' || r.status === 'transfer_failed' || r.status === 'reconnecting'
+  const primary = retry && active ? 'restart' : active || starting ? 'stop' : 'start'
+  const Icon = retry ? RotateCw : icons[primary]
+  const action = t(retry ? 'ui.common.retry' : actionLabels[primary])
+  const error = r.last_error
+  const rates = <Rates tx={speed?.tx ?? 0} rx={speed?.rx ?? 0} />
+  const checked = selected.has(r.id)
+  const copy = async () => {
+    if (!address) return
+    try {
+      await navigator.clipboard.writeText(address)
+      toast.success(t('ui.portForward.copied', { address }))
+    } catch (e) {
+      toastAppError(e)
+    }
+  }
+  return (
+    <div className={cn('border-t px-3 py-2 hover:bg-muted/20', checked && 'bg-primary/5')}>
+      <div className="relative flex min-h-8 items-center gap-3 @max-md:items-start">
+        <Checkbox
+          className="@max-md:mt-0.5"
+          checked={checked}
+          disabled={busy}
+          aria-label={t('ui.portForward.selectRule', { name, port: r.container_port })}
+          onCheckedChange={(v) => toggle([r], v)}
+        />
+        <div className="relative grid min-w-0 flex-1 items-center gap-x-3 gap-y-1 @xl:grid-cols-[minmax(0,1fr)_8rem] @4xl:grid-cols-[minmax(0,1fr)_9rem]">
+          <span className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="shrink-0 cursor-pointer after:absolute after:inset-0"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <ChevronRight className={cn('size-3.5 text-muted-foreground', open && 'rotate-90')} />
+              <span className="sr-only">
+                {name}:{r.container_port}
+              </span>
+            </button>
+            <ForwardPath local={local} name={name} port={r.container_port} onOpen={openInBrowser} />
+          </span>
+          <span className="flex items-center gap-1.5 pl-5 text-xs whitespace-nowrap @max-md:h-7 @xl:pl-0">
+            {starting ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <span className={cn('size-1.5 rounded-full', colors[r.status])} />
+            )}
+            {t(statusLabels[r.status])}
+          </span>
+        </div>
+        <div className="hidden w-46 shrink-0 justify-end text-muted-foreground @4xl:flex">{active ? rates : '—'}</div>
+        <div className="flex shrink-0 gap-0.5 @max-md:absolute @max-md:right-0 @max-md:bottom-0">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy}
+            aria-label={action}
+            title={action}
+            onClick={() => run(primary, [r])}
+          >
+            <Icon className={cn(!active && !retry && 'text-emerald-600 dark:text-emerald-400')} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={!address}
+            aria-label={t('ui.portForward.copyAddress')}
+            title={t('ui.portForward.copyAddress')}
+            onClick={() => void copy()}
+          >
+            <Copy />
+          </Button>
+          <DropdownMenu>
+            <More label={t('ui.common.moreActions')} disabled={busy} />
+            <DropdownMenuContent className="w-48" align="end">
+              <DropdownMenuItem disabled={starting} onClick={() => edit(r)}>
+                <Pencil />
+                {t('ui.common.edit')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => edit(duplicateDraft(r))}>
+                <CopyPlus />
+                {t('ui.portForward.clone')}
+              </DropdownMenuItem>
+              {active && !starting && (
+                <DropdownMenuItem onClick={() => run(retry ? 'stop' : 'restart', [r])}>
+                  {retry ? <Square /> : <RotateCw />}
+                  {t(retry ? 'ui.portForward.stop' : 'ui.portForward.restart')}
+                </DropdownMenuItem>
+              )}
+              {openInBrowser && (
+                <DropdownMenuItem onClick={openInBrowser}>
+                  <ExternalLink />
+                  {t('ui.portForward.openWeb')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => run('delete', [r])}>
+                <Trash2 />
+                {t('ui.common.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+      {error && (
+        <OutputDetails
+          label={t('ui.portForward.failureInfo')}
+          output={formatForwardError(error)}
+          failed
+          action={
+            <Button size="xs" variant="link" disabled={busy || starting} onClick={() => edit(r)}>
+              {t('ui.portForward.fix')}
+            </Button>
+          }
+        />
+      )}
+      {open && (
+        <div className="mt-2 ml-7 space-y-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground select-text">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @2xl:grid-cols-3 [&_dd]:mt-1 [&_dd]:break-all [&_dd]:text-foreground">
+            <div>
+              <dt>{t('ui.portForward.local')}</dt>
+              <dd className="font-mono">
+                {endpoint(r.bind_address, port || t('ui.portForward.auto'))}
+                {active && !r.local_port && (
+                  <span className="ml-1.5 font-sans text-muted-foreground">({t('ui.portForward.auto')})</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('ui.portForward.method')}</dt>
+              <dd>{r.target ? method : '—'}</dd>
+            </div>
+            <div>
+              <dt>{t('ui.portForward.remoteAddress')}</dt>
+              <dd className="font-mono">{r.target ? endpoint(r.target.host, r.target.port) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{t('ui.portForward.targetContainer')}</dt>
+              <dd className="font-mono">{name}</dd>
+            </div>
+            <div>
+              <dt>{t('ui.portForward.containerPort')}</dt>
+              <dd className="font-mono">{r.container_port}/tcp</dd>
+            </div>
+            <div>
+              <dt>{t('ui.portForward.autoStart')}</dt>
+              <dd>{t(r.auto_start ? 'ui.portForward.yes' : 'ui.portForward.no')}</dd>
+            </div>
+          </dl>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+            <span className="font-mono break-all">ID · {r.container_id}</span>
+            {active && rates}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,11 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { type TerminalCursorStyle, type TerminalFrontend, type TerminalThemeName } from '@/app/settings-store'
-import { SettingsActionRow, SettingsPanelShell, SettingsResetRow } from '@/pages/settings/settings-panel-shell'
+import { Terminal } from 'lucide-react'
+import {
+  useAppSettings,
+  type TerminalFrontend,
+  type TerminalThemeName,
+  type AppSettingsContextValue,
+} from '@/app/settings-store'
+import { qk } from '@/shared/api/query-keys'
+import { commands } from '@/types/app-bindings'
+import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { XTERM_THEME_MAP } from '@/themes/xtermjs'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { Input } from '@/shared/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
+import { Button } from '@/shared/ui/button'
+import { ButtonGroup } from '@/shared/ui/button-group'
+import { FilterSelect, toast } from '@/shared/components'
 import {
   Combobox,
   ComboboxContent,
@@ -15,325 +26,308 @@ import {
   ComboboxList,
 } from '@/shared/ui/combobox'
 import { Switch } from '@/shared/ui/switch'
+import { cn } from '@/shared/lib/utils'
 
-const TERMINAL_FRONTEND_OPTIONS: Array<{ value: TerminalFrontend; label: string }> = [
-  { value: 'xterm-webgl', label: 'xterm (WebGL)' },
-  { value: 'xterm-canvas', label: 'xterm (Canvas)' },
-]
+type TerminalSettings = AppSettingsContextValue['settings']['terminal']
 
-const CURSOR_STYLE_OPTIONS = [
-  { value: 'block', labelKey: 'ui.settings.terminal.cursorStyle.block' },
-  { value: 'underline', labelKey: 'ui.settings.terminal.cursorStyle.underline' },
-  { value: 'bar', labelKey: 'ui.settings.terminal.cursorStyle.bar' },
-] as const satisfies ReadonlyArray<{ value: TerminalCursorStyle; labelKey: string }>
+const cursorShapes = { block: 'h-[1em] w-[0.6em]', underline: 'h-[2px] w-[0.6em]', bar: 'h-[1em] w-[2px]' }
 
-interface TerminalSettingsPanelProps {
-  frontend: TerminalFrontend
-  theme: TerminalThemeName
-  scrollback: number
-  ligatures: boolean
-  fontFamily: string
-  fontOptions: string[]
-  fontSize: number
-  cursorStyle: TerminalCursorStyle
-  cursorBlink: boolean
-  lineHeight: number
-  onFrontendChange: (value: TerminalFrontend) => void
-  onThemeChange: (value: TerminalThemeName) => void
-  onScrollbackChange: (value: number) => void
-  onLigaturesChange: (value: boolean) => void
-  onFontFamilyChange: (value: string) => void
-  onFontSizeChange: (value: number) => void
-  onCursorStyleChange: (value: TerminalCursorStyle) => void
-  onCursorBlinkChange: (value: boolean) => void
-  onLineHeightChange: (value: number) => void
-  onReset: () => void
+const cursorLabels = {
+  block: 'ui.settings.terminal.cursorStyle.block',
+  underline: 'ui.settings.terminal.cursorStyle.underline',
+  bar: 'ui.settings.terminal.cursorStyle.bar',
+} as const
+
+function TerminalPreview({ settings }: { settings: TerminalSettings }) {
+  const { theme, fontFamily, fontSize, lineHeight, ligatures, cursorBlink, cursorStyle } = settings
+  const colors = XTERM_THEME_MAP[theme]
+  const { t } = useTranslation()
+  return (
+    <div
+      className="overflow-hidden rounded-xl border"
+      style={{ backgroundColor: colors.background, color: colors.foreground }}
+    >
+      <div className="flex items-center gap-2 border-b border-current/10 px-4 py-2.5 text-xs">
+        <Terminal className="size-4" />
+        {t('ui.settings.terminal.preview')}
+        <span className="ml-auto truncate opacity-80">{formatThemeName(theme)}</span>
+        <div className="flex shrink-0 gap-1" aria-hidden>
+          {[colors.red, colors.yellow, colors.green, colors.cyan, colors.blue, colors.magenta].map((color, i) => (
+            <span key={i} className="size-2.5 rounded-sm" style={{ backgroundColor: color }} />
+          ))}
+        </div>
+      </div>
+      <div
+        className="max-h-52 overflow-auto px-4 py-3 font-mono whitespace-nowrap select-text"
+        aria-hidden
+        style={{
+          fontFamily: `"${fontFamily}", monospace`,
+          fontSize,
+          lineHeight: 1.3 + lineHeight,
+          fontVariantLigatures: ligatures ? 'normal' : 'none',
+        }}
+      >
+        <div>
+          <span style={{ color: colors.green }}>clover</span> <span style={{ color: colors.blue }}>~/app</span> $ docker
+          compose ps
+        </div>
+        <div>
+          web-1&nbsp;&nbsp; <span style={{ color: colors.green }}>Running</span>&nbsp;&nbsp;{' '}
+          <span style={{ color: colors.cyan }}>8080 -&gt; 80/tcp</span>
+        </div>
+        <div>
+          <span style={{ color: colors.green }}>clover</span> <span style={{ color: colors.blue }}>~/app</span> ${' '}
+          <span
+            className={cn('inline-block', cursorShapes[cursorStyle], cursorBlink && 'motion-safe:animate-pulse')}
+            style={{ backgroundColor: colors.cursor }}
+          />
+        </div>
+      </div>
+    </div>
+  )
 }
 
-export function TerminalSettingsPanel({
-  frontend,
-  theme,
-  scrollback,
-  ligatures,
-  fontFamily,
-  fontOptions,
-  fontSize,
-  cursorStyle,
-  cursorBlink,
-  lineHeight,
-  onFrontendChange,
-  onThemeChange,
-  onScrollbackChange,
-  onLigaturesChange,
-  onFontFamilyChange,
-  onFontSizeChange,
-  onCursorStyleChange,
-  onCursorBlinkChange,
-  onLineHeightChange,
-  onReset,
-}: TerminalSettingsPanelProps) {
-  const { t } = useTranslation()
-  const [scrollbackDraft, setScrollbackDraft] = useState(String(scrollback))
-  const [fontSizeDraft, setFontSizeDraft] = useState(String(fontSize))
-  const [lineHeightDraft, setLineHeightDraft] = useState(String(lineHeight))
-  const fontChoices = Array.from(new Set([fontFamily, ...fontOptions]))
-
-  useEffect(() => {
-    setScrollbackDraft(String(scrollback))
-  }, [scrollback])
-
-  useEffect(() => {
-    setFontSizeDraft(String(fontSize))
-  }, [fontSize])
-
-  useEffect(() => {
-    setLineHeightDraft(String(lineHeight))
-  }, [lineHeight])
-
-  const commitScrollback = () => {
-    const parsed = Number(scrollbackDraft)
-    if (!Number.isFinite(parsed)) {
-      setScrollbackDraft(String(scrollback))
-      return
-    }
-    onScrollbackChange(parsed)
-  }
-
-  const commitFontSize = () => {
-    const parsed = Number(fontSizeDraft)
-    if (!Number.isFinite(parsed)) {
-      setFontSizeDraft(String(fontSize))
-      return
-    }
-    onFontSizeChange(parsed)
-  }
-
-  const commitLineHeight = () => {
-    const parsed = Number(lineHeightDraft)
-    if (!Number.isFinite(parsed)) {
-      setLineHeightDraft(String(lineHeight))
-      return
-    }
-    onLineHeightChange(parsed)
-  }
-
+function NumberField({
+  label,
+  value,
+  step = 1,
+  min = 0,
+  max,
+  onChange,
+}: {
+  label: string
+  value: number
+  step?: number
+  min?: number
+  max?: number
+  onChange: (next: number) => void
+}) {
+  const [draft, setDraft] = useState<string>()
   return (
-    <SettingsPanelShell>
-      <div className="divide-y divide-border/70">
-        <SettingsActionRow
-          title={t('ui.settings.terminal.frontend.title')}
-          description={t('ui.settings.terminal.frontend.description')}
-          action={
-            <div className="w-full max-w-xs">
-              <Select value={frontend} onValueChange={(value) => onFrontendChange(value as TerminalFrontend)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    {TERMINAL_FRONTEND_OPTIONS.find((option) => option.value === frontend)?.label}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {TERMINAL_FRONTEND_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          }
-        />
+    <Input
+      type="number"
+      aria-label={label}
+      className="w-28 max-w-full font-mono text-sm tabular-nums"
+      inputMode={step === 1 ? 'numeric' : 'decimal'}
+      min={min}
+      max={max}
+      step={step}
+      value={draft ?? value}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onBlur={(event) => {
+        const next = event.currentTarget.valueAsNumber
+        if (Number.isFinite(next) && next >= min && next !== value) onChange(next)
+        setDraft(undefined)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Escape') setDraft(undefined)
+      }}
+    />
+  )
+}
 
+export function TerminalSettingsPanel() {
+  const { t } = useTranslation()
+  const {
+    settings: { terminal },
+    updateTerminalSettings: update,
+    resetTerminalSettings,
+  } = useAppSettings()
+  const { data: fonts = [] } = useQuery({
+    queryKey: qk.systemFonts(),
+    queryFn: () => commands.listSystemFonts(),
+    staleTime: Infinity,
+  })
+  const { frontend, theme, scrollback, ligatures, fontFamily, fontSize, cursorStyle, cursorBlink, lineHeight } =
+    terminal
+  const fontChoices = Array.from(new Set([fontFamily, ...fonts]))
+  return (
+    <>
+      <TerminalPreview settings={terminal} />
+      <SettingsGroup>
+        <div className="grid gap-4 p-4 @lg:grid-cols-2">
+          <div className="min-w-0 space-y-2">
+            <h2 className="text-sm font-medium" title={t('ui.settings.terminal.theme.description')}>
+              {t('ui.settings.terminal.theme.title')}
+            </h2>
+            <Combobox
+              items={XTERM_THEME_NAMES}
+              value={theme}
+              onValueChange={(value) => {
+                if (value) update({ theme: value as TerminalThemeName })
+              }}
+              itemToStringLabel={(value: TerminalThemeName) => formatThemeName(value)}
+            >
+              <ComboboxInput
+                aria-label={t('ui.settings.terminal.theme.title')}
+                className="w-full"
+                placeholder={t('ui.settings.terminal.theme.searchPlaceholder')}
+              />
+              <ComboboxContent>
+                <ComboboxEmpty>{t('ui.common.noMatch')}</ComboboxEmpty>
+                <ComboboxList>
+                  {(option: TerminalThemeName) => {
+                    const colors = XTERM_THEME_MAP[option]
+                    return (
+                      <ComboboxItem key={option} value={option}>
+                        <div className="flex min-w-0 items-center gap-1">
+                          {[colors.background, colors.foreground, colors.red, colors.blue].map((color, i) => (
+                            <span
+                              key={i}
+                              className="size-3 shrink-0 rounded-sm border border-black/10"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                          <span className="ml-1 truncate">{formatThemeName(option)}</span>
+                        </div>
+                      </ComboboxItem>
+                    )
+                  }}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <h2 className="text-sm font-medium" title={t('ui.settings.terminal.fontFamily.description')}>
+              {t('ui.settings.terminal.fontFamily.title')}
+            </h2>
+            <Combobox
+              items={fontChoices}
+              value={fontFamily}
+              onValueChange={(value) => {
+                if (value) update({ fontFamily: value })
+              }}
+            >
+              <ComboboxInput
+                className="w-full"
+                aria-label={t('ui.settings.terminal.fontFamily.title')}
+                placeholder={t('ui.settings.terminal.fontFamily.searchPlaceholder')}
+              />
+              <ComboboxContent>
+                <ComboboxEmpty>{t('ui.common.noMatch')}</ComboboxEmpty>
+                <ComboboxList>
+                  {(option: string) => (
+                    <ComboboxItem key={option} value={option}>
+                      <span className="truncate">{option}</span>
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </div>
+        </div>
+        <div className="grid gap-4 p-4 @lg:grid-cols-2">
+          <label
+            className="flex items-center justify-between gap-2 text-sm font-medium"
+            title={t('ui.settings.terminal.fontSize.description')}
+          >
+            {t('ui.settings.terminal.fontSize.title')}
+            <NumberField
+              label={t('ui.settings.terminal.fontSize.title')}
+              value={fontSize}
+              min={1}
+              max={50}
+              onChange={(fontSize) => update({ fontSize })}
+            />
+          </label>
+          <label
+            className="flex items-center justify-between gap-2 text-sm font-medium"
+            title={t('ui.settings.terminal.lineHeight.description')}
+          >
+            {t('ui.settings.terminal.lineHeight.title')}
+            <NumberField
+              label={t('ui.settings.terminal.lineHeight.title')}
+              value={lineHeight}
+              step={0.1}
+              onChange={(lineHeight) => update({ lineHeight })}
+            />
+          </label>
+        </div>
         <SettingsActionRow
           title={t('ui.settings.terminal.ligatures.title')}
           description={t('ui.settings.terminal.ligatures.description')}
           action={
-            <label className="flex">
-              <Switch checked={ligatures} onCheckedChange={onLigaturesChange} />
-            </label>
+            <Switch
+              aria-label={t('ui.settings.terminal.ligatures.title')}
+              checked={ligatures}
+              onCheckedChange={(ligatures) => update({ ligatures })}
+            />
           }
         />
-
-        <SettingsActionRow
-          title={t('ui.settings.terminal.theme.title')}
-          description={t('ui.settings.terminal.theme.description')}
-          action={
-            <div className="w-full max-w-xs">
-              <Combobox
-                items={XTERM_THEME_NAMES}
-                value={theme}
-                onValueChange={(value) => {
-                  if (value) onThemeChange(value as TerminalThemeName)
-                }}
-                itemToStringLabel={(value: TerminalThemeName) => formatThemeName(value)}
-              >
-                <ComboboxInput className="w-full" placeholder={t('ui.settings.terminal.theme.searchPlaceholder')} />
-                <ComboboxContent>
-                  <ComboboxEmpty>{t('ui.common.noMatch')}</ComboboxEmpty>
-                  <ComboboxList>
-                    {(option: TerminalThemeName) => {
-                      const themeColors = XTERM_THEME_MAP[option]
-                      return (
-                        <ComboboxItem key={option} value={option}>
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div className="flex items-center gap-1">
-                              {[themeColors.background, themeColors.foreground, themeColors.red, themeColors.blue].map(
-                                (color, index) => (
-                                  <span
-                                    key={`${option}-${index}`}
-                                    className="size-3 rounded-full border border-black/10"
-                                    style={{ backgroundColor: color }}
-                                  />
-                                )
-                              )}
-                            </div>
-                            <span className="truncate">{formatThemeName(option)}</span>
-                          </div>
-                        </ComboboxItem>
-                      )
-                    }}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
-            </div>
-          }
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.terminal.scrollback.title')}
-          description={t('ui.settings.terminal.scrollback.description')}
-          action={
-            <div className="w-full max-w-xs">
-              <Input
-                type="number"
-                inputMode="numeric"
-                value={scrollbackDraft}
-                onChange={(event) => setScrollbackDraft(event.target.value.replace(/[^\d]/g, ''))}
-                onBlur={commitScrollback}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    commitScrollback()
-                    event.currentTarget.blur()
-                  }
-                }}
-              />
-            </div>
-          }
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.terminal.fontFamily.title')}
-          description={t('ui.settings.terminal.fontFamily.description')}
-          action={
-            <div className="w-full max-w-xs">
-              <Combobox
-                items={fontChoices}
-                value={fontFamily}
-                onValueChange={(value) => {
-                  if (value) onFontFamilyChange(value)
-                }}
-              >
-                <ComboboxInput
-                  className="w-full"
-                  placeholder={t('ui.settings.terminal.fontFamily.searchPlaceholder')}
-                />
-                <ComboboxContent>
-                  <ComboboxEmpty>{t('ui.common.noMatch')}</ComboboxEmpty>
-                  <ComboboxList>
-                    {(option: string) => (
-                      <ComboboxItem key={option} value={option}>
-                        <span className="truncate">{option}</span>
-                      </ComboboxItem>
-                    )}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
-            </div>
-          }
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.terminal.fontSize.title')}
-          description={t('ui.settings.terminal.fontSize.description')}
-          action={
-            <div className="w-full max-w-xs">
-              <Input
-                type="number"
-                inputMode="numeric"
-                value={fontSizeDraft}
-                onChange={(event) => setFontSizeDraft(event.target.value.replace(/[^\d]/g, ''))}
-                onBlur={commitFontSize}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    commitFontSize()
-                    event.currentTarget.blur()
-                  }
-                }}
-              />
-            </div>
-          }
-        />
-
+      </SettingsGroup>
+      <SettingsGroup>
         <SettingsActionRow
           title={t('ui.settings.terminal.cursorStyle.title')}
           description={t('ui.settings.terminal.cursorStyle.description')}
           action={
-            <div className="w-full max-w-xs">
-              <Select value={cursorStyle} onValueChange={(value) => onCursorStyleChange(value as TerminalCursorStyle)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    {(() => {
-                      const option = CURSOR_STYLE_OPTIONS.find((item) => item.value === cursorStyle)
-                      return option ? t(option.labelKey) : null
-                    })()}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {CURSOR_STYLE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {t(option.labelKey)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <ButtonGroup aria-label={t('ui.settings.terminal.cursorStyle.title')}>
+              {(['block', 'underline', 'bar'] as const).map((style) => (
+                <Button
+                  key={style}
+                  size="sm"
+                  variant={cursorStyle === style ? 'default' : 'outline'}
+                  aria-pressed={cursorStyle === style}
+                  onClick={() => update({ cursorStyle: style })}
+                >
+                  <span aria-hidden className="flex h-3 w-2 items-end justify-center">
+                    <span className={cn('bg-current', cursorShapes[style])} />
+                  </span>
+                  {t(cursorLabels[style])}
+                </Button>
+              ))}
+            </ButtonGroup>
           }
         />
-
         <SettingsActionRow
           title={t('ui.settings.terminal.cursorBlink.title')}
-          description={t('ui.settings.terminal.cursorBlink.description')}
           action={
-            <label className="flex">
-              <Switch checked={cursorBlink} onCheckedChange={onCursorBlinkChange} />
-            </label>
+            <Switch
+              aria-label={t('ui.settings.terminal.cursorBlink.title')}
+              checked={cursorBlink}
+              onCheckedChange={(cursorBlink) => update({ cursorBlink })}
+            />
           }
         />
-
+      </SettingsGroup>
+      <SettingsGroup>
         <SettingsActionRow
-          title={t('ui.settings.terminal.lineHeight.title')}
-          description={t('ui.settings.terminal.lineHeight.description')}
+          title={t('ui.settings.terminal.frontend.title')}
+          description={t('ui.settings.terminal.frontend.description')}
           action={
-            <div className="w-full max-w-xs">
-              <Input
-                type="number"
-                inputMode="decimal"
-                value={lineHeightDraft}
-                onChange={(event) => setLineHeightDraft(event.target.value.replace(/[^\d.]/g, ''))}
-                onBlur={commitLineHeight}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    commitLineHeight()
-                    event.currentTarget.blur()
-                  }
-                }}
-              />
-            </div>
+            <FilterSelect
+              size="default"
+              className="w-48 max-w-full"
+              label={t('ui.settings.terminal.frontend.title')}
+              value={frontend}
+              onValueChange={(value) => update({ frontend: value as TerminalFrontend })}
+              options={[
+                { value: 'xterm-webgl', label: 'xterm (WebGL)' },
+                { value: 'xterm-canvas', label: 'xterm (Canvas)' },
+              ]}
+            />
           }
         />
-
-        <SettingsResetRow description={t('ui.settings.terminal.resetDesc')} onReset={onReset} />
-      </div>
-    </SettingsPanelShell>
+        <SettingsActionRow
+          title={t('ui.settings.terminal.scrollback.title')}
+          description={t('ui.settings.terminal.scrollback.description')}
+          action={
+            <NumberField
+              label={t('ui.settings.terminal.scrollback.title')}
+              value={scrollback}
+              onChange={(scrollback) => update({ scrollback })}
+            />
+          }
+        />
+      </SettingsGroup>
+      <SettingsResetCard
+        description={t('ui.settings.terminal.resetDesc')}
+        onReset={() => {
+          resetTerminalSettings()
+          toast.success(t('ui.settings.terminal.toast.reset'))
+        }}
+      />
+    </>
   )
 }
 

@@ -1,0 +1,219 @@
+use super::{config, load};
+use crate::{
+    AppResult, AppState,
+    db::stacks::{self, Stack},
+    docker::mapping::api_container_to_dto,
+    features::containers::container_summaries,
+    features::containers::types::Container,
+    features::stacks::types::*,
+};
+use bollard::models::ContainerSummary;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+#[derive(Default)]
+struct Project {
+    working_dir: Option<String>,
+    compose_file: Option<String>,
+    services: BTreeSet<String>,
+    containers: Vec<Container>,
+    running: u32,
+}
+
+type Projects = BTreeMap<String, Project>;
+
+fn group(rows: Vec<ContainerSummary>) -> Projects {
+    let mut projects = Projects::new();
+    for row in rows {
+        let Some(labels) = row.labels.as_ref() else {
+            continue;
+        };
+        let label = |key: &str| labels.get(key).filter(|v| !v.is_empty());
+        let Some(name) = label("com.docker.compose.project") else {
+            continue;
+        };
+        let p = projects.entry(name.clone()).or_default();
+        if let Some(service) = label("com.docker.compose.service") {
+            p.services.insert(service.clone());
+        }
+        if p.working_dir.is_none() {
+            p.working_dir = label("com.docker.compose.project.working_dir").cloned();
+        }
+        if p.compose_file.is_none()
+            && let Some(files) = label("com.docker.compose.project.config_files")
+        {
+            let first = files.split(',').next().unwrap_or_default().trim();
+            p.compose_file = first
+                .rsplit(['/', '\\'])
+                .next()
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned);
+        }
+        let container = api_container_to_dto(row);
+        p.running += u32::from(container.state == "running");
+        p.containers.push(container);
+    }
+    projects
+}
+
+fn external(projects: &Projects, managed: &[Stack]) -> Vec<DiscoveredExternalStack> {
+    let names: HashSet<_> = managed.iter().map(|s| &s.name).collect();
+    projects
+        .iter()
+        .filter(|(name, _)| !names.contains(name))
+        .map(|(project_name, p)| DiscoveredExternalStack {
+            project_name: project_name.clone(),
+            working_dir: p.working_dir.clone(),
+            compose_file: p.compose_file.clone(),
+            running_containers: p.running,
+            total_containers: p.containers.len() as u32,
+            services: p.services.iter().cloned().collect(),
+        })
+        .collect()
+}
+
+pub async fn discover_external_stacks(ctx: &AppState, env_id: &str) -> AppResult<Vec<DiscoveredExternalStack>> {
+    let projects = group(container_summaries(ctx, env_id).await?);
+    Ok(external(&projects, &stacks::list(&ctx.db, env_id).await?))
+}
+
+// Offline hosts still allow reading the last saved configuration. Only a
+// successful Docker response with no matching containers means "empty".
+async fn snapshot(ctx: &AppState, env_id: &str) -> Option<Projects> {
+    container_summaries(ctx, env_id)
+        .await
+        .inspect_err(|err| log::debug!("stack snapshot unavailable: {}", err.code))
+        .ok()
+        .map(group)
+}
+
+fn summary(row: &Stack, projects: Option<&Projects>) -> AppResult<StackSummary> {
+    let project = projects.and_then(|p| p.get(&row.name));
+    let total = project.map_or(0, |p| p.containers.len() as u32);
+    let running = project.map_or(0, |p| p.running);
+    let status = match (running, total) {
+        _ if projects.is_none() => StackStatus::Unknown,
+        (_, 0) => StackStatus::Empty,
+        (0, _) => StackStatus::Stopped,
+        (n, m) if n == m => StackStatus::Running,
+        _ => StackStatus::Partial,
+    };
+    let ports = project
+        .into_iter()
+        .flat_map(|p| &p.containers)
+        .flat_map(|c| c.ports.split(", "))
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    Ok(StackSummary {
+        id: row.id.clone(),
+        environment_id: row.environment_id.clone(),
+        name: row.name.clone(),
+        source_type: serde_json::from_value(serde_json::Value::String(row.source_type.clone()))?,
+        working_dir: row.working_dir.clone(),
+        compose_file: row.compose_file.clone(),
+        status,
+        running_containers: running,
+        total_containers: total,
+        ports,
+        source_meta: row.source_meta_json.as_deref().map(serde_json::from_str).transpose()?,
+        created_at: row.created_at.clone(),
+        updated_at: row.updated_at.clone(),
+    })
+}
+
+pub async fn list_stacks(ctx: &AppState, env_id: &str) -> AppResult<Vec<StackSummary>> {
+    let rows = stacks::list(&ctx.db, env_id).await?;
+    if rows.is_empty() {
+        return Ok(vec![]);
+    }
+    let projects = snapshot(ctx, env_id).await;
+    rows.iter().map(|r| summary(r, projects.as_ref())).collect()
+}
+
+pub(crate) async fn current_summary(ctx: &AppState, row: &Stack) -> AppResult<StackSummary> {
+    summary(row, snapshot(ctx, &row.environment_id).await.as_ref())
+}
+
+pub async fn get_stack_detail(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackDetail> {
+    detail(ctx, load(ctx, env_id, stack_id).await?).await
+}
+
+pub(super) async fn detail(ctx: &AppState, row: Stack) -> AppResult<StackDetail> {
+    let mut projects = snapshot(ctx, &row.environment_id).await;
+    Ok(StackDetail {
+        summary: summary(&row, projects.as_ref())?,
+        services: config::services(&row.compose_yaml)?,
+        env_vars: config::decode(ctx, row.env_enc.as_deref())?,
+        containers: projects
+            .as_mut()
+            .and_then(|p| p.remove(&row.name))
+            .unwrap_or_default()
+            .containers,
+        compose_yaml: row.compose_yaml,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn container(name: &str, service: &str, state: &str) -> ContainerSummary {
+        serde_json::from_value(json!({
+            "State":state,"Labels":{
+                "com.docker.compose.project":name,"com.docker.compose.service":service,
+                "com.docker.compose.project.working_dir":"/srv/demo",
+                "com.docker.compose.project.config_files":"/srv/demo/custom.yaml,/srv/demo/override.yml"
+            },
+            "Ports":[{"PrivatePort":80,"PublicPort":8080,"Type":"tcp","IP":"127.0.0.1"}]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn discover_external_stacks_groups_replicas_and_filters_managed_projects() -> AppResult<()> {
+        let row = Stack {
+            name: "managed".into(),
+            id: "id".into(),
+            environment_id: "env".into(),
+            source_type: "manual".into(),
+            working_dir: String::new(),
+            compose_file: String::new(),
+            compose_yaml: String::new(),
+            env_enc: None,
+            source_meta_json: None,
+            status: "unknown".into(),
+            created_at: String::new(),
+            updated_at: String::new(),
+        };
+        let mut projects = group(vec![
+            container("managed", "web", "running"),
+            container("legacy", "web", "running"),
+            container("legacy", "web", "exited"),
+            container("legacy", "db", "running"),
+            serde_json::from_value(json!({"Labels":{"com.docker.stack.namespace":"swarm"}}))?,
+            ContainerSummary::default(),
+        ]);
+        let list = external(&projects, std::slice::from_ref(&row));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].project_name, "legacy");
+        assert_eq!(list[0].working_dir.as_deref(), Some("/srv/demo"));
+        assert_eq!(list[0].compose_file.as_deref(), Some("custom.yaml"));
+        assert_eq!((list[0].running_containers, list[0].total_containers), (2, 3));
+        assert_eq!(list[0].services, ["db", "web"]);
+        assert_eq!(summary(&row, None)?.status, StackStatus::Unknown);
+        assert_eq!(summary(&row, Some(&projects))?.status, StackStatus::Running);
+        let mixed = projects.remove("legacy").unwrap();
+        projects.insert(row.name.clone(), mixed);
+        let state = summary(&row, Some(&projects))?;
+        assert_eq!(state.status, StackStatus::Partial);
+        assert_eq!(state.ports, ["127.0.0.1:8080->80/tcp"]);
+        projects.get_mut(&row.name).unwrap().running = 0;
+        assert_eq!(summary(&row, Some(&projects))?.status, StackStatus::Stopped);
+        projects.clear();
+        assert_eq!(summary(&row, Some(&projects))?.status, StackStatus::Empty);
+        Ok(())
+    }
+}

@@ -1,0 +1,183 @@
+pub(crate) mod types;
+use crate::{
+    AppResult, AppState,
+    db::stacks,
+    docker::{client::map_bollard_error, mapping::api_container_to_dto},
+    features::networks::types::Network,
+    features::topology::types::*,
+};
+use bollard::models::{ContainerSummary, Volume};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
+
+pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResult<TopologyGraph> {
+    let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+    let (stacks, containers, networks, volumes) = tokio::join!(
+        stacks::list(&ctx.db, &env_id),
+        super::containers::container_summaries(ctx, &env_id),
+        super::networks::list_networks(ctx, env_id.clone()),
+        docker.list_volumes(None::<bollard::query_parameters::ListVolumesOptions>)
+    );
+    Ok(build(
+        stacks?.into_iter().map(|s| (s.id, s.name, s.status)),
+        containers?,
+        networks?,
+        volumes.map_err(map_bollard_error)?.volumes.unwrap_or_default(),
+    ))
+}
+
+impl TopologyGraph {
+    fn node(
+        &mut self,
+        kind: TopologyNodeKind,
+        resource_id: String,
+        label: String,
+        status: String,
+        subtitle: String,
+    ) -> String {
+        let prefix = match kind {
+            TopologyNodeKind::Stack => "stack",
+            TopologyNodeKind::Container => "container",
+            TopologyNodeKind::Network => "network",
+            TopologyNodeKind::Volume => "volume",
+        };
+        let id = format!("{prefix}:{resource_id}");
+        self.nodes.push(TopologyNode {
+            id: id.clone(),
+            kind,
+            label,
+            status,
+            subtitle,
+            resource_id,
+        });
+        id
+    }
+    fn edge(&mut self, source: &str, target: &str, kind: &str, label: String) {
+        self.edges.push(TopologyEdge {
+            source: source.into(),
+            target: target.into(),
+            kind: kind.into(),
+            label,
+        })
+    }
+}
+
+fn build(
+    stacks: impl IntoIterator<Item = (String, String, String)>,
+    containers: Vec<ContainerSummary>,
+    networks: Vec<Network>,
+    volumes: Vec<Volume>,
+) -> TopologyGraph {
+    use TopologyNodeKind::*;
+    let mut graph = TopologyGraph::default();
+    let mut projects = HashMap::new();
+    let mut network_names = HashMap::new();
+    let mut network_ids = HashSet::new();
+    let mut volume_ids = HashMap::new();
+    for (id, name, status) in stacks {
+        projects.insert(name.clone(), graph.node(Stack, id, name, status, String::new()));
+    }
+    for n in networks {
+        let id = graph.node(Network, n.id, n.name.clone(), n.scope, n.driver);
+        network_names.insert(n.name, id.clone());
+        network_ids.insert(id);
+    }
+    for v in volumes {
+        volume_ids.insert(
+            v.name.clone(),
+            graph.node(Volume, v.name.clone(), v.name, String::new(), v.driver),
+        );
+    }
+    for mut raw in containers {
+        let Some(id) = raw.id.take() else { continue };
+        let endpoints = raw.network_settings.take().and_then(|s| s.networks).unwrap_or_default();
+        let c = api_container_to_dto(raw);
+        let node = graph.node(Container, id, c.name, c.state, c.image);
+        if let Some(stack) = projects.get(&c.stack) {
+            graph.edge(stack, &node, "contains", String::new());
+        }
+        for (name, endpoint) in endpoints {
+            let target = endpoint.network_id.map(|s| format!("network:{s}"));
+            if let Some(network) = target
+                .as_ref()
+                .filter(|id| network_ids.contains(*id))
+                .or_else(|| network_names.get(&name))
+            {
+                let ip = [endpoint.ip_address, endpoint.global_ipv6_address]
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                graph.edge(&node, network, "network", ip);
+            }
+        }
+        for name in c.volumes {
+            if let Some(volume) = volume_ids.get(&name) {
+                graph.edge(&node, volume, "mount", String::new());
+            }
+        }
+    }
+    graph.nodes.sort_by(|a, b| a.label.cmp(&b.label).then(a.id.cmp(&b.id)));
+    graph
+        .edges
+        .sort_by(|a, b| (&a.source, &a.target).cmp(&(&b.source, &b.target)));
+    graph
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn compose_edges_and_orphans() {
+        let container = serde_json::from_value(json!({
+            "Id":"api","Names":["/api"],"Labels":{"com.docker.compose.project":"shop"},
+            "NetworkSettings":{"Networks":{"default":{"NetworkID":"lan","IPAddress":"10.0.0.3"}}},
+            "Mounts":[{"Type":"volume","Name":"data"},{"Type":"bind","Name":"other"}]
+        }))
+        .unwrap();
+        let network = Network {
+            id: "lan".into(),
+            name: "bridge".into(),
+            driver: "bridge".into(),
+            scope: "local".into(),
+            created_at: String::new(),
+            created_ago: String::new(),
+            subnets: vec![],
+            gateways: vec![],
+            labels: vec![],
+            internal: false,
+            attachable: false,
+        };
+        let g = build(
+            [("s".into(), "shop".into(), "running".into())],
+            vec![container],
+            vec![network],
+            vec![
+                Volume {
+                    name: "data".into(),
+                    ..Default::default()
+                },
+                Volume {
+                    name: "other".into(),
+                    ..Default::default()
+                },
+            ],
+        );
+        assert_eq!(g.nodes.len(), 5);
+        assert_eq!(
+            g.edges
+                .iter()
+                .map(|e| (e.source.as_str(), e.target.as_str(), e.label.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("container:api", "network:lan", "10.0.0.3"),
+                ("container:api", "volume:data", ""),
+                ("stack:s", "container:api", "")
+            ]
+        );
+    }
+}

@@ -63,12 +63,17 @@ for (const [locale, map] of entries) {
   }
 }
 
-const RUST_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src-tauri', 'src')
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const CODE_SHAPE = /"([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)"/g
 
 const NOT_A_CODE = [
-  /\.(yml|yaml|json|toml|sock|service|log|txt|md|rs|env|png|tar|gz|conf)$/,
+  /^(?:(?:index|registry)\.)?docker\.io$/,
+  /^ghcr\.io$/,
+  /^cmd\.exe$/,
+  /^app\.db$/,
+  /^example\.(com|org)$/,
+  /\.(yml|yaml|json|toml|sock|service|html|log|txt|md|rs|env|png|tar|gz|conf)$/,
   /^com\./,
   /^desktop\.docker\./,
 ]
@@ -76,7 +81,7 @@ const NOT_A_CODE = [
 const CODE_ALLOWLIST = new Set(['serde.json', 'serde.yaml'])
 
 const isCode = (value) =>
-  CODE_ALLOWLIST.has(value) || (!NOT_A_CODE.some((pattern) => pattern.test(value)) && value !== 'example.com')
+  CODE_ALLOWLIST.has(value) || !NOT_A_CODE.some((pattern) => pattern.test(value))
 
 /** AppError 的构造入口，用于定位某个 code 是在哪一行被建出来的 */
 const ERROR_CTOR =
@@ -87,7 +92,7 @@ const PARAM_WINDOW_LINES = 8
 const rustCodes = new Set()
 /** code -> [{ file, line, params }]，每个构造点单独记，漏一处就报一处 */
 const rustCtors = new Map()
-;(function walkRust(dir) {
+function walkRust(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) walkRust(path)
@@ -108,7 +113,9 @@ const rustCtors = new Map()
       })
     }
   }
-})(RUST_SRC)
+}
+
+walkRust(join(ROOT, 'src-tauri', 'src'))
 
 /**
  * 后端 code 与词条的对应是逐字的，不需要映射表：

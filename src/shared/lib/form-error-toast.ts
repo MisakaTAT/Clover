@@ -31,17 +31,14 @@ function findFirstErrorMessage(error: unknown): string | null {
   return null
 }
 
-export function getFirstFormErrorMessage<TFieldValues extends FieldValues>(
+function getFirstFormErrorMessage<TFieldValues extends FieldValues>(
   errors: FieldErrors<TFieldValues>,
   fallback?: string
 ) {
   return findFirstErrorMessage(errors) ?? fallback ?? i18n.t('ui.form.validationFailed')
 }
 
-export function toastFormErrors<TFieldValues extends FieldValues>(
-  errors: FieldErrors<TFieldValues>,
-  fallback?: string
-) {
+function toastFormErrors<TFieldValues extends FieldValues>(errors: FieldErrors<TFieldValues>, fallback?: string) {
   toast.warning(getFirstFormErrorMessage(errors, fallback))
 }
 

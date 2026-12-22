@@ -1,44 +1,18 @@
-export type WorkspaceNavigateTarget = {
-  tab: 'overview' | 'containers' | 'images' | 'networks' | 'volumes' | 'docker' | 'events' | 'terminal'
-  serverId?: string
-  containerSearch?: string
+import { environmentPath, parseEnvironmentPath, type EnvironmentSection } from '@/shared/lib/app-router'
+import type { EnvironmentSummary_Serialize } from '@/types/app-bindings'
+
+export function canOpenSection(section: EnvironmentSection, environment: EnvironmentSummary_Serialize) {
+  if (section === 'stacks') return environment.capabilities.host_shell
+  if (section === 'terminal') return environment.connection.kind === 'ssh'
+  if (section === 'engine') return environment.capabilities.daemon_config
+  return true
 }
 
-const EVENT_NAME = 'workspace:navigate'
-
-function containerSearchKey(serverId: string) {
-  return `workspace:containersSearch:${serverId}`
+export function containerSearchPath(envId: string, query: string) {
+  return `${environmentPath(envId, 'containers')}?q=${encodeURIComponent(query)}`
 }
 
-export function setNextContainerSearch(serverId: string, search: string) {
-  try {
-    sessionStorage.setItem(containerSearchKey(serverId), search)
-  } catch {
-    /* ignore */
-  }
-}
-
-export function consumeNextContainerSearch(serverId: string): string | null {
-  try {
-    const key = containerSearchKey(serverId)
-    const v = sessionStorage.getItem(key)
-    if (v) sessionStorage.removeItem(key)
-    return v
-  } catch {
-    return null
-  }
-}
-
-export function navigateWorkspace(target: WorkspaceNavigateTarget) {
-  try {
-    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: target }))
-  } catch {
-    /* ignore */
-  }
-}
-
-export function onWorkspaceNavigate(cb: (t: WorkspaceNavigateTarget) => void) {
-  const handler = (e: Event) => cb((e as CustomEvent<WorkspaceNavigateTarget>).detail)
-  window.addEventListener(EVENT_NAME, handler)
-  return () => window.removeEventListener(EVENT_NAME, handler)
+export function switchEnvironmentPath(location: string, environment: EnvironmentSummary_Serialize) {
+  const section = parseEnvironmentPath(location)?.section ?? 'dashboard'
+  return environmentPath(environment.id, canOpenSection(section, environment) ? section : 'dashboard')
 }

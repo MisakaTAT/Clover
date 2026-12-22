@@ -1,3 +1,5 @@
 pub mod app_settings;
-pub mod store;
+pub mod logging;
 pub mod timeouts;
+
+pub(crate) const APP_IDENTIFIER: &str = "com.mikuac.clover";

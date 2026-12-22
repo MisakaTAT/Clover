@@ -1,141 +1,36 @@
-mod commands;
+mod bindings;
 mod config;
+mod crypto;
+mod db;
 mod docker;
-mod dto;
 mod error;
+mod events;
+mod features;
+mod keyring_provider;
+mod runtime;
 mod scripts;
-mod services;
 mod ssh;
 mod state;
+mod transport;
 mod utils;
 
-pub use error::{AppError, AppErrorKind, AppResult};
-pub use state::AppState;
+#[cfg(test)]
+mod tests;
 
-use std::collections::HashMap;
-use std::sync::{Mutex, RwLock};
+use error::{AppError, AppErrorKind, AppResult};
+use state::AppState;
 
-use config::store::{get_data_file, load_servers};
-use dto::events::{
-    AppstoreSyncProgress, DockerStreamError, DockerStreamPayload, DockerStreamRefresh, DockerStreamStatus,
-    EventStreamStatus, HostKeyPromptRequired, ImageExportProgress, ImageImportProgress, ImagePullDone,
-    ImagePullLayerProgress, ImagePullProgress, InstallStepEvent, PortForwardSnapshot,
-};
+use crate::features::port_forward;
+use keyring_provider::KeyringSecretProvider;
 use log::{LevelFilter, error, info, warn};
-#[cfg(debug_assertions)]
-use specta_typescript::Typescript;
+use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
-use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
-
 pub fn run() {
-    let specta_builder = Builder::<tauri::Wry>::new()
-        .error_handling(ErrorHandlingMode::Throw)
-        .commands(collect_commands![
-            commands::servers::get_servers,
-            commands::servers::add_server,
-            commands::servers::update_server,
-            commands::servers::delete_server,
-            commands::servers::get_pending_host_key,
-            commands::servers::trust_host_key,
-            commands::servers::list_known_hosts,
-            commands::servers::forget_host_key,
-            commands::servers::clear_known_hosts,
-            commands::servers::probe_host_key,
-            commands::servers::test_server_connection,
-            commands::servers::test_server_connection_direct,
-            commands::containers::list_containers,
-            commands::containers::start_container,
-            commands::containers::stop_container,
-            commands::containers::restart_container,
-            commands::containers::remove_container,
-            commands::containers::prune_stopped_containers,
-            commands::containers::inspect_container,
-            commands::containers::get_container_logs,
-            commands::containers::run_container,
-            commands::images::list_images,
-            commands::images::inspect_image,
-            commands::images::get_image_history,
-            commands::images::remove_image,
-            commands::images::prune_dangling_images,
-            commands::images::prune_unused_images,
-            commands::images::prune_builder_cache,
-            commands::images::export_image,
-            commands::images::import_image,
-            commands::images::start_image_pull,
-            commands::images::cancel_stream,
-            commands::networks::list_networks,
-            commands::networks::create_network,
-            commands::networks::inspect_network,
-            commands::networks::remove_network,
-            commands::networks::prune_unused_networks,
-            commands::volumes::list_volumes,
-            commands::volumes::create_volume,
-            commands::volumes::inspect_volume,
-            commands::volumes::remove_volume,
-            commands::volumes::prune_unused_volumes,
-            commands::system::check_docker_access,
-            commands::system::list_system_fonts,
-            commands::system::get_docker_info,
-            commands::system::get_container_stats,
-            commands::system::get_docker_daemon_settings,
-            commands::system::update_docker_daemon_settings,
-            commands::system::restart_docker_daemon,
-            commands::system::open_devtools,
-            commands::system::get_log_level,
-            commands::system::update_log_level,
-            commands::system::get_dependency_log_level,
-            commands::system::update_dependency_log_level,
-            commands::log_stream::start_log_stream,
-            commands::log_stream::stop_log_stream,
-            commands::docker_events::start_event_stream,
-            commands::docker_events::stop_event_stream,
-            commands::port_forward::list_local_addresses,
-            commands::port_forward::list_port_forwards,
-            commands::port_forward::list_port_forwards_all,
-            commands::port_forward::create_port_forward_rule,
-            commands::port_forward::set_port_forward_enabled,
-            commands::port_forward::set_port_forwards_enabled,
-            commands::port_forward::delete_port_forward,
-            commands::port_forward::start_all_enabled,
-            commands::port_forward::start_all_enabled_global,
-            commands::port_forward::stop_all_global,
-            commands::port_forward::start_port_forward,
-            commands::port_forward::stop_port_forward,
-            commands::terminal::open_terminal,
-            commands::terminal::open_container_exec_terminal,
-            commands::terminal::close_terminal,
-            commands::terminal::save_terminal_export,
-            commands::appstore::sync_appstore,
-            commands::appstore::list_apps,
-            commands::appstore::get_appstore_settings,
-            commands::appstore::update_appstore_settings,
-            commands::appstore::get_appstore_cache_info,
-            commands::appstore::clear_appstore_cache,
-            commands::appstore::get_app_detail,
-            commands::appstore::install_app,
-        ])
-        .events(collect_events![
-            DockerStreamPayload,
-            DockerStreamStatus,
-            DockerStreamRefresh,
-            DockerStreamError,
-            ImagePullProgress,
-            ImagePullDone,
-            ImageExportProgress,
-            ImageImportProgress,
-            InstallStepEvent,
-            AppstoreSyncProgress,
-            HostKeyPromptRequired,
-            PortForwardSnapshot,
-        ])
-        .typ::<EventStreamStatus>()
-        .typ::<ImagePullLayerProgress>()
-        .typ::<AppError>()
-        .typ::<AppErrorKind>();
+    let specta_builder = bindings::bindings();
 
     #[cfg(debug_assertions)]
-    if let Err(error) = specta_builder.export(Typescript::default(), "../src/types/app-bindings.ts") {
+    if let Err(error) = bindings::write_bindings(&specta_builder) {
         eprintln!("导出 Tauri Specta TypeScript 绑定失败: {error}");
     }
 
@@ -149,7 +44,7 @@ pub fn run() {
                 .targets([
                     Target::new(TargetKind::Stdout),
                     Target::new(TargetKind::LogDir {
-                        file_name: Some("shipyardx".into()),
+                        file_name: Some(env!("CARGO_PKG_NAME").into()),
                     }),
                 ])
                 .level(LevelFilter::Trace)
@@ -164,46 +59,37 @@ pub fn run() {
         .invoke_handler(invoke_handler)
         .setup(move |app| {
             specta_builder.mount_events(app);
-            let data_file = get_data_file(app.handle()).map_err(|error| {
-                let detail = error.detail.unwrap_or(error.code);
-                Box::<dyn std::error::Error>::from(detail)
+            let data_dir = app.path().app_data_dir()?;
+            let state = tauri::async_runtime::block_on(async {
+                let ctx = AppState::init(
+                    data_dir,
+                    Arc::new(KeyringSecretProvider),
+                    state::AppEvents::Tauri(app.handle().clone()),
+                )
+                .await?;
+                features::environments::ensure_default_local_environment(&ctx).await?;
+                AppResult::Ok(Arc::new(ctx))
             })?;
-            ssh::known_hosts::init(app.handle(), &config::store::data_dir_from_file(&data_file));
-            let servers = load_servers(&data_file);
-            let port_forward_rules = state::PortForwardRuleStore::load(&data_file);
+            app.manage(state.clone());
+            tauri::async_runtime::spawn(async move {
+                crate::features::notifications::spawn_alert_watcher(state.clone());
+                crate::features::scheduler::spawn_scheduler(state.clone());
+                port_forward::spawn_speed_sampler(state.clone());
+                port_forward::restore(&state).await;
+            });
             match app.path().app_log_dir() {
-                Ok(log_dir) => info!(target: "shipyardx_lib::app", "app log directory: {}", log_dir.display()),
+                Ok(log_dir) => info!(target: "clover_lib::app", "app log directory: {}", log_dir.display()),
                 Err(error) => warn!(
-                    target: "shipyardx_lib::app",
+                    target: "clover_lib::app",
                     "failed to resolve app log directory: {}",
                     error
                 ),
             }
-            info!(
-                target: "shipyardx_lib::app",
-                "app setup complete; server_count={} data_file={}",
-                servers.len(),
-                data_file.display()
-            );
-            app.manage(AppState {
-                server_store: Mutex::new(()),
-                servers: RwLock::new(servers),
-                data_file: Mutex::new(data_file),
-                terminals: RwLock::new(HashMap::new()),
-                streams: Mutex::new(HashMap::new()),
-                terminal_ws_clients: RwLock::new(HashMap::new()),
-                terminal_handshakes: RwLock::new(HashMap::new()),
-                event_streams: RwLock::new(HashMap::new()),
-                port_forwards: RwLock::new(HashMap::new()),
-                port_forward_rules,
-            });
-            services::port_forward::spawn_speed_sampler(app.handle().clone());
-            ssh::pool::spawn_idle_reaper();
             Ok(())
         })
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| {
-            error!(target: "shipyardx_lib::app", "app run failed: {}", error);
+            error!(target: "clover_lib::app", "app run failed: {}", error);
             eprintln!("运行应用时出错: {error}");
         });
 }

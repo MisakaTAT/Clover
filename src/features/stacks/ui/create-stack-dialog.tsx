@@ -1,0 +1,76 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation } from 'wouter'
+import { Layers3 } from 'lucide-react'
+import { StandardDialog } from '@/shared/components/standard-dialog'
+import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
+import { environmentPath } from '@/shared/lib/app-router'
+import { useCreateStack } from '@/features/stacks/api/use-stacks'
+import { DEFAULT_COMPOSE, resolveEnv, validStackName, type EnvDraft } from '@/features/stacks/model/env-vars'
+import { StackNameField, StackPaths, ComposeEditor, EnvEditor } from '@/features/stacks/ui/stack-editors'
+
+export function CreateStackDialog({ envId, onClose }: { envId: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [, navigate] = useLocation()
+  const [name, setName] = useState('')
+  const [directory, setDirectory] = useState('')
+  const [file, setFile] = useState('')
+  const [yaml, setYaml] = useState(DEFAULT_COMPOSE)
+  const [draft, setDraft] = useState<EnvDraft>({ vars: [] })
+  const [deploy, setDeploy] = useState(false)
+  const create = useCreateStack(envId)
+  const { vars } = resolveEnv(draft)
+  function submit() {
+    if (!vars) return
+    create.mutate(
+      {
+        name,
+        working_dir: directory.trim() || null,
+        compose_file: file.trim() || null,
+        compose_yaml: yaml,
+        env_vars: vars,
+        deploy_now: deploy,
+      },
+      {
+        onSuccess: (stack) => navigate(environmentPath(envId, 'stacks', stack.id)),
+      }
+    )
+  }
+  return (
+    <StandardDialog
+      open
+      onOpenChange={onClose}
+      title={t('ui.stacks.create')}
+      icon={Layers3}
+      widthClassName="w-[min(780px,95vw)] min-w-0"
+      disableClose={create.isPending}
+      footer={
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={deploy} disabled={create.isPending} onCheckedChange={setDeploy} />
+            {t('ui.stacks.deploy')}
+          </label>
+          <Button disabled={create.isPending || !validStackName(name) || !vars || !yaml.trim()} onClick={submit}>
+            {t(create.isPending ? 'ui.common.creating' : 'ui.common.create')}
+          </Button>
+        </div>
+      }
+    >
+      <fieldset disabled={create.isPending} className="space-y-4">
+        <StackNameField value={name} onChange={setName} />
+        <StackPaths {...{ directory, file, setDirectory, setFile }} />
+        <h3 className="mb-2 text-sm font-medium">{t('ui.stacks.compose')}</h3>
+        <ComposeEditor
+          compact
+          value={yaml}
+          error={create.variables?.compose_yaml === yaml ? create.error : null}
+          onChange={setYaml}
+          readOnly={create.isPending}
+        />
+        <h3 className="mb-2 text-sm font-medium">{t('ui.stacks.env')}</h3>
+        <EnvEditor draft={draft} onChange={setDraft} />
+      </fieldset>
+    </StandardDialog>
+  )
+}

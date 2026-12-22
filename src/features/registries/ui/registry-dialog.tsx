@@ -1,0 +1,121 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Package } from 'lucide-react'
+import { commands, type RegistrySummary } from '@/types/app-bindings'
+import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
+import { qk } from '@/shared/api/query-keys'
+import { StandardDialog } from '@/shared/components/standard-dialog'
+import { Input } from '@/shared/ui/input'
+import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
+import { applyPreset, presets, registryFields, registrySchema } from '@/features/registries/model/registry-form'
+
+export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: () => void }) {
+  const { t } = useTranslation()
+  const [fields, setFields] = useState(() => registryFields(row))
+  const [invalid, setInvalid] = useState(false)
+  const save = useInvalidatingMutation({
+    gcTime: 0,
+    mutationFn: () => {
+      const input = registrySchema(!!row).parse(fields)
+      return row
+        ? commands.updateRegistry(row.id, { ...input, password: input.password || null })
+        : commands.createRegistry(input)
+    },
+    invalidate: [qk.registries()],
+    onSuccess: close,
+  })
+  return (
+    <StandardDialog
+      open
+      onOpenChange={close}
+      disableClose={save.isPending}
+      icon={Package}
+      title={row ? t('ui.registries.edit') : t('ui.registries.add')}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" disabled={save.isPending} onClick={close}>
+            {t('ui.common.cancel')}
+          </Button>
+          <Button type="submit" form="registry-form" disabled={save.isPending}>
+            {t('ui.common.save')}
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id="registry-form"
+        className="space-y-4 text-sm"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!registrySchema(!!row).safeParse(fields).success) {
+            setInvalid(true)
+            return
+          }
+          save.mutate()
+        }}
+      >
+        {!row && (
+          <fieldset className="flex flex-wrap gap-1.5">
+            <legend className="mb-2 font-medium">{t('ui.registries.presets')}</legend>
+            {presets.map((p) => {
+              const label = 'key' in p ? t(p.key) : p.label
+              return (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  key={p.address}
+                  onClick={() => {
+                    setFields(applyPreset(p, label))
+                    setInvalid(false)
+                  }}
+                >
+                  {label}
+                </Button>
+              )
+            })}
+          </fieldset>
+        )}
+        {(
+          [
+            ['name', t('ui.common.name')],
+            ['server_address', t('ui.registries.address')],
+            ['username', t('ui.registries.user')],
+            ['password', t('ui.registries.password')],
+          ] as const
+        ).map(([key, label]) => (
+          <label className="grid gap-1.5 font-medium" key={key}>
+            {label}
+            <Input
+              name={key}
+              value={fields[key]}
+              type={key === 'password' ? 'password' : 'text'}
+              required={key !== 'password' || !row}
+              autoComplete={key === 'password' ? 'new-password' : 'off'}
+              placeholder={
+                key === 'server_address' ? 'ghcr.io' : key === 'password' && row ? t('ui.registries.keep') : undefined
+              }
+              onChange={(e) => {
+                setFields({ ...fields, [key]: e.target.value })
+                setInvalid(false)
+              }}
+            />
+          </label>
+        ))}
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={fields.is_default}
+            onCheckedChange={(checked) => setFields({ ...fields, is_default: checked === true })}
+          />
+          {t('ui.registries.makeDefault')}
+        </label>
+        {invalid && (
+          <p role="alert" className="text-destructive">
+            {t('backend.errors.registry.invalid.message')}
+          </p>
+        )}
+      </form>
+    </StandardDialog>
+  )
+}

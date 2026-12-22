@@ -1,13 +1,14 @@
 import { useTranslation } from 'react-i18next'
-import { Copy, Fingerprint, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
-import type { KnownHostEntry, ServerConfig } from '@/types/app-bindings'
+import { Copy, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import type { KnownHostEntry } from '@/types/app-bindings'
+import type { SshHost } from '@/features/environments/api/use-environments'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import type { ProbeState } from '@/features/host-keys/model/host-key'
 
 interface HostKeyCardProps {
   entry: KnownHostEntry
-  servers: ServerConfig[]
+  environments: SshHost[]
   state?: ProbeState
   probeDisabled?: boolean
   onProbe: () => void
@@ -20,8 +21,8 @@ function FingerprintLine({ value, tone }: { value: string; tone?: 'danger' }) {
   return (
     <code
       className={cn(
-        'block rounded-lg px-2.5 py-1.5 font-mono text-[11.5px] leading-4.25 break-all select-text',
-        tone === 'danger' ? 'bg-red-500/10 text-red-700 dark:text-red-300' : 'bg-muted/60 text-muted-foreground'
+        'block font-mono text-xs leading-5 break-all select-text',
+        tone === 'danger' ? 'text-red-700 dark:text-red-300' : 'text-muted-foreground'
       )}
     >
       {value}
@@ -52,7 +53,7 @@ function StatusLabel({ state }: { state?: ProbeState }) {
 
 export function HostKeyCard({
   entry,
-  servers,
+  environments,
   state,
   probeDisabled,
   onProbe,
@@ -63,42 +64,26 @@ export function HostKeyCard({
   const { t } = useTranslation()
   const mismatch = state?.status === 'mismatch'
   const probing = state?.status === 'probing'
-  const names = servers.map((server) => server.name).join('、')
+  const names = environments.map((environment) => environment.name).join('、')
 
+  const address = entry.host + ':' + entry.port
   return (
-    <div
-      className={cn(
-        'rounded-xl border bg-card px-3.5 py-3 transition-colors',
-        mismatch ? 'border-red-500/40' : 'border-border'
-      )}
-    >
-      <div className="flex items-center gap-3">
-        <div
-          className={cn(
-            'flex size-9 shrink-0 items-center justify-center rounded-[10px]',
-            mismatch
-              ? 'bg-red-500/10 text-red-600 dark:text-red-400'
-              : state?.status === 'match'
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                : 'bg-muted text-muted-foreground'
+    <article className={cn('px-4 py-3 first:rounded-t-xl last:rounded-b-xl', mismatch && 'bg-red-500/5')}>
+      <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          {names && (
+            <h3 className="truncate text-sm font-medium" title={names}>
+              {names}
+            </h3>
           )}
-        >
-          <Fingerprint className="size-4.75" />
+          <code
+            className={cn('truncate select-text', names ? 'text-xs text-muted-foreground' : 'text-sm font-medium')}
+            title={address}
+          >
+            {address}
+          </code>
+          <StatusLabel state={state} />
         </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-medium text-foreground" title={names || undefined}>
-            {names || `${entry.host}:${entry.port}`}
-          </div>
-          {names ? (
-            <div className="truncate font-mono text-[12px] text-muted-foreground">
-              {entry.host}:{entry.port}
-            </div>
-          ) : null}
-        </div>
-
-        <StatusLabel state={state} />
-
         <div className="flex shrink-0 items-center">
           <Button
             type="button"
@@ -137,12 +122,12 @@ export function HostKeyCard({
         </div>
       </div>
 
-      <div className="mt-2.5">
+      <div className="mt-1">
         <FingerprintLine value={entry.fingerprint} />
       </div>
 
       {mismatch ? (
-        <div className="mt-2">
+        <div className="mt-2 border-t border-red-500/20 pt-2">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="text-[12px] text-muted-foreground">{t('ui.hostKeys.currentFingerprint')}</span>
             <Button type="button" variant="outline" size="xs" onClick={() => onTrust(state.fingerprint)}>
@@ -153,6 +138,6 @@ export function HostKeyCard({
           <FingerprintLine value={state.fingerprint} tone="danger" />
         </div>
       ) : null}
-    </div>
+    </article>
   )
 }

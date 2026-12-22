@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button'
 import { modalDialogContent } from '@/shared/styles/variants'
 import { cn } from '@/shared/lib/utils'
 
-export interface StandardDialogProps {
+interface StandardDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: ReactNode

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { cn } from '@/shared/lib/utils'
 
-export interface KeepAliveProps {
+interface KeepAliveProps {
   show: boolean
   children: React.ReactNode
   className?: string

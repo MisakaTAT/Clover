@@ -1,7 +1,7 @@
 [package]
-name = "shipyardx"
+name = "clover"
 version = "0.1.0-rc.1"
-description = "A Tauri App"
+description = "Desktop Docker management client"
 authors = ["MisakaTAT"]
 edition = "2024"
 
@@ -11,64 +11,68 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "shipyardx_lib"
+name = "clover_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "ShipyardX"
+name = "Clover"
 path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+aes-gcm = "0.10"
+async-trait = "0.1"
+base64 = "0.22"
+bollard = { version = "0.21.0", default-features = false }
+bytes = "1"
+chrono = "0.4"
+dirs = "6.0"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+font-kit = "0.14"
+futures-util = "0.3"
+git2 = { version = "0.20", default-features = false, features = [
+    "https",
+    "ssh",
+    "vendored-libgit2",
+    "vendored-openssl",
+] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+log = "0.4"
+network-interface = { version = "2.0.5", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+russh = "0.61.2"
+russh-sftp = "2.3.0"
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+rustls-native-certs = "0.8"
+rustls-pemfile = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+specta = { version = "2.0.0-rc.25", features = ["derive", "function"] }
+specta-typescript = "0.0.12"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "json", "migrate", "macros"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+tar = { version = "0.4", default-features = false }
 tauri = { version = "2", features = ["specta", "devtools"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
-log = "0.4"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-russh = "0.61.2"
-russh-sftp = "2.3.0"
-tokio = { version = "1", features = [
-    "rt",
-    "rt-multi-thread",
-    "time",
-    "io-util",
-    "net",
-    "sync",
-    "process",
-] }
-tokio-tungstenite = "0.29"
-futures-util = "0.3"
-aes-gcm = "0.10"
-base64 = "0.22"
-bytes = "1"
-bollard = { version = "0.21.0", default-features = false }
-http-body-util = "0.1"
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-tokio-util = { version = "0.7", features = ["io"] }
+tauri-specta = { version = "2.0.0-rc.25", features = ["derive", "typescript"] }
 tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs", "io-util", "macros", "net", "process", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-util = { version = "0.7", features = ["io-util"] }
 uuid = { version = "1.23.2", features = ["v4"] }
-network-interface = { version = "2.0.5", features = ["serde"] }
-specta = { version = "2.0.0-rc.25", features = ["derive", "function"] }
-specta-typescript = "0.0.12"
-tauri-specta = { version = "2.0.0-rc.25", features = [
-    "derive",
-    "javascript",
-    "typescript",
-] }
-serde_yaml = "0.9"
-chrono = "0.4"
-dirs = "6.0"
-font-kit = "0.14"
-git2 = { version = "0.20", default-features = false, features = [
-    "https",
-    "vendored-libgit2",
-    "vendored-openssl",
-] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+rand = "0.10"
+rcgen = "0.14"
+specta-serde = "0.0.12"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2.10.1"
@@ -82,5 +86,8 @@ keyring = { version = "3.6", features = ["windows-native"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust", "vendored"] }
 
-[dev-dependencies]
-specta-serde = "0.0.12"
+# macOS Apple ld / strip with Rust's default `strip = "debuginfo"` can produce
+# mis-aligned LINKEDIT string pools on proc-macro dylibs, causing dyld to reject
+# them during `cargo build --release`.
+[profile.release.build-override]
+strip = "none"

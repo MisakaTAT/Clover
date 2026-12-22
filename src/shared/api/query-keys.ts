@@ -1,28 +1,63 @@
+const environment = (envId: string) => ['environment', envId] as const
+
 export const qk = {
-  servers: () => ['servers'] as const,
+  environment,
+  activity: () => ['activity'] as const,
+  inlineStats: (id: string, running: string[]) => [...environment(id), 'containers', 'inline-stats', running] as const,
+  recreateSpec: (id: string, container: string) =>
+    [...environment(id), 'containers', container, 'recreate-spec'] as const,
+  statsHistory: (id: string, container: string) =>
+    [...environment(id), 'containers', container, 'stats-history'] as const,
+  files: (id: string, kind: 'volume' | 'container', target: string, dir: string) =>
+    [...environment(id), 'files', kind, target, dir] as const,
+  jobs: () => ['scheduled-jobs'] as const,
+  channels: () => ['notification-channels'] as const,
+  environments: () => ['environments'] as const,
+  systemFonts: () => ['system-fonts'] as const,
+  localSockets: () => ['local-sockets'] as const,
+  sshConfigHosts: () => ['ssh-config-hosts'] as const,
 
-  containers: (serverId: string) => ['docker', serverId, 'containers'] as const,
-  containerInspect: (serverId: string, containerId: string) =>
-    ['docker', serverId, 'containers', containerId, 'inspect'] as const,
-  containerStats: (serverId: string, containerId: string) =>
-    ['docker', serverId, 'containers', containerId, 'stats'] as const,
+  stacks: (envId: string) => [...environment(envId), 'stacks'] as const,
+  stackDetail: (envId: string, stackId: string) => [...environment(envId), 'stacks', stackId] as const,
+  externalStacks: (envId: string) => [...environment(envId), 'external-stacks'] as const,
+  composeCli: (envId: string) => [...environment(envId), 'compose-cli'] as const,
+  stackLogs: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null) =>
+    [...environment(envId), 'stack-logs', stackId, tail, timestamps, service] as const,
 
-  images: (serverId: string) => ['docker', serverId, 'images'] as const,
-  imageInspect: (serverId: string, imageId: string) => ['docker', serverId, 'images', imageId, 'inspect'] as const,
-  imageHistory: (serverId: string, imageId: string) => ['docker', serverId, 'images', imageId, 'history'] as const,
+  containers: (envId: string) => [...environment(envId), 'containers'] as const,
+  containerInspect: (envId: string, containerId: string) =>
+    [...environment(envId), 'containers', containerId, 'inspect'] as const,
+  containerStats: (envId: string, containerId: string) =>
+    [...environment(envId), 'containers', containerId, 'stats'] as const,
 
-  networks: (serverId: string) => ['docker', serverId, 'networks'] as const,
-  networkInspect: (serverId: string, networkId: string) =>
-    ['docker', serverId, 'networks', networkId, 'inspect'] as const,
+  gitRepositories: () => ['git-repositories'] as const,
+  gitBindings: (envId: string) => [...environment(envId), 'stacks', 'git-bindings'] as const,
+  gitBinding: (envId: string, stackId: string) => [...environment(envId), 'stacks', stackId, 'git'] as const,
+  registries: () => ['registries'] as const,
+  securityPolicy: (envId: string) => [...environment(envId), 'security', 'policy'] as const,
+  securityScanners: (envId: string) => [...environment(envId), 'security', 'scanners'] as const,
+  securityScans: (envId: string) => [...environment(envId), 'security', 'scans'] as const,
+  securityReport: (envId: string, id: string) => [...environment(envId), 'security', 'report', id] as const,
+  imageUpdates: (envId: string) => [...environment(envId), 'images', 'updates'] as const,
+  images: (envId: string) => [...environment(envId), 'images'] as const,
+  imageInspect: (envId: string, imageId: string) => [...environment(envId), 'images', imageId, 'inspect'] as const,
+  imageHistory: (envId: string, imageId: string) => [...environment(envId), 'images', imageId, 'history'] as const,
 
-  volumes: (serverId: string) => ['docker', serverId, 'volumes'] as const,
-  volumeInspect: (serverId: string, name: string) => ['docker', serverId, 'volumes', name, 'inspect'] as const,
+  dashboard: (envId: string) => [...environment(envId), 'dashboard'] as const,
+  topology: (envId: string) => [...environment(envId), 'topology'] as const,
+  networkDetail: (envId: string, id: string) => [...environment(envId), 'networks', id, 'detail'] as const,
+  networks: (envId: string) => [...environment(envId), 'networks'] as const,
+  networkInspect: (envId: string, networkId: string) =>
+    [...environment(envId), 'networks', networkId, 'inspect'] as const,
 
-  dockerInfo: (serverId: string) => ['docker', serverId, 'info'] as const,
-  serverConnection: (serverId: string) => ['server', serverId, 'connection'] as const,
-  dockerAccess: (serverId: string) => ['docker', serverId, 'access'] as const,
-  dockerDaemon: (serverId: string) => ['docker', serverId, 'daemon'] as const,
+  volumes: (envId: string) => [...environment(envId), 'volumes'] as const,
+  volumeInspect: (envId: string, name: string) => [...environment(envId), 'volumes', name, 'inspect'] as const,
 
+  dockerAccess: (envId: string) => [...environment(envId), 'access'] as const,
+  dockerDaemon: (envId: string) => [...environment(envId), 'daemon'] as const,
+
+  forwardTargets: (envId: string, container: string) =>
+    [...environment(envId), 'containers', container, 'forward-targets'] as const,
   portForwards: () => ['port-forwards'] as const,
 
   knownHosts: () => ['known-hosts'] as const,
@@ -35,27 +70,3 @@ export const qk = {
   appDetail: (sourceId: string | null, appKey: string | null) =>
     ['appstore', sourceId, 'apps', appKey, 'detail'] as const,
 } as const
-
-export type QkKey =
-  | ReturnType<typeof qk.servers>
-  | ReturnType<typeof qk.containers>
-  | ReturnType<typeof qk.containerInspect>
-  | ReturnType<typeof qk.containerStats>
-  | ReturnType<typeof qk.images>
-  | ReturnType<typeof qk.imageInspect>
-  | ReturnType<typeof qk.imageHistory>
-  | ReturnType<typeof qk.networks>
-  | ReturnType<typeof qk.networkInspect>
-  | ReturnType<typeof qk.volumes>
-  | ReturnType<typeof qk.volumeInspect>
-  | ReturnType<typeof qk.dockerInfo>
-  | ReturnType<typeof qk.serverConnection>
-  | ReturnType<typeof qk.dockerAccess>
-  | ReturnType<typeof qk.dockerDaemon>
-  | ReturnType<typeof qk.portForwards>
-  | ReturnType<typeof qk.knownHosts>
-  | ReturnType<typeof qk.localAddresses>
-  | ReturnType<typeof qk.appstoreSettings>
-  | ReturnType<typeof qk.appstoreCacheInfo>
-  | ReturnType<typeof qk.apps>
-  | ReturnType<typeof qk.appDetail>

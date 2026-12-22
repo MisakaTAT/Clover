@@ -21,7 +21,7 @@ describe('release-version', () => {
   })
 
   it('updates package.json version', () => {
-    const input = JSON.stringify({ name: 'shipyardx', version: '0.1.0' }, null, 2)
+    const input = JSON.stringify({ name: 'clover', version: '0.1.0' }, null, 2)
 
     const output = updatePackageJsonVersion(input, '0.1.0-rc.1')
 
@@ -29,7 +29,7 @@ describe('release-version', () => {
   })
 
   it('updates tauri.conf.json version', () => {
-    const input = JSON.stringify({ productName: 'ShipyardX', version: '0.1.0' }, null, 2)
+    const input = JSON.stringify({ productName: 'Clover', version: '0.1.0' }, null, 2)
 
     const output = updateTauriConfigVersion(input, '0.1.0-rc.1')
 
@@ -39,7 +39,7 @@ describe('release-version', () => {
   it('updates Cargo.toml version', () => {
     const input = [
       '[package]',
-      'name = "shipyardx"',
+      'name = "clover"',
       'version = "0.1.0"',
       'edition = "2024"',
       '',

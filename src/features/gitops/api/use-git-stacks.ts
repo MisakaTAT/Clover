@@ -1,0 +1,46 @@
+import { useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { qk } from '@/shared/api/query-keys'
+import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
+import { toast } from '@/shared/components/toast'
+import { commands } from '@/types/app-bindings'
+
+export function useGitStacks(envId: string) {
+  return useQuery({
+    queryKey: qk.gitBindings(envId),
+    queryFn: () => commands.listGitStackBindings(envId),
+    enabled: !!envId,
+    staleTime: 0,
+    refetchInterval: 15000,
+  })
+}
+
+export function useGitStackSync(envId: string) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const mutationKey = ['sync-git-stack', envId]
+  const pending = useMutationState({
+    filters: { mutationKey, status: 'pending' },
+    select: (mutation) => (mutation.state.variables as { stackId: string }).stackId,
+  })
+  const sync = useInvalidatingMutation({
+    mutationKey,
+    mutationFn: ({ stackId, force = false }: { stackId: string; force?: boolean; target?: string }) =>
+      commands.syncGitStack(envId, stackId, force),
+    onSuccess: (result, { target }) => {
+      toast.success(t(result.deployed ? 'ui.gitops.deployed' : 'ui.gitops.unchanged'), { description: target })
+    },
+    // A failed deployment also persists the new sync status and may have changed containers.
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.stacks(envId) }),
+        qc.invalidateQueries({ queryKey: qk.containers(envId) }),
+      ])
+    },
+  })
+  return {
+    busy: pending.length > 0 || sync.isPending,
+    run: sync.mutate,
+    pendingId: sync.isPending ? sync.variables.stackId : pending[0],
+  }
+}

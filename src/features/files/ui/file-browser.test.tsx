@@ -1,0 +1,103 @@
+import { save } from '@tauri-apps/plugin-dialog'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, expect, it, vi } from 'vitest'
+import i18n from '@/app/i18n'
+import { commands, type FileEntry } from '@/types/app-bindings'
+import { createQueryClient } from '@/shared/api/query-client'
+import { FileBrowser } from '@/features/files/ui/file-browser'
+
+vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }))
+vi.mock('@/shared/components/code-viewer', () => ({
+  CodeViewer: ({ value, onChange, language }: { value: string; onChange: (v: string) => void; language: string }) => (
+    <button data-language={language} onClick={() => onChange('edited')}>
+      {value}
+    </button>
+  ),
+}))
+vi.mock('@/shared/components/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+function entry(path: string, kind: FileEntry['kind'] = 'file'): FileEntry {
+  return { path, name: path.split('/').pop()!, kind, size: 12, mode: '0644', modified_at: null, link_target: null }
+}
+const cleanup: Array<() => void> = []
+afterEach(() => {
+  cleanup.splice(0).forEach((fn) => fn())
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+async function mount(volume = false) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  const client = createQueryClient()
+  cleanup.push(() => {
+    act(() => root.unmount())
+    client.clear()
+    el.remove()
+  })
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <FileBrowser envId="dev" target="one" volume={volume} />
+      </QueryClientProvider>
+    )
+  )
+  async function click(label: string) {
+    const find = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent === label)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    })
+    expect(find(), label).toBeDefined()
+    await act(async () => find()!.click())
+  }
+  return { el, click }
+}
+
+it('navigates to a folder, edits a text file and saves with Ctrl+S', async () => {
+  const list = vi
+    .spyOn(commands, 'listContainerFiles')
+    .mockImplementation(async (_, __, path) => (path === '/' ? [entry('/etc', 'directory')] : [entry('/etc/app.yml')]))
+  const read = vi
+    .spyOn(commands, 'readContainerFile')
+    .mockResolvedValue({ path: '/etc/app.yml', content: 'original', size: 8, is_binary: false, truncated: false })
+  const write = vi.spyOn(commands, 'writeContainerFile').mockResolvedValue(null)
+  const { el, click } = await mount()
+  await click('etc')
+  expect(list).toHaveBeenCalledWith('dev', 'one', '/etc')
+  await click('app.yml')
+  expect(read).toHaveBeenCalledWith('dev', 'one', '/etc/app.yml')
+  expect(el.querySelector('[data-language=yaml]')).toBeTruthy()
+  await click('original')
+  expect(el.textContent).toContain(i18n.t('ui.files.dirty'))
+  await act(async () => {
+    el.querySelector('[data-language]')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true })
+    )
+  })
+  expect(write).toHaveBeenCalledWith('dev', 'one', { path: '/etc/app.yml', content: 'edited' })
+  expect(el.textContent).not.toContain(i18n.t('ui.files.dirty'))
+})
+
+it.each([true, false])('keeps binary or truncated volume files download-only (binary=%s)', async (binary) => {
+  vi.spyOn(commands, 'listVolumeFiles').mockResolvedValue([entry('/data.bin')])
+  vi.spyOn(commands, 'readVolumeFile').mockResolvedValue({
+    path: '/data.bin',
+    content: '',
+    size: 3000000,
+    is_binary: binary,
+    truncated: !binary,
+  })
+  vi.mocked(save).mockResolvedValueOnce('/tmp/data.bin')
+  const download = vi.spyOn(commands, 'downloadVolumeFile').mockResolvedValue({ file_name: 'data.bin', size: 3000000 })
+  const { el, click } = await mount(true)
+  await click('data.bin')
+  expect(el.textContent).toContain(i18n.t(binary ? 'ui.files.binary' : 'ui.files.large'))
+  expect(el.querySelector('[data-language]')).toBeNull()
+  await click(i18n.t('ui.files.download'))
+  expect(save).toHaveBeenCalledWith({ defaultPath: 'data.bin' })
+  expect(download).toHaveBeenCalledWith('dev', 'one', '/data.bin', '/tmp/data.bin')
+})

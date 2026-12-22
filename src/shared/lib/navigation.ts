@@ -1,0 +1,69 @@
+import {
+  Activity,
+  ArrowLeftRight,
+  Box,
+  Database,
+  GitBranch,
+  History,
+  Layers,
+  Layers3,
+  LayoutDashboard,
+  Network,
+  Package,
+  PanelsTopLeft,
+  Server,
+  Settings2,
+  ShieldCheck,
+  Terminal,
+  Timer,
+  Workflow,
+} from 'lucide-react'
+import { APP_PATHS } from '@/shared/lib/app-router'
+
+export const ENVIRONMENT_NAV = [
+  { title: 'ui.nav.overview', items: [{ section: 'dashboard', icon: LayoutDashboard, title: 'ui.nav.dashboard' }] },
+  {
+    title: 'ui.nav.workloads',
+    items: [
+      { section: 'stacks', icon: Layers3, title: 'ui.nav.stacks' },
+      { section: 'containers', icon: Box, title: 'ui.workspace.tabContainers' },
+      { section: 'templates', icon: PanelsTopLeft, title: 'ui.nav.templates' },
+    ],
+  },
+  {
+    title: 'ui.nav.resources',
+    items: [
+      { section: 'images', icon: Layers, title: 'ui.workspace.tabImages' },
+      { section: 'volumes', icon: Database, title: 'ui.workspace.tabVolumes' },
+      { section: 'networks', icon: Network, title: 'ui.workspace.tabNetworks' },
+    ],
+  },
+  {
+    title: 'ui.nav.operations',
+    items: [
+      { section: 'topology', icon: Workflow, title: 'ui.nav.topology' },
+      { section: 'security', icon: ShieldCheck, title: 'ui.nav.security' },
+      { section: 'events', icon: Activity, title: 'ui.workspace.tabEvents' },
+      { section: 'terminal', icon: Terminal, title: 'ui.workspace.tabTerminal' },
+      { section: 'engine', icon: Settings2, title: 'ui.nav.engine' },
+    ],
+  },
+] as const
+
+export const PLATFORM_NAV = [
+  { path: APP_PATHS.environments, icon: Server, title: 'ui.nav.environments' },
+  { path: APP_PATHS.gitops, icon: GitBranch, title: 'ui.nav.gitops' },
+  { path: APP_PATHS.registries, icon: Package, title: 'ui.nav.registries' },
+  { path: APP_PATHS.automation, icon: Timer, title: 'ui.nav.automation' },
+  { path: APP_PATHS.portForward, icon: ArrowLeftRight, title: 'ui.nav.portForward' },
+  { path: APP_PATHS.activity, icon: History, title: 'ui.nav.activity' },
+] as const
+
+export function navigationDomain(location: string) {
+  if (location === APP_PATHS.settings) return 'settings'
+  return location.startsWith('/env/') ? 'workspace' : 'platform'
+}
+
+export function hasContextSidebar(location: string): boolean {
+  return navigationDomain(location) !== 'platform'
+}

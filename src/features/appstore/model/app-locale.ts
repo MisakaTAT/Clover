@@ -1,22 +1,15 @@
-import type { AppDetail, AppListItem, DescriptionI18n } from '@/types/app-bindings'
+import type { AppDetail, AppListItem } from '@/types/app-bindings'
 
 /** 商店数据带十几种语言，但界面只有三种，先收敛到这三种再取值 */
-export type AppLocale = 'zh' | 'en' | 'ja'
+type AppLocale = 'zh' | 'en' | 'ja'
 
-export function appLocale(language: string): AppLocale {
+function appLocale(language: string): AppLocale {
   if (language.startsWith('zh')) return 'zh'
   if (language.startsWith('ja')) return 'ja'
   return 'en'
 }
 
 const firstNonEmpty = (...candidates: (string | undefined)[]) => candidates.find((text) => text?.trim()) ?? ''
-
-export function pickAppDescription(description: DescriptionI18n, language: string): string {
-  const locale = appLocale(language)
-  if (locale === 'zh') return firstNonEmpty(description.zh, description.en)
-  if (locale === 'ja') return firstNonEmpty(description.ja, description.en, description.zh)
-  return firstNonEmpty(description.en, description.zh)
-}
 
 type DescribableApp = Pick<AppListItem, 'description' | 'short_desc_zh' | 'short_desc_en'>
 

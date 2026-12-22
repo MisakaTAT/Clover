@@ -1,0 +1,144 @@
+import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { it, expect, vi } from 'vitest'
+import i18n from '@/app/i18n'
+import { createQueryClient } from '@/shared/api/query-client'
+import { qk } from '@/shared/api/query-keys'
+import { commands } from '@/types/app-bindings'
+import { EnvironmentContext } from '@/features/environments/model/environment-context'
+import type { Environment } from '@/features/environments/model/environment-schema'
+import { AutomationPage } from '@/features/automation/ui/automation-page'
+
+it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint private', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const node = document.createElement('div')
+  document.body.append(node)
+  const root = createRoot(node)
+  const client = createQueryClient()
+  const job = {
+    id: 'job',
+    name: 'Maintenance',
+    job_type: 'metrics_cleanup',
+    enabled: true,
+    environment_id: null,
+    interval_secs: 900,
+    config_json: '{"retention_days":10}',
+    last_output: 'Removed 7',
+    last_run_at: '2026-01-01',
+    next_run_at: null,
+    last_status: 'ok',
+    created_at: '',
+    updated_at: '',
+  }
+  const channel = {
+    id: 'ch',
+    name: 'Team',
+    provider: 'slack',
+    events: ['image_update'],
+    enabled: true,
+    created_at: '',
+    updated_at: '',
+  }
+  client.setQueryData(qk.jobs(), [job])
+  client.setQueryData(qk.channels(), [channel])
+  vi.spyOn(commands, 'listScheduledJobs').mockResolvedValue([job])
+  vi.spyOn(commands, 'listNotificationChannels').mockResolvedValue([channel])
+  const run = vi
+    .spyOn(commands, 'runScheduledJobNow')
+    .mockResolvedValue({ status: 'ok', output: 'done', last_run_at: '', next_run_at: null })
+  const update = vi.spyOn(commands, 'updateScheduledJob').mockResolvedValue(job)
+  const test = vi.spyOn(commands, 'testNotificationChannel').mockResolvedValue(null)
+  const edit = vi.spyOn(commands, 'updateNotificationChannel').mockResolvedValue(channel)
+  const click = async (label: string) => {
+    const button = Array.from(document.querySelectorAll('button')).find(
+      (b) => b.textContent === label || b.getAttribute('aria-label') === label
+    )
+    expect(button, label).toBeDefined()
+    await act(async () => {
+      button!.click()
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <EnvironmentContext.Provider
+            value={{ environments: [{ id: 'prod', name: 'Production' } as Environment], health: new Map() }}
+          >
+            <AutomationPage />
+          </EnvironmentContext.Provider>
+        </QueryClientProvider>
+      )
+    )
+    expect(node.querySelector('time')?.dateTime).toBe(job.last_run_at)
+    expect(node.textContent).toContain(i18n.t('ui.automation.last'))
+    expect(node.textContent).toContain(i18n.t('ui.automation.ok'))
+    const output = node.querySelector('details')!
+    expect(output.open).toBe(false)
+    expect(output.querySelector('summary')?.textContent).toContain(job.last_output)
+    output.querySelector('summary')!.click()
+    expect(output.open).toBe(true)
+    expect(output.querySelector('pre')?.textContent).toBe(job.last_output)
+    await click(i18n.t('ui.automation.run'))
+    expect(run).toHaveBeenCalledWith('job')
+    await click(i18n.t('ui.common.edit'))
+    const type = await openFilter(i18n.t('ui.automation.type'))
+    expect(type.options).toHaveLength(5)
+    await type.choose(i18n.t('ui.automation.metrics_cleanup'))
+    const interval = await openFilter(i18n.t('ui.automation.interval'))
+    expect(interval.options).toHaveLength(4)
+    await interval.choose('15m')
+    await click(i18n.t('ui.common.save'))
+    expect(update).toHaveBeenCalledWith(
+      'job',
+      expect.objectContaining({
+        config_json: job.config_json,
+        interval_secs: 900,
+        environment_id: null,
+        job_type: job.job_type,
+      })
+    )
+    await click(i18n.t('ui.common.edit'))
+    await (await openFilter(i18n.t('ui.automation.type'))).choose(i18n.t('ui.automation.git_sync'))
+    expect(document.querySelector('form')!.checkValidity()).toBe(false)
+    await (await openFilter(i18n.t('ui.nav.environments'))).choose('Production')
+    await (await openFilter(i18n.t('ui.automation.interval'))).choose('6h')
+    await click(i18n.t('ui.common.save'))
+    expect(update).toHaveBeenLastCalledWith(
+      'job',
+      expect.objectContaining({ environment_id: 'prod', interval_secs: 21600, job_type: 'git_sync', config_json: '{}' })
+    )
+    await click(i18n.t('ui.automation.channels'))
+    expect(node.querySelector('h2')?.textContent).toBe(channel.name)
+    expect(node.querySelector('ul li')?.textContent).toBe(i18n.t('ui.automation.image_update'))
+    await click(i18n.t('ui.automation.test'))
+    expect(test).toHaveBeenCalledWith('ch')
+    await click(i18n.t('ui.common.edit'))
+    const provider = await openFilter(i18n.t('ui.automation.provider'))
+    expect(provider.options).toHaveLength(7)
+    await provider.choose('Slack')
+    expect(document.querySelectorAll('[name=events]')).toHaveLength(6)
+    expect(document.querySelector<HTMLInputElement>('[name=endpoint]')?.value).toBe('')
+    await click(i18n.t('ui.common.save'))
+    expect(edit).toHaveBeenCalledWith('ch', {
+      name: 'Team',
+      provider: 'slack',
+      endpoint: null,
+      enabled: true,
+      events: ['image_update'],
+    })
+    await act(async () => {
+      node.querySelector<HTMLElement>('[role=switch]')!.click()
+    })
+    expect(edit).toHaveBeenLastCalledWith('ch', expect.objectContaining({ enabled: false, endpoint: null }))
+  } finally {
+    act(() => root.unmount())
+    client.clear()
+    node.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

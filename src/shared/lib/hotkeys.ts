@@ -1,6 +1,6 @@
 const MODIFIER_ORDER = ['Mod', 'Shift', 'Alt'] as const
 
-export function isMacPlatform() {
+function isMacPlatform() {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 }
 

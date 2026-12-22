@@ -4,13 +4,13 @@ import { DEFAULT_APPSTORE_SOURCES } from '@/shared/lib/appstore-settings'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { normalizeHotkey } from '@/shared/lib/hotkeys'
 
-export const APP_SETTINGS_STORAGE_KEY = 'shipyardx-settings'
+export const APP_SETTINGS_STORAGE_KEY = 'clover-settings'
 
 export type TerminalFrontend = 'xterm-canvas' | 'xterm-webgl'
 export type TerminalCursorStyle = 'block' | 'underline' | 'bar'
 export type TerminalThemeName = (typeof XTERM_THEME_NAMES)[number]
 
-export interface AppSettings {
+interface AppSettings {
   language: LanguageSetting
   hotkeys: {
     commandPalette: string | null
@@ -77,25 +77,25 @@ export interface AppSettingsContextValue {
 
 export const AppSettingsContext = createContext<AppSettingsContextValue | null>(null)
 
-export function clampScrollback(value: unknown) {
+function clampScrollback(value: unknown) {
   const numeric = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(numeric)) return DEFAULT_SETTINGS.terminal.scrollback
   return Math.round(numeric)
 }
 
-export function clampFontSize(value: unknown) {
+function clampFontSize(value: unknown) {
   const numeric = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(numeric)) return DEFAULT_SETTINGS.terminal.fontSize
   return Math.min(50, Math.max(0, Math.round(numeric)))
 }
 
-export function clampLineHeight(value: unknown) {
+function clampLineHeight(value: unknown) {
   const numeric = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(numeric)) return DEFAULT_SETTINGS.terminal.lineHeight
   return Math.round(numeric * 100) / 100
 }
 
-export function normalizeFontFamily(value: unknown) {
+function normalizeFontFamily(value: unknown) {
   if (typeof value !== 'string') return DEFAULT_SETTINGS.terminal.fontFamily
   const trimmed = value.trim()
   return trimmed || DEFAULT_SETTINGS.terminal.fontFamily
@@ -103,12 +103,12 @@ export function normalizeFontFamily(value: unknown) {
 
 const THEME_NAME_SET: ReadonlySet<string> = new Set(XTERM_THEME_NAMES)
 
-export function normalizeTerminalTheme(value: unknown): TerminalThemeName {
+function normalizeTerminalTheme(value: unknown): TerminalThemeName {
   if (typeof value !== 'string') return DEFAULT_SETTINGS.terminal.theme
   return THEME_NAME_SET.has(value) ? (value as TerminalThemeName) : DEFAULT_SETTINGS.terminal.theme
 }
 
-export function normalizeLanguage(value: unknown): LanguageSetting {
+function normalizeLanguage(value: unknown): LanguageSetting {
   if (value === 'system' || isSupportedLanguage(value)) return value
   return DEFAULT_SETTINGS.language
 }

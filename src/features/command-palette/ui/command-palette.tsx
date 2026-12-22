@@ -1,191 +1,170 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from 'wouter'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAppSettings } from '@/app/settings-store'
-import { formatHotkeyLabel } from '@/shared/lib/hotkeys'
-import { ChevronRight, CornerDownLeft, Search } from 'lucide-react'
-import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
-import { Kbd, KbdGroup } from '@/shared/ui/kbd'
+import { ArrowDown, ArrowUp, ChevronRight, CornerDownLeft, X } from 'lucide-react'
+import { DialogClose, DialogContent, DialogTitle } from '@/shared/ui/dialog'
+import { Kbd } from '@/shared/ui/kbd'
 import { cn } from '@/shared/lib/utils'
-import {
-  filterItems,
-  groupItems,
-  withQuery,
-  GROUP_LABEL_KEYS,
-  GROUP_PATHS,
-} from '@/features/command-palette/model/palette-item'
-import { usePaletteItems } from '@/features/command-palette/api/use-palette-items'
+import type { Command } from '@/features/command-palette/model/command'
+import { commandGroups } from '@/features/command-palette/model/command-search'
+import { recentCommands, rememberCommand } from '@/features/command-palette/model/recent-commands'
+import { useCommands } from '@/features/command-palette/model/use-commands'
 
-interface CommandPaletteProps {
-  open: boolean
-  initialQuery?: string
-  onOpenChange: (open: boolean) => void
+export function CommandPalette({ onClose }: { onClose: () => void }) {
+  const commands = useCommands()
+  return <CommandList commands={commands} onClose={onClose} />
 }
 
-export function CommandPalette({ open, initialQuery = '', onOpenChange }: CommandPaletteProps) {
+const labels = {
+  recent: 'ui.palette.recent',
+  environment: 'ui.palette.environments',
+  action: 'ui.palette.actions',
+  navigation: 'ui.nav.navigation',
+} as const
+
+function CommandList({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
   const { t } = useTranslation()
-  const [, navigate] = useLocation()
-  const {
-    settings: {
-      hotkeys: { commandPalette },
-    },
-  } = useAppSettings()
+  const listId = useId()
+  const [recent] = useState(recentCommands)
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
-  const listRef = useRef<HTMLDivElement>(null)
-
-  const items = usePaletteItems(open)
-
-  const groups = useMemo(() => groupItems(filterItems(items, query)), [items, query])
-
-  // 截断发生在分组内，索引必须基于截断后的结果，否则键盘会选到没渲染出来的条目
-  const matched = useMemo(() => groups.flatMap((group) => group.items), [groups])
+  const [selected, setSelected] = useState(0)
+  const list = useRef<HTMLDivElement>(null)
+  const pointerSelection = useRef(false)
+  const groups = commandGroups(commands, query, recent)
+  const items = groups.flatMap((group) => group.items)
+  const active = selected < items.length ? selected : 0
 
   useEffect(() => {
-    setQuery(open ? initialQuery : '')
-  }, [open, initialQuery])
+    if (pointerSelection.current) return
+    if (active === 0 && list.current) list.current.scrollTop = 0
+    else list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [active, query])
 
-  // 查询变化后旧的选中位置没有意义了
-  useEffect(() => {
-    setActive(0)
-  }, [query])
-
-  useEffect(() => {
-    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [active, matched])
-
-  const run = (index: number) => {
-    const item = matched[index]
-    if (!item) return
-    onOpenChange(false)
-    item.run()
+  const run = (command: Command) => {
+    rememberCommand(command.id)
+    onClose()
+    command.execute()
   }
-
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      setActive((index) => (matched.length ? (index + 1) % matched.length : 0))
-      return
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      setActive((index) => (matched.length ? (index - 1 + matched.length) % matched.length : 0))
-      return
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      run(active)
-    }
-  }
-
-  let cursor = -1
-
+  let cursor = 0
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="top-[18%] flex! w-140 max-w-[calc(100%-2rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
-        showCloseButton={false}
+    <DialogContent
+      className="top-[14%] flex! w-[36rem] max-w-[calc(100%-2rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100%-2rem)]"
+      showCloseButton={false}
+    >
+      <DialogTitle className="sr-only">{t('ui.palette.title')}</DialogTitle>
+      <div className="flex h-13 shrink-0 items-center gap-2.5 border-b px-4">
+        <ChevronRight className="size-5 shrink-0 text-primary" aria-hidden />
+        <input
+          autoFocus
+          role="combobox"
+          aria-label={t('ui.palette.title')}
+          aria-autocomplete="list"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={items.length ? listId + '-' + active : undefined}
+          value={query}
+          onChange={(event) => {
+            pointerSelection.current = false
+            setQuery(event.target.value)
+            setSelected(0)
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || !items.length) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              pointerSelection.current = false
+              const step = event.key === 'ArrowDown' ? 1 : -1
+              setSelected((active + step + items.length) % items.length)
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              run(items[active])
+            }
+          }}
+          placeholder={t('ui.palette.placeholder')}
+          autoComplete="off"
+          spellCheck={false}
+          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
+        />
+        <DialogClose
+          aria-label={t('ui.palette.hintClose')}
+          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-4" aria-hidden />
+        </DialogClose>
+      </div>
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={t('ui.palette.title')}
+        ref={list}
+        className="max-h-[min(56dvh,25rem)] min-h-0 overflow-y-auto p-1.5"
       >
-        <DialogTitle className="sr-only">{t('ui.palette.title')}</DialogTitle>
-
-        <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3.5">
-          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <input
-            autoFocus
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t('ui.palette.placeholder')}
-            autoComplete="off"
-            spellCheck={false}
-            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-        </div>
-
-        <div ref={listRef} className="max-h-[min(60vh,26rem)] min-h-0 flex-1 overflow-y-auto p-1.5">
-          {matched.length === 0 ? (
-            <div className="px-3 py-10 text-center text-[13px] text-muted-foreground">{t('ui.palette.noResults')}</div>
-          ) : (
-            groups.map(({ group, items: groupItems }) => {
-              const path = GROUP_PATHS[group]
-              return (
-                <div key={group} className="mb-1 last:mb-0">
-                  {path ? (
-                    <button
-                      type="button"
-                      className="flex cursor-pointer items-center gap-0.5 px-2.5 py-1.5 text-[11px] leading-none font-medium text-muted-foreground uppercase transition-colors hover:text-foreground"
-                      onClick={() => {
-                        onOpenChange(false)
-                        navigate(withQuery(path, query))
-                      }}
-                    >
-                      <span className="mr-[-0.08em] tracking-[0.08em]">{t(GROUP_LABEL_KEYS[group])}</span>
-                      <ChevronRight className="size-3" />
-                    </button>
-                  ) : (
-                    <div className="flex items-center px-2.5 py-1.5 text-[11px] leading-none font-medium tracking-[0.08em] text-muted-foreground uppercase">
-                      {t(GROUP_LABEL_KEYS[group])}
-                    </div>
-                  )}
-                  {groupItems.map((item) => {
-                    cursor += 1
-                    const index = cursor
-                    const Icon = item.icon
-                    const isActive = index === active
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-active={isActive}
-                        onMouseMove={() => setActive(index)}
-                        onClick={() => run(index)}
-                        className={cn(
-                          'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors',
-                          isActive ? 'bg-muted text-foreground' : 'text-muted-foreground'
-                        )}
-                      >
-                        <Icon className="size-4 shrink-0" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] text-foreground">{item.title}</span>
-                          {item.subtitle ? (
-                            <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>
-                          ) : null}
-                        </span>
-                        {isActive ? <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground" /> : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              )
-            })
-          )}
-        </div>
-
-        <div className="flex h-10 shrink-0 items-center gap-4 border-t border-border bg-muted/30 px-3.5 text-[11px] text-muted-foreground">
-          <Hint label={t('ui.palette.hintSelect')}>
-            <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd>
-          </Hint>
-          <Hint label={t('ui.palette.hintOpen')}>
-            <Kbd>↵</Kbd>
-          </Hint>
-          <Hint label={t('ui.palette.hintClose')}>
-            <Kbd>Esc</Kbd>
-          </Hint>
-          <Hint label={t('ui.palette.hintToggle')} className="ml-auto">
-            <Kbd>{formatHotkeyLabel(commandPalette)}</Kbd>
-          </Hint>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function Hint({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <span className={cn('flex items-center gap-1', className)}>
-      {label}
-      <KbdGroup>{children}</KbdGroup>
-    </span>
+        {!items.length && (
+          <div role="status" className="py-10 text-center text-sm text-muted-foreground">
+            {t('ui.palette.noResults')}
+          </div>
+        )}
+        {groups.map(({ kind, items: entries }) => {
+          const label = kind === 'matches' ? undefined : t(labels[kind])
+          return (
+            <div key={kind} role="group" aria-label={label} className="mb-1 last:mb-0">
+              {label && <div className="px-3 pt-2.5 pb-1.5 text-xs font-medium text-muted-foreground">{label}</div>}
+              {entries.map((item) => {
+                const index = cursor++
+                const Icon = item.icon
+                const highlighted = index === active
+                return (
+                  <button
+                    type="button"
+                    role="option"
+                    id={listId + '-' + index}
+                    key={item.id}
+                    aria-selected={highlighted}
+                    tabIndex={-1}
+                    onMouseMove={() => {
+                      pointerSelection.current = true
+                      setSelected(index)
+                    }}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => run(item)}
+                    className={cn(
+                      'flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-[13px]',
+                      highlighted && 'bg-primary/10'
+                    )}
+                  >
+                    <Icon
+                      className={cn('size-4 shrink-0', highlighted ? 'text-primary' : 'text-muted-foreground')}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                    {item.context && (
+                      <span className="max-w-[40%] truncate text-xs text-muted-foreground">{item.context}</span>
+                    )}
+                    <CornerDownLeft
+                      className={cn('size-3.5 shrink-0 text-primary', !highlighted && 'invisible')}
+                      aria-hidden
+                    />
+                  </button>
+                )
+              })}
+            </div>
+          )
+        })}
+      </div>
+      <div className="flex h-10 shrink-0 items-center gap-1.5 border-t px-4 text-xs text-muted-foreground">
+        <Kbd>
+          <ArrowUp />
+        </Kbd>
+        <Kbd>
+          <ArrowDown />
+        </Kbd>
+        {t('ui.palette.hintSelect')}
+        <Kbd className="ml-3">
+          <CornerDownLeft />
+        </Kbd>
+        {t('ui.palette.hintOpen')}
+        <Kbd className="ml-auto">Esc</Kbd>
+        {t('ui.palette.hintClose')}
+      </div>
+    </DialogContent>
   )
 }

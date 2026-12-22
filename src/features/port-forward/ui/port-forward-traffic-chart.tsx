@@ -3,16 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/shared/ui/chart'
 import { formatNowTime } from '@/shared/lib/datetime'
-import { cn } from '@/shared/lib/utils'
-import { formatSpeed } from '@/features/port-forward/model/group-forwards'
+import { formatSpeed } from '@/features/port-forward/model/forward-state'
 import { TRAFFIC_CAPACITY, type TrafficSample } from '@/features/port-forward/lib/use-traffic-history'
 
 interface PortForwardTrafficChartProps {
   samples: TrafficSample[]
-  className?: string
 }
 
-export function PortForwardTrafficChart({ samples, className }: PortForwardTrafficChartProps) {
+export function PortForwardTrafficChart({ samples }: PortForwardTrafficChartProps) {
   const { t } = useTranslation()
   const gradientId = useId().replace(/:/g, '')
 
@@ -44,7 +42,7 @@ export function PortForwardTrafficChart({ samples, className }: PortForwardTraff
   }, [samples])
 
   return (
-    <div className={cn('rounded-xl border border-border bg-card', className)}>
+    <div className="border-t border-border">
       <div className="flex h-8 items-center gap-3 px-3">
         <span className="text-xs font-medium text-muted-foreground">{t('ui.portForward.traffic')}</span>
         <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">

@@ -1,0 +1,312 @@
+pub(crate) mod commands;
+mod repository;
+pub(crate) mod types;
+use super::{activity, containers, gitops, images, networks, notifications::dispatch_alert};
+use crate::{
+    AppError, AppResult, AppState, db, features::images::types::ImageUpdateStatus, features::scheduler::types::*,
+};
+use chrono::{SecondsFormat, Utc};
+use serde::Deserialize;
+use std::{sync::Arc, time::Duration};
+use uuid::Uuid;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Config {
+    retention_days: Option<u32>,
+    stack_id: Option<String>,
+    images: Option<Vec<String>>,
+}
+fn invalid() -> AppError {
+    AppError::validation("scheduler.invalid")
+}
+fn parse(raw: &str) -> AppResult<Config> {
+    let config: Config = serde_json::from_str(raw).map_err(|_| invalid())?;
+    if config.retention_days == Some(0) || config.stack_id.as_ref().is_some_and(|s| s.trim().is_empty()) {
+        return Err(invalid());
+    }
+    Ok(config)
+}
+fn next(enabled: bool, interval: u32) -> Option<String> {
+    enabled
+        .then(|| (Utc::now() + chrono::Duration::seconds(interval.into())).to_rfc3339_opts(SecondsFormat::Millis, true))
+}
+
+pub async fn list_scheduled_jobs(ctx: &AppState) -> AppResult<Vec<ScheduledJob>> {
+    repository::list(&ctx.db).await
+}
+
+pub async fn create_scheduled_job(ctx: &AppState, input: CreateScheduledJobInput) -> AppResult<ScheduledJob> {
+    save(ctx, None, input).await
+}
+pub async fn update_scheduled_job(ctx: &AppState, id: &str, input: UpdateScheduledJobInput) -> AppResult<ScheduledJob> {
+    save(ctx, Some(id), input).await
+}
+
+async fn save(ctx: &AppState, id: Option<&str>, input: CreateScheduledJobInput) -> AppResult<ScheduledJob> {
+    let name = input.name.trim();
+    let kind = input.job_type.as_str();
+    if name.is_empty()
+        || input.interval_secs == 0
+        || !match kind {
+            "docker_prune" | "image_update_check" | "git_sync" => input.environment_id.is_some(),
+            "metrics_cleanup" | "activity_cleanup" => true,
+            _ => false,
+        }
+    {
+        return Err(invalid());
+    }
+    parse(&input.config_json)?;
+    let update = id.is_some();
+    let action = if update { "update" } else { "create" };
+    let due = next(input.enabled, input.interval_secs);
+    let id = id.map(str::to_owned).unwrap_or_else(|| Uuid::new_v4().to_string());
+    let job = repository::save(&ctx.db, &id, &input, due, update).await?;
+    activity::record(
+        ctx,
+        input.environment_id.as_deref(),
+        "scheduled_job",
+        Some(&id),
+        action,
+        true,
+        None,
+    )
+    .await;
+    Ok(job)
+}
+
+pub async fn delete_scheduled_job(ctx: &AppState, id: &str) -> AppResult<()> {
+    let env = repository::delete(&ctx.db, id).await?;
+    activity::record(ctx, env.as_deref(), "scheduled_job", Some(id), "delete", true, None).await;
+    Ok(())
+}
+
+async fn execute(ctx: &Arc<AppState>, job: &ScheduledJob) -> AppResult<String> {
+    let config = parse(&job.config_json)?;
+    let env = job.environment_id.as_deref();
+    let target = || env.ok_or_else(invalid);
+    match job.job_type.as_str() {
+        "metrics_cleanup" | "activity_cleanup" => {
+            let deleted = repository::cleanup(
+                &ctx.db,
+                job.job_type == "metrics_cleanup",
+                config.retention_days.unwrap_or(30),
+                env,
+            )
+            .await?;
+            Ok(format!("Deleted {deleted} records"))
+        }
+        "docker_prune" => {
+            let id = target()?;
+            let containers = containers::prune_stopped_containers(ctx, id.into()).await?;
+            let networks = networks::prune_unused_networks(ctx, id.into()).await?;
+            let images = images::prune_dangling_images(ctx, id.into()).await?;
+            let cache = images::prune_builder_cache(ctx, id.into()).await?;
+            Ok(format!(
+                "Containers {}, networks {}, images {}, build cache {}",
+                containers.deleted_count, networks.deleted_count, images.deleted_count, cache.reclaimed
+            ))
+        }
+        "git_sync" => {
+            let id = target()?;
+            let stacks = repository::git_stacks(&ctx.db, id, config.stack_id.as_deref()).await?;
+            if stacks.is_empty() {
+                return Err(AppError::not_found("stack.not_found"));
+            }
+            let mut deployed = 0;
+            let mut failure = None;
+            for stack in &stacks {
+                match gitops::sync_git_stack(ctx, id, stack, false).await {
+                    Ok(r) => deployed += usize::from(r.deployed),
+                    Err(e) => failure = Some(e),
+                }
+            }
+            if let Some(e) = failure {
+                return Err(e);
+            }
+            Ok(format!("Synced {} stacks, deployed {deployed}", stacks.len()))
+        }
+        "image_update_check" => {
+            let id = target()?;
+            let refs = match config.images {
+                Some(images) => images,
+                None => ctx
+                    .environment_context(id)
+                    .await?
+                    .docker
+                    .docker()
+                    .await?
+                    .list_images(None::<bollard::query_parameters::ListImagesOptions>)
+                    .await
+                    .map_err(crate::docker::client::map_bollard_error)?
+                    .into_iter()
+                    .flat_map(|i| i.repo_tags)
+                    .filter(|s| !s.contains("<none>"))
+                    .collect(),
+            };
+            let rows = images::check_image_updates(ctx, id.into(), refs).await?;
+            let updates = rows
+                .iter()
+                .filter(|r| r.status == ImageUpdateStatus::UpdateAvailable)
+                .map(|r| r.image.as_str())
+                .collect::<Vec<_>>();
+            if !updates.is_empty() {
+                dispatch_alert(
+                    ctx,
+                    "image_update",
+                    "Image updates available",
+                    &updates.join(", "),
+                    env,
+                    "info",
+                )
+            }
+            if let Some(code) = rows.iter().find_map(|r| r.error.clone()) {
+                return Err(AppError::unavailable(code));
+            }
+            Ok(format!(
+                "Checked {} images, {} updates: {}",
+                rows.len(),
+                updates.len(),
+                updates.join(", ")
+            ))
+        }
+        _ => Err(invalid()),
+    }
+}
+
+pub async fn run_scheduled_job_now(ctx: &Arc<AppState>, id: &str) -> AppResult<ScheduledJobRunResult> {
+    run(ctx, id, false)
+        .await?
+        .ok_or_else(|| AppError::conflict("scheduler.busy"))
+}
+
+async fn run(ctx: &Arc<AppState>, id: &str, due_only: bool) -> AppResult<Option<ScheduledJobRunResult>> {
+    let Some(_guard) = ctx.runtime.active_jobs.begin(id.to_owned()) else {
+        return Ok(None);
+    };
+    let job = repository::load(&ctx.db, id).await?;
+    if due_only && (!job.enabled || job.next_run_at.as_ref().is_some_and(|t| t > &db::now())) {
+        return Ok(None);
+    }
+    let env = job.environment_id.as_deref();
+    let result = execute(ctx, &job).await;
+    activity::audit(ctx, env, "scheduled_job", Some(id), "run", &result).await;
+    let (status, output) = match result {
+        Ok(output) => ("ok", output),
+        Err(err) => {
+            dispatch_alert(
+                ctx,
+                "scheduled_job_failed",
+                "Scheduled job failed",
+                &format!("{} · {}", job.name, err.code),
+                env,
+                "error",
+            );
+            ("error", err.code)
+        }
+    };
+    let output: String = output.chars().take(4096).collect();
+    let last_run_at = db::now();
+    let next_run_at = repository::finish(
+        &ctx.db,
+        &job,
+        status,
+        &output,
+        &last_run_at,
+        next(job.enabled, job.interval_secs),
+    )
+    .await?;
+    Ok(Some(ScheduledJobRunResult {
+        status: status.into(),
+        output,
+        last_run_at,
+        next_run_at,
+    }))
+}
+
+async fn scan(ctx: &Arc<AppState>) -> AppResult<()> {
+    let ids = repository::due(&ctx.db).await?;
+    for id in ids {
+        let ctx = ctx.clone();
+        tokio::spawn(activity::with_actor("scheduler".into(), async move {
+            if let Err(e) = run(&ctx, &id, true).await {
+                log::warn!("Scheduler job {id}: {}", e.code)
+            }
+        }));
+    }
+    Ok(())
+}
+
+pub fn spawn_scheduler(ctx: Arc<AppState>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(15));
+        let mut git = None::<tokio::task::JoinHandle<()>>;
+        loop {
+            tokio::select! {
+                _ = ctx.db.close_event() => break,
+                _ = tick.tick() => {}
+            }
+            if let Err(e) = scan(&ctx).await {
+                log::warn!("Scheduler: {}", e.code)
+            }
+            if git.as_ref().is_none_or(|t| t.is_finished()) {
+                let ctx = ctx.clone();
+                git = Some(tokio::spawn(async move {
+                    if let Err(e) = gitops::poll(&ctx).await {
+                        log::warn!("Git polling failed: {}", e.code)
+                    }
+                }));
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cleanup_runs_only_when_due_and_records_its_actor() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(AppState::for_test(dir.path(), [7; 32]).await?);
+        let job = create_scheduled_job(
+            &ctx,
+            CreateScheduledJobInput {
+                name: "Cleanup".into(),
+                environment_id: None,
+                job_type: "activity_cleanup".into(),
+                interval_secs: 3600,
+                config_json: "{}".into(),
+                enabled: true,
+            },
+        )
+        .await?;
+        assert!(run(&ctx, &job.id, true).await?.is_none());
+        sqlx::query("UPDATE activity_logs SET created_at = datetime('now','-60 days')")
+            .execute(&ctx.db)
+            .await?;
+        sqlx::query("UPDATE scheduled_jobs SET next_run_at=NULL")
+            .execute(&ctx.db)
+            .await?;
+        scan(&ctx).await?;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let row = list_scheduled_jobs(&ctx).await?.pop().unwrap();
+                if let Some(status) = row.last_status {
+                    assert_eq!(status, "ok");
+                    assert!(row.next_run_at.is_some());
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            AppResult::Ok(())
+        })
+        .await
+        .expect("cleanup did not run")?;
+        let logs = db::activity::list(&ctx.db, None, 10).await?;
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].actor, "scheduler");
+        assert_eq!(logs[0].action, "run");
+        Ok(())
+    }
+}

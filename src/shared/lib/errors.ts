@@ -1,8 +1,6 @@
 import i18n from '@/app/i18n'
 import { toast } from '@/shared/components/toast'
-import type { AppError, AppErrorKind } from '@/types/app-bindings'
-
-export type { AppErrorKind }
+import type { AppError } from '@/types/app-bindings'
 
 export interface ResolvedAppError extends AppError {
   message: string

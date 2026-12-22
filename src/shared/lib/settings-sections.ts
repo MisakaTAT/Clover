@@ -1,0 +1,32 @@
+import { useSearch } from 'wouter'
+import { APP_PATHS } from '@/shared/lib/app-router'
+import { AppWindow, Fingerprint, Bug, CircleHelp, Keyboard, Stone, TerminalSquare, type LucideIcon } from 'lucide-react'
+
+type SettingsSectionKey = 'general' | 'appstore' | 'hotkeys' | 'terminal' | 'about' | 'debug' | 'ssh-security'
+
+interface SettingsSection {
+  key: SettingsSectionKey
+  titleKey: `ui.settings.nav.${Exclude<SettingsSectionKey, 'ssh-security'> | 'sshSecurity'}`
+  icon: LucideIcon
+}
+
+export const SETTINGS_SECTIONS: SettingsSection[] = [
+  { key: 'general', titleKey: 'ui.settings.nav.general', icon: AppWindow },
+  { key: 'appstore', titleKey: 'ui.settings.nav.appstore', icon: Stone },
+  { key: 'ssh-security', titleKey: 'ui.settings.nav.sshSecurity', icon: Fingerprint },
+  { key: 'hotkeys', titleKey: 'ui.settings.nav.hotkeys', icon: Keyboard },
+  { key: 'terminal', titleKey: 'ui.settings.nav.terminal', icon: TerminalSquare },
+  { key: 'debug', titleKey: 'ui.settings.nav.debug', icon: Bug },
+  { key: 'about', titleKey: 'ui.settings.nav.about', icon: CircleHelp },
+]
+
+export function settingsPath(key: SettingsSectionKey) {
+  return key === 'general' ? APP_PATHS.settings : APP_PATHS.settings + '?tab=' + key
+}
+
+export function useSettingsSections() {
+  const params = new URLSearchParams(useSearch())
+  const key = params.get('tab')
+  const sections = SETTINGS_SECTIONS
+  return { sections, activeSection: sections.find((item) => item.key === key) ?? sections[0] }
+}

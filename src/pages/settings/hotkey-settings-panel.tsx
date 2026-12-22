@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppSettings } from '@/app/settings-store'
-import { SettingsActionRow, SettingsPanelShell, SettingsResetRow } from '@/pages/settings/settings-panel-shell'
+import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
 import { formatHotkeyLabel, hotkeyFromKeyboardEvent, setHotkeyCapturing } from '@/shared/lib/hotkeys'
+import { Command, Pencil, Terminal } from 'lucide-react'
+import { Kbd, KbdGroup } from '@/shared/ui/kbd'
 import { Button } from '@/shared/ui/button'
 
 export function HotkeySettingsPanel() {
@@ -22,6 +24,7 @@ export function HotkeySettingsPanel() {
     setHotkeyCapturing(true)
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.repeat || event.key === 'Control') return
       if (event.key === 'Escape') {
         event.preventDefault()
         setRecordingHotkey(null)
@@ -45,53 +48,86 @@ export function HotkeySettingsPanel() {
   }, [recordingHotkey, updateHotkeySettings, t])
 
   return (
-    <SettingsPanelShell>
-      <div className="divide-y divide-border/70">
-        <SettingsActionRow
-          title={t('ui.settings.hotkeys.commandPalette.title')}
-          description={t('ui.settings.hotkeys.commandPalette.description')}
-          action={
-            <Button
-              type="button"
-              variant={recordingHotkey === 'commandPalette' ? 'default' : 'outline'}
-              className="w-full max-w-xs justify-center font-hotkey"
-              onClick={() => setRecordingHotkey((value) => (value === 'commandPalette' ? null : 'commandPalette'))}
-            >
-              {recordingHotkey === 'commandPalette'
-                ? t('ui.settings.hotkeys.recording')
-                : formatHotkeyLabel(commandPalette, t('ui.settings.hotkeys.unset'))}
-            </Button>
-          }
-        />
-
-        <SettingsActionRow
-          title={t('ui.settings.hotkeys.terminalSearch.title')}
-          description={t('ui.settings.hotkeys.terminalSearch.description')}
-          action={
-            <Button
-              type="button"
-              variant={recordingHotkey === 'openTerminalSearch' ? 'default' : 'outline'}
-              className="w-full max-w-xs justify-center font-hotkey"
-              onClick={() =>
-                setRecordingHotkey((value) => (value === 'openTerminalSearch' ? null : 'openTerminalSearch'))
+    <>
+      <SettingsGroup>
+        {(
+          [
+            [
+              'commandPalette',
+              commandPalette,
+              Command,
+              t('ui.settings.hotkeys.commandPalette.title'),
+              t('ui.settings.hotkeys.commandPalette.description'),
+            ],
+            [
+              'openTerminalSearch',
+              openTerminalSearch,
+              Terminal,
+              t('ui.settings.hotkeys.terminalSearch.title'),
+              t('ui.settings.hotkeys.terminalSearch.description'),
+            ],
+          ] as const
+        ).map(([key, value, Icon, title, description]) => {
+          const recording = recordingHotkey === key
+          return (
+            <SettingsActionRow
+              key={key}
+              icon={Icon}
+              title={title}
+              description={description}
+              action={
+                <Button
+                  type="button"
+                  variant={recording ? 'outline' : 'ghost'}
+                  aria-pressed={recording}
+                  aria-label={
+                    title + ' · ' + (recording ? t('ui.settings.hotkeys.recording') : formatHotkeyLabel(value))
+                  }
+                  className="h-9 gap-3 aria-pressed:border-primary aria-pressed:text-primary"
+                  onBlur={() => {
+                    if (recording) setRecordingHotkey(null)
+                  }}
+                  onClick={(event) => {
+                    event.currentTarget.focus()
+                    setRecordingHotkey(recording ? null : key)
+                  }}
+                >
+                  {recording ? (
+                    <>
+                      {t('ui.settings.hotkeys.recording')}
+                      <Kbd>Esc</Kbd>
+                    </>
+                  ) : (
+                    <>
+                      <KbdGroup>
+                        {value
+                          ? value.split('+').map((key) => (
+                              <Kbd
+                                key={key}
+                                className="h-6 min-w-6 border border-b-2 bg-background px-1.5 font-hotkey text-sm text-foreground"
+                              >
+                                {formatHotkeyLabel(key)}
+                              </Kbd>
+                            ))
+                          : t('ui.settings.hotkeys.unset')}
+                      </KbdGroup>
+                      <Pencil className="size-3.5 text-muted-foreground" />
+                    </>
+                  )}
+                </Button>
               }
-            >
-              {recordingHotkey === 'openTerminalSearch'
-                ? t('ui.settings.hotkeys.recording')
-                : formatHotkeyLabel(openTerminalSearch, t('ui.settings.hotkeys.unset'))}
-            </Button>
-          }
-        />
-
-        <SettingsResetRow
-          description={t('ui.settings.hotkeys.resetDesc')}
-          onReset={() => {
-            resetHotkeySettings()
-            setRecordingHotkey(null)
-            toast.success(t('ui.settings.hotkeys.toast.reset'))
-          }}
-        />
-      </div>
-    </SettingsPanelShell>
+            />
+          )
+        })}
+      </SettingsGroup>
+      <SettingsResetCard
+        description={t('ui.settings.hotkeys.resetDesc')}
+        onReset={() => {
+          resetHotkeySettings()
+          setRecordingHotkey(null)
+          toast.success(t('ui.settings.hotkeys.toast.reset'))
+        }}
+      />
+    </>
   )
 }

@@ -1,177 +1,321 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeftRight, Loader2, Play, Plus, Square } from 'lucide-react'
-import PortForwardCreateDialog from '@/features/port-forward/ui/port-forward-create-dialog'
+import { useLocation } from 'wouter'
+import { Plus, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
-import { ActiveFilterChip } from '@/shared/components/active-filter-chip'
-import { usePageQuery } from '@/shared/hooks/use-page-query'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import {
+  LoadingState,
+  PageShell,
+  PageContent,
+  ConfirmDialog,
+  SearchInput,
+  FilterSelect,
+  EmptyState,
+  toast,
+} from '@/shared/components'
+import { usePageSearch } from '@/shared/hooks/use-page-search'
+import { useCreateIntent } from '@/shared/hooks/use-create-intent'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { APP_PATHS } from '@/shared/lib/app-router'
-import { resolveAppError } from '@/shared/lib/errors'
-import { useServers } from '@/features/servers/api/use-servers'
+import { useSshEnvironments } from '@/features/environments/api/use-environments'
+import { useForwardAction, useForwardTraffic, usePortForwards } from '@/features/port-forward/api/use-port-forwards'
 import {
-  useDeletePortForward,
-  usePortForwardPolling,
-  usePortForwards,
-  useRetryPortForward,
-  useSetPortForwardEnabled,
-  useSetPortForwardsEnabled,
-  useStartAllPortForwards,
-  useStopAllPortForwards,
-} from '@/features/port-forward/api/use-port-forwards'
-import { CommandPaletteButton } from '@/features/command-palette/ui/command-palette-button'
-import { groupForwards } from '@/features/port-forward/model/group-forwards'
-import {
-  ALL_SCOPE,
-  buildSections,
-  resolveScope,
-  summarizeRules,
-  type ForwardScope,
-} from '@/features/port-forward/model/port-forward-scope'
-import { PortForwardSidebar } from '@/features/port-forward/ui/port-forward-sidebar'
-import { PortForwardDetail } from '@/features/port-forward/ui/port-forward-detail'
+  filters,
+  filterLabels,
+  matchesStatus,
+  groupForwards,
+  selectVisible,
+  type ForwardDraft,
+  type ForwardFilter,
+  localAddress,
+  endpoint,
+} from '@/features/port-forward/model/forward-state'
+import { ForwardDialog } from '@/features/port-forward/ui/forward-dialog'
+import { ForwardGroup, BulkActions } from '@/features/port-forward/ui/forward-group'
+import { ForwardTraffic } from '@/features/port-forward/ui/forward-traffic'
+import type { ForwardAction, PortForward } from '@/types/app-bindings'
 
 export default function PortForwardPage() {
   const { t } = useTranslation()
-  const { data: rules = [], isLoading } = usePortForwards()
-  const { data: servers = [] } = useServers()
-  const setEnabled = useSetPortForwardEnabled()
-  const setManyEnabled = useSetPortForwardsEnabled()
-  const remove = useDeletePortForward()
-  const startAll = useStartAllPortForwards()
-  const stopAll = useStopAllPortForwards()
-  const retry = useRetryPortForward()
-
-  const [showCreate, setShowCreate] = useState(false)
-  const [scope, setScope] = useState<ForwardScope>(ALL_SCOPE)
-
-  const openCreate = useCallback(() => setShowCreate(true), [])
-  const { query: search, clearQuery } = usePageQuery(APP_PATHS.portForward, openCreate)
-
-  const serverById = useMemo(() => new Map(servers.map((server) => [server.id, server])), [servers])
-
-  const enabledCount = rules.filter((rule) => rule.enabled).length
-  const runningCount = rules.filter((rule) => rule.running).length
-  usePortForwardPolling(runningCount > 0)
-
-  const filteredRules = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return rules
-    return rules.filter((rule) => {
-      const server = serverById.get(rule.server_id)
-      const haystack = [
-        server?.name ?? '',
-        server?.host ?? '',
-        rule.server_id,
-        `${rule.remote_host}:${rule.remote_port}`,
-        String(rule.local_port),
-        rule.container_id,
-        rule.container_name ?? '',
-        rule.last_error ? resolveAppError(rule.last_error).message : '',
-      ]
-      return haystack.some((field) => field.toLowerCase().includes(q))
-    })
-  }, [rules, search, serverById])
-
-  const groups = useMemo(() => groupForwards(filteredRules, serverById), [filteredRules, serverById])
-  const resolved = useMemo(() => resolveScope(groups, scope), [groups, scope])
-  const sections = useMemo(() => buildSections(groups, scope), [groups, scope])
-  const summary = useMemo(() => summarizeRules(resolved.rules), [resolved.rules])
-
-  useEffect(() => {
-    if (!resolved.found) setScope(ALL_SCOPE)
-  }, [resolved.found])
-
-  const handlers = useMemo(
-    () => ({
-      onToggleEnabled: (id: string, enabled: boolean) => setEnabled.mutate({ id, enabled }),
-      onBulkEnabled: (ids: string[], enabled: boolean) => setManyEnabled.mutate({ ids, enabled }),
-      onDelete: (id: string) => remove.mutate(id),
-      onRetry: (id: string) => retry.mutate(id),
-      retryingId: retry.isPending ? retry.variables : undefined,
-    }),
-    [setEnabled, setManyEnabled, remove, retry]
+  const [, navigate] = useLocation()
+  const query = usePortForwards()
+  const ssh = useSshEnvironments()
+  const rules = query.data ?? []
+  const environments = ssh.data ?? []
+  const mutation = useForwardAction()
+  const busy = mutation.isPending
+  const speeds = useForwardTraffic()
+  const [search, setSearch] = usePageSearch()
+  const [env, setEnv] = useState('')
+  const [filter, setFilter] = useState<ForwardFilter>('all')
+  const [draft, setDraft] = useState<ForwardDraft>()
+  const [selection, setSelection] = useState(new Set<string>())
+  const [removing, setRemoving] = useState<PortForward[]>([])
+  const create = () => setDraft({ environment_id: environments.some((e) => e.id === env) ? env : undefined })
+  useCreateIntent(create)
+  const reset = (q = '') => {
+    setFilter('all')
+    setEnv('')
+    setSearch(q)
+    setSelection(new Set())
+  }
+  const needle = search.trim().toLowerCase()
+  const matched = rules.filter((r) => {
+    if (env && r.environment_id !== env) return false
+    if (!needle) return true
+    const host = environments.find((e) => e.id === r.environment_id)
+    return [
+      r.id,
+      r.container_name,
+      endpoint(r.container_name || r.container_id.slice(0, 12), r.container_port),
+      r.container_id,
+      r.container_port,
+      r.bind_address,
+      localAddress(r),
+      r.target && endpoint(r.target.host, r.target.port),
+      r.bound_port || r.local_port,
+      r.target?.host,
+      r.target?.port,
+      host?.name,
+      host?.host,
+      r.last_error && getErrorMessage(r.last_error.error),
+    ].some((value) => value != null && String(value).toLowerCase().includes(needle))
+  })
+  const visible = matched.filter((r) => matchesStatus(r, filter))
+  const groups = groupForwards(visible, environments)
+  const selected = selectVisible(visible, selection)
+  const active = visible.filter((r) => r.bound_port)
+  const toggle = (rows: PortForward[], checked: boolean) => {
+    const next = new Set(selected.map((r) => r.id))
+    for (const row of rows) {
+      if (checked) next.add(row.id)
+      else next.delete(row.id)
+    }
+    setSelection(next)
+  }
+  const apply = (action: ForwardAction, rows: PortForward[]) => {
+    if (!rows.length || busy) return
+    mutation.mutate(
+      { ids: rows.map((r) => r.id), action },
+      {
+        onSuccess: (results) => {
+          const failed = results.filter((o) => o.error)
+          const skipped = results.filter((o) => o.skipped).length
+          const success = results.length - failed.length - skipped
+          setSelection(new Set(failed.map((o) => o.id)))
+          const summary = t('ui.portForward.result', { success, failed: failed.length, skipped })
+          if (failed.length) {
+            const first = failed[0]
+            toast.error(summary, {
+              description: rows.find((r) => r.id === first.id)?.container_name + ' · ' + getErrorMessage(first.error),
+              action: { label: t('ui.portForward.locate'), onClick: () => reset(first.id) },
+            })
+          } else if (results.length === 1 && !skipped) {
+            toast.success(
+              t(
+                action === 'delete'
+                  ? 'ui.portForward.deleted'
+                  : action === 'stop'
+                    ? 'ui.portForward.stopDone'
+                    : 'ui.portForward.listenDone'
+              )
+            )
+          } else toast.info(summary)
+        },
+      }
+    )
+  }
+  const run = (action: ForwardAction, rows: PortForward[]) => {
+    if (action === 'delete') setRemoving(rows)
+    else apply(action, rows)
+  }
+  const error = query.error ?? ssh.error
+  const loading = query.isPending || ssh.isPending
+  const createButton = (
+    <Button disabled={busy} onClick={create}>
+      <Plus />
+      {t('ui.portForward.create')}
+    </Button>
   )
-
-  if (isLoading && rules.length === 0) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    )
-  }
-
-  if (rules.length === 0) {
-    return (
-      <div className="flex h-full flex-col bg-background">
-        <div className="flex h-full flex-1 items-center justify-center px-4">
-          <div className="max-w-xs text-center">
-            <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-xl bg-primary/10 text-primary [&_svg]:size-7">
-              <ArrowLeftRight />
-            </div>
-            <h2 className="text-sm font-semibold text-foreground">{t('ui.portForward.emptyTitle')}</h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{t('ui.portForward.emptyBody')}</p>
-            <div className="mt-5">
-              <Button onClick={openCreate}>
-                <Plus />
-                {t('ui.portForward.create')}
-              </Button>
-            </div>
-          </div>
-        </div>
-        <PortForwardCreateDialog open={showCreate} onOpenChange={setShowCreate} />
-      </div>
-    )
-  }
-
   return (
-    <div className="flex h-full flex-col bg-background">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
-        <div className="shrink-0">
-          <div className="flex h-8 items-center justify-between">
-            <div>
-              <h1 className="text-lg font-semibold text-foreground">{t('ui.portForward.title')}</h1>
+    <PageShell>
+      {rules.length > 0 && !error && !loading && (
+        <div className="@container px-4 pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Tabs
+              value={filter}
+              onValueChange={(value) => {
+                setFilter(value as ForwardFilter)
+                setSelection(new Set())
+              }}
+              className="max-w-[calc(100%-2.5rem)] overflow-x-auto"
+            >
+              <TabsList aria-label={t('ui.activity.status')}>
+                {filters.map((f) => (
+                  <TabsTrigger key={f} value={f}>
+                    {t(filterLabels[f])}
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      {matched.filter((r) => matchesStatus(r, f)).length}
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <div className="order-3 flex w-full min-w-0 gap-2 @3xl:order-none @3xl:ml-auto @3xl:w-auto @3xl:max-w-108 @3xl:flex-1">
+              <FilterSelect
+                size="default"
+                label={t('ui.portForward.environment')}
+                className="w-32 min-w-0 @md:w-42 [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+                value={env}
+                onValueChange={(id) => {
+                  setEnv(id)
+                  setSelection(new Set())
+                }}
+                options={[
+                  { value: '', label: t('ui.activity.allEnvs') },
+                  ...environments.map((e) => ({ value: e.id, label: e.name })),
+                ]}
+              />
+              <SearchInput
+                pageSearch
+                className="min-w-0 flex-1"
+                value={search}
+                placeholder={t('ui.pageSearch.forwards')}
+                onChange={(q) => {
+                  setSearch(q)
+                  setSelection(new Set())
+                }}
+              />
             </div>
-            <div className="flex items-center gap-2">
-              <CommandPaletteButton />
-              {runningCount > 0 ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() => stopAll.mutate()}
-                  disabled={stopAll.isPending}
-                >
-                  <Square />
-                  {t('ui.portForward.stop')}
-                </Button>
-              ) : enabledCount > 0 ? (
-                <Button type="button" variant="outline" onClick={() => startAll.mutate()} disabled={startAll.isPending}>
-                  <Play />
-                  {t('ui.portForward.start')}
-                </Button>
-              ) : null}
-              <Button type="button" onClick={openCreate}>
+            <div className="ml-auto @3xl:ml-0">
+              <Button
+                disabled={busy}
+                aria-label={t('ui.portForward.create')}
+                title={t('ui.portForward.create')}
+                className="@max-md:size-8 @max-md:px-0"
+                onClick={create}
+              >
                 <Plus />
-                {t('ui.portForward.create')}
+                <span className="hidden @md:inline">{t('ui.portForward.create')}</span>
               </Button>
             </div>
           </div>
-
-          {search ? <ActiveFilterChip query={search} count={filteredRules.length} onClear={clearQuery} /> : null}
+          {selected.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 px-2 py-1">
+              <span className="mr-auto pl-1 text-xs font-medium">
+                {t('ui.portForward.selected', { count: selected.length })}
+              </span>
+              <BulkActions busy={busy} rules={selected} run={run} />
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('ui.common.cancel')}
+                onClick={() => setSelection(new Set())}
+              >
+                <X />
+              </Button>
+            </div>
+          )}
         </div>
-
-        <div className="flex min-h-0 flex-1 gap-3">
-          <PortForwardSidebar
-            groups={groups}
-            totalCount={filteredRules.length}
-            scope={scope}
-            onScopeChange={setScope}
+      )}
+      <PageContent className="@container">
+        {error ? (
+          <EmptyState
+            title={getErrorMessage(error)}
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void query.refetch()
+                  void ssh.refetch()
+                }}
+              >
+                {t('ui.common.retry')}
+              </Button>
+            }
           />
-
-          <PortForwardDetail scope={scope} summary={summary} sections={sections} search={search} {...handlers} />
-        </div>
-      </div>
-
-      <PortForwardCreateDialog open={showCreate} onOpenChange={setShowCreate} />
-    </div>
+        ) : loading ? (
+          <LoadingState />
+        ) : !environments.length ? (
+          <EmptyState
+            illustration="forwarding"
+            title={t('ui.portForward.needSsh')}
+            description={t('ui.portForward.sshHint')}
+            action={
+              <Button onClick={() => navigate(APP_PATHS.environments + '?new=ssh')}>
+                <Plus />
+                {t('ui.portForward.addEnv')}
+              </Button>
+            }
+          />
+        ) : !rules.length ? (
+          <EmptyState
+            illustration="forwarding"
+            title={t('ui.portForward.emptyTitle')}
+            description={t('ui.portForward.emptyBody')}
+            action={createButton}
+          />
+        ) : !visible.length ? (
+          <EmptyState
+            illustration="search"
+            title={t('ui.common.noMatch')}
+            action={
+              <Button variant="outline" onClick={() => reset()}>
+                <RotateCcw />
+                {t('ui.activity.reset')}
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {active.length > 0 && (
+              <ForwardTraffic
+                tx={active.reduce((n, r) => n + (speeds.get(r.id)?.tx ?? 0), 0)}
+                rx={active.reduce((n, r) => n + (speeds.get(r.id)?.rx ?? 0), 0)}
+                scope={JSON.stringify([env, filter, search])}
+              />
+            )}
+            {groups.map((group) => (
+              <ForwardGroup
+                key={JSON.stringify([group.id, filter, env, search])}
+                group={group}
+                speeds={speeds}
+                controls={{ busy, run, toggle, selected: selection, edit: setDraft }}
+              />
+            ))}
+          </div>
+        )}
+      </PageContent>
+      {draft && environments.length > 0 && (
+        <ForwardDialog initial={draft} onClose={() => setDraft(undefined)} onLocate={(id) => reset(id)} />
+      )}
+      <ConfirmDialog
+        open={removing.length > 0}
+        onOpenChange={(open) => {
+          if (!open) setRemoving([])
+        }}
+        destructive
+        title={t('ui.portForward.deleteTitle', { count: removing.length })}
+        description={
+          <span className="block max-h-48 overflow-auto break-all">
+            {removing
+              .map(
+                (r) =>
+                  r.container_name +
+                  ':' +
+                  r.container_port +
+                  ' · ' +
+                  r.bind_address +
+                  ':' +
+                  (r.bound_port || r.local_port || t('ui.portForward.auto'))
+              )
+              .join(' / ')}
+          </span>
+        }
+        confirmText={t('ui.common.delete')}
+        onConfirm={() => apply('delete', selectVisible(visible, new Set(removing.map((r) => r.id))))}
+      />
+    </PageShell>
   )
 }

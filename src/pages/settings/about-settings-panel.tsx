@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { getName, getVersion } from '@tauri-apps/api/app'
+import { APP_NAME, REPOSITORY_URL, getAppInfo } from '@/shared/lib/app-info'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ChevronRight } from 'lucide-react'
-import { SettingsPanelShell } from '@/pages/settings/settings-panel-shell'
+import { ArrowUpRight, BookOpen, Code2, Globe, MessageSquare, Users } from 'lucide-react'
+import appIcon from '/src-tauri/icons/128x128@2x.png'
+import { Button } from '@/shared/ui/button'
 import { toast } from '@/shared/components/toast'
 import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
 
@@ -14,29 +15,28 @@ interface AppMetadata {
 
 const ABOUT_ACTIONS = [
   {
+    icon: BookOpen,
     labelKey: 'ui.settings.about.releaseNotes',
     descKey: 'ui.settings.about.releaseNotesDesc',
-    href: 'https://github.com/MisakaTAT/ShipyardX/releases',
+    href: REPOSITORY_URL + '/releases',
   },
   {
-    labelKey: 'ui.settings.about.website',
-    descKey: 'ui.settings.about.websiteDesc',
-    href: 'https://github.com/MisakaTAT/ShipyardX',
-  },
-  {
+    icon: MessageSquare,
     labelKey: 'ui.settings.about.feedback',
     descKey: 'ui.settings.about.feedbackDesc',
-    href: 'https://github.com/MisakaTAT/ShipyardX/issues',
+    href: REPOSITORY_URL + '/issues',
   },
   {
+    icon: Code2,
     labelKey: 'ui.settings.about.sourceCode',
     descKey: 'ui.settings.about.sourceCodeDesc',
-    href: 'https://github.com/MisakaTAT/ShipyardX',
+    href: REPOSITORY_URL,
   },
   {
+    icon: Users,
     labelKey: 'ui.settings.about.contributors',
     descKey: 'ui.settings.about.contributorsDesc',
-    href: 'https://github.com/MisakaTAT/ShipyardX/graphs/contributors',
+    href: REPOSITORY_URL + '/graphs/contributors',
   },
 ] as const
 
@@ -53,10 +53,10 @@ export function AboutSettingsPanel() {
   useEffect(() => {
     let cancelled = false
 
-    void Promise.all([getName(), getVersion()])
-      .then(([name, version]) => {
+    void getAppInfo()
+      .then((metadata) => {
         if (cancelled) return
-        setAppMetadata({ name, version })
+        setAppMetadata(metadata)
       })
       .catch((error) => {
         if (cancelled) return
@@ -81,45 +81,61 @@ export function AboutSettingsPanel() {
   }
 
   return (
-    <SettingsPanelShell>
-      <div className="flex items-center gap-4 px-3 py-2">
-        <img src="/logo.png" alt="ShipyardX logo" className="size-24" />
-        <div className="min-w-0 flex-1">
-          <div className="text-base font-semibold text-foreground">{appMetadata?.name ?? 'ShipyardX'}</div>
-          <p className="text-xs leading-5 text-muted-foreground">{t('ui.settings.about.description')}</p>
-          <p className="text-xs text-muted-foreground">
-            <Trans
-              i18nKey="ui.settings.about.copyright"
-              values={{ years: copyrightYears, author: AUTHOR }}
-              components={[
-                <button
-                  key="author"
-                  type="button"
-                  className="text-foreground underline-offset-4 hover:underline"
-                  onClick={() => void openExternal(AUTHOR_URL)}
-                />,
-              ]}
-            />
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-5 divide-y divide-border/50">
-        {ABOUT_ACTIONS.map((item) => (
+    <>
+      <section className="flex flex-col items-center rounded-xl border bg-card px-5 py-7 text-center">
+        <img src={appIcon} alt="" className="size-20" />
+        <h2 className="mt-2 text-xl font-semibold tracking-tight">{appMetadata?.name ?? APP_NAME}</h2>
+        {appMetadata && (
+          <span className="mt-1.5 rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground select-text">
+            {appMetadata.version}
+          </span>
+        )}
+        <p className="mt-3 max-w-md text-sm leading-6 text-balance text-muted-foreground">
+          {t('ui.settings.about.description')}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-4"
+          title={t('ui.settings.about.websiteDesc')}
+          onClick={() => void openExternal(REPOSITORY_URL)}
+        >
+          <Globe />
+          {t('ui.settings.about.website')}
+          <ArrowUpRight />
+        </Button>
+      </section>
+      <div className="grid gap-3 @lg:grid-cols-2">
+        {ABOUT_ACTIONS.map(({ labelKey, descKey, href, icon: Icon }) => (
           <button
-            key={item.labelKey}
+            key={labelKey}
             type="button"
-            onClick={() => void openExternal(item.href)}
-            className="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/20"
+            onClick={() => void openExternal(href)}
+            className="group flex cursor-pointer items-center gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-ring"
           >
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-foreground">{t(item.labelKey)}</div>
-              <div className="mt-0.5 text-xs text-muted-foreground">{t(item.descKey)}</div>
-            </div>
-            <ChevronRight className="size-4 text-muted-foreground" />
+            <Icon className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{t(labelKey)}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{t(descKey)}</span>
+            </span>
+            <ArrowUpRight className="size-4 text-muted-foreground group-hover:text-primary" />
           </button>
         ))}
       </div>
-    </SettingsPanelShell>
+      <p className="text-center text-xs text-muted-foreground">
+        <Trans
+          i18nKey="ui.settings.about.copyright"
+          values={{ years: copyrightYears, author: AUTHOR }}
+          components={[
+            <button
+              key="author"
+              type="button"
+              className="text-foreground underline-offset-4 hover:underline"
+              onClick={() => void openExternal(AUTHOR_URL)}
+            />,
+          ]}
+        />
+      </p>
+    </>
   )
 }

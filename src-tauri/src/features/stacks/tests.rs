@@ -1,0 +1,626 @@
+use super::*;
+use crate::events::{StackOpDone, StackOpOutput};
+use crate::{
+    features::appstore::types::InstallApp,
+    features::environments::types::{CreateEnvironmentInput, Environment, EnvironmentConnection, SshAuthMethod},
+    features::{appstore::install_app, environments::create_environment},
+    transport::{
+        EnvironmentContext, LocalDockerTransport, LocalHostExecutor, SshTransportFactory, TransportRegistry,
+        executor::{ChunkCallback, ExecOutput},
+    },
+};
+use serde_json::json;
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use tokio::fs;
+
+const YAML: &str = "services:\n  web:\n    image: nginx\n";
+
+fn input(dir: &Path) -> CreateStackInput {
+    CreateStackInput {
+        name: "demo".into(),
+        compose_yaml: YAML.into(),
+        env_vars: vec![StackEnvVar {
+            key: "TOKEN".into(),
+            value: r#"a $secret "quote" \ #"#.into(),
+            secret: true,
+        }],
+        compose_file: Some("custom.yml".into()),
+        working_dir: Some(dir.display().to_string()),
+        deploy_now: false,
+    }
+}
+
+#[test]
+fn validates_project_paths_yaml_and_env() {
+    for name in [
+        "",
+        "../app",
+        "MixedCase",
+        "-bad",
+        "_bad",
+        "a.1",
+        "bad name",
+        "a;id",
+        "a\nb",
+        "$(bad)",
+    ] {
+        assert!(config::validate_name(name).is_err(), "{name}");
+    }
+    for name in ["a", "0app_1-test"] {
+        config::validate_name(name).unwrap();
+    }
+    for file in [
+        "",
+        ".",
+        "../compose.yml",
+        "a..b",
+        "/tmp/x",
+        "--help",
+        "a/b",
+        "a\\b",
+        ".env",
+        "c:app",
+        "a;id",
+    ] {
+        assert!(config::validate_file(file).is_err(), "{file}");
+    }
+    for dir in [
+        "/",
+        "///",
+        "/home",
+        "/home/user/",
+        "~/",
+        "/home/user/./",
+        "/a/../b",
+        "relative",
+    ] {
+        assert!(config::working_dir("/home/user", Some(dir), "demo").is_err(), "{dir}");
+    }
+    for yaml in [
+        "",
+        "[",
+        "[]",
+        "name: example",
+        "services: []",
+        "services: {}",
+        "services: {web: 1}",
+        "services: {'--foo': {}}",
+    ] {
+        assert!(config::services(yaml).is_err(), "{yaml}");
+    }
+    assert_eq!(config::services(YAML).unwrap(), ["web"]);
+    for bad in ["BAD", "K=\"unterminated", "K='x' more", "K=\"escape\\nline\""] {
+        assert!(config::parse_env(bad).is_err(), "{bad}");
+    }
+    let vars = config::parse_env("# hello\r\nexport KEY='a # $b' # tail\nX=abc=def # comment\nY=").unwrap();
+    assert_eq!(vars[0].value, "a # $b");
+    assert_eq!(vars[1].value, "abc=def");
+    assert_eq!(vars[2].value, "");
+    assert_eq!(config::parse_env(&config::env_file(&vars)).unwrap(), vars);
+}
+
+async fn context(root: &Path, connection: EnvironmentConnection) -> AppResult<(AppState, String)> {
+    let ctx = AppState::for_test(root, [17; 32]).await?;
+    let env = create_environment(
+        &ctx,
+        CreateEnvironmentInput {
+            name: "test".into(),
+            group_name: None,
+            tags: vec![],
+            connection,
+        },
+    )
+    .await?;
+    Ok((ctx, env.id))
+}
+
+#[tokio::test]
+async fn local_crud_encryption_adoption_and_safe_delete() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let (ctx, id) = context(
+        root,
+        EnvironmentConnection::Local {
+            socket_path: Some(root.join("offline.sock").display().to_string()),
+        },
+    )
+    .await?;
+    let dir = root.join("work ' $ space");
+    let mut create = input(&dir);
+    create.env_vars.push(create.env_vars[0].clone());
+    assert!(create_stack(&ctx, &id, create.clone()).await.is_err());
+    assert!(!dir.exists());
+    create.env_vars.pop();
+    let stack = create_stack(&ctx, &id, create.clone()).await?;
+    assert_eq!(stack.status, StackStatus::Unknown);
+    assert_eq!(stack.source_type, StackSourceType::Manual);
+    assert_eq!(list_stacks(&ctx, &id).await?.len(), 1);
+    let row = load(&ctx, &id, &stack.id).await?;
+    assert!(!row.env_enc.as_ref().unwrap().contains("secret"));
+    assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, YAML);
+    assert_eq!(
+        config::parse_env(&fs::read_to_string(dir.join(".env")).await?)?,
+        create.env_vars
+    );
+    assert_eq!(get_stack_detail(&ctx, &id, &stack.id).await?.env_vars, create.env_vars);
+    assert_eq!(
+        get_stack_detail(&ctx, "other", &stack.id).await.unwrap_err().code,
+        "stack.not_found"
+    );
+    assert_eq!(
+        create_stack(&ctx, &id, create).await.unwrap_err().code,
+        "stack.already_exists"
+    );
+    let update = UpdateStackInput {
+        compose_yaml: YAML.replace("web", "worker"),
+        env_vars: vec![StackEnvVar {
+            key: "PORT".into(),
+            value: "8888".into(),
+            secret: false,
+        }],
+        redeploy: false,
+    };
+    let detail = update_stack(&ctx, &id, &stack.id, update.clone()).await?;
+    assert_eq!(detail.services, ["worker"]);
+    assert_eq!(detail.env_vars, update.env_vars);
+    assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, update.compose_yaml);
+    assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=8888");
+    delete_stack(&ctx, &id, &stack.id, DeleteStackOptions::default()).await?;
+    assert!(dir.exists());
+    let adopt = AdoptStackInput {
+        project_name: "legacy".into(),
+        working_dir: stack.working_dir,
+        compose_file: Some("custom.yml".into()),
+    };
+    let adopted = adopt_stack(&ctx, &id, adopt).await?;
+    assert_eq!(adopted.summary.source_type, StackSourceType::Adopted);
+    assert_eq!(adopted.env_vars[0].value, "8888");
+    assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=8888");
+    delete_stack(
+        &ctx,
+        &id,
+        &adopted.summary.id,
+        DeleteStackOptions {
+            remove_files: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    assert!(!dir.exists());
+    assert!(list_stacks(&ctx, &id).await?.is_empty());
+    fs::create_dir(&dir).await?;
+    fs::write(dir.join("compose.yaml"), YAML).await?;
+    let detail = adopt_stack(
+        &ctx,
+        &id,
+        AdoptStackInput {
+            project_name: "external".into(),
+            working_dir: dir.display().to_string(),
+            compose_file: None,
+        },
+    )
+    .await?;
+    assert_eq!(detail.summary.compose_file, "compose.yaml");
+    assert!(detail.env_vars.is_empty() && !dir.join(".env").exists());
+
+    // A DB failure after both host writes must restore the original files,
+    // including the absence of .env.
+    sqlx::query("CREATE TRIGGER fail_update BEFORE UPDATE ON stacks BEGIN SELECT RAISE(ABORT,'test'); END")
+        .execute(&ctx.db)
+        .await?;
+    assert!(update_stack(&ctx, &id, &detail.summary.id, update).await.is_err());
+    assert_eq!(fs::read_to_string(dir.join("compose.yaml")).await?, YAML);
+    assert!(!dir.join(".env").exists());
+    assert_eq!(
+        get_stack_detail(&ctx, &id, &detail.summary.id).await?.compose_yaml,
+        YAML
+    );
+    Ok(())
+}
+
+// A POSIX host with real temporary files and a recording CLI. No system
+// Docker socket, user home or network is touched by deployment commands.
+struct RecordingHost {
+    home: String,
+    version: u8,
+    calls: Mutex<Vec<String>>,
+}
+#[async_trait::async_trait]
+impl HostExecutor for RecordingHost {
+    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
+        self.calls.lock().unwrap().push(cmd.into());
+        let stdout = match (self.version, cmd) {
+            (2, "docker compose version") => "Docker Compose version v2.32.0",
+            (1, "docker-compose version") => "docker-compose version 1.29.2, build test",
+            _ => "",
+        };
+        Ok(ExecOutput {
+            stdout: stdout.into(),
+            stderr: String::new(),
+            exit_code: if stdout.is_empty() { 127 } else { 0 },
+        })
+    }
+    async fn exec_streaming(&self, cmd: &str, mut callback: ChunkCallback<'_>) -> AppResult<ExecOutput> {
+        self.calls.lock().unwrap().push(cmd.into());
+        callback("chunk".into());
+        let failed = cmd.contains("'inspect'") || cmd.contains("'broken'") || cmd.contains("'pull'");
+        Ok(ExecOutput {
+            stdout: "chunk".into(),
+            stderr: String::new(),
+            exit_code: i32::from(failed),
+        })
+    }
+    async fn file_exists(&self, path: &str) -> AppResult<bool> {
+        LocalHostExecutor.file_exists(path).await
+    }
+    async fn read_file(&self, path: &str) -> AppResult<Vec<u8>> {
+        LocalHostExecutor.read_file(path).await
+    }
+    async fn write_file(&self, path: &str, data: &[u8]) -> AppResult<()> {
+        LocalHostExecutor.write_file(path, data).await
+    }
+    async fn upload_file(&self, src: &Path, dst: &str, cb: &mut (dyn FnMut(u64) + Send)) -> AppResult<u64> {
+        LocalHostExecutor.upload_file(src, dst, cb).await
+    }
+    async fn mkdir_all(&self, path: &str) -> AppResult<()> {
+        LocalHostExecutor.mkdir_all(path).await
+    }
+    async fn remove_file(&self, path: &str) -> AppResult<()> {
+        LocalHostExecutor.remove_file(path).await
+    }
+    async fn remove_dir_all(&self, path: &str) -> AppResult<()> {
+        LocalHostExecutor.remove_dir_all(path).await
+    }
+    async fn home_dir(&self) -> AppResult<String> {
+        Ok(self.home.clone())
+    }
+}
+
+struct Factory(Arc<RecordingHost>);
+#[async_trait::async_trait]
+impl SshTransportFactory for Factory {
+    async fn build(&self, _: &Environment) -> AppResult<EnvironmentContext> {
+        Ok(EnvironmentContext::new(
+            Arc::new(LocalDockerTransport::new(Some(&format!(
+                "{}/offline.sock",
+                self.0.home
+            )))?),
+            self.0.clone(),
+        ))
+    }
+}
+async fn recording(root: &Path, version: u8) -> AppResult<(AppState, String, Arc<RecordingHost>)> {
+    let (mut ctx, id) = context(
+        root,
+        EnvironmentConnection::Ssh {
+            host: "localhost".into(),
+            port: 22,
+            username: "fixture".into(),
+            auth: SshAuthMethod::Agent,
+            proxy_jump: None,
+            docker_host_override: None,
+        },
+    )
+    .await?;
+    let host = Arc::new(RecordingHost {
+        home: root.display().to_string(),
+        version,
+        calls: Default::default(),
+    });
+    ctx.transports = Arc::new(TransportRegistry::new(Factory(host.clone())));
+    Ok((ctx, id, host))
+}
+
+#[tokio::test]
+async fn cli_selection_and_cache() -> AppResult<()> {
+    for (v, binary, version) in [
+        (2, "docker compose", "2.32.0"),
+        (1, "docker-compose", "1.29.2"),
+        (0, "", ""),
+    ] {
+        let temp = tempfile::tempdir()?;
+        let (ctx, id, host) = recording(temp.path(), v).await?;
+        let info = detect_compose_cli(&ctx, &id).await;
+        if v == 0 {
+            assert_eq!(info.unwrap_err().code, "stack.compose_cli_missing");
+            continue;
+        }
+        assert_eq!(info?.binary, binary);
+        assert_eq!(detect_compose_cli(&ctx, &id).await?.version.as_deref(), Some(version));
+        assert_eq!(host.calls.lock().unwrap().len(), if v == 2 { 1 } else { 2 });
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn lifecycle_streams_and_audits_success_and_failure() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let stack = create_stack(&ctx, &id, input(&temp.path().join("my ' dir"))).await?;
+    let mut output = ctx.events.listen::<StackOpOutput>();
+    let mut done = ctx.events.listen::<StackOpDone>();
+    for action in ["up", "down", "restart", "pull_redeploy"] {
+        let op = match action {
+            "up" => stack_up(&ctx, &id, &stack.id).await?,
+            "down" => stack_down(&ctx, &id, &stack.id, true).await?,
+            "restart" => stack_restart(&ctx, &id, &stack.id).await?,
+            _ => stack_pull_redeploy(&ctx, &id, &stack.id).await?,
+        };
+        let line = output.recv().await.unwrap();
+        assert_eq!(line.op_id, op.op_id);
+        assert_eq!(line.stack_id, stack.id);
+        assert_eq!(line.chunk, "chunk");
+        let result = done.recv().await.unwrap();
+        assert_eq!(result.op_id, op.op_id);
+        assert_eq!(result.stack_id, stack.id);
+        assert_eq!(result.success, action != "pull_redeploy");
+        assert_eq!(result.error.is_none(), result.success);
+    }
+    let audit = db::activity::list(&ctx.db, Some(&id), 10).await?;
+    assert_eq!(
+        audit
+            .iter()
+            .filter(|a| matches!(a.action.as_str(), "up" | "down" | "restart" | "pull_redeploy"))
+            .count(),
+        4
+    );
+    assert!(audit.iter().any(|a| a.action == "create" && a.resource_type == "stack"));
+    assert!(audit.iter().any(|a| a.action == "pull_redeploy" && a.status == "error"));
+    assert_eq!(
+        get_stack_logs(&ctx, &id, &stack.id, 15, true, Some("web".into())).await?,
+        "chunk"
+    );
+    assert!(
+        get_stack_logs(&ctx, &id, &stack.id, 15, false, Some("--help".into()))
+            .await
+            .is_err()
+    );
+    let calls = host.calls.lock().unwrap();
+    assert_eq!(calls.len(), 6);
+    assert!(calls[1].ends_with("'compose' '-p' 'demo' '-f' 'custom.yml' 'up' '-d' '--remove-orphans'"));
+    assert!(calls[2].ends_with("'down' '-v'"));
+    assert!(calls[5].ends_with("'logs' '--no-color' '--tail' '15' '--timestamps' 'web'"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn installation_records_actual_source_and_preserves_template() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let dir = temp.path().join("appstore_cache/okxlin/apps/My.App/1");
+    fs::create_dir_all(dir.join("data/sub")).await?;
+    fs::write(dir.join("data/sub/config"), "payload").await?;
+    let template = "services:\n  web:\n    image: nginx\n    environment:\n      TOKEN: ${TOKEN}\n";
+    fs::write(dir.join(DEFAULT_FILE), template).await?;
+    let mut request: InstallApp = serde_json::from_value(
+        json!({"source_id":"okxlin","app_key":"My.App","version":"1","env_values":{"TOKEN":"secret-value"}}),
+    )?;
+    let result = install_app(&ctx, &id, &request).await?;
+    assert_eq!(result.name, "my-app");
+    assert_eq!(result.source_type, StackSourceType::Appstore);
+    assert_eq!(
+        result.source_meta,
+        Some(json!({"source_id":"okxlin","app_key":"My.App","version":"1"}))
+    );
+    let row = load(&ctx, &id, &result.id).await?;
+    assert_eq!(row.compose_yaml, template);
+    assert!(!row.env_enc.as_ref().unwrap().contains(&request.env_values["TOKEN"]));
+    assert_eq!(
+        config::decode(&ctx, row.env_enc.as_deref())?[0].value,
+        request.env_values["TOKEN"]
+    );
+    assert_eq!(
+        fs::read_to_string(temp.path().join("clover/stacks/my-app/data/sub/config")).await?,
+        "payload"
+    );
+    assert!(
+        host.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.contains("'network' 'create'"))
+    );
+    let second = install_app(&ctx, &id, &request).await?;
+    assert!(second.name.starts_with("my-app-"));
+    request.stack_name = Some("my-app".into());
+    assert_eq!(
+        install_app(&ctx, &id, &request).await.unwrap_err().code,
+        "stack.already_exists"
+    );
+    request.stack_name = Some("broken".into());
+    assert!(install_app(&ctx, &id, &request).await.is_err());
+    assert_eq!(stacks::list(&ctx.db, &id).await?.len(), 2);
+    request.stack_name = Some("custom-name".into());
+    assert_eq!(install_app(&ctx, &id, &request).await?.name, "custom-name");
+    Ok(())
+}
+
+#[tokio::test]
+async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
+    use crate::{features::gitops::types::*, features::gitops::*};
+    let temp = tempfile::tempdir()?;
+    let (ctx, env, host) = recording(temp.path(), 2).await?;
+    let bare = git2::Repository::init_bare(temp.path().join("origin")).unwrap();
+    let local = git2::Repository::init(temp.path().join("local")).unwrap();
+    let url = bare.path().to_str().unwrap();
+    let push = |tag: &str| {
+        let sig = git2::Signature::now("test", "test@example.org").unwrap();
+        let yaml = YAML.replace("nginx", &format!("nginx:{tag}"));
+        let mut tree = local.treebuilder(None).unwrap();
+        for (path, content, mode) in [
+            ("compose.yml", yaml, 0o100644),
+            (".env", format!("TAG={tag}\nPORT=80"), 0o100644),
+            ("escape.yml", "../../escape.yml".into(), 0o120000),
+        ] {
+            tree.insert(path, local.blob(content.as_bytes()).unwrap(), mode)
+                .unwrap();
+        }
+        let tree = local.find_tree(tree.write().unwrap()).unwrap();
+        let parent = local
+            .find_reference("refs/heads/main")
+            .ok()
+            .map(|r| r.peel_to_commit().unwrap());
+        let oid = local
+            .commit(
+                Some("refs/heads/main"),
+                &sig,
+                &sig,
+                tag,
+                &tree,
+                &parent.iter().collect::<Vec<_>>(),
+            )
+            .unwrap();
+        local
+            .remote_anonymous(url)
+            .unwrap()
+            .push(&["refs/heads/main:refs/heads/main"], None)
+            .unwrap();
+        oid.to_string()
+    };
+    let first = push("one");
+    let repo = create_git_repository(
+        &ctx,
+        CreateGitRepositoryInput {
+            name: "demo".into(),
+            url: url.into(),
+            default_branch: "main".into(),
+            auth_type: GitAuthType::None,
+            username: None,
+            secret: None,
+        },
+    )
+    .await?;
+    assert_eq!(test_git_repository(&ctx, &repo.id).await?.branches, ["main"]);
+    let mut input = CreateGitStackInput {
+        name: "gitapp".into(),
+        repository_id: repo.id.clone(),
+        branch: "main".into(),
+        compose_path: "compose.yml".into(),
+        env_path: Some(".env".into()),
+        env_vars: vec![StackEnvVar {
+            key: "PORT".into(),
+            value: "443".into(),
+            secret: true,
+        }],
+        working_dir: None,
+        auto_sync_interval_secs: None,
+        deploy_now: false,
+    };
+    let summary = create_git_stack(&ctx, &env, input.clone()).await?;
+    assert_eq!(summary.source_type, StackSourceType::Git);
+    let id = &summary.id;
+    assert_eq!(
+        delete_git_repository(&ctx, &repo.id).await.unwrap_err().code,
+        "gitops.repository_in_use"
+    );
+    let entries = list_git_stack_bindings(&ctx, &env).await?;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].stack_name, input.name);
+    assert_eq!(entries[0].binding.stack_id, *id);
+    assert_eq!(entries[0].binding.repository_id, repo.id);
+    assert_eq!(entries[0].binding.last_commit_sha.as_ref(), Some(&first));
+    assert!(list_git_stack_bindings(&ctx, "different").await?.is_empty());
+    assert!(binding_in_environment(&ctx, "different", id).await.is_err());
+    let second = push("two");
+    let sync = sync_git_stack(&ctx, &env, id, false).await?;
+    assert!(sync.changed && sync.deployed && sync.op_id.is_some());
+    assert_eq!(sync.previous_commit, Some(first));
+    assert_eq!(sync.current_commit, second);
+    let dir = Path::new(&summary.working_dir);
+    let detail = get_stack_detail(&ctx, &env, id).await?;
+    assert_eq!(detail.compose_yaml, YAML.replace("nginx", "nginx:two"));
+    assert_eq!(
+        fs::read_to_string(dir.join("docker-compose.yml")).await?,
+        detail.compose_yaml
+    );
+    assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=443\nTAG=two");
+    let unchanged = sync_git_stack(&ctx, &env, id, false).await?;
+    assert!(!unchanged.changed && !unchanged.deployed && unchanged.op_id.is_none());
+    assert_eq!(
+        get_git_stack_binding(&ctx, id).await?.last_sync_status.as_deref(),
+        Some("unchanged")
+    );
+    let forced = sync_git_stack(&ctx, &env, id, true).await?;
+    assert!(!forced.changed && forced.deployed);
+    assert_eq!(
+        host.calls.lock().unwrap().iter().filter(|s| s.contains("'up'")).count(),
+        2
+    );
+    assert!(host.calls.lock().unwrap().last().unwrap().contains("--force-recreate"));
+    for path in [
+        "../escape.yml",
+        "/tmp/escape.yml",
+        "C:\\escape.yml",
+        "escape.yml",
+        "a/../b",
+    ] {
+        input.compose_path = path.into();
+        assert_eq!(
+            create_git_stack(&ctx, &env, input.clone()).await.unwrap_err().code,
+            "gitops.path_invalid"
+        );
+    }
+    input.compose_path = "compose.yml".into();
+    input.env_path = Some("escape.yml".into());
+    assert_eq!(
+        create_git_stack(&ctx, &env, input).await.unwrap_err().code,
+        "gitops.path_invalid"
+    );
+    let settings = UpdateGitStackBindingInput {
+        branch: "main".into(),
+        compose_path: "compose.yml".into(),
+        env_path: None,
+        auto_sync_interval_secs: Some(60),
+    };
+    update_git_stack_binding(&ctx, &env, id, settings).await?;
+    sqlx::query("UPDATE git_stack_bindings SET last_sync_at=NULL")
+        .execute(&ctx.db)
+        .await?;
+    let third = push("three");
+    crate::features::gitops::poll(&ctx).await?;
+    assert_eq!(get_git_stack_binding(&ctx, id).await?.last_commit_sha, Some(third));
+    assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=443");
+    let audit = db::activity::list(&ctx.db, Some(&env), 50).await?;
+    assert!(
+        audit
+            .iter()
+            .any(|entry| entry.actor == "gitops" && entry.action == "git_sync" && entry.status == "ok")
+    );
+    let mut broken = CreateGitStackInput {
+        name: "broken".into(),
+        repository_id: repo.id.clone(),
+        branch: "main".into(),
+        compose_path: "compose.yml".into(),
+        env_path: None,
+        env_vars: vec![],
+        working_dir: None,
+        auto_sync_interval_secs: None,
+        deploy_now: true,
+    };
+    assert!(create_git_stack(&ctx, &env, broken.clone()).await.is_err());
+    let failed = stacks::list(&ctx.db, &env)
+        .await?
+        .into_iter()
+        .find(|s| s.name == "broken")
+        .unwrap();
+    let failed_binding = get_git_stack_binding(&ctx, &failed.id).await?;
+    assert_eq!(failed_binding.last_sync_status.as_deref(), Some("deploy_failed"));
+    assert!(failed_binding.last_sync_error.is_some());
+    delete_stack(&ctx, &env, &failed.id, DeleteStackOptions::default()).await?;
+    broken.name = "deploy-now".into();
+    let deployed = create_git_stack(&ctx, &env, broken).await?;
+    assert_eq!(
+        get_git_stack_binding(&ctx, &deployed.id)
+            .await?
+            .last_sync_status
+            .as_deref(),
+        Some("deployed")
+    );
+    delete_stack(&ctx, &env, &deployed.id, DeleteStackOptions::default()).await?;
+    delete_stack(&ctx, &env, id, DeleteStackOptions::default()).await?;
+    delete_git_repository(&ctx, &repo.id).await?;
+    Ok(())
+}

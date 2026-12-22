@@ -1,0 +1,127 @@
+use crate::AppState;
+use font_kit::source::SystemSource;
+use log::{debug, info};
+use std::sync::Arc;
+use tauri::{AppHandle, Manager, State};
+
+use super::daemon_types::{DaemonSettings, DaemonUpdate};
+use super::info_types::DockerEngineInfo;
+use crate::config::app_settings;
+use crate::features;
+use crate::features::containers::types::ContainerStats;
+use crate::{AppError, AppResult};
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_system_fonts() -> AppResult<Vec<String>> {
+    debug!(target: "clover_lib::features::system", "listing system fonts");
+    let source = SystemSource::new();
+    let mut fonts = source
+        .all_families()
+        .map_err(|e| AppError::internal("system.fonts_list_failed").with_source(e))?;
+    fonts.sort_unstable();
+    fonts.dedup();
+    info!(target: "clover_lib::features::system", "listed system fonts; count={}", fonts.len());
+    Ok(fonts)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn check_docker_access(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerEngineInfo> {
+    super::check_docker_access(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_docker_info(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerEngineInfo> {
+    super::get_docker_info(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_container_stats(
+    env_id: String,
+    container_id: String,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<ContainerStats> {
+    super::get_container_stats(ctx.inner(), env_id, container_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_docker_daemon_settings(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DaemonSettings> {
+    super::get_docker_daemon_settings(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_docker_daemon_settings(
+    env_id: String,
+    params: DaemonUpdate,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<()> {
+    super::update_docker_daemon_settings(ctx.inner(), env_id, params).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn restart_docker_daemon(
+    env_id: String,
+    sudo_password: Option<String>,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<()> {
+    super::restart_docker_daemon(ctx.inner(), env_id, sudo_password).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn open_devtools(app: AppHandle) -> AppResult<()> {
+    let webview = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::not_found("app.main_window_missing"))?;
+
+    webview.open_devtools();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_log_level(app: AppHandle) -> AppResult<String> {
+    app_settings::get_log_level(&app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_log_level(app: AppHandle, level: String) -> AppResult<String> {
+    app_settings::update_log_level(&app, level)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_dependency_log_level(app: AppHandle) -> AppResult<String> {
+    app_settings::get_dependency_log_level(&app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_dependency_log_level(app: AppHandle, level: String) -> AppResult<String> {
+    app_settings::update_dependency_log_level(&app, level)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_dashboard_summary(
+    env_id: String,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<super::dashboard_types::DashboardSummary> {
+    super::get_dashboard_summary(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_topology_graph(
+    env_id: String,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<crate::features::topology::types::TopologyGraph> {
+    features::topology::get_topology_graph(ctx.inner(), env_id).await
+}

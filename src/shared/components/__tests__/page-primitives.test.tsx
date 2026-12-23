@@ -383,7 +383,8 @@ it('lets full addresses widen a column while neighboring text remains constraine
   const [name, endpoint] = host.querySelectorAll('td')
   expect(host.querySelector('table')?.classList.contains('table-fixed')).toBe(false)
   expect(name.classList.contains('truncate')).toBe(true)
-  expect(name.style.minWidth).toBe('152px')
+  expect(name.style.minWidth).toBe('var(--col-width-0)')
+  expect(host.querySelector('table')?.style.getPropertyValue('--col-width-0')).toBe('152px')
   expect(endpoint.classList.contains('truncate')).toBe(false)
   expect(endpoint.textContent).toBe(address)
 })
@@ -411,7 +412,78 @@ it('recalculates table width and sticky offsets when metrics are toggled', () =>
   expect(host.querySelector('table')?.style.minWidth).toBe('446px')
   expect(host.querySelector('tbody td:nth-child(2)')).toBe(name)
   expect(host.querySelector<HTMLElement>('th:nth-child(2)')?.style.left).toBe('44px')
-  expect(host.querySelector<HTMLElement>('td:nth-child(2)')?.style.left).toBe('44px')
+  expect(host.querySelector<HTMLElement>('td:nth-child(2)')?.style.left).toBe('var(--col-offset-1)')
+  expect(host.querySelector('table')?.style.getPropertyValue('--col-offset-1')).toBe('44px')
+})
+
+it('resizes live without moving earlier columns and saves only the released width', () => {
+  const update = vi.fn()
+  const viewport = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  function Results() {
+    const [widths, setWidths] = useState<Record<string, number>>({})
+    return (
+      <DataTable
+        label="Networks"
+        data={[{ name: 'api', stack: 'demo' }]}
+        getRowId={(item) => item.name}
+        columns={[
+          { accessorKey: 'name', ...flex(160) },
+          { accessorKey: 'stack', ...flex(100) },
+          { id: 'actions', ...fixed(80) },
+        ]}
+        view={{
+          visibility: {},
+          widths,
+          sorting: [],
+          reset: vi.fn(),
+          update: (patch) => {
+            update(patch)
+            setWidths(patch.widths!)
+          },
+        }}
+      />
+    )
+  }
+  try {
+    render(<Results />)
+    const handle = host.querySelector<HTMLElement>('th[data-column=stack] [role=separator]')!
+    const cols = host.querySelectorAll('col')
+    const width = () => Number.parseFloat(cols[1].style.width)
+    vi.spyOn(handle.closest('th')!, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width(), 36))
+    handle.setPointerCapture = vi.fn()
+    handle.releasePointerCapture = vi.fn()
+    const pointer = (type: string, clientX: number) =>
+      act(() => {
+        handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, clientX }))
+      })
+    expect(width()).toBe(230)
+    pointer('pointerdown', 300)
+    pointer('pointermove', 340)
+    expect(width()).toBe(270)
+    expect(cols[0].style.width).toBe('290px')
+    expect(handle.getAttribute('aria-valuenow')).toBe('270')
+    pointer('pointermove', 310)
+    expect(width()).toBe(240)
+    expect(update).not.toHaveBeenCalled()
+    pointer('pointerup', 312)
+    expect(width()).toBe(242)
+    expect(cols[0].style.width).toBe('290px')
+    expect(update).toHaveBeenCalledExactlyOnceWith({ widths: { stack: 242 } })
+    for (const cancel of ['Escape', 'pointercancel', 'lostpointercapture']) {
+      pointer('pointerdown', 300)
+      pointer('pointermove', 100)
+      expect(width()).toBe(100)
+      if (cancel === 'Escape') {
+        act(() => {
+          handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        })
+      } else pointer(cancel, 100)
+      expect(width()).toBe(242)
+      expect(update).toHaveBeenCalledTimes(1)
+    }
+  } finally {
+    viewport.mockRestore()
+  }
 })
 
 it('allows keyboard resizing only for adjustable columns and respects width limits', () => {

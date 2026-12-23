@@ -11,6 +11,7 @@ interface HeadingProps<T> {
   offset?: CSSProperties
   width: number
   onResize?: (width: number) => void
+  onPreview: (width: number | null) => void
 }
 
 function ResizeHandle({
@@ -19,17 +20,28 @@ function ResizeHandle({
   min,
   max,
   onChange,
+  onPreview,
 }: {
   label: string
   width: number
   min: number
   max: number
   onChange: (value: number) => void
+  onPreview: (width: number | null) => void
 }) {
   const { t } = useTranslation()
   const drag = useRef<{ pointerId: number; x: number; initial: number } | null>(null)
   const clamp = (value: number) => Math.round(Math.min(max, Math.max(min, value)))
   const fit = (target: HTMLElement) => onChange(clamp(measureColumn(target.closest('th')!)))
+  function draggedWidth(x: number) {
+    const start = drag.current!
+    return Math.abs(x - start.x) > 2 ? clamp(start.initial + x - start.x) : null
+  }
+  function finish(el: HTMLElement) {
+    drag.current = null
+    delete el.dataset.dragging
+    onPreview(null)
+  }
   return (
     <span
       role="separator"
@@ -55,25 +67,27 @@ function ResizeHandle({
       }}
       onPointerMove={(e) => {
         if (drag.current?.pointerId !== e.pointerId) return
-        const { x, initial } = drag.current
-        e.currentTarget.style.transform = `translateX(${clamp(initial + e.clientX - x) - initial}px)`
+        onPreview(draggedWidth(e.clientX))
       }}
       onPointerUp={(e) => {
-        if (drag.current?.pointerId === e.pointerId && Math.abs(e.clientX - drag.current.x) > 2) {
-          onChange(clamp(drag.current.initial + e.clientX - drag.current.x))
-        }
+        if (drag.current?.pointerId !== e.pointerId) return
+        const next = draggedWidth(e.clientX)
+        finish(e.currentTarget)
+        if (next != null) onChange(next)
+      }}
+      onPointerCancel={(e) => {
+        if (drag.current?.pointerId === e.pointerId) finish(e.currentTarget)
       }}
       onLostPointerCapture={(e) => {
-        drag.current = null
-        delete e.currentTarget.dataset.dragging
-        e.currentTarget.style.transform = ''
+        if (drag.current?.pointerId === e.pointerId) finish(e.currentTarget)
       }}
       onDoubleClick={(e) => fit(e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && drag.current) {
           e.currentTarget.releasePointerCapture(drag.current.pointerId)
-          drag.current = null
-        } else if (e.key === 'Enter') fit(e.currentTarget)
+          finish(e.currentTarget)
+        } else if (drag.current) return
+        else if (e.key === 'Enter') fit(e.currentTarget)
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           const delta = (e.shiftKey ? 32 : 8) * (e.key === 'ArrowLeft' ? -1 : 1)
           onChange(clamp(e.currentTarget.closest('th')!.getBoundingClientRect().width + delta))
@@ -85,7 +99,7 @@ function ResizeHandle({
   )
 }
 
-export function ColumnHeading<T>({ header, offset, width, onResize }: HeadingProps<T>) {
+export function ColumnHeading<T>({ header, offset, width, onResize, onPreview }: HeadingProps<T>) {
   const { column } = header
   const pinned = column.getIsPinned()
   const sorted = column.getIsSorted()
@@ -134,6 +148,7 @@ export function ColumnHeading<T>({ header, offset, width, onResize }: HeadingPro
           min={column.columnDef.minSize || 64}
           max={column.columnDef.maxSize ?? 960}
           onChange={onResize}
+          onPreview={onPreview}
         />
       )}
     </TableHead>

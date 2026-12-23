@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { ColumnHeading } from '@/shared/components/data-table/column-header'
 import { columnLayout } from '@/shared/components/data-table/column-sizing'
 import type { TableView } from '@/shared/components/data-table/preferences'
@@ -11,12 +11,20 @@ import {
   functionalUpdate,
   type ColumnDef,
   type ColumnPinningState,
+  type ColumnSizingState,
 } from '@tanstack/react-table'
 import { Table, TableHeader, TableRow } from '@/shared/components/table'
 import { LoadingState } from '@/shared/components/loading-state'
 import { EmptyState, type EmptyStateProps } from '@/shared/components/empty-state'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { cn } from '@/shared/lib/utils'
+
+interface ColumnResize {
+  id: string
+  width: number
+  leading: ColumnSizingState
+  viewport: number
+}
 
 interface DataTableProps<TData> {
   label: string
@@ -76,22 +84,40 @@ export function DataTable<TData>({
   const center = table.getCenterVisibleLeafColumns()
   const right = table.getRightVisibleLeafColumns()
   const leaves = useMemo(() => [...left, ...center, ...right], [left, center, right])
-  const contentIds = leaves
-    .filter((c) => c.columnDef.meta?.layout === 'content')
-    .map((c) => c.id)
-    .join(',')
-  const viewport = useTableViewport(data, contentIds, view?.widths)
-  const autoLayout = !!contentIds
-  const overrides = view?.widths
-  const { widths, minimum, offsets, unused, layout } = useMemo(() => {
+  const [preview, setPreview] = useState<ColumnResize | null>(null)
+  const [anchor, setAnchor] = useState<ColumnResize | null>(null)
+  const contentIds = leaves.filter((c) => c.columnDef.meta?.layout === 'content').map((c) => c.id)
+  // Don't record the preview as a new minimum when the pointer moves back.
+  const measuredIds = contentIds.filter((id) => id !== preview?.id).join(',')
+  const viewport = useTableViewport(data, measuredIds, view?.widths)
+  const autoLayout = contentIds.length > 0
+  const overrides = useMemo(() => {
+    const settled = anchor && anchor.viewport === viewport.width && view?.widths[anchor.id] === anchor.width
+    const resize = preview ?? (settled ? anchor : null)
+    return resize ? { ...resize.leading, ...view?.widths, [resize.id]: resize.width } : view?.widths
+  }, [preview, anchor, viewport.width, view?.widths])
+  const { widths, offsets, unused, tableStyle } = useMemo(() => {
     const result = columnLayout(leaves, viewport.width, overrides ?? {}, viewport.content ?? {})
-    const cells = leaves.map((column) => {
+    // Update dimensions once on the table without rebuilding visible cells on each move.
+    const tableStyle: Record<string, string | number> = { minWidth: result.minimum }
+    leaves.forEach(({ id }, index) => {
+      if (autoLayout) tableStyle[`--col-width-${index}`] = `${result.widths[id]}px`
+      const offset = result.offsets[id]
+      if (offset) tableStyle[`--col-offset-${index}`] = `${offset.left ?? offset.right}px`
+    })
+    return { ...result, tableStyle }
+  }, [leaves, viewport.width, viewport.content, overrides, autoLayout])
+  const spacer = unused ? leaves.length - right.length : -1
+  const layout = useMemo(() => {
+    const cells = leaves.map((column, index) => {
       const pinned = column.getIsPinned()
       const kind = column.columnDef.meta?.layout
-      const offset = result.offsets[column.id]
       return {
         pinned: pinned === 'right',
-        style: autoLayout ? { minWidth: result.widths[column.id], ...offset } : offset,
+        style: {
+          minWidth: autoLayout ? `var(--col-width-${index})` : undefined,
+          ...(pinned && { [pinned]: `var(--col-offset-${index})` }),
+        },
         className: cn(
           'px-3 py-2.5 text-muted-foreground tabular-nums first:pl-4',
           (pinned === 'right' || kind === 'compact') && 'px-2',
@@ -101,8 +127,19 @@ export function DataTable<TData>({
         ),
       }
     })
-    return { ...result, layout: { cells, spacer: result.unused ? leaves.length - right.length : -1 } }
-  }, [leaves, viewport.width, viewport.content, overrides, autoLayout, right.length])
+    return { cells, spacer }
+  }, [leaves, autoLayout, spacer])
+
+  function resizeColumn(id: string, width: number): ColumnResize {
+    // Let only columns to the right absorb the drag. Keep these anchors local
+    // so changing the window size can redistribute flexible columns again.
+    const leading: ColumnSizingState = {}
+    for (const column of leaves) {
+      if (column.id === id) break
+      if (column.columnDef.meta?.layout === 'flex') leading[column.id] = widths[column.id]
+    }
+    return { id, width, leading, viewport: viewport.width }
+  }
 
   if (!rows.length) {
     return (
@@ -140,7 +177,7 @@ export function DataTable<TData>({
         containerRef={viewport.ref}
         aria-rowcount={rows.length + 1}
         containerClassName={cn('@container min-h-0 flex-1 overflow-auto bg-card [overflow-anchor:none]', className)}
-        style={{ minWidth: minimum }}
+        style={tableStyle}
         className={cn(
           'border-separate border-spacing-0',
           autoLayout ? 'w-min' : 'table-fixed',
@@ -164,8 +201,14 @@ export function DataTable<TData>({
                     header={header}
                     offset={offsets[header.column.id]}
                     width={widths[header.column.id]}
+                    onPreview={(width) => setPreview(width === null ? null : resizeColumn(header.column.id, width))}
                     onResize={
-                      view && ((width) => view.update({ widths: { ...view.widths, [header.column.id]: width } }))
+                      view &&
+                      ((width) => {
+                        const id = header.column.id
+                        setAnchor(resizeColumn(id, width))
+                        view.update({ widths: { ...view.widths, [id]: width } })
+                      })
                     }
                   />
                 )),

@@ -274,6 +274,12 @@
         }
       },
       "daemon": {
+        "read_failed": {
+          "message": "Cannot read /etc/docker/daemon.json. Check file permissions."
+        },
+        "config_invalid": {
+          "message": "Invalid Docker configuration. Check /etc/docker/daemon.json."
+        },
         "serialize_failed": {
           "message": "Couldn't serialize the Docker daemon config"
         }
@@ -1092,6 +1098,11 @@
       "reload": "Reload",
       "restoreDefaults": "Restore defaults",
       "retry": "Retry",
+      "unsaved": "Unsaved changes",
+      "leaveWarning": "Leaving will discard any unsaved changes.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes",
+      "saveAndLeave": "Save and leave",
       "save": "Save",
       "search": "Search",
       "selectDirectory": "Choose folder",
@@ -1142,6 +1153,9 @@
       "mirrorsHint": "One URL per line — leave empty to disable mirrors",
       "restart": "Restart Docker",
       "restarted": "Restart complete",
+      "confirmRestart": "Restarting Docker may interrupt running containers. Continue?",
+      "saveFirst": "Save or discard your changes before restarting",
+      "restarting": "Restarting and waiting for Docker",
       "restartPending": "Restart ran, but Docker hasn't come back online",
       "restartPendingAction": "Try again shortly, or check the Docker service",
       "revert": "Discard unsaved changes",
@@ -2026,8 +2040,8 @@
       "services": "Services & Containers",
       "compose": "Compose YAML",
       "env": ".env",
-      "dirty": "Unsaved changes",
-      "redeploy": "Save & Redeploy",
+      "saveAll": "Save all",
+      "redeploy": "Save and deploy",
       "saved": "Configuration saved",
       "structured": "Key / value",
       "raw": "Raw .env",
@@ -2103,7 +2117,6 @@
       "empty": "This directory is empty",
       "select": "Select a text file to edit",
       "dirty": "Unsaved changes",
-      "discard": "Discard your unsaved changes?",
       "saved": "File saved",
       "binary": "Binary file. Download it to view its contents.",
       "large": "Files larger than 2 MiB are available for download only.",

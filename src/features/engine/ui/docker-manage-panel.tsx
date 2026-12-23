@@ -1,8 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { commands } from '@/types/app-bindings'
+import { useIsMutating } from '@tanstack/react-query'
+import { qk } from '@/shared/api/query-keys'
+import { UnsavedChanges } from '@/shared/components/app-router'
 import {
   daemonSettingsToFormValues,
   dockerDaemonDefaultValues,
@@ -11,6 +13,7 @@ import {
   type DockerDaemonFormValues,
 } from '@/features/engine/model/daemon-schema'
 import {
+  DockerRecoveryError,
   useDockerDaemonSettings,
   useRestartDockerDaemon,
   useUpdateDockerDaemonSettings,
@@ -25,8 +28,8 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@
 import { Input } from '@/shared/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group'
 import { Textarea } from '@/shared/ui/textarea'
-import { isPermissionRelatedError, resolveAppError, toastAppError } from '@/shared/lib/errors'
-import { LoadingState, PageShell, PageToolbar, PageContent } from '@/shared/components'
+import { getErrorMessage, isPermissionRelatedError, toastAppError } from '@/shared/lib/errors'
+import { ConfirmDialog, LoadingState, PageShell, PageToolbar, PageContent } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
 
 interface Props {
@@ -36,8 +39,8 @@ interface Props {
 export default function DockerManagePanel({ envId }: Props) {
   const { t } = useTranslation()
   const daemonFormId = useId()
-  const [authOpen, setAuthOpen] = useState(false)
-  const [pendingAction, setPendingAction] = useState<'save' | 'restart' | null>(null)
+  const [confirmRestart, setConfirmRestart] = useState(false)
+  const [authorize, setAuthorize] = useState<((password: string) => Promise<void>) | null>(null)
   const daemonSettingsQuery = useDockerDaemonSettings(envId)
   const updateDaemonSettings = useUpdateDockerDaemonSettings(envId)
   const restartDaemon = useRestartDockerDaemon(envId)
@@ -48,104 +51,89 @@ export default function DockerManagePanel({ envId }: Props) {
     mode: 'onSubmit',
   })
 
-  const cgroupDriver = daemonForm.watch('cgroup_driver')
+  const { data, error, refetch } = daemonSettingsQuery
+  const dirty = daemonForm.formState.isDirty
+  const saving = useIsMutating({ mutationKey: [...qk.dockerDaemon(envId), 'save'] }) > 0
+  const restarting = useIsMutating({ mutationKey: [...qk.dockerDaemon(envId), 'restart'] }) > 0
+  const busy = saving || restarting
   const logRotation = daemonForm.watch('log_rotation')
 
   useEffect(() => {
-    if (!daemonSettingsQuery.data) return
-    daemonForm.reset(daemonSettingsToFormValues(daemonSettingsQuery.data))
-  }, [daemonForm, daemonSettingsQuery.data])
+    if (data && !dirty) daemonForm.reset(daemonSettingsToFormValues(data))
+  }, [daemonForm, data, dirty])
 
-  useEffect(() => {
-    if (!daemonSettingsQuery.error) return
-    toastAppError(daemonSettingsQuery.error)
-  }, [daemonSettingsQuery.error])
-
-  const reload = useCallback(async () => {
-    const result = await daemonSettingsQuery.refetch()
-    if (result.error) {
-      toastAppError(result.error)
-    }
-  }, [daemonSettingsQuery])
-
-  const persistUpdate = async (values: DockerDaemonFormValues, password?: string) => {
-    const params = formValuesToDaemonUpdate(values, password ?? null)
+  async function persistUpdate(values: DockerDaemonFormValues, leave?: () => void, password?: string) {
+    if (!data || busy || !dirty) return
     try {
-      await updateDaemonSettings.mutateAsync(params)
+      await updateDaemonSettings.mutateAsync(formValuesToDaemonUpdate(values, password ?? null))
+      daemonForm.reset(values)
       toast.success(t('ui.daemon.saved'))
-      setAuthOpen(false)
-      setPendingAction(null)
-      await reload()
+      setAuthorize(null)
+      leave?.()
     } catch (e) {
       if (!password && isPermissionRelatedError(e)) {
-        setPendingAction('save')
-        setAuthOpen(true)
+        setAuthorize(() => (password: string) => persistUpdate(values, leave, password))
         return
       }
       toastAppError(e)
     }
   }
 
-  const runRestart = async (password?: string) => {
+  async function runRestart(password?: string) {
+    if (busy || dirty || !data) return
     try {
       await restartDaemon.mutateAsync(password ?? null)
-
-      let lastError: ReturnType<typeof resolveAppError> | null = null
-      let recovered = false
-      for (let i = 0; i < 20; i += 1) {
-        try {
-          await commands.checkDockerAccess(envId)
-          recovered = true
-          break
-        } catch (e) {
-          lastError = resolveAppError(e)
-          await new Promise((resolve) => setTimeout(resolve, 1000))
-        }
-      }
-
-      if (!recovered) {
-        throw (
-          lastError ?? {
-            code: 'docker.restart_recovery_timeout',
-            kind: 'timeout' as const,
-            message: t('ui.daemon.restartPending'),
-            detail: null,
-            retryable: true,
-            action: t('ui.daemon.restartPendingAction'),
-          }
-        )
-      }
-
+      setAuthorize(null)
       toast.success(t('ui.daemon.restarted'))
-      setAuthOpen(false)
-      setPendingAction(null)
-      await reload()
     } catch (e) {
-      if (!password && isPermissionRelatedError(e)) {
-        setPendingAction('restart')
-        setAuthOpen(true)
-        return
+      if (e instanceof DockerRecoveryError) {
+        setAuthorize(null)
+        toast.error(t('ui.daemon.restartPending'), { description: t('ui.daemon.restartPendingAction') })
+      } else if (!password && isPermissionRelatedError(e)) {
+        setAuthorize(() => runRestart)
+      } else {
+        toastAppError(e)
       }
-      toastAppError(e)
     }
   }
 
-  const onDaemonSubmit = createToastFormSubmit(daemonForm, async (values) => {
-    await persistUpdate(values, undefined)
-  })
+  const submit = (leave?: () => void) => createToastFormSubmit(daemonForm, (values) => persistUpdate(values, leave))
 
-  const loading = daemonSettingsQuery.isLoading
-  const saving = updateDaemonSettings.isPending
-  const restarting = restartDaemon.isPending
-  const busy = loading || saving || restarting
+  if (!data)
+    return (
+      <PageShell>
+        {error ? (
+          <div role="alert" className="m-auto flex flex-col items-center gap-3 px-4 text-sm">
+            <p className="text-destructive">{getErrorMessage(error)}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={daemonSettingsQuery.isFetching}
+              onClick={() => void refetch()}
+            >
+              {t('ui.common.retry')}
+            </Button>
+          </div>
+        ) : (
+          <LoadingState />
+        )}
+      </PageShell>
+    )
 
   return (
     <PageShell>
+      {dirty && <UnsavedChanges busy={busy} onSave={(leave) => void submit(leave)()} />}
       <PageToolbar
         left={
-          <Button type="button" variant="outline" onClick={() => void runRestart()} disabled={busy}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConfirmRestart(true)}
+            disabled={busy || dirty}
+            title={dirty ? t('ui.daemon.saveFirst') : undefined}
+          >
             {restarting ? <Loader2 className="animate-spin" /> : <RotateCcw />}
-            {t('ui.daemon.restart')}
+            {t(restarting ? 'ui.daemon.restarting' : 'ui.daemon.restart')}
           </Button>
         }
         right={
@@ -154,18 +142,13 @@ export default function DockerManagePanel({ envId }: Props) {
               type="button"
               variant="outline"
               title={t('ui.daemon.revert')}
-              onClick={() => daemonForm.reset()}
-              disabled={busy || !daemonForm.formState.isDirty}
+              onClick={() => daemonForm.reset(daemonSettingsToFormValues(data))}
+              disabled={busy || !dirty}
             >
               <Undo2 />
               {t('ui.daemon.revert')}
             </Button>
-            <Button
-              type="submit"
-              variant="outline"
-              form={`${daemonFormId}-daemon`}
-              disabled={busy || !daemonForm.formState.isDirty}
-            >
+            <Button type="submit" variant="outline" form={`${daemonFormId}-daemon`} disabled={busy || !dirty}>
               {saving ? <Loader2 className="animate-spin" /> : <Save />}
               {t('ui.common.save')}
             </Button>
@@ -173,110 +156,22 @@ export default function DockerManagePanel({ envId }: Props) {
         }
       />
       <PageContent>
-        {loading ? (
-          <LoadingState />
-        ) : (
-          <form id={`${daemonFormId}-daemon`} onSubmit={onDaemonSubmit} className="contents">
-            <FieldGroup className="gap-3">
-              <SettingsCard>
-                <div className="text-sm font-medium text-foreground">{t('ui.daemon.mirrors')}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{t('ui.daemon.mirrorsHint')}</div>
-                <div className="mt-3">
-                  <Controller
-                    control={daemonForm.control}
-                    name="mirrorText"
-                    render={({ field, fieldState }) => (
-                      <Field data-invalid={fieldState.invalid}>
-                        <FieldContent>
-                          <Textarea
-                            {...field}
-                            placeholder={'https://docker.1panel.live\nhttps://mirror.example.com'}
-                            className="h-24 resize-none"
-                            disabled={busy}
-                            aria-invalid={fieldState.invalid}
-                          />
-                        </FieldContent>
-                      </Field>
-                    )}
-                  />
-                </div>
-              </SettingsCard>
-
-              <div className="grid gap-4 lg:grid-cols-2">
-                <SettingsCard>
-                  <Controller
-                    control={daemonForm.control}
-                    name="live_restore"
-                    render={({ field }) => (
-                      <Field>
-                        <FieldLabel className="text-sm font-medium text-foreground">Live restore</FieldLabel>
-                        <FieldDescription>{t('ui.daemon.liveRestoreHint')}</FieldDescription>
-                        <FieldContent className="mt-3">
-                          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                            <Checkbox
-                              checked={field.value}
-                              disabled={busy}
-                              onCheckedChange={(c) => field.onChange(c === true)}
-                            />
-                            {field.value ? t('ui.common.enabled') : t('ui.common.disabled')}
-                          </label>
-                        </FieldContent>
-                      </Field>
-                    )}
-                  />
-                </SettingsCard>
-
-                <SettingsCard>
-                  <Controller
-                    control={daemonForm.control}
-                    name="cgroup_driver"
-                    render={({ field }) => (
-                      <Field>
-                        <FieldLabel className="text-sm font-medium text-foreground">cgroup driver</FieldLabel>
-                        <FieldDescription>
-                          {t('ui.daemon.cgroupCurrent', { driver: cgroupDriver || t('ui.common.default') })}
-                        </FieldDescription>
-                        <FieldContent className="mt-3">
-                          <RadioGroup
-                            value={field.value === '' ? 'default' : field.value}
-                            onValueChange={(v) => field.onChange(v === 'default' ? '' : v)}
-                            disabled={busy}
-                            className="flex flex-row flex-wrap items-center gap-x-5 gap-y-2"
-                          >
-                            <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                              <RadioGroupItem value="default" id={`${daemonFormId}-cgroup-default`} />
-                              {t('ui.common.default')}
-                            </label>
-                            <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                              <RadioGroupItem value="systemd" id={`${daemonFormId}-cgroup-systemd`} />
-                              systemd
-                            </label>
-                            <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                              <RadioGroupItem value="cgroupfs" id={`${daemonFormId}-cgroup-cgroupfs`} />
-                              cgroupfs
-                            </label>
-                          </RadioGroup>
-                        </FieldContent>
-                      </Field>
-                    )}
-                  />
-                </SettingsCard>
-              </div>
-
-              <SettingsCard>
+        <form id={`${daemonFormId}-daemon`} onSubmit={submit()} className="contents">
+          <FieldGroup className="gap-3">
+            <SettingsCard>
+              <div className="text-sm font-medium text-foreground">{t('ui.daemon.mirrors')}</div>
+              <div className="mt-1 text-xs text-muted-foreground">{t('ui.daemon.mirrorsHint')}</div>
+              <div className="mt-3">
                 <Controller
                   control={daemonForm.control}
-                  name="socket_path"
+                  name="mirrorText"
                   render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel className="text-sm font-medium text-foreground">
-                        {t('ui.daemon.socketPath')}
-                      </FieldLabel>
-                      <FieldDescription>{t('ui.daemon.socketHint')}</FieldDescription>
-                      <FieldContent className="mt-3">
-                        <Input
+                      <FieldContent>
+                        <Textarea
                           {...field}
-                          placeholder="unix:///var/run/docker.sock"
+                          placeholder={'https://docker.1panel.live\nhttps://mirror.example.com'}
+                          className="h-24 resize-none"
                           disabled={busy}
                           aria-invalid={fieldState.invalid}
                         />
@@ -284,17 +179,18 @@ export default function DockerManagePanel({ envId }: Props) {
                     </Field>
                   )}
                 />
-              </SettingsCard>
+              </div>
+            </SettingsCard>
 
+            <div className="grid gap-4 lg:grid-cols-2">
               <SettingsCard>
                 <Controller
                   control={daemonForm.control}
-                  name="log_rotation"
+                  name="live_restore"
                   render={({ field }) => (
                     <Field>
-                      <FieldLabel className="text-sm font-medium text-foreground">
-                        {t('ui.daemon.logRotation')}
-                      </FieldLabel>
+                      <FieldLabel className="text-sm font-medium text-foreground">Live restore</FieldLabel>
+                      <FieldDescription>{t('ui.daemon.liveRestoreHint')}</FieldDescription>
                       <FieldContent className="mt-3">
                         <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
                           <Checkbox
@@ -302,54 +198,142 @@ export default function DockerManagePanel({ envId }: Props) {
                             disabled={busy}
                             onCheckedChange={(c) => field.onChange(c === true)}
                           />
-                          {t('ui.daemon.enableLogRotation')}
+                          {field.value ? t('ui.common.enabled') : t('ui.common.disabled')}
                         </label>
-                        {logRotation ? (
-                          <div className="mt-2 grid grid-cols-2 gap-3">
-                            <Controller
-                              control={daemonForm.control}
-                              name="log_max_size"
-                              render={({ field: f, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid}>
-                                  <FieldContent>
-                                    <Input {...f} placeholder="10m" disabled={busy} aria-invalid={fieldState.invalid} />
-                                  </FieldContent>
-                                </Field>
-                              )}
-                            />
-                            <Controller
-                              control={daemonForm.control}
-                              name="log_max_file"
-                              render={({ field: f, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid}>
-                                  <FieldContent>
-                                    <Input {...f} placeholder="3" disabled={busy} aria-invalid={fieldState.invalid} />
-                                  </FieldContent>
-                                </Field>
-                              )}
-                            />
-                          </div>
-                        ) : null}
                       </FieldContent>
                     </Field>
                   )}
                 />
               </SettingsCard>
-            </FieldGroup>
-          </form>
-        )}
+
+              <SettingsCard>
+                <Controller
+                  control={daemonForm.control}
+                  name="cgroup_driver"
+                  render={({ field }) => (
+                    <Field>
+                      <FieldLabel className="text-sm font-medium text-foreground">cgroup driver</FieldLabel>
+                      <FieldDescription>
+                        {t('ui.daemon.cgroupCurrent', { driver: data.cgroup_driver || t('ui.common.default') })}
+                      </FieldDescription>
+                      <FieldContent className="mt-3">
+                        <RadioGroup
+                          value={field.value === '' ? 'default' : field.value}
+                          onValueChange={(v) => field.onChange(v === 'default' ? '' : v)}
+                          disabled={busy}
+                          className="flex flex-row flex-wrap items-center gap-x-5 gap-y-2"
+                        >
+                          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                            <RadioGroupItem value="default" id={`${daemonFormId}-cgroup-default`} />
+                            {t('ui.common.default')}
+                          </label>
+                          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                            <RadioGroupItem value="systemd" id={`${daemonFormId}-cgroup-systemd`} />
+                            systemd
+                          </label>
+                          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                            <RadioGroupItem value="cgroupfs" id={`${daemonFormId}-cgroup-cgroupfs`} />
+                            cgroupfs
+                          </label>
+                        </RadioGroup>
+                      </FieldContent>
+                    </Field>
+                  )}
+                />
+              </SettingsCard>
+            </div>
+
+            <SettingsCard>
+              <Controller
+                control={daemonForm.control}
+                name="socket_path"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel className="text-sm font-medium text-foreground">{t('ui.daemon.socketPath')}</FieldLabel>
+                    <FieldDescription>{t('ui.daemon.socketHint')}</FieldDescription>
+                    <FieldContent className="mt-3">
+                      <Input
+                        {...field}
+                        placeholder="unix:///var/run/docker.sock"
+                        disabled={busy}
+                        aria-invalid={fieldState.invalid}
+                      />
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+            </SettingsCard>
+
+            <SettingsCard>
+              <Controller
+                control={daemonForm.control}
+                name="log_rotation"
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel className="text-sm font-medium text-foreground">
+                      {t('ui.daemon.logRotation')}
+                    </FieldLabel>
+                    <FieldContent className="mt-3">
+                      <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                        <Checkbox
+                          checked={field.value}
+                          disabled={busy}
+                          onCheckedChange={(c) => field.onChange(c === true)}
+                        />
+                        {t('ui.daemon.enableLogRotation')}
+                      </label>
+                      {logRotation ? (
+                        <div className="mt-2 grid grid-cols-2 gap-3">
+                          <Controller
+                            control={daemonForm.control}
+                            name="log_max_size"
+                            render={({ field: f, fieldState }) => (
+                              <Field data-invalid={fieldState.invalid}>
+                                <FieldContent>
+                                  <Input {...f} placeholder="10m" disabled={busy} aria-invalid={fieldState.invalid} />
+                                </FieldContent>
+                              </Field>
+                            )}
+                          />
+                          <Controller
+                            control={daemonForm.control}
+                            name="log_max_file"
+                            render={({ field: f, fieldState }) => (
+                              <Field data-invalid={fieldState.invalid}>
+                                <FieldContent>
+                                  <Input {...f} placeholder="3" disabled={busy} aria-invalid={fieldState.invalid} />
+                                </FieldContent>
+                              </Field>
+                            )}
+                          />
+                        </div>
+                      ) : null}
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+            </SettingsCard>
+          </FieldGroup>
+        </form>
       </PageContent>
+      <ConfirmDialog
+        open={confirmRestart}
+        onOpenChange={setConfirmRestart}
+        title={t('ui.daemon.restart')}
+        description={t('ui.daemon.confirmRestart')}
+        confirmText={t('ui.daemon.restart')}
+        onConfirm={() => {
+          setConfirmRestart(false)
+          void runRestart()
+        }}
+      />
       <DockerSudoPasswordDialog
-        open={authOpen}
-        busy={saving || restarting}
+        open={!!authorize}
+        busy={busy}
         onOpenChange={(open) => {
-          setAuthOpen(open)
-          if (!open) setPendingAction(null)
+          if (!open) setAuthorize(null)
         }}
-        onSubmitPassword={async (password) => {
-          if (pendingAction === 'save') await persistUpdate(daemonForm.getValues(), password)
-          else if (pendingAction === 'restart') await runRestart(password)
-        }}
+        onSubmitPassword={(password) => authorize?.(password)}
       />
     </PageShell>
   )

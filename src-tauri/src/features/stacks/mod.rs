@@ -209,9 +209,6 @@ async fn update_stack_inner(
         &input.env_vars,
     )
     .await?;
-    if input.redeploy {
-        compose::run(ctx, &env, &row, compose::Action::Up, None).await?;
-    }
     projects::detail(ctx, row).await
 }
 

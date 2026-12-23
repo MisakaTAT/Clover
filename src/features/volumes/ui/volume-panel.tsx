@@ -9,7 +9,8 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderOpen, Plus, Eraser, ScanSearch, Trash2 } from 'lucide-react'
 import type { Volume } from '@/types/app-bindings'
-import { VolumeFileBrowser } from '@/features/files/ui/file-browser'
+import { useRequestLeave } from '@/shared/hooks/use-request-leave'
+import { FileBrowser } from '@/features/files/ui/file-browser'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import VolumeCreateDialog from '@/features/volumes/ui/volume-create-dialog'
@@ -45,8 +46,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
 
   const [search, setSearch] = usePageSearch()
   const [browse, setBrowse] = useState<string | null>(null)
-  const [dirty, setDirty] = useState(false)
-  const [discard, setDiscard] = useState(false)
+  const requestLeave = useRequestLeave()
   const [showCreate, setShowCreate] = useState(false)
   useCreateIntent(() => setShowCreate(true))
   const [removeTarget, setRemoveTarget] = useState<Volume | null>(null)
@@ -200,28 +200,14 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
           <Dialog
             open
             onOpenChange={(value) => {
-              if (!value) {
-                if (dirty) setDiscard(true)
-                else setBrowse(null)
-              }
+              if (!value) requestLeave(() => setBrowse(null))
             }}
           >
             <DialogContent className="h-[88vh] w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-0 sm:max-w-[95vw]">
               <DialogTitle className="truncate px-4 pt-4 pr-12">
                 {t('ui.files.browse')} · {browse}
               </DialogTitle>
-              <VolumeFileBrowser name={browse} envId={envId} onDirtyChange={setDirty} />
-              <ConfirmDialog
-                open={discard}
-                onOpenChange={setDiscard}
-                title={t('ui.files.dirty')}
-                description={t('ui.files.discard')}
-                destructive
-                onConfirm={() => {
-                  setDirty(false)
-                  setBrowse(null)
-                }}
-              />
+              <FileBrowser key={browse} volume target={browse} envId={envId} />
             </DialogContent>
           </Dialog>
         )}

@@ -52,6 +52,75 @@ struct DaemonConfig {
     extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
+async fn read_daemon_config(host: &dyn HostExecutor) -> AppResult<DaemonConfig> {
+    let raw = host
+        .exec(DOCKER_READ_DAEMON_CONFIG_SH)
+        .await?
+        .checked()
+        .map_err(|e| AppError::unavailable("daemon.read_failed").with_source(e))?;
+    DaemonConfig::parse(&raw)
+}
+
+impl DaemonConfig {
+    fn parse(raw: &str) -> AppResult<Self> {
+        serde_json::from_str(raw).map_err(|e| AppError::validation("daemon.config_invalid").with_source(e))
+    }
+
+    fn apply(&mut self, params: &DaemonUpdate) {
+        let mirrors: Vec<_> = params
+            .mirror_urls
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        self.registry_mirrors = (!mirrors.is_empty()).then_some(mirrors);
+        self.live_restore = params.live_restore.then_some(true);
+
+        let mut exec_opts = self.exec_opts.take().unwrap_or_default();
+        exec_opts.retain(|opt| !opt.starts_with("native.cgroupdriver="));
+        let cgroup = params.cgroup_driver.trim();
+        if !cgroup.is_empty() {
+            exec_opts.push(format!("native.cgroupdriver={cgroup}"));
+        }
+        self.exec_opts = (!exec_opts.is_empty()).then_some(exec_opts);
+
+        // The form edits only the primary endpoint. Preserve additional listeners.
+        let socket = params.socket_path.trim();
+        let mut hosts = self.hosts.take().unwrap_or_default();
+        if socket.is_empty() && hosts.len() <= 1 {
+            hosts.clear();
+        } else {
+            let primary = if socket.is_empty() {
+                "unix:///var/run/docker.sock"
+            } else {
+                socket
+            };
+            if let Some(first) = hosts.first_mut() {
+                *first = primary.to_owned();
+            } else {
+                hosts.push(primary.to_owned());
+            }
+        }
+        self.hosts = (!hosts.is_empty()).then_some(hosts);
+
+        if params.log_rotation {
+            let opts = self.log_opts.get_or_insert_with(Default::default);
+            let size = params.log_max_size.trim();
+            let count = params.log_max_file.trim();
+            opts.insert("max-size".into(), if size.is_empty() { "10m" } else { size }.to_owned());
+            opts.insert("max-file".into(), if count.is_empty() { "3" } else { count }.to_owned());
+            self.log_driver.get_or_insert_with(|| "json-file".into());
+        } else if let Some(opts) = self.log_opts.as_mut() {
+            opts.remove("max-size");
+            opts.remove("max-file");
+            if opts.is_empty() {
+                self.log_opts = None;
+            }
+        }
+    }
+}
+
 fn map_restart_error(err: AppError) -> AppError {
     let detail = err.detail.clone().unwrap_or_else(|| err.code.clone());
     if detail.contains(ERR_BAD_SUDO_PASSWORD) {
@@ -324,8 +393,7 @@ pub async fn check_docker_access(ctx: &Arc<AppState>, env_id: String) -> AppResu
 pub async fn get_docker_daemon_settings(ctx: &Arc<AppState>, env_id: String) -> AppResult<DaemonSettings> {
     debug!(target: "clover_lib::features::system", "fetching docker daemon settings; env_id={}", env_id);
     let env = ctx.environment_context(&env_id).await?;
-    let raw = env.executor.exec(DOCKER_READ_DAEMON_CONFIG_SH).await?.checked()?;
-    let cfg: DaemonConfig = serde_json::from_str(raw.trim()).unwrap_or_default();
+    let cfg = read_daemon_config(env.executor.as_ref()).await?;
 
     let mirror_url = cfg.registry_mirrors.clone().unwrap_or_default();
     let cgroup_driver = cfg
@@ -350,7 +418,10 @@ pub async fn get_docker_daemon_settings(ctx: &Arc<AppState>, env_id: String) -> 
         .as_ref()
         .and_then(|m| m.get("max-file").cloned())
         .unwrap_or_else(|| "3".to_string());
-    let log_rotation = cfg.log_opts.as_ref().map(|m| !m.is_empty()).unwrap_or(false);
+    let log_rotation = cfg
+        .log_opts
+        .as_ref()
+        .is_some_and(|m| m.contains_key("max-size") || m.contains_key("max-file"));
 
     let settings = DaemonSettings {
         mirror_urls: mirror_url,
@@ -379,52 +450,9 @@ pub async fn update_docker_daemon_settings(ctx: &Arc<AppState>, env_id: String, 
     );
     let _guard = ctx.runtime.deployments.acquire(&env_id).await;
     let env = ctx.environment_context(&env_id).await?;
-    let current_raw = env.executor.exec(DOCKER_READ_DAEMON_CONFIG_SH).await?.checked()?;
-    let mut cfg: DaemonConfig = serde_json::from_str(current_raw.trim()).unwrap_or_default();
+    let mut cfg = read_daemon_config(env.executor.as_ref()).await?;
 
-    let mirrors: Vec<String> = params
-        .mirror_urls
-        .into_iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    cfg.registry_mirrors = if mirrors.is_empty() { None } else { Some(mirrors) };
-    cfg.live_restore = if params.live_restore { Some(true) } else { None };
-
-    let cgroup = params.cgroup_driver.trim().to_string();
-    cfg.exec_opts = if cgroup.is_empty() {
-        None
-    } else {
-        Some(vec![format!("native.cgroupdriver={}", cgroup)])
-    };
-
-    let socket = params.socket_path.trim();
-    cfg.hosts = if socket.is_empty() {
-        None
-    } else {
-        Some(vec![socket.to_string()])
-    };
-
-    if params.log_rotation {
-        cfg.log_driver = Some("json-file".to_string());
-        let mut opts = std::collections::HashMap::new();
-        let max_size = if params.log_max_size.trim().is_empty() {
-            "10m".to_string()
-        } else {
-            params.log_max_size.trim().to_string()
-        };
-        let max_file = if params.log_max_file.trim().is_empty() {
-            "3".to_string()
-        } else {
-            params.log_max_file.trim().to_string()
-        };
-        opts.insert("max-size".to_string(), max_size);
-        opts.insert("max-file".to_string(), max_file);
-        cfg.log_opts = Some(opts);
-    } else {
-        cfg.log_driver = None;
-        cfg.log_opts = None;
-    }
+    cfg.apply(&params);
 
     let json =
         serde_json::to_string_pretty(&cfg).map_err(|e| AppError::internal("daemon.serialize_failed").with_source(e))?;
@@ -481,3 +509,49 @@ pub use dashboard::get_dashboard_summary;
 pub use disk_usage::get_docker_disk_usage;
 pub(crate) use host::HostSampler;
 pub use host::{get_host_disk_usage, get_host_metrics};
+
+#[cfg(test)]
+mod daemon_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_invalid_daemon_documents() {
+        for raw in ["", "{", "[]", "null", r#"{"hosts": 42}"#] {
+            assert_eq!(DaemonConfig::parse(raw).unwrap_err().code, "daemon.config_invalid");
+        }
+        assert!(DaemonConfig::parse("{}").is_ok());
+    }
+
+    #[test]
+    fn editing_daemon_preserves_unmanaged_options() -> AppResult<()> {
+        let mut cfg = DaemonConfig::parse(
+            r#"{
+            "hosts":["unix:///var/run/docker.sock","unix:///extra.sock"],
+            "exec-opts":["other=value","native.cgroupdriver=cgroupfs"],
+            "log-driver":"local","log-opts":{"labels":"service","max-size":"20m"},
+            "data-root":"/data/docker"
+        }"#,
+        )?;
+        cfg.apply(&DaemonUpdate {
+            mirror_urls: vec![],
+            log_rotation: false,
+            log_max_size: String::new(),
+            log_max_file: String::new(),
+            live_restore: true,
+            cgroup_driver: "systemd".into(),
+            socket_path: String::new(),
+            sudo_password: None,
+        });
+        assert_eq!(
+            cfg.hosts.unwrap(),
+            ["unix:///var/run/docker.sock", "unix:///extra.sock"]
+        );
+        assert_eq!(cfg.exec_opts.unwrap(), ["other=value", "native.cgroupdriver=systemd"]);
+        assert_eq!(cfg.log_driver.as_deref(), Some("local"));
+        let opts = cfg.log_opts.unwrap();
+        assert_eq!(opts["labels"], "service");
+        assert!(!opts.contains_key("max-size"));
+        assert_eq!(cfg.extra["data-root"], "/data/docker");
+        Ok(())
+    }
+}

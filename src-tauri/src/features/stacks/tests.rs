@@ -161,7 +161,6 @@ async fn local_crud_encryption_adoption_and_safe_delete() -> AppResult<()> {
             value: "8888".into(),
             secret: false,
         }],
-        redeploy: false,
     };
     let detail = update_stack(&ctx, &id, &stack.id, update.clone()).await?;
     assert_eq!(detail.services, ["worker"]);
@@ -351,7 +350,7 @@ async fn lifecycle_streams_and_audits_success_and_failure() -> AppResult<()> {
     let mut done = ctx.events.listen::<StackOpDone>();
     for action in ["up", "down", "restart", "pull_redeploy"] {
         let op = match action {
-            "up" => stack_up(&ctx, &id, &stack.id).await?,
+            "up" => stack_up(&ctx, &id, &stack.id, None).await?,
             "down" => stack_down(&ctx, &id, &stack.id, true).await?,
             "restart" => stack_restart(&ctx, &id, &stack.id).await?,
             _ => stack_pull_redeploy(&ctx, &id, &stack.id).await?,
@@ -833,9 +832,20 @@ networks:
     let input = UpdateStackInput {
         compose_yaml: yaml.into(),
         env_vars: vars,
-        redeploy: true,
     };
-    let repaired = update_stack(&ctx, &id, &old.summary.id, input.clone()).await?;
+    let mut done = ctx.events.listen::<StackOpDone>();
+    let mut invalid = input.clone();
+    invalid.compose_yaml.clear();
+    assert!(stack_up(&ctx, &id, &old.summary.id, Some(invalid)).await.is_err());
+    assert_eq!(
+        fs::read_to_string(orphan.join(".env")).await?,
+        "CONTAINER_NAME=original"
+    );
+    let op = stack_up(&ctx, &id, &old.summary.id, Some(input.clone())).await?;
+    let result = done.recv().await.unwrap();
+    assert_eq!(result.op_id, op.op_id);
+    assert!(result.success);
+    let repaired = get_stack_detail(&ctx, &id, &old.summary.id).await?;
     assert!(repaired.missing_env_vars.is_empty());
     assert_eq!(repaired.env_vars[0].value, "original");
     assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# fixture");
@@ -847,7 +857,10 @@ networks:
             .any(|s| s.contains("'network' 'create' '1panel-network'"))
     );
     fs::write(orphan.join("run.sh"), "# user file").await?;
-    update_stack(&ctx, &id, &old.summary.id, input).await?;
+    let op = stack_up(&ctx, &id, &old.summary.id, Some(input)).await?;
+    let result = done.recv().await.unwrap();
+    assert_eq!(result.op_id, op.op_id);
+    assert!(result.success);
     assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# user file");
     Ok(())
 }

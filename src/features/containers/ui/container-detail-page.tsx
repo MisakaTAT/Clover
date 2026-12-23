@@ -23,7 +23,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { Environment } from '@/features/environments/model/environment-schema'
-import { ContainerFileBrowser } from '@/features/files/ui/file-browser'
+import { FileBrowser } from '@/features/files/ui/file-browser'
 import TerminalPanel from '@/features/terminal/ui/terminal-panel'
 import { commands } from '@/types/app-bindings'
 import { containerStatsOptions } from '@/shared/api/metrics'
@@ -134,6 +134,9 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         <TabsTrigger disabled={!d} key={id} value={id} className="px-3" title={label} aria-label={label}>
           <Icon />
           <span className="@max-3xl:hidden">{label}</span>
+          {id === 'files' && filesDirty && (
+            <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />
+          )}
         </TabsTrigger>
       ))}
     </TabsList>
@@ -205,13 +208,13 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                 <ToolbarButton
                   icon={Pencil}
                   label={t('ui.workbench.recreate')}
-                  disabled={action.isPending || update.isPending}
+                  disabled={action.isPending || update.isPending || filesDirty}
                   onClick={() => setEdit({ mode: 'recreate', containerId })}
                 />
                 <ToolbarButton
                   icon={Copy}
                   label={t('ui.workbench.duplicate')}
-                  disabled={action.isPending || update.isPending}
+                  disabled={action.isPending || update.isPending || filesDirty}
                   onClick={() => setEdit({ mode: 'duplicate', containerId })}
                 />
               </ButtonGroup>
@@ -220,7 +223,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                 icon={Trash2}
                 label={t('ui.common.delete')}
                 variant="destructive"
-                disabled={action.isPending || update.isPending}
+                disabled={action.isPending || update.isPending || filesDirty}
                 onClick={() => setRemove(true)}
               />
               {refresh}
@@ -247,7 +250,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
             <Inspect json={d.raw_inspect_json} />
           </TabsContent>
           <TabsContent value="files" className="min-h-0 min-w-0" keepMounted={filesDirty}>
-            <ContainerFileBrowser envId={envId} containerId={containerId} onDirtyChange={setFilesDirty} />
+            <FileBrowser envId={envId} target={containerId} volume={false} onDirtyChange={setFilesDirty} />
           </TabsContent>
         </PageContent>
       </Tabs>

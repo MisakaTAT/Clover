@@ -1,7 +1,8 @@
 import { LoadingState } from '@/shared/components/loading-state'
 import { useForwardEvents } from '@/features/port-forward/api/use-port-forwards'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { Router, useLocation } from 'wouter'
+import { useLocation } from 'wouter'
+import { AppRouter } from '@/shared/components/app-router'
 import { useTranslation } from 'react-i18next'
 import Sider from '@/layouts/sider/sider'
 import { usePageFind } from '@/shared/hooks/use-page-find'
@@ -12,7 +13,7 @@ import { Topbar } from '@/layouts/topbar/topbar'
 import { CommandPaletteHost } from '@/features/command-palette/ui/command-palette-host'
 import { EnvironmentContext } from '@/features/environments/model/environment-context'
 import { useEnvironments, useEnvironmentHealth } from '@/features/environments/api/use-environments'
-import { APP_PATHS, appLocation, environmentPath, parseEnvironmentPath } from '@/shared/lib/app-router'
+import { APP_PATHS, environmentPath, parseEnvironmentPath } from '@/shared/lib/app-router'
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
 import { canOpenSection } from '@/shared/lib/workspace-nav'
 import { KeepAlive } from '@/shared/components/keep-alive'
@@ -53,9 +54,9 @@ const TerminalPanel = eagerModules?.[8].default ?? lazy(() => import('@/features
 
 export default function Layout() {
   return (
-    <Router hook={appLocation.hook} searchHook={appLocation.searchHook}>
+    <AppRouter>
       <GlobalShell />
-    </Router>
+    </AppRouter>
   )
 }
 

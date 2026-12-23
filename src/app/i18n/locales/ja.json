@@ -274,6 +274,12 @@
         }
       },
       "daemon": {
+        "read_failed": {
+          "message": "/etc/docker/daemon.json を読み込めません。ファイルの権限を確認してください。"
+        },
+        "config_invalid": {
+          "message": "Docker 設定の形式が無効です。/etc/docker/daemon.json を確認してください。"
+        },
         "serialize_failed": {
           "message": "Docker daemon 設定のシリアライズに失敗しました"
         }
@@ -1092,6 +1098,11 @@
       "reload": "再読み込み",
       "restoreDefaults": "デフォルトに戻す",
       "retry": "再試行",
+      "unsaved": "未保存の変更があります",
+      "leaveWarning": "このページを離れると、未保存の変更が失われます。",
+      "keepEditing": "編集を続ける",
+      "discard": "変更を破棄",
+      "saveAndLeave": "保存して移動",
       "save": "保存",
       "search": "検索",
       "selectDirectory": "フォルダーを選択",
@@ -1142,6 +1153,9 @@
       "mirrorsHint": "1 行に 1 つの URL を入力（空にするとミラーを無効化）",
       "restart": "Docker を再起動",
       "restarted": "再起動が完了しました",
+      "confirmRestart": "Docker を再起動すると実行中のコンテナが中断される可能性があります。続けますか？",
+      "saveFirst": "再起動する前に変更を保存するか破棄してください",
+      "restarting": "再起動して再接続を待っています",
       "restartPending": "再起動は実行されましたが、Docker はまだ復帰していません",
       "restartPendingAction": "しばらくしてから再試行するか、Docker サービスの状態を確認してください",
       "revert": "未保存の変更を破棄",
@@ -2026,8 +2040,8 @@
       "services": "サービスとコンテナ",
       "compose": "Compose YAML",
       "env": ".env",
-      "dirty": "未保存の変更",
-      "redeploy": "保存して再デプロイ",
+      "saveAll": "すべて保存",
+      "redeploy": "保存してデプロイ",
       "saved": "設定を保存しました",
       "structured": "キーと値",
       "raw": ".env テキスト",
@@ -2103,7 +2117,6 @@
       "empty": "空のディレクトリです",
       "select": "編集するテキストファイルを選択してください",
       "dirty": "未保存の変更",
-      "discard": "未保存の変更を破棄しますか？",
       "saved": "保存しました",
       "binary": "バイナリファイルです。ダウンロードして確認してください。",
       "large": "2 MiB を超えるファイルはダウンロードのみ可能です。",

@@ -1,5 +1,8 @@
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import { AppRouter } from '@/shared/components/app-router'
+import { appLocation } from '@/shared/lib/app-router'
+import { useLocation } from 'wouter'
 import { act, StrictMode, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -22,7 +25,11 @@ import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }))
-vi.mock('@/shared/components/code-viewer', () => ({ CodeViewer: () => null }))
+vi.mock('@/shared/components/code-viewer', () => ({
+  CodeViewer: ({ value, onChange }: { value: string; onChange?: (value: string) => void }) => (
+    <input aria-label="yaml" value={value} onChange={(event) => onChange?.(event.target.value)} />
+  ),
+}))
 
 const env: Environment = {
   id: 'dev',
@@ -239,17 +246,35 @@ it('keeps stack removal in the actions menu and opens the confirmation before de
   expect(down).not.toHaveBeenCalled()
 })
 
-it('keeps secret metadata on a raw edit and submits both fields when redeploying', async () => {
+function editStack() {
   client.setQueryData(qk.stackDetail('dev', 's1'), detail)
   client.setQueryData(qk.composeCli('dev'), { binary: 'docker compose', version: '2.20' })
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue(detail)
-  const update = vi.spyOn(commands, 'updateStack').mockResolvedValue(detail)
+  const update = vi
+    .spyOn(commands, 'updateStack')
+    .mockImplementation(async (_env, _id, config) => ({ ...detail, ...config }))
+  return update
+}
+
+const changedYaml = 'services: {web: {image: nginx}}'
+const yamlField = () => document.querySelector<HTMLInputElement>('[aria-label=yaml]')!
+const saveAll = () => button(i18n.t('ui.stacks.saveAll'))
+
+it('deploys both drafts together, streams progress and keeps secret metadata', async () => {
+  const update = editStack()
+  const op = { stack_id: 's1', op_id: '42' }
+  let output!: (chunk: string) => void
+  vi.spyOn(events.stackOpOutput, 'listen').mockImplementation(async (listener) => {
+    output = (chunk) => listener({ event: 'stack-op-output', id: 1, payload: { ...op, chunk } })
+    return () => undefined
+  })
+  vi.spyOn(events.stackOpDone, 'listen').mockResolvedValue(vi.fn())
+  const deploy = vi.spyOn(commands, 'stackUp').mockResolvedValue(op)
   render(<StackDetailPage envId="dev" stackId="s1" />)
   const header = document.querySelector('header')!
-  const save = () => button(i18n.t('ui.common.save'))
   expect(header.textContent).toContain('/srv/site/compose.yaml')
-  expect(header.contains(save())).toBe(true)
-  expect(save().disabled).toBe(true)
+  expect(header.contains(saveAll())).toBe(true)
+  expect(saveAll().disabled).toBe(true)
   await click(i18n.t('ui.stacks.env'))
   expect(header.textContent).toContain('/srv/site/.env')
   expect(document.querySelector('input[type=password]')).toBeTruthy()
@@ -259,20 +284,84 @@ it('keeps secret metadata on a raw edit and submits both fields when redeploying
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'TOKEN=changed')
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  expect(save().disabled).toBe(false)
   await click(i18n.t('ui.workspace.tabContainers'))
-  expect(document.querySelector('header')?.textContent).not.toContain(i18n.t('ui.stacks.redeploy'))
+  expect(saveAll().disabled).toBe(false)
   await click(i18n.t('ui.stacks.compose'))
-  expect(save().disabled).toBe(true)
+  expect(saveAll().disabled).toBe(false)
+  input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.env'))
   expect(document.querySelector('textarea')?.value).toBe('TOKEN=changed')
   await click(i18n.t('ui.stacks.redeploy'))
+  expect(update).not.toHaveBeenCalled()
+  expect(deploy).toHaveBeenCalledWith('dev', 's1', {
+    compose_yaml: changedYaml,
+    env_vars: [{ key: 'TOKEN', value: 'changed', secret: true }],
+  })
+  act(() => output('starting web'))
+  expect(document.querySelector('[role=log]')?.textContent).toBe('starting web')
+  expect(button(i18n.t('ui.stacks.up')).disabled).toBe(true)
+  expect(button(i18n.t('ui.containers.restart')).disabled).toBe(true)
+})
+
+it('focuses invalid env drafts and saves both files from the Compose tab', async () => {
+  const update = editStack()
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  input(yamlField(), changedYaml)
+  await click(i18n.t('ui.stacks.env'))
+  const key = () => document.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t('ui.stacks.key')}"]`)!
+  input(key(), 'bad key')
+  await click(i18n.t('ui.stacks.compose'))
+  await click(i18n.t('ui.stacks.saveAll'))
+  expect(update).not.toHaveBeenCalled()
+  expect(key().value).toBe('bad key')
+  input(key(), 'UPDATED')
+  await click(i18n.t('ui.stacks.compose'))
+  await click(i18n.t('ui.stacks.saveAll'))
   await settle()
   expect(update).toHaveBeenCalledWith('dev', 's1', {
-    compose_yaml: detail.compose_yaml,
-    env_vars: [{ key: 'TOKEN', value: 'changed', secret: true }],
-    redeploy: true,
+    compose_yaml: changedYaml,
+    env_vars: [{ key: 'UPDATED', value: 'abc', secret: true }],
   })
+  expect(saveAll().disabled).toBe(true)
+  expect(yamlField().value).toBe(changedYaml)
+})
+
+function SwitchEnvironment() {
+  const [path, navigate] = useLocation()
+  return (
+    <>
+      <button onClick={() => navigate('/env/prod/dashboard')}>switch</button>
+      <output>{path}</output>
+    </>
+  )
+}
+
+it('cancels navigation, preserves drafts on save failure, then leaves after a successful save', async () => {
+  const update = editStack().mockRejectedValueOnce(new Error('failed'))
+  appLocation.navigate('/env/dev/stacks/s1')
+  render(
+    <AppRouter>
+      <SwitchEnvironment />
+      <StackDetailPage envId="dev" stackId="s1" />
+    </AppRouter>
+  )
+  await click('switch')
+  expect(document.querySelector('output')?.textContent).toBe('/env/prod/dashboard')
+  act(() => appLocation.navigate('/env/dev/stacks/s1'))
+  input(yamlField(), changedYaml)
+  await click('switch')
+  await click(i18n.t('ui.common.keepEditing'))
+  expect(document.querySelector('output')?.textContent).toBe('/env/dev/stacks/s1')
+  await click('switch')
+  await click(i18n.t('ui.common.saveAndLeave'))
+  await settle()
+  expect(document.querySelector('output')?.textContent).toBe('/env/dev/stacks/s1')
+  expect(yamlField().value).toBe(changedYaml)
+  await click('switch')
+  await click(i18n.t('ui.common.saveAndLeave'))
+  await settle()
+  expect(update).toHaveBeenCalledTimes(2)
+  expect(document.querySelector('output')?.textContent).toBe('/env/prod/dashboard')
 })
 
 function renderTemplate(environment: Environment, defaults: Record<string, string> = {}, multiple = false) {

@@ -70,7 +70,6 @@ pub struct CreateStackInput {
 pub struct UpdateStackInput {
     pub compose_yaml: String,
     pub env_vars: Vec<StackEnvVar>,
-    pub redeploy: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

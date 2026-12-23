@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useStackUp, useStackDown, useStackRestart, useStackPullRedeploy } from '@/features/stacks/api/use-stacks'
 import { qk } from '@/shared/api/query-keys'
-import { events, type StackOpDone, type StackOpOutput, type StackSummary } from '@/types/app-bindings'
+import {
+  commands,
+  events,
+  type UpdateStackInput,
+  type StackDetail,
+  type StackOpDone,
+  type StackOpOutput,
+  type StackSummary,
+} from '@/types/app-bindings'
 
 type OperationAction = 'up' | 'down' | 'restart' | 'pull'
 type OperationEvent = StackOpOutput | StackOpDone
@@ -16,18 +23,12 @@ export interface OperationLog {
 
 export function useStackOperation(envId: string) {
   const qc = useQueryClient()
-  const commands = {
-    up: useStackUp(envId),
-    down: useStackDown(envId),
-    restart: useStackRestart(envId),
-    pull: useStackPullRedeploy(envId),
-  }
   const [log, setLog] = useState<OperationLog | null>(null)
   const [open, setOpen] = useState(false)
   const unsubscribe = useRef<(() => void) | null>(null)
   useEffect(() => () => unsubscribe.current?.(), [])
 
-  async function run(stack: StackSummary, action: OperationAction) {
+  async function run(stack: StackSummary, action: OperationAction, config: UpdateStackInput | null = null) {
     if (unsubscribe.current) return
     setOpen(true)
     setLog({ stack, action, output: '', status: 'inProgress' })
@@ -67,14 +68,26 @@ export function useStackOperation(envId: string) {
     try {
       await Promise.all(listeners)
       if (unsubscribe.current !== stop) return
-      const result = await commands[action].mutateAsync(stack.id)
+      const start = {
+        up: () => commands.stackUp(envId, stack.id, config),
+        down: () => commands.stackDown(envId, stack.id, false),
+        restart: () => commands.stackRestart(envId, stack.id),
+        pull: () => commands.stackPullRedeploy(envId, stack.id),
+      }
+      const result = await start[action]()
+      // The host has persisted both files before it returns an operation ID.
+      if (config && action === 'up') {
+        qc.setQueryData<StackDetail>(qk.stackDetail(envId, stack.id), (prev) => prev && { ...prev, ...config })
+      }
       id = result.op_id
       for (const event of early) handle(event)
       early.length = 0
+      return { started: true } as const
     } catch (error) {
       if (unsubscribe.current !== stop) return
       stop()
       setLog((prev) => prev && { ...prev, status: 'failed', error })
+      return { started: false, error } as const
     }
   }
   return { log, open, setOpen, run }

@@ -1,3 +1,5 @@
+import { useRequestLeave } from '@/shared/hooks/use-request-leave'
+import { UnsavedChanges } from '@/shared/components/app-router'
 import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { qk } from '@/shared/api/query-keys'
 import { useMemo, useState } from 'react'
@@ -38,37 +40,6 @@ type Props = { envId: string; target: string; volume: boolean; onDirtyChange?: (
 type OpenFile = { entry: FileEntry; result: FileReadResult; draft: string }
 const icons = { directory: Folder, file: File, symlink: Link2, other: FileQuestion }
 
-export function ContainerFileBrowser({
-  envId,
-  containerId,
-  onDirtyChange,
-}: {
-  envId: string
-  containerId: string
-  onDirtyChange?: (dirty: boolean) => void
-}) {
-  return (
-    <FileBrowser
-      key={envId + '/' + containerId}
-      envId={envId}
-      target={containerId}
-      volume={false}
-      onDirtyChange={onDirtyChange}
-    />
-  )
-}
-export function VolumeFileBrowser({
-  envId,
-  name,
-  onDirtyChange,
-}: {
-  envId: string
-  name: string
-  onDirtyChange?: (dirty: boolean) => void
-}) {
-  return <FileBrowser key={envId + '/' + name} envId={envId} target={name} volume onDirtyChange={onDirtyChange} />
-}
-
 export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
   const { t } = useTranslation()
   const light = useIsLightMode()
@@ -79,7 +50,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
   const [folder, setFolder] = useState<string | null>(null)
   const [remove, setRemove] = useState<FileEntry | null>(null)
   const [open, setOpen] = useState<OpenFile | null>(null)
-  const [next, setNext] = useState<FileEntry | null>(null)
+  const requestLeave = useRequestLeave()
   const dirty = !!open && open.draft !== open.result.content
   const list = useQuery({
     queryKey: qk.files(envId, volume ? 'volume' : 'container', target, dir),
@@ -125,20 +96,20 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
   }
   function choose(entry: FileEntry) {
     if (entry.kind === 'directory') navigate(entry.path)
-    else if (dirty) setNext(entry)
-    else void load(entry)
+    else requestLeave(() => load(entry))
   }
-  function save() {
+  function save(leave?: () => void) {
     if (!open || !editable || !dirty) return
     const { entry, draft } = open
-    void run(async () => {
+    return run(async () => {
       await (volume ? commands.writeVolumeFile : commands.writeContainerFile)(envId, target, {
         path: entry.path,
         content: draft,
       })
       change({ ...open, result: { ...open.result, content: draft, size: new TextEncoder().encode(draft).length } })
       toast.success(t('ui.files.saved'))
-      void list.refetch()
+      if (leave) await leave()
+      else void list.refetch()
     })
   }
   function download(entry: FileEntry) {
@@ -374,7 +345,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
                 </span>
                 {dirty && <Badge variant="secondary">{t('ui.files.dirty')}</Badge>}
                 {editable && (
-                  <Button size="sm" onClick={save} disabled={busy || !dirty} title="⌘ / Ctrl + S">
+                  <Button size="sm" onClick={() => void save()} disabled={busy || !dirty} title="⌘ / Ctrl + S">
                     <Save />
                     {t('ui.common.save')}
                   </Button>
@@ -448,6 +419,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
           </form>
         </DialogContent>
       </Dialog>
+      {dirty && <UnsavedChanges busy={busy} onSave={save} />}
       <ConfirmDialog
         open={!!remove}
         onOpenChange={(value) => {
@@ -458,18 +430,6 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
         destructive
         confirmText={t('ui.common.delete')}
         onConfirm={deleteEntry}
-      />
-      <ConfirmDialog
-        open={!!next}
-        onOpenChange={(value) => {
-          if (!value) setNext(null)
-        }}
-        title={t('ui.files.dirty')}
-        description={t('ui.files.discard')}
-        destructive
-        onConfirm={() => {
-          if (next) return load(next)
-        }}
       />
     </section>
   )

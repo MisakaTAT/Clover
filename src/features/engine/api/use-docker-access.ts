@@ -1,11 +1,10 @@
 import { useCallback } from 'react'
-import { useQuery, queryOptions } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { getErrorCode, toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { qk } from '@/shared/api/query-keys'
-import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
 type DockerStatus = 'checking' | 'ok' | 'no_permission' | 'no_docker' | 'error'
 
@@ -69,16 +68,43 @@ export function useDockerDaemonSettings(envId: string, enabled = true) {
 }
 
 export function useUpdateDockerDaemonSettings(envId: string) {
-  return useInvalidatingMutation({
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: [...qk.dockerDaemon(envId), 'save'],
+    gcTime: 0,
     mutationFn: (params: Parameters<typeof commands.updateDockerDaemonSettings>[1]) =>
       commands.updateDockerDaemonSettings(envId, params),
-    invalidate: [qk.dockerDaemon(envId), qk.dockerAccess(envId), qk.dashboard(envId)],
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.dockerDaemon(envId) }),
   })
 }
 
+export class DockerRecoveryError extends Error {}
+
 export function useRestartDockerDaemon(envId: string) {
-  return useInvalidatingMutation({
-    mutationFn: (password: string | null) => commands.restartDockerDaemon(envId, password),
-    invalidate: [qk.dockerAccess(envId), qk.dashboard(envId), qk.dockerDaemon(envId)],
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: [...qk.dockerDaemon(envId), 'restart'],
+    gcTime: 0,
+    mutationFn: async (password: string | null) => {
+      await commands.restartDockerDaemon(envId, password)
+      // Probing through the workspace query would unmount the editor on the first failed attempt.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await commands.checkDockerAccess(envId)
+        } catch {
+          if (attempt === 20) throw new DockerRecoveryError(i18n.t('ui.daemon.restartPending'))
+          await new Promise((resolve) => setTimeout(resolve, 1000))
+        }
+      }
+    },
+    onSuccess: async (info) => {
+      client.setQueryData(qk.dockerAccess(envId), info)
+      await Promise.all(
+        [qk.dashboard(envId), qk.dockerDaemon(envId)].map((queryKey) => client.invalidateQueries({ queryKey }))
+      )
+    },
+    onError: (error) => {
+      if (error instanceof DockerRecoveryError) void client.invalidateQueries({ queryKey: qk.dockerAccess(envId) })
+    },
   })
 }

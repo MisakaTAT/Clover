@@ -56,11 +56,15 @@ export function StackActions({
   stack,
   operation,
   onDeleted,
+  onSaveAndDeploy,
+  disabled = false,
   compact = false,
 }: {
   stack: StackSummary
   operation: ReturnType<typeof useStackOperation>
   onDeleted?: () => void
+  onSaveAndDeploy?: () => void
+  disabled?: boolean
   compact?: boolean
 }) {
   const { t } = useTranslation()
@@ -69,6 +73,7 @@ export function StackActions({
   const envId = stack.environment_id
   // Compose down also removes resources. Start and stop only affect existing containers.
   const power = useInvalidatingMutation({
+    mutationKey: qk.stackDetail(envId, stack.id),
     mutationFn: async (kind: 'start' | 'stop') => {
       const { containers } = await commands.getStackDetail(envId, stack.id)
       const ids = containers
@@ -91,7 +96,8 @@ export function StackActions({
       else toast.success(message)
     },
   })
-  const busy = log?.status === 'inProgress' || power.isPending
+  const deployLabel = t(onSaveAndDeploy ? 'ui.stacks.redeploy' : 'ui.stacks.up')
+  const busy = disabled || log?.status === 'inProgress' || power.isPending
   const controls = [
     ['start', Play, t('ui.containers.start')],
     ['stop', Square, t('ui.containers.stop')],
@@ -127,22 +133,22 @@ export function StackActions({
           />
         ))}
       </ButtonGroup>
-      <ButtonGroup aria-label={t('ui.stacks.up')}>
+      <ButtonGroup aria-label={deployLabel}>
         <Button
           variant="outline"
           size={compact ? 'icon-sm' : 'default'}
-          title={t('ui.stacks.up')}
-          aria-label={t('ui.stacks.up')}
+          title={deployLabel}
+          aria-label={deployLabel}
           disabled={busy}
-          onClick={() => void run(stack, 'up')}
+          onClick={onSaveAndDeploy ?? (() => void run(stack, 'up'))}
         >
           <Rocket />
-          {!compact && t('ui.stacks.up')}
+          {!compact && deployLabel}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
             data-slot="button"
-            disabled={busy}
+            disabled={busy || !!onSaveAndDeploy}
             render={
               <Button
                 size={compact ? 'icon-sm' : 'icon'}

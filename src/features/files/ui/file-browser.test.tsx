@@ -1,3 +1,4 @@
+import { AppRouter } from '@/shared/components/app-router'
 import { save } from '@tauri-apps/plugin-dialog'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -42,7 +43,9 @@ async function mount(volume = false) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <FileBrowser envId="dev" target="one" volume={volume} />
+        <AppRouter>
+          <FileBrowser envId="dev" target="one" volume={volume} />
+        </AppRouter>
       </QueryClientProvider>
     )
   )
@@ -100,4 +103,30 @@ it.each([true, false])('keeps binary or truncated volume files download-only (bi
   await click(i18n.t('ui.files.download'))
   expect(save).toHaveBeenCalledWith({ defaultPath: 'data.bin' })
   expect(download).toHaveBeenCalledWith('dev', 'one', '/data.bin', '/tmp/data.bin')
+})
+
+it.each([true, false])('confirms before replacing an edited volume file (save=%s)', async (persist) => {
+  vi.spyOn(commands, 'listVolumeFiles').mockResolvedValue([entry('/a.txt'), entry('/b.txt')])
+  const read = vi.spyOn(commands, 'readVolumeFile').mockImplementation(async (_env, _target, path) => ({
+    path,
+    content: path,
+    size: 1,
+    is_binary: false,
+    truncated: false,
+  }))
+  const write = vi.spyOn(commands, 'writeVolumeFile').mockResolvedValue(null)
+  const { click, el } = await mount(true)
+  await click('a.txt')
+  await click('/a.txt')
+  await click('b.txt')
+  expect(read).toHaveBeenCalledTimes(1)
+  const label = i18n.t(persist ? 'ui.common.saveAndLeave' : 'ui.common.discard')
+  const action = [...document.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')].find(
+    (b) => b.textContent === label
+  )
+  await act(async () => action!.click())
+  expect(write).toHaveBeenCalledTimes(persist ? 1 : 0)
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(el.querySelector('[data-language]')?.textContent).toBe('/b.txt')
+  expect(document.querySelector('[role=alertdialog]')).toBeNull()
 })

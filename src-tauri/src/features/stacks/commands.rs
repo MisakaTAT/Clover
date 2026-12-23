@@ -77,8 +77,13 @@ pub async fn adopt_stack(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn stack_up(ctx: State<'_, Arc<AppState>>, env_id: String, stack_id: String) -> AppResult<StackOpResult> {
-    stacks::stack_up(ctx.inner(), &env_id, &stack_id).await
+pub async fn stack_up(
+    ctx: State<'_, Arc<AppState>>,
+    env_id: String,
+    stack_id: String,
+    config: Option<UpdateStackInput>,
+) -> AppResult<StackOpResult> {
+    stacks::stack_up(ctx.inner(), &env_id, &stack_id, config).await
 }
 
 #[tauri::command]

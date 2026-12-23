@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearch } from 'wouter'
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Folder, Play, RotateCw, Save, Square } from 'lucide-react'
 import { useComposeCli, useStackDetail, useUpdateStack } from '@/features/stacks/api/use-stacks'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
@@ -15,19 +15,27 @@ import { useContainerAction } from '@/features/containers/api/use-containers'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
 import { qk } from '@/shared/api/query-keys'
 import { environmentPath } from '@/shared/lib/app-router'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { getErrorCode, getErrorMessage } from '@/shared/lib/errors'
 import { EntityHero, PageShell, PageContent, EmptyState, toast } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
+import { UnsavedChanges } from '@/shared/components/app-router'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
 import type { GitStackBinding, StackDetail } from '@/types/app-bindings'
 
-function Services({ detail }: { detail: StackDetail }) {
+function Services({
+  detail,
+  action,
+  busy,
+}: {
+  detail: StackDetail
+  action: ReturnType<typeof useContainerAction>
+  busy: boolean
+}) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const qc = useQueryClient()
   const envId = detail.summary.environment_id
-  const action = useContainerAction(envId)
   return (
     <div className="space-y-3">
       {!detail.containers.length && <EmptyState compact illustration="containers" title={t('ui.containers.empty')} />}
@@ -60,7 +68,7 @@ function Services({ detail }: { detail: StackDetail }) {
                   key={command}
                   size="sm"
                   variant="outline"
-                  disabled={action.isPending}
+                  disabled={busy}
                   onClick={() =>
                     action.mutate(
                       { action: command, containerId: c.id },
@@ -103,6 +111,11 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const [compose, setCompose] = useState<string>()
   const [env, setEnv] = useState<EnvDraft>()
   const update = useUpdateStack(envId, stackId)
+  const service = useContainerAction(envId)
+  const syncing = useIsMutating({ mutationKey: qk.gitBindings(envId) }) > 0
+  const powerPending = useIsMutating({ mutationKey: qk.stackDetail(envId, stackId) }) > 0
+  const busy =
+    update.isPending || operation.log?.status === 'inProgress' || powerPending || service.isPending || syncing
   const isGit = stack?.source_type === 'git'
   // GitSyncBar keeps this binding current while its tab is mounted.
   const { data: binding } = useQuery<GitStackBinding>({ queryKey: qk.gitBinding(envId, stackId), queryFn: skipToken })
@@ -124,24 +137,40 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
     compose: compose !== undefined && yaml !== detail.data?.compose_yaml,
     env: !!env && JSON.stringify(vars) !== JSON.stringify(detail.data?.env_vars),
   }
-  const disabled = !stack || update.isPending || !editing || !dirty[tab] || (tab === 'compose' ? !yaml.trim() : !vars)
-  function save(redeploy: boolean) {
-    if (!detail.data || !editing) return
-    const env_vars = tab === 'env' ? vars : detail.data.env_vars
-    if (!env_vars) return
-    update.mutate(
-      { compose_yaml: tab === 'compose' ? yaml : detail.data.compose_yaml, env_vars, redeploy },
-      {
-        onSuccess: () => {
-          if (tab === 'compose') setCompose(undefined)
-          else setEnv(undefined)
-          toast.success(t('ui.stacks.saved'))
-        },
+  const changed = dirty.compose || dirty.env
+  async function save(deploy = false, leave?: () => void) {
+    if (!stack || !changed || busy) return
+    if (!yaml.trim()) {
+      setSelectedTab('compose')
+      toast.error(t('backend.errors.stack.compose_yaml_invalid.message'))
+      return
+    }
+    if (!vars) {
+      setSelectedTab('env')
+      return
+    }
+    const config = { compose_yaml: yaml, env_vars: vars }
+    try {
+      if (deploy) {
+        const result = await operation.run(stack, 'up', config)
+        if (!result) return
+        if (!result.started) throw result.error
+      } else {
+        await update.mutateAsync(config)
+        toast.success(t('ui.stacks.saved'))
       }
-    )
+      setCompose(undefined)
+      setEnv(undefined)
+      leave?.()
+    } catch (error) {
+      const code = getErrorCode(error)
+      if (code === 'stack.compose_yaml_invalid') setSelectedTab('compose')
+      if (code === 'stack.env_invalid') setSelectedTab('env')
+    }
   }
   return (
     <PageShell>
+      {changed && <UnsavedChanges busy={busy} onSave={(leave) => void save(false, leave)} />}
       <Tabs value={tab} onValueChange={setSelectedTab} className="@container min-h-0 flex-1 gap-0">
         <EntityHero
           backLabel={t('ui.nav.stacks')}
@@ -174,7 +203,17 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
               )
             )
           }
-          actions={stack && <StackActions stack={stack} operation={operation} onDeleted={back} />}
+          actions={
+            stack && (
+              <StackActions
+                stack={stack}
+                operation={operation}
+                disabled={busy}
+                onDeleted={back}
+                onSaveAndDeploy={changed ? () => void save(true) : undefined}
+              />
+            )
+          }
           tabs={
             (detail.isPending || stack) && (
               <div className="flex w-full min-w-0 flex-wrap-reverse items-center justify-between gap-x-3 gap-y-2">
@@ -183,7 +222,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                     <TabsTrigger disabled={!stack} key={tab} value={tab} className="first:border-l-0 first:pl-0">
                       {t(`ui.stacks.${tab}`)}
                       {dirty[tab] && (
-                        <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.stacks.dirty')} />
+                        <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />
                       )}
                     </TabsTrigger>
                   ))}
@@ -195,27 +234,22 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                   </TabsTrigger>
                   {isGit && <TabsTrigger value="git">{t('ui.stacks.gitSync')}</TabsTrigger>}
                 </TabsList>
-                {editing && (
+                {(editing || changed) && (
                   <div className="ml-auto flex items-center gap-3 pb-1">
-                    {dirty[tab] && (
+                    {changed && (
                       <span className="hidden text-xs text-amber-700 @3xl:inline dark:text-amber-400">
-                        {t('ui.stacks.dirty')}
+                        {[dirty.compose && stack?.compose_file, dirty.env && '.env'].filter(Boolean).join(' · ')}
                       </span>
                     )}
-                    <ButtonGroup aria-label={file}>
-                      <Button
-                        size="sm"
-                        variant={dirty[tab] ? 'default' : 'outline'}
-                        disabled={disabled}
-                        onClick={() => save(false)}
-                      >
-                        <Save />
-                        {t('ui.common.save')}
-                      </Button>
-                      <Button size="sm" variant="outline" disabled={disabled} onClick={() => save(true)}>
-                        {t('ui.stacks.redeploy')}
-                      </Button>
-                    </ButtonGroup>
+                    <Button
+                      size="sm"
+                      variant={changed ? 'default' : 'outline'}
+                      disabled={busy || !changed}
+                      onClick={() => void save()}
+                    >
+                      <Save />
+                      {t('ui.stacks.saveAll')}
+                    </Button>
                   </div>
                 )}
               </div>
@@ -242,7 +276,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
             <Button
               size="sm"
               variant="outline"
-              disabled={update.isPending}
+              disabled={busy}
               onClick={() => {
                 setEnv({ vars: [...vars, ...missing] })
                 setSelectedTab('env')
@@ -256,18 +290,18 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           {detail.data && stack && (
             <>
               <TabsContent value="services" className="overflow-auto p-5">
-                <Services detail={detail.data} />
+                <Services detail={detail.data} action={service} busy={busy} />
               </TabsContent>
               <TabsContent value="compose" className="flex min-h-0 flex-col overflow-hidden p-4">
                 <ComposeEditor
                   value={yaml}
                   error={update.variables?.compose_yaml === yaml ? update.error : null}
                   onChange={setCompose}
-                  readOnly={update.isPending}
+                  readOnly={busy}
                 />
               </TabsContent>
               <TabsContent value="env" className="min-h-0 overflow-hidden p-4">
-                <fieldset className="h-full min-w-0" disabled={update.isPending}>
+                <fieldset className="h-full min-w-0" disabled={busy}>
                   <EnvEditor draft={draft} onChange={setEnv} fill />
                 </fieldset>
               </TabsContent>
@@ -276,7 +310,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
               </TabsContent>
               {isGit && (
                 <TabsContent value="git" keepMounted className="min-h-0 overflow-auto p-5">
-                  <GitSyncBar key={stackId} envId={envId} stackId={stackId} />
+                  <GitSyncBar disabled={changed || busy} key={stackId} envId={envId} stackId={stackId} />
                 </TabsContent>
               )}
             </>

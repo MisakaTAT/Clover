@@ -13,7 +13,7 @@ import { qk } from '@/shared/api/query-keys'
 import { useGitStackSync } from '@/features/gitops/api/use-git-stacks'
 import { statusLabels } from '@/features/gitops/model/sync-status'
 
-export function GitSyncBar({ envId, stackId }: { envId: string; stackId: string }) {
+export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackId: string; disabled?: boolean }) {
   const { t, i18n } = useTranslation()
   const qc = useQueryClient()
   const [dialog, setDialog] = useState(false)
@@ -80,14 +80,19 @@ export function GitSyncBar({ envId, stackId }: { envId: string; stackId: string 
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={sync.busy} onClick={() => sync.run({ stackId })}>
+        <Button size="sm" disabled={disabled || sync.busy} onClick={() => sync.run({ stackId })}>
           <RefreshCw className={sync.pendingId === stackId ? 'animate-spin' : ''} />
           {t('ui.gitops.sync')}
         </Button>
-        <Button size="sm" variant="outline" disabled={sync.busy} onClick={() => sync.run({ stackId, force: true })}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled || sync.busy}
+          onClick={() => sync.run({ stackId, force: true })}
+        >
           {t('ui.gitops.force')}
         </Button>
-        <Button size="sm" variant="ghost" disabled={sync.busy} onClick={() => setDialog(true)}>
+        <Button size="sm" variant="ghost" disabled={disabled || sync.busy} onClick={() => setDialog(true)}>
           <Settings2 />
           {t('ui.gitops.settings')}
         </Button>

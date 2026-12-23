@@ -162,7 +162,10 @@ export const commands = {
 	deleteStack: (envId: string, stackId: string, opts: DeleteStackOptions) => __TAURI_INVOKE<null>("delete_stack", { envId, stackId, opts }),
 	discoverExternalStacks: (envId: string) => __TAURI_INVOKE<DiscoveredExternalStack[]>("discover_external_stacks", { envId }),
 	adoptStack: (envId: string, input: AdoptStackInput) => __TAURI_INVOKE<StackDetail>("adopt_stack", { envId, input }),
-	stackUp: (envId: string, stackId: string) => __TAURI_INVOKE<StackOpResult>("stack_up", { envId, stackId }),
+	stackUp: (envId: string, stackId: string, config: {
+	compose_yaml: string,
+	env_vars: StackEnvVar[],
+} | null) => __TAURI_INVOKE<StackOpResult>("stack_up", { envId, stackId, config }),
 	stackDown: (envId: string, stackId: string, removeVolumes: boolean) => __TAURI_INVOKE<StackOpResult>("stack_down", { envId, stackId, removeVolumes }),
 	stackRestart: (envId: string, stackId: string) => __TAURI_INVOKE<StackOpResult>("stack_restart", { envId, stackId }),
 	stackPullRedeploy: (envId: string, stackId: string) => __TAURI_INVOKE<StackOpResult>("stack_pull_redeploy", { envId, stackId }),
@@ -1453,7 +1456,6 @@ export type UpdateSecurityPolicyInput = {
 export type UpdateStackInput = {
 	compose_yaml: string,
 	env_vars: StackEnvVar[],
-	redeploy: boolean,
 };
 
 export type Volume = {

@@ -18,7 +18,7 @@ export function useGitStacks(envId: string) {
 export function useGitStackSync(envId: string) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const mutationKey = ['sync-git-stack', envId]
+  const mutationKey = qk.gitBindings(envId)
   const pending = useMutationState({
     filters: { mutationKey, status: 'pending' },
     select: (mutation) => (mutation.state.variables as { stackId: string }).stackId,

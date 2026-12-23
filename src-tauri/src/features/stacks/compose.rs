@@ -4,7 +4,7 @@ use crate::{
     AppError, AppResult, AppState,
     db::stacks::Stack,
     features::activity,
-    features::stacks::types::{ComposeCliInfo, StackOpResult},
+    features::stacks::types::{ComposeCliInfo, StackOpResult, UpdateStackInput},
     transport::{EnvironmentContext, HostExecutor},
 };
 use uuid::Uuid;
@@ -197,7 +197,13 @@ pub(crate) async fn up_and_wait(
 
 // Return the correlation id before long pulls finish. A failed preflight
 // reaches the caller directly as well as the operation event stream.
-async fn start(ctx: &AppState, env_id: &str, stack_id: &str, action: Action) -> AppResult<StackOpResult> {
+async fn start(
+    ctx: &AppState,
+    env_id: &str,
+    stack_id: &str,
+    action: Action,
+    config: Option<UpdateStackInput>,
+) -> AppResult<StackOpResult> {
     let guard = ctx.runtime.deployments.acquire(env_id).await;
     let preflight = async {
         Ok((
@@ -209,10 +215,23 @@ async fn start(ctx: &AppState, env_id: &str, stack_id: &str, action: Action) -> 
     if preflight.is_err() {
         activity::audit(ctx, Some(env_id), "stack", Some(stack_id), action.name(), &preflight).await;
     }
-    let (env, row) = preflight?;
+    let (env, mut row) = preflight?;
     let op = operation(&row);
     if let Err(error) = cli(&env).await {
         finish(ctx, &row, &action, op.clone(), Err(error)).await?;
+    }
+    // Keep the same environment lock from the file write through Compose up.
+    if let Some(config) = config {
+        let saved = super::save_config(
+            ctx,
+            env.executor.as_ref(),
+            &mut row,
+            config.compose_yaml,
+            &config.env_vars,
+        )
+        .await;
+        activity::audit(ctx, Some(env_id), "stack", Some(stack_id), "update", &saved).await;
+        saved?;
     }
     let ctx = ctx.clone();
     let handle = op.clone();
@@ -224,8 +243,13 @@ async fn start(ctx: &AppState, env_id: &str, stack_id: &str, action: Action) -> 
     Ok(handle)
 }
 
-pub async fn stack_up(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::Up).await
+pub async fn stack_up(
+    ctx: &AppState,
+    env_id: &str,
+    stack_id: &str,
+    config: Option<UpdateStackInput>,
+) -> AppResult<StackOpResult> {
+    start(ctx, env_id, stack_id, Action::Up, config).await
 }
 pub async fn stack_down(
     ctx: &AppState,
@@ -233,13 +257,13 @@ pub async fn stack_down(
     stack_id: &str,
     remove_volumes: bool,
 ) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::Down(remove_volumes)).await
+    start(ctx, env_id, stack_id, Action::Down(remove_volumes), None).await
 }
 pub async fn stack_restart(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::Restart).await
+    start(ctx, env_id, stack_id, Action::Restart, None).await
 }
 pub async fn stack_pull_redeploy(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::PullRedeploy).await
+    start(ctx, env_id, stack_id, Action::PullRedeploy, None).await
 }
 
 pub async fn get_stack_logs(

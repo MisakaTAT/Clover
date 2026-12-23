@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   commands,
   type AdoptStackInput,
@@ -64,7 +64,7 @@ export function useUpdateStack(envId: string, stackId: string) {
     mutationFn: (input: UpdateStackInput) => commands.updateStack(envId, stackId, input),
     gcTime: 0,
     onSuccess: (data) => qc.setQueryData(qk.stackDetail(envId, stackId), data),
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
   })
 }
 
@@ -84,21 +84,4 @@ export function useDeleteStack(envId: string, stackId: string) {
     // Avoid a detail request for a deleted stack while the dialog is closing.
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
   })
-}
-
-// These commands only enqueue work. StackOpDone is the refresh boundary.
-export function useStackUp(envId: string) {
-  return useMutation({ mutationFn: (stackId: string) => commands.stackUp(envId, stackId) })
-}
-
-export function useStackDown(envId: string) {
-  return useMutation({ mutationFn: (stackId: string) => commands.stackDown(envId, stackId, false) })
-}
-
-export function useStackRestart(envId: string) {
-  return useMutation({ mutationFn: (stackId: string) => commands.stackRestart(envId, stackId) })
-}
-
-export function useStackPullRedeploy(envId: string) {
-  return useMutation({ mutationFn: (stackId: string) => commands.stackPullRedeploy(envId, stackId) })
 }

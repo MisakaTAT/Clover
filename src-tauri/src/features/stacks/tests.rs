@@ -1,5 +1,5 @@
 use super::*;
-use crate::events::{StackOpDone, StackOpOutput};
+use crate::events::{InstallStepEvent, StackOpDone, StackOpOutput};
 use crate::{
     features::appstore::types::InstallApp,
     features::environments::types::{CreateEnvironmentInput, Environment, EnvironmentConnection, SshAuthMethod},
@@ -405,7 +405,13 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
     let mut request: InstallApp = serde_json::from_value(
         json!({"source_id":"okxlin","app_key":"My.App","version":"1","env_values":{"TOKEN":"secret-value"}}),
     )?;
+    let mut events = ctx.events.listen::<InstallStepEvent>();
     let result = install_app(&ctx, &id, &request).await?;
+    let start_events: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+        .filter(|event| event.step == "start")
+        .map(|event| event.output_chunk.unwrap_or(event.status))
+        .collect();
+    assert_eq!(start_events, ["running", "chunk", "done"]);
     assert_eq!(result.name, "my-app");
     assert_eq!(result.source_type, StackSourceType::Appstore);
     assert_eq!(

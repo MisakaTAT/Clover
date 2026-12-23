@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
 import {
   events,
@@ -8,6 +8,7 @@ import {
   type AppstoreSettings,
   type AppstoreSyncProgress,
   type InstallApp,
+  type InstallStepEvent,
 } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import i18n from '@/app/i18n'
@@ -80,10 +81,38 @@ export function useAppIcon(sourceId: string, appKey: string, enabled: boolean) {
   })
 }
 
+const MAX_OUTPUT_CHARS = 64 * 1024
+const emptyOutput = { text: '', truncated: false }
+
 export function useInstallApp(envId: string) {
   const qc = useQueryClient()
-  return useInvalidatingMutation({
-    mutationFn: (req: InstallApp) => commands.installApp(envId, req),
+  const [step, setStep] = useState<InstallStepEvent | null>(null)
+  const [output, setOutput] = useState(emptyOutput)
+  const install = useMutation({
+    mutationFn: async (req: InstallApp) => {
+      setStep(null)
+      setOutput(emptyOutput)
+      // Subscribe before invoking Compose so even a fast install delivers its first chunk.
+      const unlisten = await events.installStepEvent.listen(({ payload }) => {
+        const chunk = payload.output_chunk
+        if (chunk != null) {
+          setOutput((previous) => {
+            const text = previous.text + chunk
+            return {
+              text: text.slice(-MAX_OUTPUT_CHARS),
+              truncated: previous.truncated || text.length > MAX_OUTPUT_CHARS,
+            }
+          })
+        } else {
+          setStep(payload)
+        }
+      })
+      try {
+        return await commands.installApp(envId, req)
+      } finally {
+        unlisten()
+      }
+    },
     gcTime: 0,
     // Compose may fail after registration or after starting some services.
     onSettled: () =>
@@ -100,6 +129,7 @@ export function useInstallApp(envId: string) {
         ].map((queryKey) => qc.invalidateQueries({ queryKey }))
       ),
   })
+  return { install, step, output }
 }
 
 export function useAppStoreSettings() {

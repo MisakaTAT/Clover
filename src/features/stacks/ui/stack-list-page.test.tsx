@@ -1,6 +1,6 @@
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { act, type ReactNode } from 'react'
+import { act, StrictMode, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -275,7 +275,7 @@ it('keeps secret metadata on a raw edit and submits both fields when redeploying
   })
 })
 
-function renderTemplate(environment: Environment, defaults: Record<string, string> = {}) {
+function renderTemplate(environment: Environment, defaults: Record<string, string> = {}, multiple = false) {
   const fields = Object.entries(defaults).map(([envKey, value]) => ({
     envKey,
     default: value,
@@ -289,15 +289,118 @@ function renderTemplate(environment: Environment, defaults: Record<string, strin
     source_id: 'custom',
     key: '_My.App',
     name: 'My App',
-    versions: [{ version: '1.2', form_fields: fields, compose_preview: '' }],
+    versions: [
+      { version: '1.2', form_fields: fields, compose_preview: '' },
+      ...(multiple ? [{ version: '2.0', form_fields: [], compose_preview: 'services: {}' }] : []),
+    ],
     readme_en: '',
     readme_zh: '',
   })
   vi.spyOn(events.installStepEvent, 'listen').mockResolvedValue(vi.fn())
   render(
-    <AppDetailDialog environment={environment} appKey="_My.App" sourceId="custom" mode="install" onClose={vi.fn()} />
+    <StrictMode>
+      <AppDetailDialog environment={environment} appKey="_My.App" sourceId="custom" mode="install" onClose={vi.fn()} />
+    </StrictMode>
   )
 }
+
+it('renders short Compose chunks during installation and retains the last one in StrictMode', async () => {
+  let complete!: (summary: StackSummary) => void
+  const unlisten = vi.fn()
+  const install = vi.spyOn(commands, 'installApp').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve
+      })
+  )
+  renderTemplate(env)
+  expect(events.installStepEvent.listen).not.toHaveBeenCalled()
+  vi.mocked(events.installStepEvent.listen).mockResolvedValue(unlisten)
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).toHaveBeenCalledOnce()
+  const receive = vi.mocked(events.installStepEvent.listen).mock.calls[0][0]
+  const params = { transferred: '4 MB', total: '8 MB', percent: '50' }
+  act(() => {
+    receive({
+      event: 'install-step-event',
+      id: 1,
+      payload: {
+        step: 'deploy',
+        status: 'running',
+        message_code: 'install.data_copy_progress',
+        params,
+        output_chunk: null,
+      },
+    })
+  })
+  const header = document.querySelector('[role=status]')!.parentElement!
+  expect(header.textContent).toContain(i18n.t('backend.install.data_copy_progress', params))
+  const emit = (output_chunk: string | null, status = '', message_code = '') =>
+    receive({
+      event: 'install-step-event',
+      id: 1,
+      payload: { step: 'start', status, message_code, params: {}, output_chunk },
+    })
+  act(() => {
+    emit(null, 'running', 'install.start_running')
+    emit('  \n')
+  })
+  expect(document.querySelector('pre')).toBeNull()
+  expect(document.body.textContent).not.toContain('4 MB')
+  expect(document.body.textContent).not.toContain(i18n.t('backend.install.start_running'))
+  expect(document.querySelector('[aria-current="step"]')?.textContent).toBe(i18n.t('ui.appstore.stepStart'))
+  act(() => {
+    emit('\x1b[3')
+    emit('2mCreating <web>\x1b[0m\r\n')
+  })
+  expect(document.querySelector('pre')?.textContent?.trim()).toBe('Creating <web>')
+  expect(unlisten).not.toHaveBeenCalled()
+  await act(async () => {
+    emit('Started\n')
+    emit(null, 'done')
+    complete(stack)
+  })
+  await settle()
+  expect(document.querySelector('pre')?.textContent?.trim()).toBe('Creating <web>\nStarted')
+  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.appstore.installed'))
+  expect(unlisten).toHaveBeenCalledOnce()
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  await click(i18n.t('ui.common.copy'))
+  expect(writeText).toHaveBeenCalledWith(document.querySelector('pre')?.textContent)
+})
+
+it('keeps the configuration on early failure and removes fields belonging to a previous version', async () => {
+  const install = vi
+    .spyOn(commands, 'installApp')
+    .mockRejectedValueOnce({ kind: 'validation', code: 'stack.already_exists', params: {} })
+    .mockResolvedValueOnce(stack)
+  renderTemplate(env, { HOST_IP: '127.0.0.1' }, true)
+  expect(button(i18n.t('ui.common.install')).disabled).toBe(true)
+  await (await openFilter(i18n.t('ui.appstore.version'))).choose('1.2')
+  const host = () => document.querySelector<HTMLInputElement>('input[name="HOST_IP"]')
+  input(host()!, '0.0.0.0')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  await click(i18n.t('ui.appstore.editConfig'))
+  await settle()
+  expect(host()?.value).toBe('0.0.0.0')
+  await (await openFilter(i18n.t('ui.appstore.version'))).choose('2.0')
+  expect(host()).toBeNull()
+  expect(button(i18n.t('ui.appstore.preview')).getAttribute('aria-expanded')).toBe('false')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).toHaveBeenLastCalledWith(
+    env.id,
+    expect.objectContaining({
+      version: '2.0',
+      env_values: { CONTAINER_NAME: expect.any(String) },
+    })
+  )
+  expect(document.querySelector('pre')).toBeNull()
+  expect(document.querySelector('[role=alert]')).toBeNull()
+})
 
 it('requires the host directory and startup command before installing a runtime template', async () => {
   const install = vi.spyOn(commands, 'installApp').mockResolvedValue(stack)
@@ -310,7 +413,6 @@ it('requires the host directory and startup command before installing a runtime 
     EXEC_SCRIPT: '',
   }
   renderTemplate(env, defaults)
-  await click('1.2')
   await click(i18n.t('ui.common.install'))
   await settle()
   expect(install).not.toHaveBeenCalled()
@@ -365,7 +467,6 @@ it('installs on the current environment without listing environments and follows
   const name = document.querySelector<HTMLInputElement>('input[required]')!
   expect(name.value).toBe('my-app')
   input(name, 'custom-name')
-  await click('1.2')
   expect(document.querySelector('[role=dialog]')?.textContent).not.toContain('Remote')
   expect(list).not.toHaveBeenCalled()
   await click(i18n.t('ui.common.install'))
@@ -392,7 +493,6 @@ it('opens the registered stack when the first template deployment fails', async 
   })
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   renderTemplate(env)
-  await click('1.2')
   await click(i18n.t('ui.common.install'))
   await settle()
   expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stacks(env.id) })
@@ -406,7 +506,6 @@ it('only adopts conflicting template files on explicit request and uses the repo
   vi.spyOn(commands, 'installApp').mockRejectedValue({ kind: 'conflict', code: 'stack.files_exist', params })
   const adopt = vi.spyOn(commands, 'adoptStack').mockResolvedValue(detail)
   renderTemplate(env)
-  await click('1.2')
   await click(i18n.t('ui.common.install'))
   await settle()
   expect(document.querySelector('[role=alert]')?.textContent).toContain(params.working_dir)

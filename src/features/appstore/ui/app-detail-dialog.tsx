@@ -1,5 +1,5 @@
 import { LoadingState, FilterSelect } from '@/shared/components'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useLocation } from 'wouter'
 import { environmentPath } from '@/shared/lib/app-router'
 import { defaultStackName, validStackName } from '@/features/stacks/model/env-vars'
@@ -7,34 +7,24 @@ import { useAdoptStack } from '@/features/stacks/api/use-stacks'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
 import { getErrorMessage, normalizeAppError } from '@/shared/lib/errors'
 import { Controller, useForm } from 'react-hook-form'
-import { CheckCircle2, Circle, Globe, Loader2, Stone, XCircle } from 'lucide-react'
+import { ChevronDown, FileCode2, Globe, Loader2, Stone } from 'lucide-react'
 import { useAppDetail, useInstallApp } from '@/features/appstore/api/use-appstore'
-import { translateStep } from '@/features/appstore/model/install-step'
+import { InstallProgress } from '@/features/appstore/ui/install-progress'
+import { Expandable } from '@/shared/components/expandable'
+import { useIsLightMode } from '@/app/theme'
+import { cn } from '@/shared/lib/utils'
 import { FormFieldLabel, FormFieldRow } from '@/shared/components/form-field'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
-import {
-  events,
-  type AppVersionInfo_Serialize,
-  type FormField_Serialize,
-  type InstallStepEvent,
-} from '@/types/app-bindings'
+import type { FormField_Serialize } from '@/types/app-bindings'
 import type { ParseKeys } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { CodeViewer } from '@/shared/components/code-viewer'
-import { HighlightLog } from '@/features/appstore/ui/highlight-log'
 import { MarkdownViewer } from '@/features/appstore/ui/markdown-viewer'
 import { pickAppReadme, pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
-
-const STEP_LABEL_KEYS: Record<string, `ui.appstore.step${'Prepare' | 'Deploy' | 'Network' | 'Start'}`> = {
-  prepare: 'ui.appstore.stepPrepare',
-  deploy: 'ui.appstore.stepDeploy',
-  network: 'ui.appstore.stepNetwork',
-  start: 'ui.appstore.stepStart',
-}
 
 function buildDefaultContainerName(appKey: string) {
   const bytes = crypto.getRandomValues(new Uint8Array(4))
@@ -51,11 +41,6 @@ const CONTAINER_NAME_FIELD: FormField_Serialize = {
     zh: '容器名称',
     en: 'Container name',
     ja: 'コンテナ名',
-    'zh-Hant': '',
-    'pt-br': '',
-    'es-es': '',
-    ko: '',
-    ru: '',
   },
   required: true,
   type: 'text',
@@ -75,7 +60,7 @@ interface AppDetailDialogProps {
 export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }: AppDetailDialogProps) {
   const { t, i18n } = useTranslation()
   const { data: detail, error } = useAppDetail(sourceId, appKey)
-  const install = useInstallApp(environment.id)
+  const { install, step, output } = useInstallApp(environment.id)
   const adopt = useAdoptStack(environment.id)
   const installError = install.isError ? normalizeAppError(install.error) : null
   const stackId = install.data?.id ?? installError?.params.stack_id
@@ -84,54 +69,28 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
   const [, navigate] = useLocation()
   const canInstall = environment.capabilities.host_shell
   const [stackName, setStackName] = useState(() => defaultStackName(appKey))
-  const [selectedVersion, setSelectedVersion] = useState<AppVersionInfo_Serialize | null>(null)
-  const [installSteps, setInstallSteps] = useState<Map<string, InstallStepEvent>>(new Map())
-  const [stepOutputs, setStepOutputs] = useState<Map<string, string[]>>(new Map())
-  const form = useForm<Record<string, string>>({
-    defaultValues: {
-      CONTAINER_NAME: buildDefaultContainerName(appKey),
-    },
-    mode: 'onSubmit',
-  })
+  const [version, setVersion] = useState('')
+  const versions = detail?.versions ?? []
+  const selectedVersion = versions.length === 1 ? versions[0] : versions.find((item) => item.version === version)
+  const [containerName] = useState(() => buildDefaultContainerName(appKey))
+  const form = useForm<Record<string, string>>()
   const {
     control,
     reset,
     formState: { errors },
   } = form
+  const fields = selectedVersion?.form_fields ?? []
+  const containerField = fields.find((field) => field.envKey === 'CONTAINER_NAME') ?? CONTAINER_NAME_FIELD
+  const versionFields = [containerField, ...fields.filter((field) => field.envKey !== 'CONTAINER_NAME')]
 
-  const versionFields = selectedVersion
-    ? selectedVersion.form_fields.some((field) => field.envKey === 'CONTAINER_NAME')
-      ? [
-          ...selectedVersion.form_fields.filter((field) => field.envKey === 'CONTAINER_NAME'),
-          ...selectedVersion.form_fields.filter((field) => field.envKey !== 'CONTAINER_NAME'),
-        ]
-      : [CONTAINER_NAME_FIELD, ...selectedVersion.form_fields]
-    : []
-
-  // 监听安装步骤事件
-  useEffect(() => {
-    const unlisten = events.installStepEvent.listen(({ payload }) => {
-      if (payload.output_chunk) {
-        // 流式输出片段
-        setStepOutputs((prev) => {
-          const next = new Map(prev)
-          const existing = next.get(payload.step) || []
-          next.set(payload.step, [...existing, payload.output_chunk!])
-          return next
-        })
-      } else if (payload.step) {
-        // 状态变更
-        setInstallSteps((prev) => {
-          const next = new Map(prev)
-          next.set(payload.step, payload)
-          return next
-        })
-      }
-    })
-    return () => {
-      unlisten.then((fn) => fn())
-    }
-  }, [])
+  const changeVersion = (next: string) => {
+    const target = versions.find((item) => item.version === next)
+    if (!target || target === selectedVersion) return
+    setVersion(next)
+    const defaults = Object.fromEntries(target.form_fields.map((field) => [field.envKey, field.default ?? '']))
+    defaults.CONTAINER_NAME ||= containerName
+    reset(defaults)
+  }
 
   const handleOpenChange = (open: boolean) => {
     if (!open && !busy) onClose()
@@ -142,8 +101,6 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
   const handleInstall = (values: Record<string, string>) => {
     if (!detail || !selectedVersion || !canInstall || !validStackName(stackName) || install.isPending) return
 
-    setInstallSteps(new Map())
-    setStepOutputs(new Map())
     install.mutate({
       source_id: sourceId,
       stack_name: stackName,
@@ -155,19 +112,47 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
 
   const submitInstallWithToast = createToastFormSubmit(form, handleInstall, t('ui.appstore.installFailed'))
 
-  const readme = detail ? pickAppReadme(detail, i18n.language) : ''
+  const readme = mode === 'readme' && detail ? pickAppReadme(detail, i18n.language) : ''
+
+  const icon = mode === 'install' ? detail?.icon : null
 
   return (
     <StandardDialog
       open
       onOpenChange={handleOpenChange}
-      title={detail?.name ?? appKey}
-      icon={Stone}
+      title={
+        icon ? (
+          <span className="flex items-center gap-2">
+            <img src={`data:image/png;base64,${icon}`} alt="" className="size-5 rounded" />
+            {detail?.name ?? appKey}
+          </span>
+        ) : (
+          (detail?.name ?? appKey)
+        )
+      }
+      icon={icon ? undefined : Stone}
       widthClassName="w-[640px]"
       disableClose={busy}
       footer={
-        !detail || mode === 'readme' ? null : install.isSuccess || install.isError ? (
+        !detail || mode === 'readme' || !canInstall || !versions.length ? null : install.isIdle ? (
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onClose}>
+              {t('ui.common.cancel')}
+            </Button>
+            <Button type="submit" form="install-app" disabled={!selectedVersion || !validStackName(stackName)}>
+              {t('ui.common.install')}
+            </Button>
+          </div>
+        ) : install.isPending ? null : (
           <div className="flex items-center justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={onClose}>
+              {t('ui.common.close')}
+            </Button>
+            {install.isError && !stackId && (
+              <Button variant={conflict ? 'outline' : 'default'} disabled={busy} onClick={() => install.reset()}>
+                {t('ui.appstore.editConfig')}
+              </Button>
+            )}
             {stackId && <Button onClick={() => openStack(stackId)}>{t('ui.stacks.go')}</Button>}
             {conflict && (
               <Button
@@ -179,24 +164,12 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
                   )
                 }
               >
+                {adopt.isPending && <Loader2 className="size-3.5 animate-spin" />}
                 {t('ui.stacks.adopt')}
               </Button>
             )}
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => handleOpenChange(false)}>
-              {t('ui.common.close')}
-            </Button>
           </div>
-        ) : canInstall && selectedVersion ? (
-          <div className="flex justify-end">
-            <Button
-              onClick={() => void submitInstallWithToast()}
-              disabled={install.isPending || !validStackName(stackName)}
-            >
-              {install.isPending && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-              {t('ui.common.install')}
-            </Button>
-          </div>
-        ) : null
+        )
       }
     >
       {!detail && error ? (
@@ -251,138 +224,102 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
           </div>
           {readme ? <MarkdownViewer content={readme} /> : null}
         </div>
-      ) : install.isPending || install.isSuccess || install.isError ? (
-        /* 安装进度 / 结果 */
-        <div>
-          {installError && (
-            <p role="alert" className="text-sm wrap-anywhere text-destructive">
-              {getErrorMessage(installError)}
-            </p>
-          )}
-          {conflict && <p className="mt-2 text-sm text-muted-foreground">{t('ui.stacks.adoptHint')}</p>}
-          {install.isSuccess && (
-            <p className="mb-3 text-sm font-medium">
-              {install.data.name} · {t('ui.stacks.success')}
-            </p>
-          )}
-          {['prepare', 'deploy', 'network', 'start'].map((stepKey) => {
-            const step = installSteps.get(stepKey)
-            const labelKey = STEP_LABEL_KEYS[stepKey]
-            const label = labelKey ? t(labelKey) : stepKey
-            const isRunning = step?.status === 'running'
-            const isDone = step?.status === 'done'
-            const isError = step?.status === 'error'
-            const outputs = stepOutputs.get(stepKey) || []
-            const hasOutput = outputs.length > 0
-            return (
-              <div key={stepKey}>
-                <div
-                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs transition-colors ${
-                    isRunning ? 'bg-accent text-foreground' : ''
-                  }${isError ? 'bg-red-500/10 text-red-600 dark:text-red-400' : ''}${
-                    isDone ? 'text-muted-foreground' : ''
-                  }${!step ? 'text-muted-foreground/40' : ''}`}
-                >
-                  {isDone ? (
-                    <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
-                  ) : isError ? (
-                    <XCircle className="size-3.5 shrink-0 text-red-500" />
-                  ) : isRunning ? (
-                    <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
-                  ) : (
-                    <Circle className="size-3.5 shrink-0" />
-                  )}
-                  <span>{label}</span>
-                  {step?.message_code && !hasOutput && (
-                    <span className="ml-auto max-w-50 truncate text-[11px]">
-                      {translateStep(step.message_code, step.params)}
-                    </span>
-                  )}
-                </div>
-                {/* 实时输出日志 */}
-                {hasOutput && <HighlightLog outputs={outputs} />}
-              </div>
-            )
-          })}
-        </div>
+      ) : !install.isIdle ? (
+        <InstallProgress
+          name={install.data?.name ?? stackName}
+          version={install.variables.version}
+          step={step}
+          output={output}
+          error={installError}
+          success={install.isSuccess}
+        />
       ) : !canInstall ? (
         <p className="text-sm text-muted-foreground">{t('ui.stacks.unsupported')}</p>
+      ) : !versions.length ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          {t('ui.appstore.noVersions')}
+        </p>
       ) : (
-        <form className="space-y-4" onSubmit={submitInstallWithToast}>
-          <StackNameField value={stackName} onChange={setStackName} />
-          {/* Version selection */}
-          <div>
-            <FormFieldLabel className="mb-2">{t('ui.appstore.selectVersion')}</FormFieldLabel>
-            <div className="grid grid-cols-3 gap-2">
-              {detail.versions.map((v) => (
-                <button
-                  key={v.version}
-                  type="button"
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                    selectedVersion?.version === v.version
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border hover:border-primary/30 hover:bg-accent'
-                  }`}
-                  onClick={() => {
-                    setSelectedVersion(v)
-                    const defaults: Record<string, string> = {
-                      CONTAINER_NAME: buildDefaultContainerName(detail.key),
-                    }
-                    for (const field of v.form_fields) {
-                      if (field.default || field.envKey !== 'CONTAINER_NAME') {
-                        defaults[field.envKey] = field.default ?? ''
-                      }
-                    }
-                    reset(defaults)
-                  }}
-                >
-                  {v.version}
-                </button>
-              ))}
+        <form id="install-app" className="space-y-4" onSubmit={submitInstallWithToast}>
+          <div className="grid grid-cols-2 items-start gap-4">
+            <StackNameField value={stackName} onChange={setStackName} />
+            <div className="grid min-w-0 gap-1.5">
+              <FormFieldLabel htmlFor="template-version">{t('ui.appstore.version')}</FormFieldLabel>
+              {versions.length === 1 ? (
+                <Input id="template-version" className="bg-muted/40" readOnly value={versions[0].version} />
+              ) : (
+                <FilterSelect
+                  id="template-version"
+                  label={t('ui.appstore.version')}
+                  size="default"
+                  className="w-full min-w-0"
+                  placeholder={t('ui.appstore.selectVersion')}
+                  value={version}
+                  onValueChange={changeVersion}
+                  options={versions.map(({ version }) => ({ value: version, label: version }))}
+                />
+              )}
             </div>
           </div>
-
-          {/* Config form */}
-          {selectedVersion && versionFields.length > 0 && (
-            <div className="space-y-3">
+          {selectedVersion && (
+            <div className="grid grid-cols-2 items-end gap-x-4 gap-y-3 border-t pt-4">
               {versionFields.map((field) => (
-                <FormFieldInput key={field.envKey} field={field} control={control} error={errors[field.envKey]} />
+                <FormFieldInput
+                  key={field.envKey}
+                  field={field}
+                  control={control}
+                  error={errors[field.envKey]}
+                  defaultValue={field.default || (field.envKey === 'CONTAINER_NAME' ? containerName : '')}
+                />
               ))}
             </div>
           )}
-
-          {/* Docker Compose 配置 */}
-          {selectedVersion && (
-            <div>
-              <FormFieldLabel className="mb-2">Compose</FormFieldLabel>
-              <div className="overflow-hidden rounded-lg border border-border" style={{ background: '#1e1e1e' }}>
-                <CodeViewer
-                  height="260px"
-                  language="yaml"
-                  value={selectedVersion.compose_preview}
-                  options={{
-                    readOnly: true,
-                    minimap: { enabled: false },
-                    scrollBeyondLastLine: false,
-                    wordWrap: 'on' as const,
-                    fontSize: 12,
-                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                    tabSize: 2,
-                    lineNumbers: 'on' as const,
-                    renderLineHighlight: 'none' as const,
-                    padding: { top: 12, bottom: 12 },
-                    folding: true,
-                    overviewRulerLanes: 0,
-                    hideCursorInOverviewRuler: true,
-                    automaticLayout: true,
-                  }}
-                />
-              </div>
-            </div>
-          )}
+          {selectedVersion?.compose_preview && <ComposePreview yaml={selectedVersion.compose_preview} />}
         </form>
       )}
     </StandardDialog>
+  )
+}
+
+function ComposePreview({ yaml }: { yaml: string }) {
+  const { t } = useTranslation()
+  const light = useIsLightMode()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="rounded-lg border">
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors hover:bg-muted/60"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <FileCode2 className="size-4 text-muted-foreground" />
+        {t('ui.appstore.preview')}
+        <ChevronDown
+          className={cn('ml-auto size-4 text-muted-foreground transition-transform', open && 'rotate-180')}
+        />
+      </button>
+      <Expandable open={open}>
+        <div className="overflow-hidden rounded-b-lg border-t">
+          <CodeViewer
+            height="230px"
+            language="yaml"
+            theme={light ? 'vs' : 'vs-dark'}
+            value={yaml}
+            options={{
+              readOnly: true,
+              minimap: { enabled: false },
+              scrollBeyondLastLine: false,
+              wordWrap: 'on',
+              fontSize: 12,
+              renderLineHighlight: 'none',
+              padding: { top: 12, bottom: 12 },
+              automaticLayout: true,
+            }}
+          />
+        </div>
+      </Expandable>
+    </div>
   )
 }
 
@@ -407,9 +344,11 @@ const runtimeLabels: Record<string, ParseKeys> = {
 function FormFieldInput({
   field,
   control,
+  defaultValue,
   error,
 }: {
   field: FormField_Serialize
+  defaultValue: string
   control: ReturnType<typeof useForm<Record<string, string>>>['control']
   error: { message?: string } | undefined
 }) {
@@ -418,20 +357,26 @@ function FormFieldInput({
     field.rule === 'runtime'
       ? t(runtimeLabels[field.envKey] ?? 'ui.appstore.runtimeVersion')
       : pickFieldLabel(field, i18n.language)
-  const isPassword = field.type === 'password'
-  const fieldType = isPassword ? 'password' : 'text'
-  const placeholder =
-    field.envKey === 'CONTAINER_NAME' ? t('ui.appstore.containerNamePlaceholder') : field.default || ''
-
-  if (field.type === 'select' || field.values?.length > 0) {
-    return (
-      <FormFieldRow label={label} required={field.required} invalid={!!error} className="gap-1.5">
-        <Controller
-          control={control}
-          name={field.envKey}
-          rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
-          render={({ field: formField }) => (
+  const select = field.type === 'select' || field.values?.length > 0
+  const wide = label.length > 30 || ['CODE_DIR', 'EXEC_SCRIPT', 'CUSTOM_SCRIPT'].includes(field.envKey)
+  const id = `template-field-${field.envKey}`
+  return (
+    <FormFieldRow
+      label={label}
+      htmlFor={id}
+      required={field.required}
+      invalid={!!error}
+      className={cn('min-w-0 gap-1.5 last:odd:col-span-2', wide && 'col-span-2')}
+    >
+      <Controller
+        control={control}
+        name={field.envKey}
+        defaultValue={defaultValue}
+        rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
+        render={({ field: formField }) =>
+          select ? (
             <FilterSelect
+              id={id}
               size="default"
               className="w-full min-w-0"
               label={label}
@@ -442,21 +387,18 @@ function FormFieldInput({
                 ...field.values.filter((v) => v.value !== ''),
               ]}
             />
-          )}
-        />
-      </FormFieldRow>
-    )
-  }
-
-  return (
-    <FormFieldRow label={label} required={field.required} invalid={!!error} className="gap-1.5">
-      <Controller
-        control={control}
-        name={field.envKey}
-        rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
-        render={({ field: formField }) => (
-          <Input type={fieldType} {...formField} aria-label={label} placeholder={placeholder} />
-        )}
+          ) : (
+            <Input
+              id={id}
+              type={field.type === 'password' ? 'password' : 'text'}
+              {...formField}
+              aria-invalid={!!error}
+              placeholder={
+                field.envKey === 'CONTAINER_NAME' ? t('ui.appstore.containerNamePlaceholder') : field.default || ''
+              }
+            />
+          )
+        }
       />
     </FormFieldRow>
   )

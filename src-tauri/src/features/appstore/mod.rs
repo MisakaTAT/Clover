@@ -12,7 +12,6 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::events::{AppstoreSyncProgress, InstallStepEvent};
 use crate::features::appstore::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings, InstallApp};
-use crate::utils::output::TextOutputBuffer;
 use crate::{
     db,
     features::stacks,
@@ -21,7 +20,6 @@ use crate::{
 };
 use catalog::AppstoreRepo;
 
-const INSTALL_OUTPUT_CHUNK_BYTES: usize = 4 * 1024;
 const DATA_UPLOAD_PROGRESS_BYTES: u64 = 4 * 1024 * 1024;
 
 pub async fn sync_appstore(ctx: &AppState) -> AppResult<PathBuf> {
@@ -117,18 +115,6 @@ fn emit_output(ctx: &AppState, step: &str, chunk: &str) {
         params: BTreeMap::new(),
         output_chunk: Some(chunk.to_string()),
     });
-}
-
-fn emit_buffered_output(ctx: &AppState, step: &str, buffer: &mut TextOutputBuffer, chunk: &str) {
-    for flushed in buffer.push(chunk) {
-        emit_output(ctx, step, &flushed);
-    }
-}
-
-fn flush_buffered_output(ctx: &AppState, step: &str, buffer: &mut TextOutputBuffer) {
-    for flushed in buffer.finish() {
-        emit_output(ctx, step, &flushed);
-    }
 }
 
 fn default_name(app_key: &str) -> String {
@@ -276,16 +262,14 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     }
 
     emit_step(ctx, "start", "running", "install.start_running");
-    let mut buffer = TextOutputBuffer::new(INSTALL_OUTPUT_CHUNK_BYTES, None, "");
     let result = stacks::compose::run(
         ctx,
         &env,
         &row,
         stacks::compose::Action::Up,
-        Some(&mut |chunk| emit_buffered_output(ctx, "start", &mut buffer, chunk)),
+        Some(&mut |chunk| emit_output(ctx, "start", chunk)),
     )
     .await;
-    flush_buffered_output(ctx, "start", &mut buffer);
     result
         .inspect_err(|_| emit_step(ctx, "start", "error", "install.start_failed"))
         .map_err(|error| error.param("stack_id", &row.id))?;

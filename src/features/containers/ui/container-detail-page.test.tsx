@@ -199,7 +199,10 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     await act(async () => {
       resolveStats(points)
       await pending
-      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(waiting.getAttribute('aria-busy')).toBe('false')
     })
     expect(node.textContent).toContain('128 MiB')
     expect(node.textContent).toContain('1.2 KB/s')

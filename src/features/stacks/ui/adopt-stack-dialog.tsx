@@ -1,99 +1,203 @@
-import { LoadingState } from '@/shared/components/loading-state'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { ScanSearch } from 'lucide-react'
+import { Check, Info, Layers3, RefreshCw, ScanSearch } from 'lucide-react'
+import { EmptyState, LoadingState, SearchInput, StatusLabel } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
+import { Spinner } from '@/shared/ui/spinner'
 import { environmentPath } from '@/shared/lib/app-router'
 import { getErrorMessage } from '@/shared/lib/errors'
+import { cn } from '@/shared/lib/utils'
 import { useAdoptStack, useDiscoverExternalStacks } from '@/features/stacks/api/use-stacks'
 import { StackPaths } from '@/features/stacks/ui/stack-editors'
 import type { DiscoveredExternalStack } from '@/types/app-bindings'
+
+type Paths = { directory: string; file: string }
 
 export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: () => void }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const projects = useDiscoverExternalStacks(envId)
   const adopt = useAdoptStack(envId)
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<string>()
+  const [drafts, setDrafts] = useState(() => new Map<string, Partial<Paths>>())
+  const candidates = projects.data ?? []
+  const multiple = candidates.length > 1
+  const query = multiple ? search.trim().toLowerCase() : ''
+  const visible = query
+    ? candidates.filter((p) =>
+        [p.project_name, p.working_dir, p.compose_file, ...p.services].some((value) =>
+          value?.toLowerCase().includes(query)
+        )
+      )
+    : candidates
+  const activeIndex = Math.max(
+    0,
+    visible.findIndex((p) => p.project_name === selected)
+  )
+  const project = visible[activeIndex]
+  const activeRow = useRef<HTMLButtonElement>(null)
+  const draft = project && drafts.get(project.project_name)
+  const directory = draft?.directory ?? project?.working_dir ?? ''
+  const file = draft?.file ?? project?.compose_file ?? ''
+  const busy = adopt.isPending
+
+  useLayoutEffect(() => {
+    activeRow.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeIndex, project?.project_name])
+
+  function changeSearch(value: string) {
+    if (project) setSelected(project.project_name)
+    setSearch(value)
+  }
+
+  function update(patch: Partial<Paths>) {
+    setDrafts((prev) => new Map(prev).set(project.project_name, { ...prev.get(project.project_name), ...patch }))
+  }
+
+  function submit() {
+    if (!project || !directory.trim() || busy) return
+    adopt.mutate(
+      { project_name: project.project_name, working_dir: directory.trim(), compose_file: file.trim() || null },
+      { onSuccess: ({ summary }) => navigate(environmentPath(envId, 'stacks', summary.id)) }
+    )
+  }
+
   return (
     <StandardDialog
       open
       onOpenChange={onClose}
       title={t('ui.stacks.discover')}
       icon={ScanSearch}
-      widthClassName="w-[min(680px,95vw)] min-w-0"
-      disableClose={adopt.isPending}
+      widthClassName={multiple ? 'w-[min(960px,95vw)] min-w-0' : 'w-[min(680px,95vw)] min-w-0'}
+      disableClose={busy}
+      headerActions={
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('ui.common.refresh')}
+          title={t('ui.common.refresh')}
+          disabled={busy || projects.isFetching}
+          onClick={() => void projects.refetch()}
+        >
+          <RefreshCw className={projects.isFetching ? 'animate-spin' : undefined} />
+        </Button>
+      }
+      footer={
+        candidates.length > 0 &&
+        !projects.error && (
+          <div className="flex items-center justify-between gap-4">
+            <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+              <Info className="mt-0.5 size-4 shrink-0" />
+              {t('ui.stacks.adoptHint')}
+            </p>
+            <Button disabled={!project || !directory.trim() || busy} onClick={submit} className="min-w-20">
+              {busy && <Spinner />}
+              {t('ui.stacks.adopt')}
+            </Button>
+          </div>
+        )
+      }
     >
-      <div className="space-y-3 text-sm">
-        <p className="text-muted-foreground">{t('ui.stacks.adoptHint')}</p>
-        {projects.isPending ? (
-          <LoadingState className="min-h-32" />
-        ) : projects.error ? (
-          <p role="alert">
-            {getErrorMessage(projects.error)}{' '}
-            <Button onClick={() => void projects.refetch()}>{t('ui.common.retry')}</Button>
-          </p>
-        ) : !projects.data?.length ? (
-          t('ui.stacks.noExternal')
-        ) : (
-          projects.data.map((project) => (
-            <Project
-              key={project.project_name}
-              project={project}
-              busy={adopt.isPending}
-              onAdopt={(directory, file) => {
-                adopt.mutate(
-                  { project_name: project.project_name, working_dir: directory, compose_file: file || null },
-                  {
-                    onSuccess: ({ summary }) => navigate(environmentPath(envId, 'stacks', summary.id)),
-                  }
-                )
-              }}
-            />
-          ))
-        )}
-      </div>
+      {projects.isPending ? (
+        <LoadingState className="min-h-40" />
+      ) : projects.error ? (
+        <div role="alert" className="flex min-h-40 flex-col items-center justify-center gap-3 text-sm wrap-anywhere">
+          {getErrorMessage(projects.error)}
+          <Button variant="outline" disabled={projects.isFetching} onClick={() => void projects.refetch()}>
+            {t('ui.common.retry')}
+          </Button>
+        </div>
+      ) : !candidates.length ? (
+        <EmptyState compact illustration="stacks" title={t('ui.stacks.noExternal')} />
+      ) : (
+        <fieldset disabled={busy} className={cn('min-w-0 text-sm', multiple && 'grid gap-5 sm:grid-cols-[34%_1fr]')}>
+          {multiple && (
+            <div className="flex min-w-0 flex-col gap-2 border-b pb-3 sm:border-r sm:border-b-0 sm:pr-5 sm:pb-0">
+              <SearchInput
+                inputClassName="text-sm"
+                value={search}
+                onChange={changeSearch}
+                placeholder={t('ui.stacks.searchExternal')}
+              />
+              <div className="h-32 space-y-1 overflow-y-auto sm:h-[clamp(16rem,80vh-11rem,24rem)]">
+                {visible.map(({ project_name, working_dir }, index) => {
+                  const active = index === activeIndex
+                  return (
+                    <button
+                      key={project_name}
+                      ref={active ? activeRow : undefined}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelected(project_name)}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                    >
+                      <span className="grid min-w-0 flex-1 gap-1">
+                        <span className="truncate font-medium" title={project_name}>
+                          {project_name}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground" title={working_dir ?? undefined}>
+                          {working_dir || t('ui.stacks.missingDirectory')}
+                        </span>
+                      </span>
+                      {active && <Check className="size-4 shrink-0" />}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          {project ? (
+            <div className="min-w-0 space-y-5" key={project.project_name}>
+              <ProjectHeading project={project} />
+              <StackPaths
+                adopting
+                directory={directory}
+                file={file}
+                setDirectory={(directory) => update({ directory })}
+                setFile={(file) => update({ file })}
+              />
+              {project.services.length > 0 && (
+                <div className="space-y-2">
+                  <h4>{t('ui.stacks.servicesCount', { count: project.services.length })}</h4>
+                  <ul className="flex max-h-21 flex-wrap gap-1.5 overflow-y-auto sm:max-h-[clamp(5.25rem,80vh-27rem,10.875rem)]">
+                    {project.services.map((service) => (
+                      <li
+                        key={service}
+                        className="rounded-md bg-muted px-2 py-1 font-mono text-xs wrap-anywhere dark:bg-white/10"
+                      >
+                        {service}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="self-center">
+              <EmptyState compact illustration="search" title={t('ui.common.noMatch')} />
+            </div>
+          )}
+        </fieldset>
+      )}
     </StandardDialog>
   )
 }
 
-function Project({
-  project,
-  busy,
-  onAdopt,
-}: {
-  project: DiscoveredExternalStack
-  busy: boolean
-  onAdopt: (directory: string, file: string) => void
-}) {
+function ProjectHeading({ project }: { project: DiscoveredExternalStack }) {
   const { t } = useTranslation()
-  const [directory, setDirectory] = useState(project.working_dir ?? '')
-  const [file, setFile] = useState(project.compose_file ?? '')
+  const { running_containers: running, total_containers: total } = project
   return (
-    <fieldset disabled={busy} className="space-y-3 rounded-lg border p-3">
-      <div className="flex items-center gap-3">
-        <h3 className="truncate font-semibold">{project.project_name}</h3>
-        <span className="text-xs text-muted-foreground">
-          {project.total_containers
-            ? t('ui.containers.runningStats', { running: project.running_containers, total: project.total_containers })
-            : t('ui.stacks.configOnly')}
-        </span>
-        <Button
-          size="sm"
-          className="ml-auto"
-          disabled={busy || !directory.trim()}
-          onClick={() => onAdopt(directory.trim(), file.trim())}
-        >
-          {t('ui.stacks.adopt')}
-        </Button>
-      </div>
-      {project.services.length > 0 && (
-        <p className="text-xs break-all text-muted-foreground">
-          {t('ui.stacks.servicesCount', { count: project.services.length })} {project.services.join(', ')}
-        </p>
-      )}
-      <StackPaths adopting {...{ directory, file, setDirectory, setFile }} />
-    </fieldset>
+    <div className="flex min-h-8 items-center gap-2">
+      <Layers3 className="size-4 shrink-0 text-muted-foreground" />
+      <h3 className="min-w-0 flex-1 truncate text-base font-semibold" title={project.project_name}>
+        {project.project_name}
+      </h3>
+      <StatusLabel tone={!running ? 'muted' : running === total ? 'success' : 'warning'}>
+        {total ? t('ui.containers.runningStats', { running, total }) : t('ui.stacks.configOnly')}
+      </StatusLabel>
+    </div>
   )
 }

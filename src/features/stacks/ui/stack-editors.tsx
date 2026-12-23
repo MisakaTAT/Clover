@@ -42,13 +42,13 @@ export function StackPaths({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="grid grid-cols-[3fr_2fr] gap-3 text-sm">
+    <div className={cn('grid text-sm', adopting ? 'gap-5' : 'grid-cols-[3fr_2fr] gap-3')}>
       <label className="grid gap-1.5">
         {t('ui.stacks.directory')}
         <Input
           value={directory}
           required={adopting}
-          placeholder={adopting ? '' : t('ui.common.default')}
+          placeholder={adopting ? t('ui.stacks.missingDirectory') : t('ui.common.default')}
           onChange={(e) => setDirectory(e.target.value)}
         />
       </label>

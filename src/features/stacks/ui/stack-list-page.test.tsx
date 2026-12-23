@@ -168,7 +168,7 @@ it('renders managed stacks, lets the operator correct a discovered path and open
   await click(i18n.t('ui.stacks.discover'))
   const dialog = document.querySelector('[role=dialog]')!
   expect(dialog.textContent).toContain('legacy')
-  expect(dialog.textContent).toContain('cache, db')
+  expect(Array.from(dialog.querySelectorAll('li'), (item) => item.textContent)).toEqual(['cache', 'db'])
   const directory = dialog.querySelector('input')!
   expect(directory.value).toBe('/srv/legacy')
   input(directory, '/srv/fixed')
@@ -180,6 +180,39 @@ it('renders managed stacks, lets the operator correct a discovered path and open
     compose_file: 'custom.yml',
   })
   expect(location.pathname).toBe('/env/dev/stacks/s2')
+})
+
+it('keeps adoption drafts separate when switching projects and only submits the visible selection', async () => {
+  const second = { ...external, project_name: 'metrics', working_dir: null, compose_file: null, services: ['grafana'] }
+  client.setQueryData(qk.externalStacks(env.id), [external, second])
+  const adopt = vi.spyOn(commands, 'adoptStack').mockResolvedValue(detail)
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.stacks.discover'))
+  const dialog = document.querySelector('[role=dialog]')!
+  const search = dialog.querySelector('input')!
+  const directory = () => dialog.querySelector<HTMLInputElement>('input[required]')!
+  const submit = button(i18n.t('ui.stacks.adopt'))
+  input(directory(), '/srv/fixed')
+  await click('metrics')
+  expect(directory().value).toBe('')
+  expect(submit.disabled).toBe(true)
+  input(directory(), ' /srv/monitoring ')
+  await click('legacy')
+  expect(directory().value).toBe('/srv/fixed')
+  input(search, 'not-found')
+  expect(dialog.textContent).toContain(i18n.t('ui.common.noMatch'))
+  expect(submit.disabled).toBe(true)
+  input(search, 'GRAFANA')
+  expect(dialog.querySelector('h3')?.textContent).toBe('metrics')
+  input(search, '')
+  expect(directory().value).toBe(' /srv/monitoring ')
+  await click(i18n.t('ui.stacks.adopt'))
+  await settle()
+  expect(adopt).toHaveBeenCalledWith(env.id, {
+    project_name: 'metrics',
+    working_dir: '/srv/monitoring',
+    compose_file: null,
+  })
 })
 
 it('separates port numbers and opens additional published ports without navigating to the stack', async () => {

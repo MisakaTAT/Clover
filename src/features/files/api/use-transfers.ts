@@ -1,4 +1,5 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
+import i18n from '@/app/i18n'
 import { qk } from '@/shared/api/query-keys'
 import { useTranslation } from 'react-i18next'
 import { commands } from '@/types/app-bindings'
@@ -8,16 +9,54 @@ import { pickDownloadPath, pickFile } from '@/shared/lib/file-dialogs'
 import { useMemo, useState } from 'react'
 
 export type Transfer = 'backup' | 'restore'
+export type ActiveTransfer = Transfer | 'upload' | 'download'
 type Request = { name: string; kind: Transfer; archive?: string }
-const transferKey = (envId: string) => [...qk.volumes(envId), 'transfer'] as const
+const transferKey = (envId: string, volume = true) =>
+  [...(volume ? qk.volumes(envId) : qk.containers(envId)), 'transfer'] as const
 
 // Pending mutations outlive virtual rows, the file browser and the entire volume page.
-export function useVolumeTransfers(envId: string) {
+export function useTransfers(envId: string, volume = true) {
   const pending = useMutationState({
-    filters: { mutationKey: transferKey(envId), status: 'pending' },
-    select: (m) => m.state.variables as Request,
+    filters: { mutationKey: transferKey(envId, volume), status: 'pending' },
+    select: (m) => {
+      const { name, kind } = m.state.variables as { name: string; kind: ActiveTransfer }
+      return { name, kind }
+    },
   })
   return useMemo(() => new Map(pending.map(({ name, kind }) => [name, kind])), [pending])
+}
+
+export function useFileTransfer(envId: string, volume: boolean) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: transferKey(envId, volume),
+    gcTime: 0,
+    mutationFn: async ({
+      name,
+      kind,
+      path,
+      local,
+    }: {
+      name: string
+      kind: 'upload' | 'download'
+      path: string
+      local: string
+    }) => {
+      if (kind === 'download') {
+        const result = await (volume ? commands.downloadVolumeFile : commands.downloadContainerFile)(
+          envId,
+          name,
+          path,
+          local
+        )
+        toast.success(i18n.t('ui.files.downloaded', { name: result.file_name }))
+      } else {
+        await (volume ? commands.uploadVolumeFile : commands.uploadContainerFile)(envId, name, path, local)
+        toast.success(i18n.t('ui.files.uploaded'))
+        await client.invalidateQueries({ queryKey: qk.files(envId, volume ? 'volume' : 'container', name, path) })
+      }
+    },
+  })
 }
 
 export function useVolumeTransferActions(envId: string, onRestored?: () => void) {

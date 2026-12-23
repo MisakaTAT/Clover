@@ -6,17 +6,17 @@ import { ArchiveRestore, FileArchive, LoaderCircle } from 'lucide-react'
 import { ConfirmDialog } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 
-import { useVolumeTransferActions, type Transfer } from '@/features/files/api/use-volume-transfers'
+import { useVolumeTransferActions, type ActiveTransfer, type Transfer } from '@/features/files/api/use-transfers'
 
 interface TransferScopeProps {
   envId: string
-  busy: Map<string, Transfer>
+  busy: Map<string, ActiveTransfer>
   children: ReactNode
   onRestored?: () => void
 }
 
 const Transfers = createContext<{
-  busy: Map<string, Transfer>
+  busy: Map<string, ActiveTransfer>
   run: (name: string, kind: Transfer, path?: string) => void
 } | null>(null)
 

@@ -5,7 +5,7 @@ import { commands, type CleanupResult } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import { getErrorMessage } from '@/shared/lib/errors'
-import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
+import { useTransfers } from '@/features/files/api/use-transfers'
 import { useVolumeCleanup } from '@/features/volumes/api/use-volumes'
 import { useImageMutations } from '@/features/images/api/use-images'
 import { diskCategories, sameCandidates, type DiskCategory } from '@/features/engine/model/disk-cleanup'
@@ -25,7 +25,7 @@ export function useDiskCleanup(envId: string) {
   const mutationKey = qk.diskCleanup(envId)
   const busy = useIsMutating({ mutationKey }) > 0
   const volumes = useVolumeCleanup(envId)
-  const transfers = useVolumeTransfers(envId)
+  const transfers = useTransfers(envId)
   const images = useImageMutations(envId)
   const [steps, setSteps] = useState<CleanupStep[]>([])
   const details = useQuery({

@@ -12,7 +12,7 @@ import { FolderOpen, Plus, Eraser, ScanSearch, Trash2 } from 'lucide-react'
 import type { Volume } from '@/types/app-bindings'
 import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { FileBrowser } from '@/features/files/ui/file-browser'
-import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
+import { useTransfers } from '@/features/files/api/use-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import VolumeCreateDialog from '@/features/volumes/ui/volume-create-dialog'
@@ -54,7 +54,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
 
   const [search, setSearch] = usePageSearch()
   const { ref, offset } = useListPosition(!isPending)
-  const transfers = useVolumeTransfers(envId)
+  const transfers = useTransfers(envId)
   const { pruning, removing } = useVolumeCleanup(envId)
   const canPrune = !transfers.size && !pruning && !removing.length
   const source = detailSource(envId, usePageParams(), 'resource')

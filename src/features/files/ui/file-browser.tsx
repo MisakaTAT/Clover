@@ -39,7 +39,7 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/shared/ui/dialog'
 import { breadcrumbs, fileLanguage, validName, visibleEntries } from '@/features/files/lib/files'
-import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
+import { useTransfers, useFileTransfer } from '@/features/files/api/use-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 
 type Props = {
@@ -154,12 +154,13 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   const light = useIsLightMode()
   const [dir, setDir] = useState('/')
   const [input, setInput] = useState<string | null>(null)
-  const [transferring, setTransferring] = useState(false)
   const [filter, setFilter] = useState('')
   const [expanded, setExpanded] = useState(false)
   const [working, setWorking] = useState(false)
-  const transfers = useVolumeTransfers(envId)
-  const busy = working || (volume && transfers.has(target))
+  const transfers = useTransfers(envId, volume)
+  const transfer = useFileTransfer(envId, volume)
+  const transferring = transfers.get(target) === 'upload' || transfers.get(target) === 'download'
+  const busy = working || transfers.has(target)
   const [folder, setFolder] = useState<string | null>(null)
   const [remove, setRemove] = useState<FileEntry | null>(null)
   const [open, setOpen] = useState<OpenFile | null>(null)
@@ -200,7 +201,6 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
     } catch (e) {
       toastAppError(e)
     } finally {
-      setTransferring(false)
       setWorking(false)
     }
   }
@@ -232,25 +232,15 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
     void run(async () => {
       const dest = await pickDownloadPath(entry.name + (entry.kind === 'directory' ? '.tar' : ''))
       if (!dest) return
-      setTransferring(true)
-      const result = await (volume ? commands.downloadVolumeFile : commands.downloadContainerFile)(
-        envId,
-        target,
-        entry.path,
-        dest
-      )
-      toast.success(t('ui.files.downloaded', { name: result.file_name }))
+      await transfer.mutateAsync({ name: target, kind: 'download', path: entry.path, local: dest })
     })
   }
   function upload() {
     void run(async () => {
       const source = await pickFile()
       if (!source) return
-      setTransferring(true)
-      await (volume ? commands.uploadVolumeFile : commands.uploadContainerFile)(envId, target, dir, source)
+      await transfer.mutateAsync({ name: target, kind: 'upload', path: dir, local: source })
       change(null)
-      toast.success(t('ui.files.uploaded'))
-      void list.refetch()
     })
   }
   function mkdir() {

@@ -207,9 +207,7 @@ fn parse_duration_nanos(value: &str) -> Option<i64> {
         rest = &rest[split..];
         let unit_len = if rest.starts_with("µs") {
             "µs".len()
-        } else if rest.starts_with("ns") || rest.starts_with("us") {
-            2
-        } else if rest.starts_with("ms") {
+        } else if rest.starts_with("ns") || rest.starts_with("us") || rest.starts_with("ms") {
             2
         } else if rest.starts_with('s') || rest.starts_with('m') || rest.starts_with('h') {
             1

@@ -5,25 +5,26 @@ import type { Environment } from '@/features/environments/model/environment-sche
 import { toastAppError } from '@/shared/lib/errors'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 
-function StackPort({ port, environment }: { port: string; environment: Environment }) {
+function StackPort({ port, environment }: { port: string; environment?: Environment }) {
   const match = /^(.+):(\d+)->(\d+)\/(\w+)$/.exec(port)
   if (!match) return <span>{port}</span>
 
   const [, ip, published, target, protocol] = match
   const tcp = protocol.toLowerCase() === 'tcp'
-  const { connection } = environment
+  const detailed = !environment
   const mapping = (
     <>
-      {ip !== '0.0.0.0' && <span className="wrap-anywhere">{ip}:</span>}
+      {(detailed || ip !== '0.0.0.0') && <span className="wrap-anywhere">{ip}:</span>}
       <span className="inline-flex items-center gap-1 whitespace-nowrap">
         <span className="text-foreground">{published}</span>
         <ArrowRight className="size-3 shrink-0" />
-        <span>{tcp ? target : `${target}/${protocol}`}</span>
+        <span>{!detailed && tcp ? target : `${target}/${protocol}`}</span>
       </span>
     </>
   )
   const layout = 'inline-flex max-w-full flex-wrap items-center text-left'
-  if (!tcp || (connection.kind === 'ssh' && ['127.0.0.1', '[::1]'].includes(ip))) {
+  const connection = environment?.connection
+  if (!connection || !tcp || (connection.kind === 'ssh' && ['127.0.0.1', '[::1]'].includes(ip))) {
     return (
       <span className={layout} title={port}>
         {mapping}
@@ -43,6 +44,16 @@ function StackPort({ port, environment }: { port: string; environment: Environme
     >
       {mapping}
     </button>
+  )
+}
+
+export function StackServicePorts({ ports }: { ports: string }) {
+  return (
+    <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground">
+      {ports.split(', ').map((port) => (
+        <StackPort key={port} port={port} />
+      ))}
+    </div>
   )
 }
 

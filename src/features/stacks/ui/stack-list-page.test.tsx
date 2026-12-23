@@ -660,11 +660,12 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
 
 it('groups renamed replicas by Compose label and links to their logs with a return path', async () => {
   editStack()
+  const ports = ['0.0.0.0:5700->5700/tcp', '[::]:5700->5700/tcp', '0.0.0.0:5780->5780/tcp', '[::]:5780->5780/tcp']
   const common = {
     stack: stack.name,
     image: 'web:1',
     ip: '',
-    ports: '',
+    ports: ports.join(', '),
     volumes: [],
     status: '',
     created_at: '',
@@ -695,6 +696,11 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
   expect(button('postgres').closest('section')?.querySelector('header span')).toBeNull()
   expect(document.querySelector('h3[title="scheduler"] + span')?.textContent).toBe(i18n.t('ui.stacks.empty'))
   expect(group.contains(button('green'))).toBe(true)
+  for (const port of ports) {
+    const mapping = group.querySelector('[title="' + port + '"]')!
+    expect(mapping.querySelector('span + svg + span')?.textContent).toBe(port.split('->')[1])
+    expect(mapping.textContent).not.toContain('->')
+  }
   const search = document.querySelector<HTMLInputElement>(
     'input[placeholder="' + i18n.t('ui.stacks.searchServices') + '"]'
   )!

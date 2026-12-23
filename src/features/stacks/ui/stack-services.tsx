@@ -6,6 +6,7 @@ import { FileText, Play, RotateCw, Square } from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
 import { canStopContainer } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
+import { StackServicePorts } from '@/features/stacks/ui/stack-ports'
 import { qk } from '@/shared/api/query-keys'
 import { environmentPath } from '@/shared/lib/app-router'
 import { usePageParams } from '@/shared/hooks/use-page-params'
@@ -118,7 +119,7 @@ export function StackServices({
                     onClick={() => mutate('restart')}
                   />
                 </ButtonGroup>
-                {c.ports && <code className="basis-full text-xs break-all text-muted-foreground">{c.ports}</code>}
+                {c.ports && <StackServicePorts ports={c.ports} />}
               </div>
             )
           })}

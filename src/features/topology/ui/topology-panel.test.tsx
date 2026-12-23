@@ -54,6 +54,14 @@ it('zooms, highlights paths and opens each resource by its own ID', async () => 
     expect(node.textContent).toContain('100%')
     expect(viewport.scrollTop).toBe(0)
     expect(Number(svg.getAttribute('width'))).toBe(Number(svg.getAttribute('viewBox')!.split(' ')[2]))
+    act(() => {
+      links[1].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      links[1].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+      links[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+    })
+    expect(location.pathname).toBe('/env/dev/' + kinds[1] + 's/' + kinds[1] + '-id')
+    expect(new URLSearchParams(location.search).get('from')).toContain('node=' + kinds[1])
+    expect(node.querySelector('aside')).toBeNull()
     links.forEach((link, i) => {
       act(() => {
         link.dispatchEvent(new MouseEvent('click', { bubbles: true }))

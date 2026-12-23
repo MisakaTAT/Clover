@@ -12,14 +12,18 @@ function containerStatusColor(status: string) {
   return 'var(--muted-foreground)'
 }
 
-interface NodeProps {
+interface NodeActions {
+  onSelect: (id: string, pointer?: boolean) => void
+  onOpen: (node: TopologyNode) => void
+}
+
+interface NodeProps extends NodeActions {
   node: TopologyNode
   position: { x: number; y: number }
   addresses?: string[]
   active: boolean
   selected: boolean
   match: boolean
-  onSelect: (id: string) => void
   onHover: (id: string) => void
 }
 
@@ -31,6 +35,7 @@ const GraphNode = memo(function GraphNode({
   selected,
   match,
   onSelect,
+  onOpen,
   onHover,
 }: NodeProps) {
   const { t } = useTranslation()
@@ -50,7 +55,8 @@ const GraphNode = memo(function GraphNode({
       onMouseLeave={() => onHover('')}
       onFocus={() => onHover(node.id)}
       onBlur={() => onHover('')}
-      onClick={() => onSelect(node.id)}
+      onClick={(event) => onSelect(node.id, event.detail > 0)}
+      onDoubleClick={() => onOpen(node)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
@@ -83,15 +89,21 @@ const GraphNode = memo(function GraphNode({
   )
 })
 
-interface Props {
+interface Props extends NodeActions {
   layout: TopologyLayout
   edges: TopologyEdge[]
   selected: string
   match: string
-  onSelect: (id: string) => void
 }
 
-export const TopologyGraphView = memo(function TopologyGraphView({ layout, edges, selected, match, onSelect }: Props) {
+export const TopologyGraphView = memo(function TopologyGraphView({
+  layout,
+  edges,
+  selected,
+  match,
+  onSelect,
+  onOpen,
+}: Props) {
   const { t } = useTranslation()
   const [hover, setHover] = useState('')
   const anchor = selected || (layout.positions.has(hover) ? hover : '')
@@ -203,6 +215,7 @@ export const TopologyGraphView = memo(function TopologyGraphView({ layout, edges
           selected={selected === n.id}
           match={n.id === match}
           onSelect={onSelect}
+          onOpen={onOpen}
           onHover={setHover}
         />
       ))}

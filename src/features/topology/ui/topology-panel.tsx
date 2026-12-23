@@ -6,7 +6,7 @@ import { useLocation } from 'wouter'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Scan, ZoomIn, ZoomOut } from 'lucide-react'
 import { qk } from '@/shared/api/query-keys'
-import { commands, type TopologyGraph } from '@/types/app-bindings'
+import { commands, type TopologyGraph, type TopologyNode } from '@/types/app-bindings'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { SearchInput } from '@/shared/components/search-input'
@@ -89,7 +89,18 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     fit,
   } = useGraphZoom(layout.width, layout.height, initialZoom)
   const { x, y } = layout.positions.get(selectedId || match) ?? {}
-  const select = useCallback((id: string) => {
+  const pendingSelection = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => () => window.clearTimeout(pendingSelection.current), [envId])
+  const select = useCallback((id: string, pointer = false) => {
+    window.clearTimeout(pendingSelection.current)
+    // Opening the side panel moves the node out from under the second click.
+    if (pointer) {
+      pendingSelection.current = window.setTimeout(() => {
+        setRestore(false)
+        setSelection(id)
+      }, 240)
+      return
+    }
     setRestore(false)
     setSelection(id)
     if (!id) setFocused(false)
@@ -103,24 +114,33 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     select('')
     setMatchId(results[(index + delta + results.length) % results.length].id)
   }
-  function open() {
-    if (!node) return
-    const state = new URLSearchParams({
-      node: node.id,
-      zoom: String(zoom),
-      x: String(viewport.current?.scrollLeft ?? 0),
-      y: String(viewport.current?.scrollTop ?? 0),
-    })
-    if (search) state.set('q', search)
-    if (match) state.set('match', match)
-    if (selectedStack) state.set('stack', selectedStack)
-    if (focused) state.set('focus', '1')
-    if (!volumes) state.set('volumes', '0')
-    if (!isolated) state.set('isolated', '0')
-    navigate(
-      linkedDetailPath(envId, resources[node.kind][0], node.resource_id, environmentPath(envId, 'topology'), state)
-    )
-  }
+  const open = useCallback(
+    (target: TopologyNode) => {
+      window.clearTimeout(pendingSelection.current)
+      const state = new URLSearchParams({
+        node: target.id,
+        zoom: String(zoom),
+        x: String(viewport.current?.scrollLeft ?? 0),
+        y: String(viewport.current?.scrollTop ?? 0),
+      })
+      if (search) state.set('q', search)
+      if (match) state.set('match', match)
+      if (selectedStack) state.set('stack', selectedStack)
+      if (focused) state.set('focus', '1')
+      if (!volumes) state.set('volumes', '0')
+      if (!isolated) state.set('isolated', '0')
+      navigate(
+        linkedDetailPath(
+          envId,
+          resources[target.kind][0],
+          target.resource_id,
+          environmentPath(envId, 'topology'),
+          state
+        )
+      )
+    },
+    [envId, focused, isolated, match, navigate, search, selectedStack, viewport, volumes, zoom]
+  )
   useLayoutEffect(() => {
     const el = viewport.current
     if (!el || !layout.width) return
@@ -324,6 +344,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
                       selected={selectedId}
                       match={match}
                       onSelect={select}
+                      onOpen={open}
                     />
                   </svg>
                 )}
@@ -356,7 +377,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
                 }}
                 onSelect={select}
                 onClose={() => select('')}
-                onOpen={open}
+                onOpen={() => open(node)}
               />
             )}
           </div>

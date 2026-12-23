@@ -10,7 +10,6 @@ pub mod activity;
 pub mod environments;
 pub mod known_hosts;
 pub mod kv;
-pub mod metrics;
 pub mod port_forwards;
 pub mod registries;
 pub mod stacks;

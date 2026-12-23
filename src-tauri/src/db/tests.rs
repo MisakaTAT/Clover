@@ -53,12 +53,7 @@ async fn schema_is_persistent_and_connection_options_apply_across_pool() -> AppR
             .await?;
     assert_eq!(
         indexes,
-        [
-            "idx_activity_env_time",
-            "idx_activity_time",
-            "idx_metrics_lookup",
-            "idx_vuln_scans_env_image"
-        ]
+        ["idx_activity_env_time", "idx_activity_time", "idx_vuln_scans_env_image"]
     );
     kv::set(&db, "test", &json!(false)).await?;
     db.close().await;
@@ -86,8 +81,8 @@ async fn environment_crud_preserves_order_and_rejects_duplicates() -> AppResult<
     item.name = "renamed".into();
     assert!(environments::update(&db, &item).await?);
     assert_eq!(environments::list(&db).await?, [other, item]);
-    assert!(environments::delete(&mut *db.acquire().await?, "a").await?);
-    assert!(!environments::delete(&mut *db.acquire().await?, "a").await?);
+    assert!(environments::delete(&db, "a").await?);
+    assert!(!environments::delete(&db, "a").await?);
     assert!(environments::get(&db, "a").await?.is_none());
     Ok(())
 }
@@ -140,7 +135,7 @@ async fn stack_and_forward_crud_respect_uniqueness_and_parent_lifetime() -> AppR
     assert_eq!(port_forwards::list(&db, "e").await?, [rule.clone()]);
     assert!(port_forwards::delete(&db, "r").await?);
     port_forwards::insert(&db, &rule).await?;
-    environments::delete(&mut *db.acquire().await?, "e").await?;
+    environments::delete(&db, "e").await?;
     assert!(port_forwards::get(&db, "r").await?.is_none());
     assert!(stacks::get(&db, "s").await?.is_none());
     Ok(())
@@ -229,45 +224,6 @@ async fn activity_filters_and_limits_newest_first() -> AppResult<()> {
     let entries = activity::list(&db, Some("e"), 2).await?;
     assert_eq!(entries[0].detail.as_deref(), Some("started"));
     assert_eq!(entries[1].detail, None);
-    Ok(())
-}
-
-#[tokio::test]
-async fn metrics_separates_host_and_container_samples() -> AppResult<()> {
-    let dir = tempdir()?;
-    let db = init_pool(dir.path()).await?;
-    let mut row = metrics::MetricSample {
-        id: 0,
-        environment_id: "e".into(),
-        container_id: None,
-        cpu_percent: 0.5,
-        mem_used_bytes: 12,
-        mem_limit_bytes: 34,
-        net_rx_bytes: 56,
-        net_tx_bytes: 78,
-        blk_read_bytes: 90,
-        blk_write_bytes: 123,
-        sampled_at: 1000,
-    };
-    row.id = metrics::insert(&db, &row).await?;
-    let container = metrics::MetricSample {
-        container_id: Some("c".into()),
-        ..row.clone()
-    };
-    let id = metrics::insert(&db, &container).await?;
-    metrics::insert(
-        &db,
-        &metrics::MetricSample {
-            sampled_at: 990,
-            ..container
-        },
-    )
-    .await?;
-    assert_eq!(metrics::list(&db, "e", Some("c"), 1).await?[0].id, id);
-    assert_eq!(metrics::list(&db, "e", None, 10).await?, [row.clone()]);
-    metrics::trim_container(&db, "e", "c", 1).await?;
-    assert_eq!(metrics::list(&db, "e", Some("c"), 10).await?.len(), 1);
-    assert_eq!(metrics::list(&db, "e", None, 10).await?, [row]);
     Ok(())
 }
 

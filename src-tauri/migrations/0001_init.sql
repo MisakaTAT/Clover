@@ -82,22 +82,6 @@ CREATE INDEX idx_activity_env_time ON activity_logs(environment_id, created_at D
 
 CREATE INDEX idx_activity_time ON activity_logs(created_at DESC, id DESC);
 
--- 轻量环形监控采样（支撑 Dashboard & 容器趋势图）
-CREATE TABLE metric_samples (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    environment_id  TEXT NOT NULL,
-    container_id    TEXT,          -- NULL 表示宿主机级采样
-    cpu_percent     REAL NOT NULL,
-    mem_used_bytes  INTEGER NOT NULL,
-    mem_limit_bytes INTEGER NOT NULL,
-    net_rx_bytes    INTEGER NOT NULL DEFAULT 0,
-    net_tx_bytes    INTEGER NOT NULL DEFAULT 0,
-    blk_read_bytes  INTEGER NOT NULL DEFAULT 0,
-    blk_write_bytes INTEGER NOT NULL DEFAULT 0,
-    sampled_at      INTEGER NOT NULL -- Unix seconds
-);
-CREATE INDEX idx_metrics_lookup ON metric_samples(environment_id, container_id, sampled_at DESC);
-
 CREATE TABLE git_repositories (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,

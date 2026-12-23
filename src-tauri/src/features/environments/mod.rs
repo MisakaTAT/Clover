@@ -220,7 +220,7 @@ pub async fn delete_environment(ctx: &AppState, id: &str) -> AppResult<()> {
         let _guard = ctx.runtime.forward_changes.lock().await;
         let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
         let rules = db::port_forwards::list(&mut *tx, id).await?;
-        if !environments::delete(&mut tx, id).await? {
+        if !environments::delete(&mut *tx, id).await? {
             return Err(missing());
         }
         tx.commit().await?;

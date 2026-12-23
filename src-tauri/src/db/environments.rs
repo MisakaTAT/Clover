@@ -89,11 +89,7 @@ pub async fn update(db: impl SqliteExecutor<'_>, row: &EnvironmentRow) -> AppRes
     Ok(result.rows_affected() != 0)
 }
 
-pub async fn delete(db: &mut sqlx::SqliteConnection, id: &str) -> AppResult<bool> {
-    sqlx::query("DELETE FROM metric_samples WHERE environment_id = ?")
-        .bind(id)
-        .execute(&mut *db)
-        .await?;
+pub async fn delete(db: impl SqliteExecutor<'_>, id: &str) -> AppResult<bool> {
     let result = sqlx::query("DELETE FROM environments WHERE id = ?")
         .bind(id)
         .execute(db)

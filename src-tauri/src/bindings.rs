@@ -167,6 +167,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::environments::commands::list_ssh_config_hosts,
         ])
         .events(app_events())
+        .constant("METRIC_WINDOW_SECS", crate::utils::metrics::METRIC_WINDOW_SECS)
         .typ::<EventStreamStatus>()
         .typ::<ImagePullLayerProgress>()
         .typ::<AppError>()

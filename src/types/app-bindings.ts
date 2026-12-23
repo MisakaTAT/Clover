@@ -188,6 +188,9 @@ export const events = {
 	stackOpOutput: makeEvent<StackOpOutput>("stack-op-output"),
 };
 
+/* Constants */
+export const METRIC_WINDOW_SECS = 60 as const;
+
 /* Types */
 export type ActivityLogEntry = {
 	id: number,

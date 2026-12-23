@@ -128,7 +128,7 @@ fn parse_docker_event(raw: EventMessage) -> DockerEvent {
 struct PendingRefresh(BTreeSet<DockerResource>);
 
 impl PendingRefresh {
-    fn record(&mut self, kind: &str, action: &str) {
+    fn record(&mut self, kind: &str, action: &str) -> Option<DockerResource> {
         use DockerResource::*;
         let resource = match kind {
             "container"
@@ -152,9 +152,10 @@ impl PendingRefresh {
             "image" if matches!(action, "delete" | "import" | "load" | "pull" | "push" | "tag" | "untag") => Image,
             "network" if matches!(action, "create" | "destroy" | "connect" | "disconnect" | "remove") => Network,
             "volume" if matches!(action, "create" | "destroy" | "mount" | "unmount") => Volume,
-            _ => return,
+            _ => return None,
         };
         self.0.insert(resource);
+        Some(resource)
     }
 
     fn flush(&mut self, events: &crate::state::AppEvents, id: &str) {
@@ -257,11 +258,10 @@ async fn run_event_stream_task(
                             Some(Ok(raw)) => {
                                 let event = parse_docker_event(raw);
                                 super::notifications::notify_container_event(&ctx, &env_id, &event);
-                                if event.event_type == "container" {
+                                if pending.record(&event.event_type, &event.action) == Some(DockerResource::Container) {
                                     ctx.runtime.invalidate_container_summaries(&env_id);
                                 }
                                 attempt = 0;
-                                pending.record(&event.event_type, &event.action);
                                 ctx.events.emit(DockerStreamPayload {
                                     stream_id: stream_id.clone(),
                                     event,
@@ -503,6 +503,22 @@ mod tests {
         assert_eq!(first.event_type, "daemon");
         assert!(first.action.is_empty());
         assert_ne!(first.event_id, second.event_id);
+    }
+
+    #[test]
+    fn container_cache_is_invalidated_per_change_even_within_one_refresh_batch() {
+        let mut pending = PendingRefresh::default();
+        for action in ["exec_create: sh", "exec_start: sh", "exec_die", "attach", "resize"] {
+            assert_eq!(pending.record("container", action), None);
+        }
+        assert!(pending.0.is_empty());
+        let action = "health_status: unhealthy";
+        assert_eq!(build_detail("container", action, &[]), "unhealthy");
+        for change in ["start", action, "stop"] {
+            assert_eq!(pending.record("container", change), Some(DockerResource::Container));
+            assert_eq!(pending.record("container", "exec_start: date"), None);
+        }
+        assert_eq!(pending.0, BTreeSet::from([DockerResource::Container]));
     }
 
     #[test]

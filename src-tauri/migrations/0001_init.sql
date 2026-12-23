@@ -140,7 +140,7 @@ CREATE TABLE vulnerability_scans (
     error_detail TEXT,
     scanned_at TEXT NOT NULL
 );
-CREATE INDEX idx_vuln_scans_env_image ON vulnerability_scans(environment_id, image_ref, scanned_at DESC);
+CREATE INDEX idx_vuln_scans_env_image ON vulnerability_scans(environment_id, image_digest, status, scanned_at DESC);
 
 CREATE TABLE security_policies (
     environment_id TEXT PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use super::daemon_types::{DaemonSettings, DaemonUpdate};
-use super::dashboard_types::{DashboardSummary, DockerDiskUsage, HostDiskUsage, HostMetrics};
+use super::dashboard_types::{DashboardSummary, DockerDiskDetails, DockerDiskUsage, HostDiskUsage, HostMetrics};
 use super::info_types::DockerEngineInfo;
 use crate::config::app_settings;
 use crate::features;
@@ -120,6 +120,12 @@ pub async fn get_host_disk_usage(env_id: String, ctx: State<'_, Arc<AppState>>) 
 #[specta::specta]
 pub async fn get_docker_disk_usage(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerDiskUsage> {
     super::get_docker_disk_usage(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_docker_disk_details(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerDiskDetails> {
+    super::disk_usage::get_docker_disk_details(ctx.inner(), env_id).await
 }
 
 #[tauri::command]

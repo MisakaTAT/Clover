@@ -44,6 +44,8 @@ export const qk = {
 
   hostMetrics: (envId: string) => [...environment(envId), 'host-metrics'] as const,
   hostDiskUsage: (envId: string) => [...environment(envId), 'host-disk-usage'] as const,
+  dockerDiskDetails: (envId: string) => [...environment(envId), 'docker-disk-details'] as const,
+  diskCleanup: (envId: string) => [...environment(envId), 'disk-cleanup'] as const,
   dockerDiskUsage: (envId: string) => [...environment(envId), 'docker-disk-usage'] as const,
   dashboard: (envId: string) => [...environment(envId), 'dashboard'] as const,
   topology: (envId: string) => [...environment(envId), 'topology'] as const,

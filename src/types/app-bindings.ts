@@ -126,6 +126,7 @@ export const commands = {
 	percent: number | null,
 } | null>("get_host_disk_usage", { envId }),
 	getDockerDiskUsage: (envId: string) => __TAURI_INVOKE<DockerDiskUsage>("get_docker_disk_usage", { envId }),
+	getDockerDiskDetails: (envId: string) => __TAURI_INVOKE<DockerDiskDetails>("get_docker_disk_details", { envId }),
 	getTopologyGraph: (envId: string) => __TAURI_INVOKE<TopologyGraph>("get_topology_graph", { envId }),
 	getDockerInfo: (envId: string) => __TAURI_INVOKE<DockerEngineInfo>("get_docker_info", { envId }),
 	getDockerDaemonSettings: (envId: string) => __TAURI_INVOKE<DaemonSettings>("get_docker_daemon_settings", { envId }),
@@ -619,10 +620,28 @@ export type DiscoveredExternalStack = {
 	services: string[],
 };
 
+export type DiskItemStatus = "reclaimable" | "in_use" | "retained" | "unknown";
+
 export type DiskUsageCategory = {
 	count: number,
 	size_bytes: number,
 	reclaimable_bytes: number,
+};
+
+export type DiskUsageItem = {
+	id: string,
+	name: string,
+	size_bytes: number | null,
+	status: DiskItemStatus,
+};
+
+export type DockerDiskDetails = {
+	usage: DockerDiskUsage,
+	images: DiskUsageItem[],
+	containers: DiskUsageItem[],
+	volumes: DiskUsageItem[],
+	build_cache: DiskUsageItem[],
+	anonymous_volumes_only: boolean,
 };
 
 export type DockerDiskUsage = {

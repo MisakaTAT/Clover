@@ -49,6 +49,7 @@ export function detailSource(envId: string, params: URLSearchParams, target: 'st
   const route = parseEnvironmentPath(path)
   if (!route || route.envId !== envId) return
   const { section } = route
+  if (section === 'dashboard' && target !== 'stack') return { path, section }
   if (section === 'topology' || section === 'events') return { path, section }
   if (!route.detailId || target === 'stack') return
   if (target === 'container' && section === 'stacks') return { path, section }

@@ -1,26 +1,41 @@
 use crate::{
     AppError, AppResult, AppState,
     docker::client::{docker_api_error, map_bollard_error},
-    features::system::dashboard_types::{DiskUsageCategory, DockerDiskUsage},
+    features::system::dashboard_types::{
+        DiskItemStatus, DiskUsageCategory, DiskUsageItem, DockerDiskDetails, DockerDiskUsage,
+    },
     transport::EnvironmentContext,
 };
-use bollard::models::SystemDataUsageResponse;
+use bollard::{models::SystemDataUsageResponse, query_parameters::DataUsageOptionsBuilder};
 use http_body_util::BodyExt;
 use serde_json::Value;
 
 pub async fn get_docker_disk_usage(ctx: &AppState, env_id: String) -> AppResult<DockerDiskUsage> {
-    let env = ctx.environment_context(&env_id).await?;
+    Ok(read(ctx, &env_id, false).await?.usage)
+}
+
+pub(super) async fn get_docker_disk_details(ctx: &AppState, env_id: String) -> AppResult<DockerDiskDetails> {
+    read(ctx, &env_id, true).await
+}
+
+async fn read(ctx: &AppState, env_id: &str, verbose: bool) -> AppResult<DockerDiskDetails> {
+    let env = ctx.environment_context(env_id).await?;
     let timeout = std::time::Duration::from_secs(crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT_SECS);
-    tokio::time::timeout(timeout, fetch(&env))
+    tokio::time::timeout(timeout, fetch(&env, verbose))
         .await
         .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
 }
 
-async fn fetch(env: &EnvironmentContext) -> AppResult<DockerDiskUsage> {
+async fn fetch(env: &EnvironmentContext, verbose: bool) -> AppResult<DockerDiskDetails> {
     let docker = env.docker.docker().await?;
     let version = docker.client_version();
     if version.minor_version >= 53 {
-        return docker.df(None).await.map(summary).map_err(map_bollard_error);
+        let opts = DataUsageOptionsBuilder::default().verbose(verbose).build();
+        return docker
+            .df(Some(opts))
+            .await
+            .map(|data| report(data, version.minor_version))
+            .map_err(map_bollard_error);
     }
     // Older engines return per-resource arrays that Bollard's current DTO silently discards.
     let request = hyper::Request::get(format!(
@@ -47,10 +62,28 @@ async fn fetch(env: &EnvironmentContext) -> AppResult<DockerDiskUsage> {
         serde_json::from_slice(&bytes).map_err(|e| AppError::internal("docker.request_failed").with_source(e))?;
     if data.get("ImageUsage").is_some() {
         return serde_json::from_value(data)
-            .map(summary)
+            .map(|data| report(data, version.minor_version))
             .map_err(|e| AppError::internal("docker.request_failed").with_source(e));
     }
-    Ok(legacy(&data))
+    Ok(legacy_report(data, version.minor_version, verbose))
+}
+
+fn legacy_report(mut data: Value, minor: usize, verbose: bool) -> DockerDiskDetails {
+    let usage = legacy(&data);
+    let mut result = DockerDiskDetails::new(usage, minor);
+    if verbose {
+        let mut items = |key: &str| match data.get_mut(key).map(Value::take) {
+            Some(Value::Array(rows)) => Some(rows),
+            _ => None,
+        };
+        result.populate(
+            items("Images"),
+            items("Containers"),
+            items("Volumes"),
+            items("BuildCache"),
+        );
+    }
+    result
 }
 
 fn totals(
@@ -72,7 +105,7 @@ fn totals(
     }
 }
 
-fn summary(data: SystemDataUsageResponse) -> DockerDiskUsage {
+fn report(data: SystemDataUsageResponse, minor: usize) -> DockerDiskDetails {
     let category = |count: Option<i64>, size: Option<i64>, reclaim: Option<i64>| DiskUsageCategory {
         count: count.unwrap_or_default().clamp(0, u32::MAX as i64) as u32,
         size_bytes: size.unwrap_or_default().max(0) as u64,
@@ -82,12 +115,99 @@ fn summary(data: SystemDataUsageResponse) -> DockerDiskUsage {
     let c = data.container_usage.unwrap_or_default();
     let v = data.volume_usage.unwrap_or_default();
     let b = data.build_cache_usage.unwrap_or_default();
-    totals(
+    let usage = totals(
         category(i.total_count, i.total_size, i.reclaimable),
         category(c.total_count, c.total_size, c.reclaimable),
         category(v.total_count, v.total_size, v.reclaimable),
         category(b.total_count, b.total_size, b.reclaimable),
-    )
+    );
+    let mut result = DockerDiskDetails::new(usage, minor);
+    result.populate(i.items, c.items, v.items, b.items);
+    result
+}
+
+impl DockerDiskDetails {
+    fn new(usage: DockerDiskUsage, minor: usize) -> Self {
+        Self {
+            usage,
+            images: vec![],
+            containers: vec![],
+            volumes: vec![],
+            build_cache: vec![],
+            // The default POST /volumes/prune scope changed in Docker API 1.42.
+            anonymous_volumes_only: minor >= 42,
+        }
+    }
+
+    fn populate(
+        &mut self,
+        images: Option<Vec<Value>>,
+        containers: Option<Vec<Value>>,
+        volumes: Option<Vec<Value>>,
+        cache: Option<Vec<Value>>,
+    ) {
+        use DiskItemStatus::*;
+        let refs = |value: &Value| match value.as_u64() {
+            Some(0) => Reclaimable,
+            Some(_) => InUse,
+            None => Unknown,
+        };
+        self.images = rows(images, |v| {
+            let name = v["RepoTags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .find(|tag| *tag != "<none>:<none>");
+            item(v, name, v["Size"].as_u64(), refs(&v["Containers"]))
+        });
+        self.containers = rows(containers, |v| {
+            let name = v["Names"][0].as_str().map(|n| n.trim_start_matches('/'));
+            let status = match v["State"].as_str() {
+                Some("exited" | "dead" | "created") => Reclaimable,
+                Some("running" | "paused" | "restarting") => InUse,
+                _ => Unknown,
+            };
+            item(v, name, v["SizeRw"].as_u64(), status)
+        });
+        self.volumes = rows(volumes, |v| {
+            let usage = &v["UsageData"];
+            let anonymous = v["Labels"].get("com.docker.volume.anonymous").is_some();
+            let status = match refs(&usage["RefCount"]) {
+                Reclaimable if v["Driver"] != "local" || (self.anonymous_volumes_only && !anonymous) => Retained,
+                status => status,
+            };
+            item(v, v["Name"].as_str(), usage["Size"].as_u64(), status)
+        });
+        self.build_cache = rows(cache, |v| {
+            let status = match v["InUse"].as_bool() {
+                Some(false) => Reclaimable,
+                Some(true) => InUse,
+                None => Unknown,
+            };
+            item(v, v["Type"].as_str(), v["Size"].as_u64(), status)
+        });
+    }
+}
+
+// Keep raw labels, commands and build descriptions out of IPC.
+fn item(v: &Value, name: Option<&str>, size_bytes: Option<u64>, status: DiskItemStatus) -> Option<DiskUsageItem> {
+    let id = v["Id"]
+        .as_str()
+        .or_else(|| v["ID"].as_str())
+        .or_else(|| v["Name"].as_str())?;
+    Some(DiskUsageItem {
+        id: id.to_owned(),
+        name: name.unwrap_or(id).to_owned(),
+        size_bytes,
+        status,
+    })
+}
+
+fn rows(values: Option<Vec<Value>>, map: impl Fn(&Value) -> Option<DiskUsageItem>) -> Vec<DiskUsageItem> {
+    let mut rows: Vec<_> = values.unwrap_or_default().iter().filter_map(map).collect();
+    rows.sort_unstable_by_key(|row| std::cmp::Reverse(row.size_bytes));
+    rows
 }
 
 fn legacy(data: &Value) -> DockerDiskUsage {
@@ -147,7 +267,7 @@ mod tests {
     use super::*;
     #[test]
     fn daemon_totals() {
-        let data = summary(
+        let data = report(
             serde_json::from_value(serde_json::json!({
                 "ImageUsage":{"TotalCount":2,"TotalSize":42,"Reclaimable":8},
                 "ContainerUsage":{"TotalCount":1,"TotalSize":10,"Reclaimable":0},
@@ -155,10 +275,55 @@ mod tests {
                 "BuildCacheUsage":{"TotalSize":8,"Reclaimable":4}
             }))
             .unwrap(),
-        );
+            53,
+        )
+        .usage;
         assert_eq!(
             (data.images.count, data.total_bytes, data.total_reclaimable_bytes),
             (2, 72, 24)
         );
+    }
+
+    #[test]
+    fn detailed_report_keeps_daemon_totals_and_limits_volume_scope() {
+        use DiskItemStatus::*;
+        let data=report(serde_json::from_value(serde_json::json!({
+        "ImageUsage":{"TotalCount":2,"TotalSize":100,"Reclaimable":30,"Items":[
+          {"Id":"unused","RepoTags":["<none>:<none>","demo:v2"],"Containers":0,"Size":80},
+          {"Id":"live","Containers":1,"Size":70}]},
+        "VolumeUsage":{"TotalCount":3,"Items":[
+          {"Name":"data","Driver":"local","UsageData":{"RefCount":0,"Size":40}},
+          {"Name":"anon","Driver":"local","Labels":{"com.docker.volume.anonymous":""},"UsageData":{"RefCount":0,"Size":20}},
+          {"Name":"remote","Driver":"other","UsageData":{"RefCount":0,"Size":-1}}]},
+        "BuildCacheUsage":{"TotalCount":1,"Items":[{"ID":"layer","InUse":false,"Type":"regular","Size":50}]}
+    })).unwrap(),53);
+        assert_eq!(data.usage.images.reclaimable_bytes, 30);
+        assert_eq!(data.images[0].name, "demo:v2");
+        assert_eq!(data.images[1].status, InUse);
+        assert_eq!(data.volumes[0].status, Retained);
+        assert_eq!(data.volumes[1].status, Reclaimable);
+        assert_eq!(data.volumes[2].size_bytes, None);
+        assert_eq!(data.volumes[2].status, Retained);
+        assert_eq!(data.build_cache[0].id, "layer");
+        assert_eq!(data.build_cache[0].status, Reclaimable);
+    }
+
+    #[test]
+    fn legacy_details_preserve_unknowns_and_do_not_double_count_shared_layers() {
+        use DiskItemStatus::*;
+        let json = serde_json::json!({
+            "LayersSize":120,"Images":[{"Id":"a","Size":90,"Containers":1},{"Id":"b","Size":60,"Containers":0}],
+            "Containers":[{"Id":"c","Names":["/web"],"State":"exited","SizeRw":4},{"Id":"d","State":"unknown"}],
+            "Volumes":[{"Name":"data","Driver":"local","UsageData":{"RefCount":0,"Size":12}}],
+            "BuildCache":[{"ID":"x","InUse":false,"Shared":true,"Size":30}]
+        });
+        let summary = legacy_report(json.clone(), 41, false);
+        assert!(summary.images.is_empty());
+        let data = legacy_report(json, 41, true);
+        assert_eq!(data.usage.total_reclaimable_bytes, 46);
+        assert_eq!(data.containers[0].name, "web");
+        assert_eq!(data.containers[0].status, Reclaimable);
+        assert_eq!(data.containers[1].status, Unknown);
+        assert_eq!(data.volumes[0].status, Reclaimable);
     }
 }

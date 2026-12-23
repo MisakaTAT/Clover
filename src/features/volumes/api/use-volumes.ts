@@ -25,7 +25,11 @@ export function useVolumeCleanup(envId: string) {
     filters: { mutationKey: removeKey(envId), status: 'pending' },
     select: (m) => m.state.variables as string,
   })
-  return { pruning, removing }
+  const batch = useIsMutating({
+    mutationKey: qk.diskCleanup(envId),
+    predicate: ({ state }) => Array.isArray(state.variables) && state.variables.includes('volumes'),
+  })
+  return { pruning: pruning || batch > 0, removing }
 }
 
 export function useRemoveVolume(envId: string) {

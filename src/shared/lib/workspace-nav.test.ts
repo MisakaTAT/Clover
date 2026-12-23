@@ -41,6 +41,13 @@ it.each(['container', 'resource'] as const)('returns to filtered Docker events f
   expect(detailSource('other', new URLSearchParams({ from: path }), target)).toBeUndefined()
 })
 
+it.each(['container', 'resource'] as const)('keeps dashboard state only in the same environment for a %s', (target) => {
+  const path = '/env/dev/dashboard?disk=volumes'
+  const params = new URLSearchParams({ from: path })
+  expect(detailSource('dev', params, target)).toEqual({ path, section: 'dashboard' })
+  expect(detailSource('other', params, target)).toBeUndefined()
+})
+
 it('returns from a container to the services tab of its own stack', () => {
   const path = '/env/dev/stacks/site?tab=services'
   const params = new URLSearchParams({ from: path })

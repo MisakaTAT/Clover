@@ -110,6 +110,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::system::commands::get_host_metrics,
             features::system::commands::get_host_disk_usage,
             features::system::commands::get_docker_disk_usage,
+            features::system::commands::get_docker_disk_details,
             features::system::commands::get_topology_graph,
             features::system::commands::get_docker_info,
             features::system::commands::get_docker_daemon_settings,

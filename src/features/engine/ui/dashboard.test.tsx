@@ -10,6 +10,7 @@ import {
   type DashboardSummary,
   type DockerEngineInfo,
   type DockerDiskUsage,
+  type DockerDiskDetails,
   type HostDiskUsage,
   type HostMetrics,
 } from '@/types/app-bindings'
@@ -67,38 +68,128 @@ it.each([0, 100])('renders four proportional segments for %i bytes without divid
   }
 })
 
-it.each(['pruneUnusedImages', 'pruneStoppedContainers', 'pruneUnusedVolumes', 'pruneBuilderCache'] as const)(
-  'confirms the selected category before calling %s',
-  async (method) => {
-    const methods = ['pruneUnusedImages', 'pruneStoppedContainers', 'pruneUnusedVolumes', 'pruneBuilderCache']
-    const prune = vi.spyOn(commands, method).mockResolvedValue({ reclaimed: '1 B', deleted_count: 1 })
-    const category = { size_bytes: 1, count: 1, reclaimable_bytes: 1 }
-    const usage = {
-      total_bytes: 4,
-      total_reclaimable_bytes: 4,
-      images: category,
-      containers: category,
-      volumes: category,
-      build_cache: category,
-    }
-    const client = createQueryClient()
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const { node, close } = mount(<DiskUsage envId="dev" usage={usage} />, client)
-    try {
-      const clean = node.querySelectorAll<HTMLButtonElement>('tbody button')[methods.indexOf(method)]
-      await act(async () => clean.click())
-      expect(document.querySelector('[role=alertdialog]')?.textContent).toContain(clean.title)
-      expect(prune).not.toHaveBeenCalled()
-      await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
-      expect(prune).toHaveBeenCalledWith('dev')
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.hostDiskUsage('dev') })
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.dockerDiskUsage('dev') })
-      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: qk.hostMetrics('dev') })
-    } finally {
-      close()
-    }
+const category = { size_bytes: 1, count: 1, reclaimable_bytes: 1 }
+const diskDetails: DockerDiskDetails = {
+  usage: {
+    total_bytes: 4,
+    total_reclaimable_bytes: 4,
+    images: category,
+    containers: category,
+    volumes: category,
+    build_cache: category,
+  },
+  anonymous_volumes_only: true,
+  images: [{ id: 'image', name: 'web:v1', size_bytes: 1, status: 'reclaimable' }],
+  containers: [{ id: 'container', name: 'api', size_bytes: 1, status: 'reclaimable' }],
+  volumes: [{ id: 'vol', name: 'vol', size_bytes: 1, status: 'reclaimable' }],
+  build_cache: [{ id: 'layer', name: 'regular', size_bytes: 1, status: 'reclaimable' }],
+}
+function mountDisk() {
+  stubChartSize()
+  const client = createQueryClient()
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  const read = vi.spyOn(commands, 'getDockerDiskDetails').mockResolvedValue(diskDetails)
+  const methods = ['pruneUnusedImages', 'pruneStoppedContainers', 'pruneUnusedVolumes', 'pruneBuilderCache'] as const
+  const prune = methods.map((method) =>
+    vi.spyOn(commands, method).mockResolvedValue({ reclaimed: '1 B', deleted_count: 1 })
+  )
+  const { node, close } = mount(<DiskUsage envId="dev" usage={diskDetails.usage} />, client)
+  const checkboxes = () => document.querySelectorAll<HTMLElement>('[role=dialog] [data-slot=checkbox][aria-label]')
+  const review = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(
+      (button) => button.textContent === i18n.t('ui.dashboard.reviewCleanup')
+    )!
+  async function open(index = 0) {
+    expect(read).not.toHaveBeenCalled()
+    await act(async () => node.querySelectorAll<HTMLButtonElement>('tbody button')[index].click())
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(checkboxes()).toHaveLength(4)
+    })
+    expect(review().disabled).toBe(true)
   }
-)
+  async function confirm(...indices: number[]) {
+    for (const i of indices) await act(async () => checkboxes()[i].click())
+    await act(async () => review().click())
+    expect(document.querySelector('[role=alertdialog]')?.textContent).toContain(i18n.t('ui.dashboard.scope'))
+    if (indices.includes(2))
+      expect(document.querySelector('[role=alertdialog]')?.textContent).toContain(
+        i18n.t('ui.dashboard.anonymousVolumes')
+      )
+    for (const fn of prune) expect(fn).not.toHaveBeenCalled()
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
+  }
+  return { open, confirm, read, prune, invalidate, close, checkboxes, client }
+}
+
+it.each(['images', 'containers', 'volumes', 'build_cache'])('previews and confirms just %s', async (key) => {
+  const { open, confirm, prune, invalidate, close } = mountDisk()
+  try {
+    const index = ['images', 'containers', 'volumes', 'build_cache'].indexOf(key)
+    await open(index)
+    expect(new URLSearchParams(location.search).get('disk')).toBe(key)
+    await confirm(index)
+    expect(prune[index]).toHaveBeenCalledWith('dev')
+    expect(prune.filter((fn) => fn.mock.calls.length)).toHaveLength(1)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.hostDiskUsage('dev') })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.dockerDiskUsage('dev') })
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: qk.hostMetrics('dev') })
+  } finally {
+    close()
+  }
+})
+
+it('stops the entire batch when a new candidate replaces one of the same size', async () => {
+  const { open, confirm, read, prune, close } = mountDisk()
+  const notice = vi.spyOn(toast, 'info').mockReturnValue('notice')
+  try {
+    await open()
+    read.mockResolvedValue({ ...diskDetails, images: [{ ...diskDetails.images[0], id: 'replacement' }] })
+    await confirm(0, 2)
+    for (const fn of prune) expect(fn).not.toHaveBeenCalled()
+    expect(notice).toHaveBeenCalledWith(i18n.t('ui.dashboard.previewChanged'))
+  } finally {
+    close()
+  }
+})
+
+it('shows partial failures and prunes containers last to avoid freeing references before other steps', async () => {
+  const { open, confirm, prune, close } = mountDisk()
+  try {
+    prune[0].mockRejectedValue(new Error('image busy'))
+    await open()
+    await confirm(1, 0, 2)
+    expect(prune[2]).toHaveBeenCalledBefore(prune[0])
+    expect(prune[0]).toHaveBeenCalledBefore(prune[1])
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('image busy')
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('1 B')
+  } finally {
+    close()
+  }
+})
+
+it('blocks volumes during backup and categories with incomplete details', async () => {
+  const { open, read, checkboxes, client, close } = mountDisk()
+  let finish!: () => void
+  try {
+    const transfer = client.getMutationCache().build(client, {
+      mutationKey: [...qk.volumes('dev'), 'transfer'],
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    })
+    const done = transfer.execute({ name: 'vol', kind: 'backup' })
+    read.mockResolvedValue({ ...diskDetails, images: [] })
+    await open()
+    expect(checkboxes()[0].hasAttribute('data-disabled')).toBe(true)
+    expect(checkboxes()[2].hasAttribute('data-disabled')).toBe(true)
+    finish()
+    await done
+  } finally {
+    close()
+  }
+})
 
 it('routes all four workload buttons within the active environment while metrics load', () => {
   vi.spyOn(commands, 'getDashboardSummary').mockImplementation(() => new Promise(() => {}))

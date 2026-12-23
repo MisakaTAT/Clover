@@ -66,6 +66,34 @@ pub struct DockerDiskUsage {
     pub total_reclaimable_bytes: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DiskItemStatus {
+    Reclaimable,
+    InUse,
+    Retained,
+    Unknown,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct DiskUsageItem {
+    pub id: String,
+    pub name: String,
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub size_bytes: Option<u64>,
+    pub status: DiskItemStatus,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct DockerDiskDetails {
+    pub usage: DockerDiskUsage,
+    pub images: Vec<DiskUsageItem>,
+    pub containers: Vec<DiskUsageItem>,
+    pub volumes: Vec<DiskUsageItem>,
+    pub build_cache: Vec<DiskUsageItem>,
+    pub anonymous_volumes_only: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct DashboardSummary {
     pub info: DockerInfo,

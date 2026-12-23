@@ -22,9 +22,6 @@ pub(super) fn dashboard_response(path: &str, payload: &[u8]) -> Option<String> {
             {"Id":"c","State":"exited","Status":"Exited (137) 1 minute ago"},
             {"Id":"d","State":"dead"},{"Id":"e","State":"restarting"}
         ]),
-        "/containers/a/json" => json!({"RestartCount":3,"State":{"Health":{"Status":"unhealthy"}}}),
-        "/containers/c/json" => json!({"State":{"ExitCode":137}}),
-        "/containers/d/json" | "/containers/e/json" => json!({}),
         "/networks/lan" => {
             json!({"Name":"lan","Id":"n1","IPAM":{"Config":[{"Subnet":"10.0.0.0/24"},{"Subnet":"fd00::/64","Gateway":"fd00::1"}]},
             "Containers":{"abc":{"Name":"api","IPv4Address":"10.0.0.2/24","IPv6Address":"::2/64","MacAddress":"00:11:22:33:44:55"}}})
@@ -99,12 +96,7 @@ async fn dashboard_round_trip() -> AppResult<()> {
     assert_eq!(disk.images.count, 2);
     assert_eq!(disk.volumes.reclaimable_bytes, 10);
     assert_eq!(disk.build_cache.reclaimable_bytes, 4);
-    assert_eq!(d.problem_containers.len(), 4);
-    assert!(!d.problem_containers.iter().any(|p| p.id == "b"));
-    let api = d.problem_containers.iter().find(|p| p.id == "a").unwrap();
-    assert_eq!(api.name, "api");
-    assert_eq!(api.health_status.as_deref(), Some("unhealthy"));
-    assert_eq!(api.restart_count, 3);
+    assert_eq!(d.problem_count, 4);
     let host = get_host_metrics(&ctx, id.clone()).await?.unwrap();
     assert!(host.cpu_percent.is_none());
     assert!(host.mem_total_bytes > 0);

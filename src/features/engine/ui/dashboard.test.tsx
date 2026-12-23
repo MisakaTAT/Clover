@@ -17,7 +17,6 @@ import EnvironmentOverview from '@/features/engine/ui/environment-overview'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
 import { toast } from '@/shared/components/toast'
 import { HostNetwork } from '@/features/engine/ui/host-network'
-import { ProblemList } from '@/features/engine/ui/problem-list'
 
 function mount(content: ReactNode, client = createQueryClient()) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -63,44 +62,6 @@ it.each([0, 100])('renders four proportional segments for %i bytes without divid
     for (const segment of node.querySelectorAll('span[title]')) {
       expect(segment.getAttribute('title')).not.toMatch(/NaN|Infinity/)
     }
-  } finally {
-    close()
-  }
-})
-
-const problem = {
-  id: 'abc',
-  name: 'web',
-  state: 'running',
-  status: 'Up (unhealthy)',
-  health_status: 'unhealthy',
-  restart_count: 3,
-}
-
-it('shows only present problems and routes restart, logs and detail to the right container', async () => {
-  const empty = mount(<ProblemList envId="dev" items={[]} />)
-  expect(empty.node.textContent).toBe('')
-  empty.close()
-  const restart = vi.spyOn(commands, 'restartContainer').mockResolvedValue(null)
-  const { node, close } = mount(<ProblemList envId="dev" items={[problem]} />)
-  const click = (text: string) =>
-    act(async () =>
-      Array.from(node.querySelectorAll('button'))
-        .find((b) => b.textContent === text || b.getAttribute('aria-label') === text)!
-        .click()
-    )
-  try {
-    expect(node.textContent).toContain('web')
-    await click(i18n.t('ui.dashboard.viewProblems'))
-    expect(location.pathname + location.search).toBe('/env/dev/containers?state=problem')
-    await act(async () => node.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!.click())
-    expect(node.textContent).toContain('Up (unhealthy)')
-    await click(i18n.t('ui.containers.restart'))
-    expect(restart).toHaveBeenCalledWith('dev', 'abc')
-    await click(i18n.t('ui.containers.logs'))
-    expect(location.pathname + location.search).toBe('/env/dev/containers/abc?tab=logs')
-    await click('web')
-    expect(location.pathname + location.search).toBe('/env/dev/containers/abc')
   } finally {
     close()
   }
@@ -187,7 +148,7 @@ const summary: DashboardSummary = {
     warning_details: ['Engine notice'],
   } as DockerEngineInfo,
   stack_count: 5,
-  problem_containers: [problem],
+  problem_count: 1,
 }
 
 const metrics: HostMetrics = {
@@ -285,7 +246,7 @@ function expectNetworkBaseline(host: Element, fullWidth: boolean) {
   }
 }
 
-it('shows host telemetry and attention above the asymmetric grid with an engine shortcut', async () => {
+it('shows the dashboard grid directly below the header even when there are problem containers', async () => {
   stubChartSize()
   const { node, close } = mountDashboard(summary, true)
   try {
@@ -302,9 +263,8 @@ it('shows host telemetry and attention above the asymmetric grid with an engine 
       '0.40/0.32/0.17',
     ])
     expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
-    const banner = node.querySelector('[role=status]')!
-    expect(header.nextElementSibling).toBe(banner)
-    const cards = [...banner.nextElementSibling!.children]
+    expect(node.querySelector('section[role=status]')).toBeNull()
+    const cards = [...header.nextElementSibling!.children]
     expect(cards).toHaveLength(4)
     cards.forEach((card, i) => {
       expect(card.classList.contains('xl:col-span-' + [8, 4, 7, 5][i])).toBe(true)
@@ -345,8 +305,7 @@ it('shows host telemetry and attention above the asymmetric grid with an engine 
     expect(disk.textContent).toContain(i18n.t('ui.dashboard.reclaimable') + ' 1 KiB')
     expect(disk.querySelector<HTMLButtonElement>('tbody tr:last-child button')?.disabled).toBe(true)
     expect(engine.textContent).not.toContain('16 GiB')
-    expect(engine.querySelector('details')?.open).toBe(false)
-    expect(engine.querySelector('details')?.textContent).toContain('Engine notice')
+    expect(engine.textContent).not.toContain('Engine notice')
     const settings = engine.querySelector('button')!
     expect(settings.textContent).toBe(i18n.t('ui.nav.engine'))
     act(() => settings.click())
@@ -367,7 +326,7 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
         containers_stopped: '0',
         warning_details: [],
       },
-      problem_containers: [],
+      problem_count: 0,
     },
     false,
     false

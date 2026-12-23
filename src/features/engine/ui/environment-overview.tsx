@@ -1,4 +1,3 @@
-import { Details } from '@/shared/components/expandable'
 import { lazy, memo, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDashboard } from '@/features/engine/api/use-dashboard'
@@ -10,10 +9,8 @@ import { environmentPath } from '@/shared/lib/app-router'
 import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/components'
-import { ProblemList } from '@/features/engine/ui/problem-list'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
 
-const DashboardProblems = memo(ProblemList)
 const HostResources = lazy(() => import('@/features/engine/ui/host-resources'))
 
 interface EnvironmentOverviewProps {
@@ -116,7 +113,6 @@ export default function EnvironmentOverview({
             {getErrorMessage(error)}
           </p>
         )}
-        {data && <DashboardProblems envId={envId} items={data.problem_containers} />}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
           {loadingHost && hostLoader}
           {metrics && (
@@ -331,31 +327,19 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
   if (showCapacity)
     specs.push(['CPU / ' + t('ui.overview.memory'), [info.ncpu, info.mem_total].filter(Boolean).join(' · ')])
   return (
-    <>
-      <dl className="mt-2 divide-y divide-border text-xs tabular-nums">
-        {specs.map(([label, value]) => (
-          <div className="flex justify-between gap-4 py-3" key={label}>
-            <dt className="shrink-0 text-muted-foreground">{label}</dt>
-            <dd className="text-right break-all select-text">{value || '—'}</dd>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-4 py-3">
-          <dt className="text-muted-foreground">Live Restore</dt>
-          <dd
-            className={info.live_restore_enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}
-          >
-            {t(info.live_restore_enabled ? 'ui.common.enabled' : 'ui.common.notEnabled')}
-          </dd>
+    <dl className="mt-2 divide-y divide-border text-xs tabular-nums">
+      {specs.map(([label, value]) => (
+        <div className="flex justify-between gap-4 py-3" key={label}>
+          <dt className="shrink-0 text-muted-foreground">{label}</dt>
+          <dd className="text-right break-all select-text">{value || '—'}</dd>
         </div>
-      </dl>
-      {info.warning_details.length > 0 && (
-        <Details className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-          <summary className="cursor-pointer">
-            {t('ui.overview.warningCount', { count: String(info.warning_details.length) })}
-          </summary>
-          <pre className="mt-2 break-all whitespace-pre-wrap select-text">{info.warning_details.join('\n')}</pre>
-        </Details>
-      )}
-    </>
+      ))}
+      <div className="flex items-center justify-between gap-4 py-3">
+        <dt className="text-muted-foreground">Live Restore</dt>
+        <dd className={info.live_restore_enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>
+          {t(info.live_restore_enabled ? 'ui.common.enabled' : 'ui.common.notEnabled')}
+        </dd>
+      </div>
+    </dl>
   )
 }

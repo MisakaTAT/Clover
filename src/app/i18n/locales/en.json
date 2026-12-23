@@ -1364,6 +1364,7 @@
     "topbar": {
       "eventsReconnecting": "Reconnecting",
       "eventsOffline": "Offline",
+      "engineWarnings": "Docker Engine warnings ({{count}})",
       "problemContainers": "Containers with issues ({{count}})",
       "activeForwards": "Listening port forwards ({{count}})"
     },
@@ -1446,8 +1447,7 @@
       "paused": "Paused",
       "running": "Running",
       "stopped": "Stopped",
-      "storageDriver": "Storage driver",
-      "warningCount": "{{count}} notices"
+      "storageDriver": "Storage driver"
     },
     "palette": {
       "buttonTitle": "Command palette ({{hotkey}})",
@@ -2284,9 +2284,6 @@
       "apiVersion": "API version",
       "version": "Engine version",
       "cores": "Cores",
-      "problems": "Containers needing attention",
-      "viewProblems": "View",
-      "showLess": "Show less",
       "disk": "Root disk",
       "load": "Load average",
       "minutes": "1, 5 and 15 minutes",

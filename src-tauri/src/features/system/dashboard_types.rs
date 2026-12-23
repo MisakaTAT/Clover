@@ -67,18 +67,8 @@ pub struct DockerDiskUsage {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct ProblemContainer {
-    pub id: String,
-    pub name: String,
-    pub state: String,
-    pub status: String,
-    pub health_status: Option<String>,
-    pub restart_count: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct DashboardSummary {
     pub info: DockerInfo,
-    pub problem_containers: Vec<ProblemContainer>,
+    pub problem_count: u32,
     pub stack_count: u32,
 }

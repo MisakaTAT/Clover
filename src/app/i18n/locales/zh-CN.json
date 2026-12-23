@@ -1364,6 +1364,7 @@
     "topbar": {
       "eventsReconnecting": "正在重连",
       "eventsOffline": "离线",
+      "engineWarnings": "Docker 引擎提示（{{count}}）",
       "problemContainers": "异常容器（{{count}}）",
       "activeForwards": "监听中的端口转发（{{count}}）"
     },
@@ -1446,8 +1447,7 @@
       "paused": "已暂停",
       "running": "运行中",
       "stopped": "已停止",
-      "storageDriver": "存储驱动",
-      "warningCount": "{{count}} 条提示"
+      "storageDriver": "存储驱动"
     },
     "palette": {
       "buttonTitle": "命令面板（{{hotkey}}）",
@@ -2284,9 +2284,6 @@
       "apiVersion": "API 版本",
       "version": "引擎版本",
       "cores": "核心数",
-      "problems": "异常容器",
-      "viewProblems": "查看",
-      "showLess": "收起",
       "disk": "系统盘",
       "load": "平均负载",
       "minutes": "1、5、15 分钟",

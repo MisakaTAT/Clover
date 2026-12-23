@@ -1364,6 +1364,7 @@
     "topbar": {
       "eventsReconnecting": "再接続中",
       "eventsOffline": "オフライン",
+      "engineWarnings": "Docker エンジンの警告（{{count}} 件）",
       "problemContainers": "問題のあるコンテナ（{{count}} 件）",
       "activeForwards": "待ち受け中のポート転送（{{count}} 件）"
     },
@@ -1446,8 +1447,7 @@
       "paused": "一時停止",
       "running": "実行中",
       "stopped": "停止済み",
-      "storageDriver": "ストレージドライバー",
-      "warningCount": "{{count}} 件の通知"
+      "storageDriver": "ストレージドライバー"
     },
     "palette": {
       "buttonTitle": "コマンドパレット（{{hotkey}}）",
@@ -2284,9 +2284,6 @@
       "apiVersion": "API バージョン",
       "version": "エンジンのバージョン",
       "cores": "コア数",
-      "problems": "要確認のコンテナ",
-      "viewProblems": "表示",
-      "showLess": "折りたたむ",
       "disk": "ルートディスク",
       "load": "平均負荷",
       "minutes": "1・5・15 分",

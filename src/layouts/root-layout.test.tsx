@@ -873,6 +873,39 @@ it('shares one live stream with the Events page and follows reconnect and stop t
   expect(labeled(bar, i18n.t('ui.topbar.eventsOffline'))).toBeTruthy()
 })
 
+it('shows current engine warnings in a popover without reloading the dashboard', async () => {
+  const dashboard = vi.spyOn(commands, 'getDashboardSummary')
+  mount('/env/local/dashboard', [local, tls])
+  const label = i18n.t('ui.topbar.engineWarnings', { count: 1 })
+  const time = Date.now()
+  act(() => {
+    client.setQueryData(qk.dockerAccess(tls.id), { warning_details: ['remote warning'] })
+  })
+  expect(labeled(bar, label)).toBeNull()
+  act(() => {
+    client.setQueryData(qk.dockerAccess(local.id), { warning_details: ['initial warning'] }, { updatedAt: time })
+  })
+  await click(bar, label)
+  const popup = () => document.querySelector('[data-slot=popover-content]')
+  expect(popup()?.textContent).toContain('initial warning')
+  act(() => {
+    client.setQueryData(
+      qk.dashboard(local.id),
+      { problem_count: 2, info: { warning_details: ['updated warning'] } },
+      { updatedAt: time + 1 }
+    )
+  })
+  expect(popup()?.textContent).toContain('updated warning')
+  expect(labeled(bar, i18n.t('ui.topbar.problemContainers', { count: 2 }))).toBeTruthy()
+  act(() => {
+    client.setQueryData(qk.dockerAccess(local.id), { warning_details: [] }, { updatedAt: time + 2 })
+  })
+  expect(labeled(bar, label)).toBeNull()
+  expect(popup()).toBeNull()
+  expect(dashboard).not.toHaveBeenCalled()
+  expect(commands.getDockerInfo).not.toHaveBeenCalled()
+})
+
 it('reacts to the latest cached problems in this environment without requesting summaries, containers or forwards', async () => {
   const containers = vi.spyOn(commands, 'listContainers')
   const dashboard = vi.spyOn(commands, 'getDashboardSummary')
@@ -880,13 +913,13 @@ it('reacts to the latest cached problems in this environment without requesting 
   mount('/env/local/dashboard', [local, tls])
   const alert = (count: number) => labeled(bar, i18n.t('ui.topbar.problemContainers', { count }))
   act(() => {
-    client.setQueryData(qk.dashboard(tls.id), { problem_containers: [{}] })
+    client.setQueryData(qk.dashboard(tls.id), { problem_count: 1 })
     client.setQueryData(qk.portForwards(), [{ status: 'listening' }])
   })
   expect(alert(1)).toBeNull()
   expect(labeled(bar, i18n.t('ui.topbar.activeForwards', { count: 1 }))).toBeNull()
   act(() => {
-    client.setQueryData(qk.dashboard(local.id), { problem_containers: [{}] }, { updatedAt: 1 })
+    client.setQueryData(qk.dashboard(local.id), { problem_count: 1 }, { updatedAt: 1 })
   })
   expect(alert(1)).toBeTruthy()
   act(() => {
@@ -903,7 +936,7 @@ it('reacts to the latest cached problems in this environment without requesting 
   })
   expect(alert(2)).toBeTruthy()
   act(() => {
-    client.setQueryData(qk.dashboard(local.id), { problem_containers: [] }, { updatedAt: 3 })
+    client.setQueryData(qk.dashboard(local.id), { problem_count: 0 }, { updatedAt: 3 })
   })
   expect(alert(2)).toBeNull()
   act(() => client.removeQueries({ queryKey: qk.dashboard(local.id) }))

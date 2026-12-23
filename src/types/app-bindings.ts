@@ -580,7 +580,7 @@ export type DaemonUpdate = {
 
 export type DashboardSummary = {
 	info: DockerEngineInfo,
-	problem_containers: ProblemContainer[],
+	problem_count: number,
 	stack_count: number,
 };
 
@@ -1182,15 +1182,6 @@ export type PortForward = {
 export type PortForwardError = {
 	error: AppError,
 	at_ms: number,
-};
-
-export type ProblemContainer = {
-	id: string,
-	name: string,
-	state: string,
-	status: string,
-	health_status: string | null,
-	restart_count: number,
 };
 
 export type RegistrySummary = {

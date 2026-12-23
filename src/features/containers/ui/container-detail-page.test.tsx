@@ -6,6 +6,7 @@ import i18n from '@/app/i18n'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type ContainerDetail } from '@/types/app-bindings'
+import { Overview } from '@/features/containers/ui/container-overview'
 import { ContainerDetailPage } from '@/features/containers/ui/container-detail-page'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
@@ -54,6 +55,52 @@ const detail: ContainerDetail = {
   open_stdin: false,
   raw_inspect_json: '{"Id":"c1"}',
 }
+
+it('filters long overview lists independently without matching hidden values', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const node = document.createElement('div')
+  const root = createRoot(node)
+  const client = createQueryClient()
+  const d = {
+    ...detail,
+    env: [...detail.env, ...Array.from({ length: 100 }, (_, i) => 'URL_' + i + '=service-' + i)],
+    labels: Object.fromEntries(Array.from({ length: 100 }, (_, i) => ['app.' + i, 'label-' + i])),
+  }
+  function search(section: Element, value: string) {
+    const input = section.querySelector('input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Overview d={d} environment={environment} />
+        </QueryClientProvider>
+      )
+    )
+    const [env, labels] = Array.from(node.querySelectorAll('[role=region]'), (list) => list.closest('section')!)
+    search(env, 'hide-me')
+    expect(env.textContent).toContain(i18n.t('ui.common.noMatch'))
+    expect(env.textContent).not.toContain('DB_PASSWORD')
+    search(env, 'db_password')
+    expect(env.textContent).toContain('DB_PASSWORD=••••••••')
+    expect(env.textContent).not.toContain('hide-me')
+    expect(labels.textContent).toContain('label-0')
+    search(labels, 'LABEL-99')
+    expect(labels.textContent).toContain('app.99')
+    expect(labels.textContent).not.toContain('label-0')
+    expect(env.textContent).toContain('DB_PASSWORD')
+    search(env, 'service-99')
+    expect(env.textContent).toContain('URL_99=service-99')
+  } finally {
+    act(() => root.unmount())
+    client.clear()
+    vi.unstubAllGlobals()
+  }
+})
 
 it('mounts the six container tabs on demand and masks sensitive overview values', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

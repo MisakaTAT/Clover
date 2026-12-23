@@ -81,12 +81,6 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   useEffect(() => {
     if (runningId) void queryClient.prefetchQuery(containerStatsOptions(envId, runningId))
   }, [queryClient, envId, runningId])
-  const stacks = useQuery({
-    queryKey: qk.stacks(envId),
-    queryFn: () => commands.listStacks(envId),
-    enabled: !!d?.stack && environment.capabilities.host_shell,
-  })
-  const stack = stacks.data?.find((s) => s.name === d?.stack)
   const [visited, setVisited] = useState<string[]>([])
   // The panels mount lazily. Keep their local state after the first visit.
   useEffect(() => {
@@ -223,7 +217,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         />
         <PageContent bleed className="bg-card">
           <TabsContent value="overview" className="min-h-0 overflow-auto">
-            <Overview d={d} environment={environment} stackId={stack?.id} />
+            <Overview d={d} environment={environment} />
           </TabsContent>
           <TabsContent value="logs" className="min-h-0" keepMounted={visited.includes('logs')}>
             <ContainerLogsView

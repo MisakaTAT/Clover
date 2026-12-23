@@ -3,6 +3,7 @@ import { actions, flex, TableText, ColumnSettings } from '@/shared/components/da
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
 import { DialogPresence } from '@/shared/components/dialog-presence'
+import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useMemo, useState } from 'react'
@@ -52,6 +53,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   const pruneUnusedVolumes = usePruneUnusedVolumes(envId)
 
   const [search, setSearch] = usePageSearch()
+  const { ref, offset } = useListPosition(!isPending)
   const transfers = useVolumeTransfers(envId)
   const { pruning, removing } = useVolumeCleanup(envId)
   const canPrune = !transfers.size && !pruning && !removing.length
@@ -89,7 +91,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
           <button
             type="button"
             className="block w-full cursor-pointer text-left"
-            onClick={() => navigate(resourcePath(envId, 'volumes', search, row.original.name))}
+            onClick={() => navigate(resourcePath(envId, 'volumes', search, row.original.name, offset()))}
           >
             <TableText value={row.original.name} className="font-medium text-foreground" />
           </button>
@@ -105,7 +107,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
             <button
               type="button"
               className="block w-full cursor-pointer text-left"
-              onClick={() => navigate(resourcePath(envId, 'volumes', search, row.original.name))}
+              onClick={() => navigate(resourcePath(envId, 'volumes', search, row.original.name, offset()))}
             >
               <TableText value={getValue<string>()} />
             </button>
@@ -161,7 +163,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         },
       },
     ],
-    [t, envId, navigate, search, transfers, pruning, removing]
+    [t, envId, navigate, search, offset, transfers, pruning, removing]
   )
 
   const controls = useResourceTable('volumes', columns)
@@ -195,7 +197,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         >
           <ToolbarSearch placeholder={t('ui.pageSearch.volumes')} value={search} onChange={setSearch} />
         </PageToolbar>
-        <PageContent bleed>
+        <PageContent ref={ref} bleed>
           <DataTable<Volume>
             label={t('ui.workspace.tabVolumes')}
             rowHeight={49}

@@ -261,7 +261,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
                 onClick={() =>
                   navigate(
                     stackId
-                      ? environmentPath(environment.id, 'stacks', stackId)
+                      ? linkedDetailPath(environment.id, 'stacks', stackId, location, params)
                       : environmentPath(environment.id, 'stacks')
                   )
                 }

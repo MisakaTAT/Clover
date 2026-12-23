@@ -7,6 +7,7 @@ import { createdColumn, driverColumns } from '@/features/resources/ui/resource-c
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { detailSource, resourcePath } from '@/shared/lib/workspace-nav'
 import { usePageParams } from '@/shared/hooks/use-page-params'
+import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useMemo, useState } from 'react'
@@ -55,6 +56,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
   const pruneUnusedNetworks = usePruneUnusedNetworks(envId)
 
   const [search, setSearch] = usePageSearch()
+  const { ref, offset } = useListPosition(!isPending)
   const source = detailSource(envId, usePageParams(), 'resource')
   const [showCreate, setShowCreate] = useState(false)
   useCreateIntent(() => setShowCreate(true))
@@ -89,7 +91,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
           <button
             type="button"
             className="block w-full cursor-pointer text-left"
-            onClick={() => navigate(resourcePath(envId, 'networks', search, row.original.id))}
+            onClick={() => navigate(resourcePath(envId, 'networks', search, row.original.id, offset()))}
           >
             <TableText
               value={row.original.name}
@@ -171,7 +173,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
             <div className="flex justify-center">
               <RowAction
                 title={t('ui.networks.manage')}
-                onClick={() => navigate(resourcePath(envId, 'networks', search, n.id))}
+                onClick={() => navigate(resourcePath(envId, 'networks', search, n.id, offset()))}
               >
                 <Cable />
               </RowAction>
@@ -191,7 +193,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         },
       },
     ],
-    [t, envId, navigate, search]
+    [t, envId, navigate, search, offset]
   )
 
   const controls = useResourceTable('networks', columns, defaultVisibility)
@@ -229,7 +231,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
       >
         <ToolbarSearch placeholder={t('ui.pageSearch.networks')} value={search} onChange={setSearch} />
       </PageToolbar>
-      <PageContent bleed>
+      <PageContent ref={ref} bleed>
         <DataTable<Network>
           label={t('ui.workspace.tabNetworks')}
           rowHeight={49}

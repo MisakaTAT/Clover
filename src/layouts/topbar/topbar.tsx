@@ -5,7 +5,7 @@ import { useLocation } from 'wouter'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { EnvironmentSwitcher } from '@/features/environments/ui/environment-switcher'
 import { NavigationDrawer } from '@/layouts/sider/navigation-drawer'
-import { ENVIRONMENT_NAV } from '@/shared/lib/navigation'
+import { sectionTitle } from '@/shared/lib/navigation'
 import { ForwardStatus, WorkspaceStatus } from '@/layouts/topbar/status-pills'
 import { useSettingsSections } from '@/shared/lib/settings-sections'
 import { environmentPath, parseEnvironmentPath, type EnvironmentRoute } from '@/shared/lib/app-router'
@@ -23,8 +23,6 @@ function useWideLayout() {
   return wideLayout
 }
 
-const workspaceItems = ENVIRONMENT_NAV.flatMap(({ items }) => [...items])
-
 function Separator() {
   return (
     <span aria-hidden className="shrink-0 text-muted-foreground/50">
@@ -36,8 +34,8 @@ function Separator() {
 function WorkspaceBreadcrumbs({ route }: { route: EnvironmentRoute }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
-  const section = workspaceItems.find((item) => item.section === route.section)
-  const label = section && t(section.title)
+  const title = sectionTitle(route.section)
+  const label = title && t(title)
   if (!route.detailId) return <h1 className="truncate font-semibold">{label}</h1>
   return (
     <>

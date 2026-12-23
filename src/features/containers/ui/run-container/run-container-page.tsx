@@ -150,15 +150,14 @@ export default function RunContainerPage({ envId, editor }: Props) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const params = usePageParams()
-  const from = params.get('from') ?? ''
+  const [from] = useState(() => params.get('from') ?? '')
   const source = parseEnvironmentPath(from)
-  const back = () =>
-    navigate(
-      source?.envId === envId && !source.editor && ['images', 'containers'].includes(source.section)
-        ? from
-        : environmentPath(envId, 'containers'),
-      { replace: true }
-    )
+  const canReturn = source?.envId === envId && !source.editor
+  const returnPath =
+    canReturn && ['images', 'containers'].includes(source.section) ? from : environmentPath(envId, 'containers')
+  const back = () => navigate(returnPath, { replace: true })
+  const detailSearch =
+    canReturn && source.section === 'images' ? new URLSearchParams({ from }).toString() : returnPath.split('?')[1]
   const title =
     editor.mode === 'recreate'
       ? t('ui.workbench.recreate')
@@ -196,6 +195,7 @@ export default function RunContainerPage({ envId, editor }: Props) {
       envId={envId}
       editor={editor}
       back={back}
+      detailSearch={detailSearch}
       title={title}
       initialImage={params.get('image') ?? ''}
       spec={query.data}
@@ -207,10 +207,11 @@ function Editor({
   envId,
   editor,
   back,
+  detailSearch,
   title,
   initialImage,
   spec,
-}: Props & { back: () => void; title: string; initialImage: string; spec?: RunContainer }) {
+}: Props & { back: () => void; detailSearch?: string; title: string; initialImage: string; spec?: RunContainer }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const recreate = editor.mode === 'recreate'
@@ -234,8 +235,11 @@ function Editor({
   const busy = !!progress && !progress.error && !progress.id
   const success = progress?.id
   useEffect(() => {
-    if (success) navigate(environmentPath(envId, 'containers', success), { replace: true })
-  }, [success, navigate, envId])
+    if (success)
+      navigate(environmentPath(envId, 'containers', success) + (detailSearch ? '?' + detailSearch : ''), {
+        replace: true,
+      })
+  }, [success, navigate, envId, detailSearch])
 
   const labels = {
     basic: t('ui.run.basic'),

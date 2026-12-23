@@ -29,8 +29,10 @@ export function StackServices({
   const qc = useQueryClient()
   const params = usePageParams()
   const [search, setSearch] = useState(params.get('q') ?? '')
-  const filters = new URLSearchParams({ tab: 'services' })
+  const filters = new URLSearchParams(params)
+  filters.set('tab', 'services')
   if (search) filters.set('q', search)
+  else filters.delete('q')
   const { environment_id: envId, id, status } = detail.summary
   const path = environmentPath(envId, 'stacks', id)
   const groups = new Map<string, StackDetail['containers']>(detail.services.map((name) => [name, []]))

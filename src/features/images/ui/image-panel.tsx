@@ -3,6 +3,7 @@ import { ColumnSettings } from '@/shared/components/data-table'
 import { useImageTable } from '@/features/images/ui/use-image-table'
 import { ImageTable } from '@/features/images/ui/image-table'
 import { DialogPresence } from '@/shared/components/dialog-presence'
+import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useQueryClient } from '@tanstack/react-query'
@@ -74,7 +75,8 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const qc = useQueryClient()
   const updates = useImageUpdates(envId)
   const [tagTarget, setTagTarget] = useState<Image | null>(null)
-  const openEditor = useOpenContainerEditor(envId)
+  const position = useListPosition(!isPending)
+  const openEditor = useOpenContainerEditor(envId, position.capture)
   const refs = useMemo(() => listSelectableImageRefs(images), [images])
   const check = useInvalidatingMutation({
     mutationKey: [...qk.images(envId), 'check'],
@@ -254,7 +256,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
       >
         <ToolbarSearch placeholder={t('ui.pageSearch.images')} value={search} onChange={setSearch} />
       </PageToolbar>
-      <PageContent bleed>
+      <PageContent ref={position.ref} bleed>
         <ImageTable
           controls={controls}
           data={filtered}

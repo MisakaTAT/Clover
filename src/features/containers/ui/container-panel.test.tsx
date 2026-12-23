@@ -74,6 +74,20 @@ it.each([
   }
 })
 
+it('restores the list offset and captures the current position on the next detail visit', async () => {
+  history.replaceState(null, '', '/env/dev/containers?q=api&scroll=172')
+  const { node, click, close } = await mountPanel()
+  try {
+    const viewport = node.querySelector<HTMLElement>('[data-table-viewport]')!
+    expect(viewport.scrollTop).toBe(172)
+    viewport.scrollTop = 296
+    await click('api')
+    expect(location.pathname + location.search).toBe('/env/dev/containers/a?q=api&scroll=296')
+  } finally {
+    close()
+  }
+})
+
 it('keeps batch actions scoped to selected rows matching the active state and search', async () => {
   const { node, click, count, close } = await mountPanel()
   const batch = vi

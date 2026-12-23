@@ -50,6 +50,12 @@ export const ENVIRONMENT_NAV = [
   },
 ] as const
 
+const workspaceItems = ENVIRONMENT_NAV.flatMap(({ items }) => [...items])
+
+export function sectionTitle(section: string) {
+  return workspaceItems.find((item) => item.section === section)?.title
+}
+
 export const PLATFORM_NAV = [
   { path: APP_PATHS.environments, icon: Server, title: 'ui.nav.environments' },
   { path: APP_PATHS.gitops, icon: GitBranch, title: 'ui.nav.gitops' },

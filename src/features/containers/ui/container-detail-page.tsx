@@ -28,6 +28,7 @@ import { commands } from '@/types/app-bindings'
 import { containerStatsOptions } from '@/shared/api/metrics'
 import { qk } from '@/shared/api/query-keys'
 import { getErrorMessage } from '@/shared/lib/errors'
+import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { environmentPath } from '@/shared/lib/app-router'
 import {
@@ -89,20 +90,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     if (d && ['files', 'terminal', 'logs'].includes(tab) && !visited.includes(tab)) setVisited([...visited, tab])
   }, [tab, d, runningId, visited])
   const source = detailSource(envId, params, 'container')
-  const backLabel =
-    source?.section === 'dashboard'
-      ? t('ui.nav.dashboard')
-      : source?.section === 'topology'
-        ? t('ui.nav.topology')
-        : source?.section === 'events'
-          ? t('ui.workspace.tabEvents')
-          : source?.section === 'networks'
-            ? t('ui.workspace.tabNetworks')
-            : source?.section === 'volumes'
-              ? t('ui.workspace.tabVolumes')
-              : source?.section === 'stacks'
-                ? t('ui.nav.stacks')
-                : t('ui.containers.title')
+  const backLabel = t((source && sectionTitle(source.section)) ?? 'ui.containers.title')
   const back = () => {
     if (source) return navigate(source.path)
     const filters = new URLSearchParams(params)
@@ -200,7 +188,10 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                     disabled={busy || filesDirty}
                     onClick={() =>
                       update.mutate(undefined, {
-                        onSuccess: (id) => navigate(environmentPath(envId, 'containers', id), { replace: true }),
+                        onSuccess: (id) =>
+                          navigate(environmentPath(envId, 'containers', id) + (params.size ? '?' + params : ''), {
+                            replace: true,
+                          }),
                       })
                     }
                   />

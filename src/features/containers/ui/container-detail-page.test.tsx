@@ -262,6 +262,12 @@ it.each(['recreate', 'duplicate'] as const)('submits a prefilled %s and navigate
   document.body.append(node)
   const root = createRoot(node)
   const client = createQueryClient()
+  const search = new URLSearchParams({ from: '/env/dev/stacks/site?tab=services', tab: 'logs' })
+  history.replaceState(
+    null,
+    '',
+    '/env/dev/containers/c1/' + mode + '?' + new URLSearchParams({ from: '/env/dev/containers/c1?' + search })
+  )
   const spec = {
     name: 'api',
     image: 'web:1',
@@ -295,6 +301,7 @@ it.each(['recreate', 'duplicate'] as const)('submits a prefilled %s and navigate
     await act(async () =>
       document.querySelector<HTMLButtonElement>('button[form="run-container-builder-form"]')!.click()
     )
+    expect(location.search).toBe('?' + search)
     const match = expect.objectContaining({ ...spec, name })
     if (mode === 'recreate') {
       expect(recreate).toHaveBeenCalledWith('dev', 'c1', match, true)
@@ -326,6 +333,8 @@ it('uses the cached update and pulls before recreating from the original spec', 
   const spec = { name: 'api', image: 'web:1', restart_policy: 'always', env: ['A=b'] }
   vi.spyOn(commands, 'getContainerRecreateSpec').mockResolvedValue(spec)
   vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
+  const search = new URLSearchParams({ from: '/env/dev/topology?node=c1&zoom=125' })
+  history.replaceState(null, '', '/env/dev/containers/c1?' + search)
   const check = vi.spyOn(commands, 'checkImageUpdates')
   const recreate = vi.spyOn(commands, 'recreateContainer').mockResolvedValue('new')
   try {
@@ -344,6 +353,7 @@ it('uses the cached update and pulls before recreating from the original spec', 
     expect(check).not.toHaveBeenCalled()
     expect(recreate).toHaveBeenCalledWith('dev', 'c1', spec, true)
     expect(location.pathname).toBe('/env/dev/containers/new')
+    expect(location.search).toBe('?' + search)
   } finally {
     act(() => root.unmount())
     client.clear()

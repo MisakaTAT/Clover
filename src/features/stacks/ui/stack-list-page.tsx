@@ -1,4 +1,7 @@
 import { DialogPresence } from '@/shared/components/dialog-presence'
+import { useListPosition } from '@/shared/hooks/use-list-position'
+import { usePageParams } from '@/shared/hooks/use-page-params'
+import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useState } from 'react'
@@ -49,8 +52,21 @@ export function StackListPage({ environment }: { environment: Environment }) {
   const external = useDiscoverExternalStacks(envId)
   const operation = useStackOperation(envId)
   const [search, setSearch] = usePageSearch()
-  const [status, setStatus] = useState('all')
-  const [source, setSource] = useState('all')
+  const params = usePageParams()
+  const [status, setStatus] = useState(params.get('status') ?? 'all')
+  const [source, setSource] = useState(params.get('source') ?? 'all')
+  const position = useListPosition(stacks.isSuccess)
+  function openStack(id: string, tab?: 'git' | 'logs') {
+    const filters = new URLSearchParams()
+    if (search) filters.set('q', search)
+    if (status !== 'all') filters.set('status', status)
+    if (source !== 'all') filters.set('source', source)
+    position.capture(filters)
+    const path = filters.size
+      ? linkedDetailPath(envId, 'stacks', id, environmentPath(envId, 'stacks'), filters)
+      : environmentPath(envId, 'stacks', id)
+    navigate(tab ? path + (filters.size ? '&' : '?') + 'tab=' + tab : path)
+  }
   const [dialog, setDialog] = useState<'create' | 'adopt' | 'git' | null>(null)
   useCreateIntent(() => setDialog('create'))
   const visible = filterStacks(stacks.data ?? [], search, status, source)
@@ -126,7 +142,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
           ]}
         />
       </PageToolbar>
-      <PageContent loading={stacks.isPending} className="space-y-3 text-sm">
+      <PageContent ref={position.ref} loading={stacks.isPending} className="space-y-3 text-sm">
         {stacks.error ? (
           <p role="alert">
             {getErrorMessage(stacks.error)}{' '}
@@ -147,7 +163,6 @@ export function StackListPage({ environment }: { environment: Environment }) {
         )}
         {visible.map((stack) => {
           const binding = bindings.get(stack.id)
-          const path = environmentPath(envId, 'stacks', stack.id)
           return (
             <article
               key={stack.id}
@@ -158,7 +173,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
                   <button
                     title={stack.name}
                     className="cursor-pointer truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-xl hover:text-primary"
-                    onClick={() => navigate(path)}
+                    onClick={() => openStack(stack.id)}
                   >
                     {stack.name}
                   </button>
@@ -169,7 +184,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
                       title={[binding.repository_name, binding.branch, binding.last_commit_sha?.slice(0, 8)]
                         .filter(Boolean)
                         .join(' · ')}
-                      onClick={() => navigate(path + '?tab=git')}
+                      onClick={() => openStack(stack.id, 'git')}
                     >
                       <GitStackStatus binding={binding} />
                     </button>
@@ -182,7 +197,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
                     size="icon-sm"
                     title={t('ui.containers.logs')}
                     aria-label={t('ui.containers.logs')}
-                    onClick={() => navigate(path + '?tab=logs')}
+                    onClick={() => openStack(stack.id, 'logs')}
                   >
                     <FileText />
                   </Button>

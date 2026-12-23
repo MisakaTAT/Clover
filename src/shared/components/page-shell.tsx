@@ -1,5 +1,5 @@
 import { LoadingState } from '@/shared/components/loading-state'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { cn } from '@/shared/lib/utils'
 
 interface PageShellProps {
@@ -11,6 +11,7 @@ export function PageShell({ children }: PageShellProps) {
 }
 
 interface PageContentProps extends PageShellProps {
+  ref?: Ref<HTMLDivElement>
   className?: string
   loading?: boolean
   busy?: boolean
@@ -21,6 +22,7 @@ interface PageContentProps extends PageShellProps {
 }
 
 export function PageContent({
+  ref,
   children,
   loading = false,
   busy = false,
@@ -32,6 +34,7 @@ export function PageContent({
 }: PageContentProps) {
   return (
     <div
+      ref={ref}
       data-slot="page-content"
       aria-busy={busy || loading || undefined}
       className={cn(

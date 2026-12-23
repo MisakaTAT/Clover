@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { usePageParams } from '@/shared/hooks/use-page-params'
+import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { skipToken, useIsMutating, useQuery } from '@tanstack/react-query'
 import { FileDiff, Folder, Save } from 'lucide-react'
@@ -120,7 +121,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
       {changed && <UnsavedChanges busy={busy} onSave={(leave) => void save(false, leave)} />}
       <Tabs value={tab} onValueChange={setSelectedTab} className="@container min-h-0 flex-1 gap-0">
         <EntityHero
-          backLabel={source ? t('ui.nav.topology') : t('ui.nav.stacks')}
+          backLabel={t((source && sectionTitle(source.section)) ?? 'ui.nav.stacks')}
           onBack={back}
           title={stack?.name ?? stackId}
           status={stack && <StackStatus stack={stack} />}

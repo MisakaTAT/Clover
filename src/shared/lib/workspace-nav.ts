@@ -20,13 +20,21 @@ export function switchEnvironmentPath(location: string, environment: Environment
 type LinkedSection = 'stacks' | 'networks' | 'volumes' | 'containers' | 'images'
 type DetailSection = Exclude<LinkedSection, 'images'>
 
-export function resourcePath(envId: string, section: LinkedSection, query: string, id?: string) {
-  if (section === 'images') {
-    const path = environmentPath(envId, 'images')
-    return query ? path + '?' + new URLSearchParams({ q: query }) : path
+export function resourcePath(envId: string, section: LinkedSection, query: string, id?: string, scroll = 0) {
+  const path = id && section !== 'images' ? environmentPath(envId, section, id) : environmentPath(envId, section)
+  const filters = new URLSearchParams()
+  if (query) filters.set('q', query)
+  if (scroll > 0) filters.set('scroll', String(scroll))
+  return path + (filters.size ? '?' + filters : '')
+}
+
+const maxReturnDepth = 6
+
+function appendHistory(envId: string, params: URLSearchParams, history: string[]) {
+  for (const hop of history.slice(0, maxReturnDepth - 1)) {
+    if (parseEnvironmentPath(hop)?.envId !== envId) break
+    params.append('from', hop)
   }
-  const path = id ? environmentPath(envId, section, id) : environmentPath(envId, section)
-  return query ? path + '?' + new URLSearchParams({ q: query }) : path
 }
 
 export function linkedDetailPath(
@@ -36,23 +44,32 @@ export function linkedDetailPath(
   location: string,
   params: URLSearchParams
 ) {
-  // Keep one return target, even if the user follows links back and forth.
+  // Store each hop separately so repeated links cannot recursively encode the previous URL.
   const filters = new URLSearchParams(params)
   filters.delete('from')
   const from = location + (filters.size ? '?' + filters : '')
-  return environmentPath(envId, section, id) + '?' + new URLSearchParams({ from })
+  const trail = new URLSearchParams({ from })
+  appendHistory(envId, trail, params.getAll('from'))
+  return environmentPath(envId, section, id) + '?' + trail
 }
 
 export function detailSource(envId: string, params: URLSearchParams, target: 'stack' | 'container' | 'resource') {
-  const path = params.get('from')
-  if (!path) return
-  const route = parseEnvironmentPath(path)
-  if (!route || route.envId !== envId) return
-  const { section } = route
+  const [previous, ...trail] = params.getAll('from')
+  if (!previous) return
+  const route = parseEnvironmentPath(previous)
+  if (!route || route.envId !== envId || route.editor) return
+  const { section, detailId } = route
+  const [location, search] = previous.split('?')
+  const filters = new URLSearchParams(search)
+  filters.delete('from')
+  appendHistory(envId, filters, trail)
+  const path = location + (filters.size ? '?' + filters : '')
+  if (section === 'images' && target === 'container') return { path, section }
   if (section === 'dashboard' && target !== 'stack') return { path, section }
   if (section === 'topology' || section === 'events') return { path, section }
-  if (!route.detailId || target === 'stack') return
-  if (target === 'container' && section === 'stacks') return { path, section }
-  if (target === 'resource' ? section === 'containers' : section === 'volumes' || section === 'networks')
+  if (target === 'stack' && (section === 'templates' || (section === 'stacks' && !detailId))) return { path, section }
+  if (!detailId) return
+  if (target !== 'container' && section === 'containers') return { path, section }
+  if (target === 'container' && (section === 'stacks' || section === 'volumes' || section === 'networks'))
     return { path, section }
 }

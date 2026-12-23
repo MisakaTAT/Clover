@@ -2,6 +2,7 @@ import { useOpenContainerEditor } from '@/features/containers/ui/run-container/u
 import { ColumnSettings } from '@/shared/components/data-table'
 import { useContainerTable } from '@/features/containers/ui/use-container-table'
 import { ContainerTable } from '@/features/containers/ui/container-table'
+import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useLocation } from 'wouter'
 import { usePageParam } from '@/shared/hooks/use-page-params'
@@ -40,7 +41,6 @@ type ContainerStateFilter = 'all' | 'running' | 'stopped' | 'problem'
 
 function parseStateFilter(raw: string | null): ContainerStateFilter {
   if (raw === 'running' || raw === 'stopped' || raw === 'problem') return raw
-  if (raw === 'unhealthy') return 'problem'
   return 'all'
 }
 
@@ -54,7 +54,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const [stateParam, setStateParam] = usePageParam('state')
   const state = parseStateFilter(stateParam)
   const [search, setSearch] = usePageSearch()
-  const openEditor = useOpenContainerEditor(envId)
   const [removeTarget, setRemoveTarget] = useState<Container | null>(null)
   const [cleanupOpen, setCleanupOpen] = useState(false)
 
@@ -71,10 +70,13 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   }, [containers, search, state])
 
   const [, navigate] = useLocation()
+  const position = useListPosition(!isPlaceholderData)
+  const openEditor = useOpenContainerEditor(envId, position.capture)
   function openDetails(id: string, tab?: string) {
     const params = new URLSearchParams()
     if (state !== 'all') params.set('state', state)
     if (search) params.set('q', search)
+    position.capture(params)
     if (tab) params.set('tab', tab)
     navigate(environmentPath(envId, 'containers', id) + (params.size ? '?' + params : ''))
   }
@@ -151,7 +153,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
         </ToolbarFilters>
       </PageToolbar>
       <BatchActions envId={envId} rows={targets} clear={() => setSelected(new Set())} />
-      <PageContent bleed>
+      <PageContent ref={position.ref} bleed>
         <ContainerTable
           controls={controls}
           envId={envId}

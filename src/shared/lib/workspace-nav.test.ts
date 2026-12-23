@@ -3,16 +3,24 @@ import { detailSource, linkedDetailPath, resourcePath } from '@/shared/lib/works
 
 it.each(['networks', 'volumes'] as const)('preserves a %s search when returning from a container', (section) => {
   const query = 'db + %20 & 日志'
-  const path = resourcePath('dev', section, query, 'app')
+  const path = resourcePath('dev', section, query, 'app', 342)
   const [location, filters] = path.split('?')
   const link = linkedDetailPath('dev', 'containers', 'abc', location, new URLSearchParams(filters))
   const params = new URLSearchParams(link.split('?')[1])
   expect(detailSource('dev', params, 'container')).toEqual({ path, section })
   expect(detailSource('other', params, 'container')).toBeUndefined()
   expect(new URLSearchParams(filters).get('q')).toBe(query)
+  expect(new URLSearchParams(filters).get('scroll')).toBe('342')
 })
 
-it('keeps only one return path and preserves the container filters', () => {
+it('returns from a newly created container to its filtered images', () => {
+  const path = '/env/dev/images?q=api%3Alatest&scroll=98'
+  const params = new URLSearchParams({ from: path })
+  expect(detailSource('dev', params, 'container')).toEqual({ path, section: 'images' })
+  expect(detailSource('dev', params, 'resource')).toBeUndefined()
+})
+
+it('preserves filters through a container and a second resource', () => {
   const link = linkedDetailPath(
     'dev',
     'volumes',
@@ -21,7 +29,11 @@ it('keeps only one return path and preserves the container filters', () => {
     new URLSearchParams({ from: '/env/dev/networks/lan', q: 'test', state: 'running' })
   )
   const params = new URLSearchParams(link.split('?')[1])
-  expect(detailSource('dev', params, 'resource')?.path).toBe('/env/dev/containers/abc?q=test&state=running')
+  const back = detailSource('dev', params, 'resource')!.path
+  const restored = new URLSearchParams(back.split('?')[1])
+  expect(restored.get('q')).toBe('test')
+  expect(restored.get('state')).toBe('running')
+  expect(detailSource('dev', restored, 'container')?.path).toBe('/env/dev/networks/lan')
   expect(detailSource('dev', params, 'container')).toBeUndefined()
 })
 
@@ -55,4 +67,35 @@ it('returns from a container to the services tab of its own stack', () => {
   expect(detailSource('other', params, 'container')).toBeUndefined()
   expect(detailSource('dev', params, 'resource')).toBeUndefined()
   expect(detailSource('dev', new URLSearchParams({ from: '/env/dev/stacks' }), 'container')).toBeUndefined()
+})
+
+it('keeps a bounded, flat, same-environment return history through repeated hops', () => {
+  let path = '/env/dev/containers/app?q=%E6%97%A5%E5%BF%97&scroll=432'
+  for (let index = 0; index < 40; index++) {
+    const [location, query] = path.split('?')
+    path = linkedDetailPath(
+      'dev',
+      index % 2 ? 'containers' : 'volumes',
+      'item-' + index,
+      location,
+      new URLSearchParams(query)
+    )
+  }
+  const history = new URLSearchParams(path.split('?')[1]).getAll('from')
+  expect(history).toHaveLength(6)
+  expect(history.every((entry) => !entry.includes('from='))).toBe(true)
+  const params = new URLSearchParams({ from: '/env/dev/containers/item?tab=logs' })
+  params.append('from', '/env/other/networks/hidden')
+  expect(detailSource('dev', params, 'stack')?.path).toBe('/env/dev/containers/item?tab=logs')
+})
+
+it('returns to filtered templates and stack lists with the original scroll offset', () => {
+  for (const path of [
+    '/env/dev/templates?tag=web&tag=db&scroll=500',
+    '/env/dev/stacks?q=app&status=running&source=manual&scroll=85',
+  ]) {
+    const params = new URLSearchParams({ from: path })
+    expect(detailSource('dev', params, 'stack')?.path).toBe(path)
+    expect(detailSource('dev', params, 'container')).toBeUndefined()
+  }
 })

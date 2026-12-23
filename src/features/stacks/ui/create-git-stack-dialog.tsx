@@ -18,7 +18,7 @@ import {
   type CreateGitStackInput,
   type UpdateGitStackBindingInput,
 } from '@/types/app-bindings'
-import { qk } from '@/shared/api/query-keys'
+import { invalidateCreatedStack } from '@/features/stacks/api/use-stacks'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { useGitRepositories } from '@/features/gitops/api/use-git-repositories'
 import { validBinding, validBranch, validGitPath } from '@/features/gitops/model/repository-form'
@@ -129,7 +129,7 @@ export function CreateGitStackDialog({
   const create = useInvalidatingMutation({
     mutationFn: (input: CreateGitStackInput) => commands.createGitStack(envId, input),
     gcTime: 0,
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId) }),
+    onSettled: () => invalidateCreatedStack(qc, envId),
     onSuccess: (stack) => {
       onClose()
       if (onCreated) onCreated(stack)

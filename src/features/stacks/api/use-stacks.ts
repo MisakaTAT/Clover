@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   commands,
   type AdoptStackInput,
@@ -44,13 +44,17 @@ export function useStackLogs(
   })
 }
 
-// Create and update persist configuration before an optional deployment can fail.
+// Creation can persist a stack before an optional deployment fails.
+export function invalidateCreatedStack(qc: QueryClient, envId: string) {
+  return Promise.all([qk.stacks(envId), qk.dashboard(envId)].map((queryKey) => qc.invalidateQueries({ queryKey })))
+}
+
 export function useCreateStack(envId: string) {
   const qc = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: (input: CreateStackInput) => commands.createStack(envId, input),
     gcTime: 0,
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId) }),
+    onSettled: () => invalidateCreatedStack(qc, envId),
   })
 }
 
@@ -68,7 +72,7 @@ export function useAdoptStack(envId: string) {
   return useInvalidatingMutation({
     mutationFn: (input: AdoptStackInput) => commands.adoptStack(envId, input),
     gcTime: 0,
-    invalidate: [qk.stacks(envId), qk.externalStacks(envId)],
+    invalidate: [qk.stacks(envId), qk.externalStacks(envId), qk.dashboard(envId)],
   })
 }
 
@@ -76,7 +80,7 @@ export function useDeleteStack(envId: string, stackId: string) {
   const qc = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: (opts: DeleteStackOptions) => commands.deleteStack(envId, stackId, opts),
-    invalidate: [qk.externalStacks(envId), qk.containers(envId)],
+    invalidate: [qk.externalStacks(envId), qk.containers(envId), qk.dashboard(envId)],
     // Avoid a detail request for a deleted stack while the dialog is closing.
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
   })

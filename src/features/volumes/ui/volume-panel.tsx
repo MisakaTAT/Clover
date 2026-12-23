@@ -29,8 +29,9 @@ import {
 } from '@/shared/components'
 import { usePruneUnusedVolumes, useVolumes, useRemoveVolume } from '@/features/volumes/api/use-volumes'
 import { useLocation } from 'wouter'
-import { environmentPath } from '@/shared/lib/app-router'
-import { containerSearchPath } from '@/shared/lib/workspace-nav'
+import { detailSource, resourcePath } from '@/shared/lib/workspace-nav'
+import { usePageParams } from '@/shared/hooks/use-page-params'
+import VolumeDetailDialog from '@/features/volumes/ui/volume-detail-dialog'
 
 interface VolumePanelProps {
   detailId?: string
@@ -45,6 +46,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   const pruneUnusedVolumes = usePruneUnusedVolumes(envId)
 
   const [search, setSearch] = usePageSearch()
+  const source = detailSource(envId, usePageParams(), 'resource')
   const [browse, setBrowse] = useState<string | null>(null)
   const requestLeave = useRequestLeave()
   const [showCreate, setShowCreate] = useState(false)
@@ -60,7 +62,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
       (v) =>
         v.name.toLowerCase().includes(q) ||
         v.stack.toLowerCase().includes(q) ||
-        v.used_by.toLowerCase().includes(q) ||
+        v.mounts.some((m) => m.container_name.toLowerCase().includes(q) || m.destination.toLowerCase().includes(q)) ||
         v.driver.toLowerCase().includes(q) ||
         v.scope.toLowerCase().includes(q) ||
         v.mountpoint.toLowerCase().includes(q)
@@ -74,28 +76,33 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         ...flex(200, 3),
         enableHiding: false,
         header: t('ui.common.name'),
-        cell: ({ row }) => <TableText value={row.original.name} className="font-medium text-foreground" />,
+        cell: ({ row }) => (
+          <button
+            type="button"
+            className="block w-full cursor-pointer text-left"
+            onClick={() => navigate(resourcePath(envId, 'volumes', search, row.original.name))}
+          >
+            <TableText value={row.original.name} className="font-medium text-foreground" />
+          </button>
+        ),
       },
       {
-        accessorKey: 'used_by',
+        id: 'used_by',
+        accessorFn: (v) => [...new Set(v.mounts.map((m) => m.container_name))].join(', '),
         ...flex(120, 2, 360),
         header: t('ui.table.usedBy'),
-        cell: ({ row }) => {
-          const v = row.original
-          if (!v.used_by) return <span>-</span>
-          return (
+        cell: ({ row, getValue }) =>
+          row.original.mounts.length ? (
             <button
               type="button"
-              className="block w-full cursor-pointer truncate text-left"
-              title={v.used_by}
-              onClick={() => {
-                navigate(containerSearchPath(envId, v.name))
-              }}
+              className="block w-full cursor-pointer text-left"
+              onClick={() => navigate(resourcePath(envId, 'volumes', search, row.original.name))}
             >
-              {v.used_by}
+              <TableText value={getValue<string>()} />
             </button>
-          )
-        },
+          ) : (
+            '—'
+          ),
       },
       {
         accessorKey: 'stack',
@@ -117,6 +124,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         header: t('ui.common.actions'),
         cell: ({ row }) => {
           const v = row.original
+          const blocked = v.mounts.length ? t('ui.volumes.inUse') : null
           return (
             <div className="flex items-center justify-center">
               <RowAction title={t('ui.files.browse')} onClick={() => setBrowse(v.name)}>
@@ -127,7 +135,8 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                 <ScanSearch />
               </RowAction>
               <RowAction
-                title={t('ui.common.delete')}
+                disabled={!!blocked}
+                title={blocked ?? t('ui.common.delete')}
                 onClick={() => setRemoveTarget(v)}
                 className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
               >
@@ -138,7 +147,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         },
       },
     ],
-    [t, envId, navigate]
+    [t, envId, navigate, search]
   )
 
   const controls = useResourceTable('volumes', columns)
@@ -152,26 +161,27 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   )
 
   return (
-    <PageShell>
-      <PageToolbar
-        right={!showEmptyAction && createButton}
-        tools={
-          <>
-            <ToolbarButton
-              iconOnly
-              icon={Eraser}
-              label={t('ui.volumes.pruneTitle')}
-              onClick={() => setCleanupOpen(true)}
-            />
-            <ColumnSettings {...controls} />
-            <RefreshButton busy={isFetching} onClick={() => void refetch()} />
-          </>
-        }
-      >
-        <ToolbarSearch placeholder={t('ui.pageSearch.volumes')} value={search} onChange={setSearch} />
-      </PageToolbar>
-      <PageContent bleed>
-        <VolumeTransferScope envId={envId}>
+    <VolumeTransferScope envId={envId}>
+      <PageShell>
+        <PageToolbar
+          right={!showEmptyAction && createButton}
+          tools={
+            <>
+              <ToolbarButton
+                iconOnly
+                icon={Eraser}
+                disabled={pruneUnusedVolumes.isPending}
+                label={t('ui.volumes.pruneTitle')}
+                onClick={() => setCleanupOpen(true)}
+              />
+              <ColumnSettings {...controls} />
+              <RefreshButton busy={isFetching} onClick={() => void refetch()} />
+            </>
+          }
+        >
+          <ToolbarSearch placeholder={t('ui.pageSearch.volumes')} value={search} onChange={setSearch} />
+        </PageToolbar>
+        <PageContent bleed>
           <DataTable<Volume>
             label={t('ui.workspace.tabVolumes')}
             rowHeight={49}
@@ -192,71 +202,84 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                   }
             }
           />
-        </VolumeTransferScope>
-      </PageContent>
+        </PageContent>
 
-      <DialogPresence>
-        {browse && (
-          <Dialog
-            open
-            onOpenChange={(value) => {
-              if (!value) requestLeave(() => setBrowse(null))
-            }}
-          >
-            <DialogContent className="h-[88vh] w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-0 sm:max-w-[95vw]">
-              <DialogTitle className="truncate px-4 pt-4 pr-12">
-                {t('ui.files.browse')} · {browse}
-              </DialogTitle>
-              <FileBrowser key={browse} volume target={browse} envId={envId} />
-            </DialogContent>
-          </Dialog>
-        )}
-      </DialogPresence>
+        <DialogPresence>
+          {detailId && (
+            <VolumeDetailDialog
+              key={detailId}
+              envId={envId}
+              volume={volumes.find((v) => v.name === detailId)}
+              pending={isPending}
+              error={error}
+              retry={() => void refetch()}
+              onClose={() => navigate(source?.path ?? resourcePath(envId, 'volumes', search), { replace: true })}
+              onBrowse={setBrowse}
+              onInspect={setInspectTarget}
+            />
+          )}
+        </DialogPresence>
+        <DialogPresence>
+          {browse && (
+            <Dialog
+              open
+              onOpenChange={(value) => {
+                if (!value) requestLeave(() => setBrowse(null))
+              }}
+            >
+              <DialogContent className="h-[88vh] w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-0 sm:max-w-[95vw]">
+                <DialogTitle className="truncate px-4 pt-4 pr-12">
+                  {t('ui.files.browse')} · {browse}
+                </DialogTitle>
+                <FileBrowser key={browse} volume target={browse} envId={envId} />
+              </DialogContent>
+            </Dialog>
+          )}
+        </DialogPresence>
 
-      <DialogPresence>
-        {showCreate && <VolumeCreateDialog envId={envId} open onOpenChange={setShowCreate} />}
-      </DialogPresence>
+        <DialogPresence>
+          {showCreate && <VolumeCreateDialog existing={volumes} envId={envId} open onOpenChange={setShowCreate} />}
+        </DialogPresence>
 
-      <DialogPresence>
-        {detailId || inspectTarget ? (
-          <ResourceInspectDialog
-            envId={envId}
-            kind="volume"
-            targetId={detailId ?? inspectTarget?.name ?? ''}
-            targetLabel={detailId ?? inspectTarget?.name ?? ''}
-            onClose={() =>
-              detailId ? navigate(environmentPath(envId, 'volumes'), { replace: true }) : setInspectTarget(null)
-            }
-          />
-        ) : null}
-      </DialogPresence>
+        <DialogPresence>
+          {inspectTarget ? (
+            <ResourceInspectDialog
+              envId={envId}
+              kind="volume"
+              targetId={inspectTarget.name}
+              targetLabel={inspectTarget.name}
+              onClose={() => setInspectTarget(null)}
+            />
+          ) : null}
+        </DialogPresence>
 
-      <ConfirmDialog
-        open={removeTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoveTarget(null)
-        }}
-        title={t('ui.volumes.deleteTitle')}
-        description={removeTarget ? t('ui.volumes.deleteDesc', { name: removeTarget.name }) : ''}
-        destructive
-        confirmText={t('ui.common.delete')}
-        onConfirm={() => {
-          if (!removeTarget) return
-          removeVolume.mutate(removeTarget.name)
-        }}
-      />
+        <ConfirmDialog
+          open={removeTarget !== null}
+          onOpenChange={(open) => {
+            if (!open) setRemoveTarget(null)
+          }}
+          title={t('ui.volumes.deleteTitle')}
+          description={removeTarget ? t('ui.volumes.deleteDesc', { name: removeTarget.name }) : ''}
+          destructive
+          confirmText={t('ui.common.delete')}
+          onConfirm={() => {
+            if (!removeTarget || volumes.find((v) => v.name === removeTarget.name)?.mounts.length !== 0) return
+            removeVolume.mutate(removeTarget.name)
+          }}
+        />
 
-      <ConfirmDialog
-        open={cleanupOpen}
-        onOpenChange={setCleanupOpen}
-        title={t('ui.volumes.pruneTitle')}
-        description={t('ui.volumes.pruneDesc')}
-        destructive
-        confirmText={t('ui.volumes.pruneTitle')}
-        onConfirm={() => {
-          pruneUnusedVolumes.mutate()
-        }}
-      />
-    </PageShell>
+        <ConfirmDialog
+          open={cleanupOpen}
+          onOpenChange={setCleanupOpen}
+          title={t('ui.volumes.pruneTitle')}
+          description={t('ui.volumes.pruneDesc')}
+          destructive
+          confirmText={t('ui.volumes.pruneTitle')}
+          onConfirm={() => {
+            pruneUnusedVolumes.mutate()
+          }}
+        />
+      </PageShell>
+    </VolumeTransferScope>
   )
 }

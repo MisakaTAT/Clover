@@ -11,9 +11,14 @@ pub(super) fn dashboard_response(path: &str, payload: &[u8]) -> Option<String> {
             "Volumes":[{"UsageData":{"Size":10,"RefCount":0}},{"UsageData":{"Size":-1,"RefCount":1}}],
             "BuildCache":[{"Size":4,"InUse":false},{"Size":12,"InUse":true},{"Size":77,"Shared":true,"InUse":false}]
         }),
+        "/volumes" => {
+            json!({"Volumes":[{"Name":"data","Driver":"local","Mountpoint":"/data","Labels":{},"Options":{},"Scope":"local"}]})
+        }
         "/containers/json" => json!([
             {"Id":"a","Names":["/api"],"State":"running","Status":"Up 2 minutes (unhealthy)"},
-            {"Id":"b","State":"exited","Status":"Exited (0) 2 days ago"},
+            {"Id":"b","State":"exited","Status":"Exited (0) 2 days ago", "Names":["/worker"],
+                "Mounts":[{"Type":"volume", "Name":"data", "Destination":"/cache", "RW":true},
+                {"Type":"volume", "Name":"data", "Destination":"/assets", "RW":false}]},
             {"Id":"c","State":"exited","Status":"Exited (137) 1 minute ago"},
             {"Id":"d","State":"dead"},{"Id":"e","State":"restarting"}
         ]),
@@ -147,5 +152,21 @@ async fn network_round_trip() -> AppResult<()> {
     let logs: Vec<_> = logs.iter().filter(|r| r.resource_type == "network").collect();
     assert_eq!(logs.len(), 3);
     assert!(logs.iter().all(|l| l.status == "ok" && l.resource_type == "network"));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn volume_mounts_include_all_paths_on_stopped_containers() -> AppResult<()> {
+    let (_dir, ctx, id) = fixture().await?;
+    let volumes = crate::features::volumes::list_volumes(&ctx, id).await?;
+    let mounts = &volumes[0].mounts;
+    assert_eq!(mounts.len(), 2);
+    assert_eq!(mounts[0].container_name, "worker");
+    assert_eq!(mounts[0].container_id, "b");
+    assert_eq!(mounts[0].destination, "/assets");
+    assert_eq!(mounts[0].read_only, Some(true));
+    assert_eq!(mounts[1].destination, "/cache");
+    assert_eq!(mounts[1].read_only, Some(false));
     Ok(())
 }

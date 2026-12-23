@@ -1971,7 +1971,7 @@
       "nameTooLong": "名称过长（最多 255 字符）",
       "networkName": "请填写网络名称",
       "nfsAddr": "请填写 NFS 地址",
-      "nfsMount": "请填写 NFS 挂载点",
+      "nfsMount": "请填写以 / 开头的 NFS 挂载路径",
       "password": "请填写密码",
       "portInvalid": "端口无效",
       "portRange": "端口须在 1–65535",
@@ -2006,7 +2006,12 @@
       "pruned": "已清理未使用存储卷",
       "prunedDesc": "清理项 {{count}} 个，回收 {{size}}",
       "pruneDesc": "删除当前没有被任何容器使用的本地存储卷。被清理后，其中的数据将无法恢复。",
-      "pruneTitle": "清理未使用存储卷"
+      "pruneTitle": "清理未使用存储卷",
+      "details": "存储卷详情",
+      "missing": "当前环境中找不到该存储卷",
+      "destination": "容器内路径",
+      "readWrite": "读写",
+      "inUse": "请先移除挂载此卷的容器"
     },
     "workspace": {
       "openTerminal": "打开终端",

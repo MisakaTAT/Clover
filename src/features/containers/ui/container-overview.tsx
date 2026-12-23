@@ -367,8 +367,18 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
                 <li key={index} className="col-span-full grid grid-cols-subgrid items-start">
                   <span className="text-muted-foreground">{mount.kind}</span>
                   <span className="wrap-anywhere">
-                    <span className="text-muted-foreground">{mount.name || mount.source || '—'}</span> →{' '}
-                    {mount.destination}
+                    {mount.kind === 'volume' && mount.name ? (
+                      <button
+                        type="button"
+                        className="cursor-pointer text-left hover:underline"
+                        onClick={() => openResource('volumes', mount.name)}
+                      >
+                        {mount.name}
+                      </button>
+                    ) : (
+                      <span className="text-muted-foreground">{mount.name || mount.source || '—'}</span>
+                    )}{' '}
+                    → {mount.destination}
                   </span>
                   <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">
                     {mount.read_only ? 'RO' : 'RW'}

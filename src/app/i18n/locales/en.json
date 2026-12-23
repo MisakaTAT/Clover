@@ -1971,7 +1971,7 @@
       "nameTooLong": "Name is too long (255 characters max)",
       "networkName": "Enter a network name",
       "nfsAddr": "Enter the NFS address",
-      "nfsMount": "Enter the NFS mount point",
+      "nfsMount": "Enter an absolute NFS path starting with /",
       "password": "Enter a password",
       "portInvalid": "Invalid port",
       "portRange": "Port must be between 1 and 65535",
@@ -2006,7 +2006,12 @@
       "pruned": "Unused volumes pruned",
       "prunedDesc": "{{count}} removed, {{size}} reclaimed",
       "pruneDesc": "Deletes local volumes no container is using. The data inside them can't be recovered afterwards.",
-      "pruneTitle": "Prune unused volumes"
+      "pruneTitle": "Prune unused volumes",
+      "details": "Volume details",
+      "missing": "Volume not found in this environment",
+      "destination": "Container path",
+      "readWrite": "Read/write",
+      "inUse": "Remove the containers using this volume first"
     },
     "workspace": {
       "openTerminal": "Open terminal",

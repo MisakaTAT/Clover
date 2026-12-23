@@ -4,6 +4,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
   volumeCreateDefaultValues,
+  volumeDriverOptions,
   volumeCreateFormSchema,
   type VolumeCreateFormValues,
 } from '@/features/volumes/model/volume-create-schema'
@@ -14,18 +15,18 @@ import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { useCreateVolume } from '@/features/volumes/api/use-volumes'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { toast } from '@/shared/components/toast'
 
 interface VolumeCreateDialogProps {
+  existing: { name: string }[]
   envId: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export default function VolumeCreateDialog({ envId, open, onOpenChange }: VolumeCreateDialogProps) {
+export default function VolumeCreateDialog({ existing, envId, open, onOpenChange }: VolumeCreateDialogProps) {
   const { t } = useTranslation()
   const formId = useId()
   const createVolume = useCreateVolume(envId)
@@ -43,35 +44,17 @@ export default function VolumeCreateDialog({ envId, open, onOpenChange }: Volume
     form.reset(volumeCreateDefaultValues())
   }, [open, form])
 
-  const onSubmit = createToastFormSubmit(form, async (values) => {
-    const driverOpts: Record<string, string> = {}
-
-    if (values.enableNfs) {
-      const addr = values.nfsAddr.trim()
-      const mount = values.nfsMount.trim()
-      const oParts: string[] = []
-      oParts.push(`addr=${addr}`)
-      const ver = values.nfsVersion.trim()
-      if (ver) oParts.push(`nfsvers=${ver}`)
-      const opt = values.nfsOptions.trim()
-      if (opt) {
-        for (const p of opt
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean))
-          oParts.push(p)
-      }
-
-      driverOpts.type = 'nfs'
-      driverOpts.o = oParts.join(',')
-      driverOpts.device = `:${mount}`
+  const onSubmit = createToastFormSubmit(form, (values) => {
+    if (existing.some((item) => item.name === values.name)) {
+      toast.warning(t('ui.validation.resourceExists', { name: values.name }))
+      form.setFocus('name')
+      return
     }
-
     createVolume.mutate(
       {
         name: values.name.trim(),
         driver: 'local',
-        driverOpts: Object.keys(driverOpts).length ? driverOpts : null,
+        driverOpts: volumeDriverOptions(values),
       },
       {
         onSuccess: () => {
@@ -137,23 +120,6 @@ export default function VolumeCreateDialog({ envId, open, onOpenChange }: Volume
               </FormFieldRow>
             )}
           />
-          <Controller
-            control={form.control}
-            name="driver"
-            render={({ field }) => (
-              <FormFieldRow label={t('ui.volumes.mode')} required>
-                <Select value={field.value} onValueChange={field.onChange} disabled={submitting}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder={t('ui.docker.selectDriver')} />
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    <SelectItem value="local">local</SelectItem>
-                  </SelectContent>
-                </Select>
-              </FormFieldRow>
-            )}
-          />
-
           <Controller
             control={form.control}
             name="enableNfs"

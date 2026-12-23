@@ -1518,7 +1518,14 @@ export type Volume = {
 	created_at: string,
 	created_ago: string,
 	stack: string,
-	used_by: string,
+	mounts: VolumeMount[],
+};
+
+export type VolumeMount = {
+	container_id: string,
+	container_name: string,
+	destination: string,
+	read_only: boolean | null,
 };
 
 export type VulnerabilityFinding = {

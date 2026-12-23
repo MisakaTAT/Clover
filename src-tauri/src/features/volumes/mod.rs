@@ -12,7 +12,7 @@ use crate::docker::client::{map_bollard_error, pretty_json};
 use crate::error::AppResult;
 use crate::features::cleanup::CleanupResult;
 use crate::features::containers;
-use crate::features::volumes::types::Volume as VolumeDto;
+use crate::features::volumes::types::{Volume as VolumeDto, VolumeMount};
 use crate::utils::formatting::{format_bytes_u64, format_datetime_string, format_time_ago_from_datetime_string};
 use crate::utils::sort::sort_by_created_desc_then_id;
 
@@ -33,17 +33,16 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
         |x| x.name.clone(),
     );
 
-    let mut used_by: HashMap<String, Vec<String>> = HashMap::new();
+    let mut mounts: HashMap<String, Vec<VolumeMount>> = HashMap::new();
     for c in containers {
+        let id = c.id.unwrap_or_default();
         let name = c
             .names
             .as_deref()
             .and_then(|names| names.first())
             .map(|n| n.trim_start_matches('/').to_string())
-            .unwrap_or_default();
-        if name.is_empty() {
-            continue;
-        }
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| id.chars().take(12).collect());
         for m in c.mounts.unwrap_or_default() {
             if m.typ.as_deref() != Some("volume") {
                 continue;
@@ -54,19 +53,26 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
             if volume_name.is_empty() {
                 continue;
             }
-            used_by.entry(volume_name).or_default().push(name.clone());
+            mounts.entry(volume_name).or_default().push(VolumeMount {
+                container_id: id.clone(),
+                container_name: name.clone(),
+                destination: m.destination.unwrap_or_default(),
+                read_only: m.rw.map(|rw| !rw),
+            });
         }
     }
 
     let volumes: Vec<VolumeDto> = list
         .into_iter()
         .map(|v: Volume| {
-            let name = v.name.clone();
-            let mut used = used_by.get(&name).cloned().unwrap_or_default();
-            used.sort();
-            used.dedup();
+            let mut mounts = mounts.remove(&v.name).unwrap_or_default();
+            mounts.sort_by(|a, b| {
+                a.container_name
+                    .cmp(&b.container_name)
+                    .then(a.destination.cmp(&b.destination))
+            });
             VolumeDto {
-                name: name.clone(),
+                name: v.name,
                 driver: v.driver,
                 mountpoint: v.mountpoint,
                 scope: v.scope.map(|v| v.to_string()).unwrap_or_default(),
@@ -86,7 +92,7 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
                     .or_else(|| v.labels.get("com.docker.stack.namespace"))
                     .cloned()
                     .unwrap_or_default(),
-                used_by: used.join(", "),
+                mounts,
             }
         })
         .collect();

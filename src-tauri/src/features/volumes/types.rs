@@ -10,5 +10,13 @@ pub struct Volume {
     pub created_at: String,
     pub created_ago: String,
     pub stack: String,
-    pub used_by: String,
+    pub mounts: Vec<VolumeMount>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Type)]
+pub struct VolumeMount {
+    pub container_id: String,
+    pub container_name: String,
+    pub destination: String,
+    pub read_only: Option<bool>,
 }

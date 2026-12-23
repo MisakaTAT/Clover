@@ -1,4 +1,11 @@
-import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  type QueryClient,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import {
   commands,
@@ -99,18 +106,30 @@ export interface EnvironmentHealth {
   counts?: string
 }
 
+function healthInterval(error: unknown, failures: number) {
+  if (!error) return 30_000
+  if (getErrorCode(error).startsWith('ssh.host_key')) return false
+  return Math.min(300_000, 30_000 * 2 ** Math.max(0, failures - 1))
+}
+
+export function prefetchEnvironmentHealth(client: QueryClient, id: string) {
+  const options = dockerAccessOptions(id)
+  const state = client.getQueryState(options.queryKey)
+  // Failed queries have no fresh data. Respect the same retry delay as the management page.
+  if (state?.status === 'error') {
+    const interval = healthInterval(state.error, state.fetchFailureCount)
+    if (!interval || Date.now() - state.errorUpdatedAt < interval) return
+  }
+  void client.prefetchQuery(options)
+}
+
 export function useEnvironmentHealth(environments: Environment[], manage = false) {
   const results = useQueries({
     queries: environments.map(({ id }) =>
       queryOptions({
         ...dockerAccessOptions(id),
         enabled: manage,
-        refetchInterval: (query) => {
-          if (!manage || getErrorCode(query.state.error).startsWith('ssh.host_key')) return false
-          return query.state.error
-            ? Math.min(300_000, 30_000 * 2 ** Math.max(0, query.state.fetchFailureCount - 1))
-            : 30_000
-        },
+        refetchInterval: ({ state }) => manage && healthInterval(state.error, state.fetchFailureCount),
       })
     ),
   })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { Check, ChevronsUpDown, Plus, Settings2 } from 'lucide-react'
@@ -8,6 +9,7 @@ import { Button } from '@/shared/ui/button'
 import { APP_PATHS } from '@/shared/lib/app-router'
 import { cn } from '@/shared/lib/utils'
 import { switchEnvironmentPath } from '@/shared/lib/workspace-nav'
+import { prefetchEnvironmentHealth } from '@/features/environments/api/use-environments'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { EnvironmentStatus, EnvironmentType } from '@/features/environments/ui/environment-status'
@@ -19,6 +21,7 @@ interface EnvironmentSwitcherProps {
 
 export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: EnvironmentSwitcherProps) {
   const { t } = useTranslation()
+  const client = useQueryClient()
   const [location, navigate] = useLocation()
   const { environments, active } = useEnvironmentContext()
   const [open, setOpen] = useState(false)
@@ -45,6 +48,11 @@ export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: Environ
       onOpenChange={(value) => {
         setSearch('')
         setOpen(value)
+        if (value) {
+          for (const env of environments) {
+            if (env.id !== active.id) prefetchEnvironmentHealth(client, env.id)
+          }
+        }
       }}
     >
       <PopoverTrigger

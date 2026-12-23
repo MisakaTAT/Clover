@@ -11,7 +11,7 @@ import { AppSettingsProvider } from '@/app/settings-provider'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
-import { commands } from '@/types/app-bindings'
+import { commands, type DockerEngineInfo } from '@/types/app-bindings'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import Layout from '@/layouts/root-layout'
 import i18n from '@/app/i18n'
@@ -104,7 +104,7 @@ beforeEach(() => {
 })
 let root: Root
 const client = createQueryClient()
-function mount(path: string, environments: Environment[]) {
+function mount(path: string, environments: Environment[], checked = environments) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   appLocation.navigate(path)
   vi.spyOn(commands, 'listEnvironments').mockResolvedValue(environments)
@@ -112,8 +112,7 @@ function mount(path: string, environments: Environment[]) {
   vi.spyOn(commands, 'getDockerInfo').mockRejectedValue(new Error('Unexpected info request'))
   vi.spyOn(commands, 'listKnownHosts').mockResolvedValue([])
   client.setQueryData(qk.environments(), environments)
-  for (const env of environments)
-    client.setQueryData(qk.dockerAccess(env.id), { containers: '3', containers_running: '2' })
+  for (const env of checked) client.setQueryData(qk.dockerAccess(env.id), { containers: '3', containers_running: '2' })
   const node = document.createElement('div')
   document.body.appendChild(node)
   root = createRoot(node)
@@ -379,6 +378,38 @@ it('imports SSH configuration from the add dialog without creating a test enviro
       },
     })
   )
+})
+
+it('checks unseen environments when the switcher opens without switching workspaces', async () => {
+  mount('/env/local/dashboard', [local, ssh, tls], [local])
+  const check = vi.mocked(commands.checkDockerAccess).mockImplementation(async (id) => {
+    if (id === tls.id) throw new Error('offline')
+    return { containers: '3', containers_running: '2' } as DockerEngineInfo
+  })
+  expect(check).not.toHaveBeenCalled()
+  await click('nav', local.name)
+  const status = (env: Environment) => button(env.name).querySelector('span[title]')?.getAttribute('title')
+  await vi.waitFor(async () => {
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+    expect(status(ssh)).toBe(i18n.t('ui.env.online'))
+    expect(status(tls)).toBe(i18n.t('ui.env.offline'))
+  })
+  await click('nav', local.name)
+  await click('nav', local.name)
+  expect(check).toHaveBeenCalledTimes(2)
+  expect(commands.getDockerInfo).not.toHaveBeenCalled()
+  await click('nav', local.name)
+  client.setQueryData(
+    qk.dockerAccess(ssh.id),
+    { containers: '3', containers_running: '2' },
+    { updatedAt: Date.now() - 31_000 }
+  )
+  vi.mocked(commands.getDockerInfo).mockResolvedValue({ containers: '4', containers_running: '2' } as DockerEngineInfo)
+  await click('nav', local.name)
+  expect(commands.getDockerInfo).toHaveBeenCalledExactlyOnceWith(ssh.id)
+  expect(check).toHaveBeenCalledTimes(2)
+  expect(stream.subscriptions).toBe(1)
+  expect(currentPath().pathname).toBe('/env/local/dashboard')
 })
 
 it('switches from an open terminal to a Docker-only environment via the sidebar', async () => {

@@ -52,16 +52,22 @@ async function mountPanel() {
   return { node, click, count, close }
 }
 
-it('opens resource monitoring on the selected container detail tab', async () => {
+it.each([
+  ['stats', 'ui.containers.stats'],
+  ['terminal', 'ui.containers.terminal'],
+  ['logs', 'ui.containers.logs'],
+  ['files', 'ui.workbench.files'],
+  ['inspect', 'ui.workbench.inspect'],
+] as const)('opens the selected container on its %s tab', async (tab, label) => {
   const { node, close } = await mountPanel()
   try {
     const row = [...node.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes('api'))!
     await act(async () => row.querySelector<HTMLButtonElement>('[data-slot="dropdown-menu-trigger"]')!.click())
-    const stats = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
-      (item) => item.textContent === i18n.t('ui.containers.stats')
+    const menuItem = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
+      (item) => item.textContent === i18n.t(label)
     )
-    await act(async () => stats!.click())
-    expect(location.pathname + location.search).toBe('/env/dev/containers/a?tab=stats')
+    await act(async () => menuItem!.click())
+    expect(location.pathname + location.search).toBe('/env/dev/containers/a?tab=' + tab)
     expect(document.querySelector('[role=dialog]')).toBeNull()
   } finally {
     close()

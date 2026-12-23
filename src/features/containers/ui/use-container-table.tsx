@@ -4,13 +4,11 @@ import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { createdColumn } from '@/features/resources/ui/resource-columns'
 import { createContext, useContext, useMemo, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'wouter'
 import { ToneBadge, type ColumnDef } from '@/shared/components'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
 import { HeartCrack, HeartPulse } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
 import { formatMetric } from '@/shared/lib/format'
-import { environmentPath } from '@/shared/lib/app-router'
 import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
@@ -24,6 +22,7 @@ export interface ContainerTableProps {
   loading: boolean
   error: unknown
   empty: EmptyStateProps
+  onDetails: (id: string) => void
   renderActions: (row: Container) => ReactNode
   selected: Set<string>
   setSelected: Dispatch<SetStateAction<Set<string>>>
@@ -46,9 +45,8 @@ function getContainerHealth(status: string): 'healthy' | 'unhealthy' | 'unknown'
 }
 
 const defaultVisibility = { cpu: false, ram: false, created: false }
-export function useContainerTable(envId: string) {
+export function useContainerTable() {
   const { t } = useTranslation()
-  const [, navigate] = useLocation()
   const columns: ColumnDef<Container>[] = useMemo(
     () => [
       {
@@ -89,7 +87,7 @@ export function useContainerTable(envId: string) {
         enableHiding: false,
         header: t('ui.common.name'),
         cell: function Name({ row }) {
-          const { updates } = useContext(TableState)!
+          const { updates, onDetails } = useContext(TableState)!
           const c = row.original
           return (
             <>
@@ -97,7 +95,7 @@ export function useContainerTable(envId: string) {
                 type="button"
                 className="block w-full cursor-pointer truncate text-left text-primary"
                 title={c.name}
-                onClick={() => navigate(environmentPath(envId, 'containers', c.id))}
+                onClick={() => onDetails(c.id)}
               >
                 {c.name}
               </button>
@@ -202,7 +200,7 @@ export function useContainerTable(envId: string) {
         cell: ({ row }) => <RowMenuTrigger id={row.id} />,
       },
     ],
-    [t, envId, navigate]
+    [t]
   )
 
   return useResourceTable('containers', columns, defaultVisibility)

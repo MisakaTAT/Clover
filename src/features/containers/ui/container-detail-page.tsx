@@ -2,7 +2,7 @@ import { useOpenContainerEditor } from '@/features/containers/ui/run-container/u
 import { Overview } from '@/features/containers/ui/container-overview'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useSearch } from 'wouter'
+import { useLocation } from 'wouter'
 import { hasUpdate, useImageUpdates } from '@/features/images/api/use-image-updates'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -32,6 +32,7 @@ import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { environmentPath } from '@/shared/lib/app-router'
 import {
   LoadingState,
+  EmptyState,
   ConfirmDialog,
   ToneBadge,
   PageShell,
@@ -40,6 +41,7 @@ import {
   ToolbarButton,
   RefreshButton,
 } from '@/shared/components'
+import { usePageParam, usePageParams } from '@/shared/hooks/use-page-params'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
@@ -86,7 +88,8 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const openEditor = useOpenContainerEditor(environment.id)
-  const tab = new URLSearchParams(useSearch()).get('tab')
+  const [tab, setTab] = usePageParam('tab')
+  const params = usePageParams()
   const envId = environment.id
   const [filesDirty, setFilesDirty] = useState(false)
   const [remove, setRemove] = useState(false)
@@ -117,7 +120,17 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     enabled: !!d?.stack && environment.capabilities.host_shell,
   })
   const stack = stacks.data?.find((s) => s.name === d?.stack)
-  const back = () => navigate(environmentPath(envId, 'containers'))
+  const [visited, setVisited] = useState<string[]>([])
+  // The panels mount lazily. Keep their local state after the first visit.
+  useEffect(() => {
+    if (tab === 'terminal' && !runningId) return
+    if (d && ['files', 'terminal'].includes(tab) && !visited.includes(tab)) setVisited([...visited, tab])
+  }, [tab, d, runningId, visited])
+  const back = () => {
+    const filters = new URLSearchParams(params)
+    filters.delete('tab')
+    navigate(environmentPath(envId, 'containers') + (filters.size ? '?' + filters : ''))
+  }
   const tabs = [
     ['overview', t('ui.workbench.overview'), LayoutGrid],
     ['logs', t('ui.containers.logs'), FileText],
@@ -130,9 +143,9 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   const tabList = (
     <TabsList variant="line">
       {tabs.map(([id, label, Icon]) => (
-        <TabsTrigger disabled={!d} key={id} value={id} className="px-3" title={label} aria-label={label}>
+        <TabsTrigger disabled={!d} key={id} value={id} className="px-2.5" title={label} aria-label={label}>
           <Icon />
-          <span className="@max-3xl:hidden">{label}</span>
+          <span className="@max-2xl:hidden">{label}</span>
           {id === 'files' && filesDirty && (
             <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />
           )}
@@ -140,11 +153,16 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
       ))}
     </TabsList>
   )
-  const defaultTab = tabs.find(([id]) => id === tab)?.[0] ?? 'overview'
+  const activeTab = tabs.find(([id]) => id === tab)?.[0] ?? 'overview'
+  const tabsProps = {
+    value: activeTab,
+    onValueChange: (value: unknown) => setTab(typeof value === 'string' && value !== 'overview' ? value : ''),
+    className: '@container min-h-0 flex-1 gap-0',
+  }
   if (!d)
     return (
       <PageShell>
-        <Tabs defaultValue={defaultTab} className="@container min-h-0 flex-1 gap-0">
+        <Tabs {...tabsProps}>
           <EntityHero
             tabs={query.isPending && tabList}
             backLabel={t('ui.containers.title')}
@@ -156,10 +174,15 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         </Tabs>
       </PageShell>
     )
+  const busy = action.isPending || update.isPending
+  const canStop = canStopContainer(d.state)
+  const primaryAction = canStop ? 'stop' : 'start'
+  const availableUpdate = hasUpdate(updates, d.image)
+  const inactive = <EmptyState title={t('ui.workbench.requiresRunning')} />
   const force = shouldForceRemoveContainer(d.state)
   return (
     <PageShell>
-      <Tabs defaultValue={defaultTab} className="@container min-h-0 flex-1 gap-0">
+      <Tabs {...tabsProps}>
         <EntityHero
           title={d.name}
           backLabel={t('ui.containers.title')}
@@ -168,35 +191,34 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
             <>
               <ContainerStateBadge state={d.state} plain />
               {d.health_status === 'unhealthy' && <ToneBadge tone="danger">{t('ui.containers.unhealthy')}</ToneBadge>}
-              {hasUpdate(updates, d.image) && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
+              {availableUpdate && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
             </>
           }
           actions={
             <>
               <ButtonGroup aria-label={d.name}>
-                {(
-                  [
-                    ['start', Play, d.state === 'running'],
-                    ['stop', Square, !canStopContainer(d.state)],
-                    ['restart', RotateCcw, false],
-                  ] as const
-                ).map(([kind, Icon, disabled]) => (
-                  <ToolbarButton
-                    key={kind}
-                    icon={Icon}
-                    label={t(`ui.containers.${kind}`)}
-                    disabled={disabled || action.isPending || update.isPending}
-                    onClick={() => action.mutate({ containerId, action: kind })}
-                  />
-                ))}
+                <ToolbarButton
+                  icon={canStop ? Square : Play}
+                  label={t(canStop ? 'ui.containers.stop' : 'ui.containers.start')}
+                  busy={action.isPending && action.variables.action === primaryAction}
+                  disabled={busy || d.state === 'paused' || d.state === 'removing'}
+                  onClick={() => action.mutate({ containerId, action: primaryAction })}
+                />
+                <ToolbarButton
+                  icon={RotateCcw}
+                  label={t('ui.containers.restart')}
+                  disabled={busy || d.state === 'removing'}
+                  busy={action.isPending && action.variables.action === 'restart'}
+                  onClick={() => action.mutate({ containerId, action: 'restart' })}
+                />
               </ButtonGroup>
               <ButtonGroup aria-label={t('ui.common.actions')}>
-                {hasUpdate(updates, d.image) && (
+                {availableUpdate && (
                   <ToolbarButton
                     icon={ArrowDownToLine}
                     label={t('ui.images.recreate')}
                     busy={update.isPending}
-                    disabled={action.isPending || update.isPending || filesDirty}
+                    disabled={busy || filesDirty}
                     onClick={() =>
                       update.mutate(undefined, {
                         onSuccess: (id) => navigate(environmentPath(envId, 'containers', id), { replace: true }),
@@ -207,13 +229,14 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                 <ToolbarButton
                   icon={Pencil}
                   label={t('ui.workbench.recreate')}
-                  disabled={action.isPending || update.isPending || filesDirty}
+                  disabled={busy || filesDirty}
                   onClick={() => openEditor({ mode: 'recreate', containerId })}
                 />
                 <ToolbarButton
+                  iconOnly
                   icon={Copy}
                   label={t('ui.workbench.duplicate')}
-                  disabled={action.isPending || update.isPending || filesDirty}
+                  disabled={busy || filesDirty}
                   onClick={() => openEditor({ mode: 'duplicate', containerId })}
                 />
               </ButtonGroup>
@@ -221,8 +244,9 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                 iconOnly
                 icon={Trash2}
                 label={t('ui.common.delete')}
-                variant="destructive"
-                disabled={action.isPending || update.isPending || filesDirty}
+                variant="outline"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={busy || filesDirty}
                 onClick={() => setRemove(true)}
               />
               {refresh}
@@ -230,26 +254,36 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           }
           tabs={tabList}
         />
-        <PageContent bleed>
+        <PageContent bleed className="bg-card">
           <TabsContent value="overview" className="min-h-0 overflow-auto">
             <Overview d={d} environment={environment} stackId={stack?.id} />
           </TabsContent>
           <TabsContent value="logs" className="min-h-0">
             <ContainerLogsView envId={envId} containerId={containerId} containerName={d.name} />
           </TabsContent>
-          <TabsContent value="terminal" className="min-h-0">
-            <TerminalPanel envId={envId} containerId={containerId} />
+          <TabsContent value="terminal" className="min-h-0" keepMounted={!!runningId && visited.includes('terminal')}>
+            {runningId ? <TerminalPanel envId={envId} containerId={containerId} /> : inactive}
           </TabsContent>
           <TabsContent value="stats" className="min-h-0 overflow-auto">
-            <Suspense fallback={<LoadingState label={t('ui.stats.loading')} />}>
-              <Stats envId={envId} containerId={d.id} />
-            </Suspense>
+            {runningId ? (
+              <Suspense fallback={<LoadingState label={t('ui.stats.loading')} />}>
+                <Stats envId={envId} containerId={runningId} />
+              </Suspense>
+            ) : (
+              inactive
+            )}
           </TabsContent>
           <TabsContent value="inspect" className="min-h-0">
             <Inspect json={d.raw_inspect_json} />
           </TabsContent>
-          <TabsContent value="files" className="min-h-0 min-w-0" keepMounted={filesDirty}>
-            <FileBrowser envId={envId} target={containerId} volume={false} onDirtyChange={setFilesDirty} />
+          <TabsContent value="files" className="min-h-0 min-w-0" keepMounted={visited.includes('files')}>
+            <FileBrowser
+              active={activeTab === 'files'}
+              envId={envId}
+              target={containerId}
+              volume={false}
+              onDirtyChange={setFilesDirty}
+            />
           </TabsContent>
         </PageContent>
       </Tabs>

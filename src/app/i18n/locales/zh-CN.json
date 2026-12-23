@@ -1320,7 +1320,6 @@
       "startFollow": "实时跟踪",
       "stop": "停止",
       "stopFollow": "停止跟踪",
-      "subtitle": "日志",
       "tail": "后 {{count}} 行",
       "timestamps": "时间戳"
     },
@@ -2128,6 +2127,7 @@
       "go": "前往 Stack 详情"
     },
     "workbench": {
+      "requiresRunning": "容器运行时可用",
       "disconnect": "断开连接",
       "editPath": "编辑路径",
       "parentDirectory": "返回上级目录",

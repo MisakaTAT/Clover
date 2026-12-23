@@ -1,50 +1,15 @@
 import { LoadingState } from '@/shared/components/loading-state'
 import { lazy, Suspense } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Terminal as TerminalIcon, X } from 'lucide-react'
-import { Button } from '@/shared/ui/button'
 
 // xterm 和一堆 addon 只在打开终端时才需要
 const Terminal = lazy(() => import('@/features/terminal/ui/terminal'))
 
-interface TerminalPanelProps {
-  envId: string
-  containerId?: string
-  title?: string
-  onRequestClose?: () => void
-}
-
-export default function TerminalPanel({ envId, containerId, title, onRequestClose }: TerminalPanelProps) {
-  const { t } = useTranslation()
+export default function TerminalPanel({ envId, containerId }: { envId: string; containerId?: string }) {
   return (
-    <div className="flex h-full flex-col bg-card">
-      {title ? (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-3 py-2">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-            <TerminalIcon className="shrink-0" />
-            <span className="truncate">{title}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {onRequestClose ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground"
-                onClick={onRequestClose}
-                title={t('ui.common.close')}
-              >
-                <X />
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      <div className="relative flex-1 overflow-hidden">
-        <Suspense fallback={<LoadingState />}>
-          <Terminal envId={envId} containerId={containerId} />
-        </Suspense>
-      </div>
+    <div className="relative h-full overflow-hidden bg-card">
+      <Suspense fallback={<LoadingState />}>
+        <Terminal envId={envId} containerId={containerId} />
+      </Suspense>
     </div>
   )
 }

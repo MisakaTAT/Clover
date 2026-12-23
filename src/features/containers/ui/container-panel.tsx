@@ -2,7 +2,6 @@ import { useOpenContainerEditor } from '@/features/containers/ui/run-container/u
 import { ColumnSettings } from '@/shared/components/data-table'
 import { useContainerTable } from '@/features/containers/ui/use-container-table'
 import { ContainerTable } from '@/features/containers/ui/container-table'
-import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useLocation } from 'wouter'
 import { usePageParam } from '@/shared/hooks/use-page-params'
@@ -13,9 +12,6 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Eraser, Activity } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
-import LogDialog from '@/features/containers/ui/log-dialog'
-import ContainerExecDialog from '@/features/containers/ui/container-exec-dialog'
-import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
 import { Button } from '@/shared/ui/button'
 import {
   ConfirmDialog,
@@ -49,7 +45,7 @@ function parseStateFilter(raw: string | null): ContainerStateFilter {
 }
 
 export default function ContainerPanel({ envId }: ContainerPanelProps) {
-  const controls = useContainerTable(envId)
+  const controls = useContainerTable()
   const { t } = useTranslation()
   const { data: containers = [], isPlaceholderData, isFetching, error, refetch } = useContainers(envId)
   const action = useContainerAction(envId)
@@ -59,9 +55,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const state = parseStateFilter(stateParam)
   const [search, setSearch] = usePageSearch()
   const openEditor = useOpenContainerEditor(envId)
-  const [logTarget, setLogTarget] = useState<Container | null>(null)
-  const [execTarget, setExecTarget] = useState<Container | null>(null)
-  const [inspectTarget, setInspectTarget] = useState<Container | null>(null)
   const [removeTarget, setRemoveTarget] = useState<Container | null>(null)
   const [cleanupOpen, setCleanupOpen] = useState(false)
 
@@ -78,6 +71,13 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   }, [containers, search, state])
 
   const [, navigate] = useLocation()
+  function openDetails(id: string, tab?: string) {
+    const params = new URLSearchParams()
+    if (state !== 'all') params.set('state', state)
+    if (search) params.set('q', search)
+    if (tab) params.set('tab', tab)
+    navigate(environmentPath(envId, 'containers', id) + (params.size ? '?' + params : ''))
+  }
   const selectState = (next: ContainerStateFilter) => {
     setStateParam(next === 'all' ? '' : next)
   }
@@ -161,18 +161,15 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           selected={selected}
           setSelected={setSelected}
           selectedCount={targets.length}
+          onDetails={openDetails}
           renderActions={(c) => (
             <ContainerActionsMenu
               container={c}
               busy={action.isPending}
-              onDetails={() => navigate(environmentPath(envId, 'containers', c.id))}
+              onDetails={(tab) => openDetails(c.id, tab)}
               onEdit={(mode) => openEditor({ containerId: c.id, mode })}
               onAction={(a) => runAction(c.id, a)}
               onRemove={() => setRemoveTarget(c)}
-              onExec={() => setExecTarget(c)}
-              onStats={() => navigate(environmentPath(envId, 'containers', c.id) + '?tab=stats')}
-              onLog={() => setLogTarget(c)}
-              onInspect={() => setInspectTarget(c)}
             />
           )}
           empty={
@@ -190,41 +187,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           }
         />
       </PageContent>
-      <DialogPresence>
-        {logTarget ? (
-          <LogDialog
-            envId={envId}
-            containerId={logTarget.id}
-            containerName={logTarget.name}
-            onClose={() => setLogTarget(null)}
-          />
-        ) : null}
-      </DialogPresence>
-
-      <DialogPresence>
-        {inspectTarget ? (
-          <ResourceInspectDialog
-            envId={envId}
-            kind="container"
-            targetId={inspectTarget.id}
-            targetLabel={inspectTarget.name}
-            onClose={() => setInspectTarget(null)}
-          />
-        ) : null}
-      </DialogPresence>
-
-      <DialogPresence>
-        {execTarget ? (
-          <ContainerExecDialog
-            open={execTarget !== null}
-            envId={envId}
-            containerId={execTarget.id}
-            containerName={execTarget.name}
-            onClose={() => setExecTarget(null)}
-          />
-        ) : null}
-      </DialogPresence>
-
       <ConfirmDialog
         open={removeTarget !== null}
         onOpenChange={(open) => {

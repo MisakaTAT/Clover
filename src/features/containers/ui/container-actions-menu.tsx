@@ -5,6 +5,7 @@ import {
   Pencil,
   PanelTop,
   FileText,
+  Folder,
   Play,
   RotateCcw,
   ScanSearch,
@@ -20,13 +21,9 @@ interface ContainerActionsMenuProps {
   container: Container
   busy?: boolean
   onAction: (action: 'start' | 'stop' | 'restart') => void
-  onDetails: () => void
+  onDetails: (tab?: 'logs' | 'stats' | 'terminal' | 'files' | 'inspect') => void
   onEdit: (mode: 'recreate' | 'duplicate') => void
   onRemove: () => void
-  onExec: () => void
-  onStats: () => void
-  onLog: () => void
-  onInspect: () => void
 }
 
 export function ContainerActionsMenu({
@@ -36,19 +33,15 @@ export function ContainerActionsMenu({
   onRemove,
   onDetails,
   onEdit,
-  onExec,
-  onStats,
-  onLog,
-  onInspect,
 }: ContainerActionsMenuProps) {
   const { t } = useTranslation()
   const isRunning = container.state === 'running'
   const canStop = canStopContainer(container.state)
-  const disabled = Boolean(busy)
+  const disabled = Boolean(busy) || container.state === 'removing'
 
   return (
     <DropdownMenuContent align="end" className="w-auto min-w-40">
-      <DropdownMenuItem onClick={onDetails}>
+      <DropdownMenuItem onClick={() => onDetails()}>
         <PanelTop />
         {t('ui.common.details')}
       </DropdownMenuItem>
@@ -60,36 +53,39 @@ export function ContainerActionsMenu({
         <Copy />
         {t('ui.workbench.duplicate')}
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onAction('start')} disabled={isRunning || disabled}>
-        <Play className="size-3.5" />
-        {t('ui.containers.start')}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onAction('stop')} disabled={!canStop || disabled}>
-        <Square className="size-3.5" />
-        {t('ui.containers.stop')}
+      <DropdownMenuItem
+        onClick={() => onAction(canStop ? 'stop' : 'start')}
+        disabled={disabled || container.state === 'paused'}
+      >
+        {canStop ? <Square /> : <Play />}
+        {t(canStop ? 'ui.containers.stop' : 'ui.containers.start')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onAction('restart')} disabled={disabled}>
-        <RotateCcw className="size-3.5" />
+        <RotateCcw />
         {t('ui.containers.restart')}
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onExec} disabled={!isRunning}>
-        <Terminal className="size-3.5" />
-        {t('ui.containers.terminal')}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={onStats} disabled={!isRunning}>
-        <BarChart2 className="size-3.5" />
-        {t('ui.containers.stats')}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={onLog}>
-        <FileText className="size-3.5" />
+      <DropdownMenuItem onClick={() => onDetails('logs')}>
+        <FileText />
         {t('ui.containers.logs')}
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onInspect}>
-        <ScanSearch className="size-3.5" />
+      <DropdownMenuItem onClick={() => onDetails('terminal')} disabled={!isRunning}>
+        <Terminal />
+        {t('ui.containers.terminal')}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onDetails('stats')} disabled={!isRunning}>
+        <BarChart2 />
+        {t('ui.containers.stats')}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onDetails('files')}>
+        <Folder />
+        {t('ui.workbench.files')}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onDetails('inspect')}>
+        <ScanSearch />
         {t('ui.workbench.inspect')}
       </DropdownMenuItem>
       <DropdownMenuItem variant="destructive" onClick={onRemove} disabled={disabled}>
-        <Trash2 className="size-3.5" />
+        <Trash2 />
         {t('ui.common.delete')}
       </DropdownMenuItem>
     </DropdownMenuContent>

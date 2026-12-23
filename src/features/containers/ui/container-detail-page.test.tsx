@@ -130,7 +130,13 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     await click(i18n.t('ui.workbench.inspect'))
     expect(node.textContent).toContain(detail.raw_inspect_json)
     await click(i18n.t('ui.workbench.files'))
+    expect(location.search).toBe('?tab=files')
     expect(files).toHaveBeenCalledWith('dev', 'c1', '/')
+    const filter = node.querySelector<HTMLInputElement>('input[aria-label="' + i18n.t('ui.files.filter') + '"]')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(filter, 'nginx')
+      filter.dispatchEvent(new Event('input', { bubbles: true }))
+    })
     expect(node.textContent).toContain(i18n.t('ui.files.mkdir'))
     expect(stats).toHaveBeenCalledTimes(1)
     expect(stats).toHaveBeenCalledWith('dev', id)
@@ -181,10 +187,19 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     await click(i18n.t('ui.workbench.inspect'))
     expect(client.getQueryData(qk.statsHistory('dev', id))).toEqual(points)
     expect(client.isFetching({ queryKey: qk.statsHistory('dev', id) })).toBe(0)
+    await click(i18n.t('ui.workbench.files'))
+    expect(node.querySelector<HTMLInputElement>('input[aria-label="' + i18n.t('ui.files.filter') + '"]')?.value).toBe(
+      'nginx'
+    )
+    await click(i18n.t('ui.workbench.overview'))
+    expect(location.search).toBe('')
+    expect(node.textContent).not.toContain('hide-me')
+    expect(logs).not.toHaveBeenCalled()
   } finally {
     act(() => root.unmount())
     client.clear()
     node.remove()
+    history.replaceState(null, '', '/')
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }
@@ -282,6 +297,45 @@ it('uses the cached update and pulls before recreating from the original spec', 
     act(() => root.unmount())
     client.clear()
     node.remove()
+    history.replaceState(null, '', '/')
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps stopped containers offline and returns to the filtered list', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  history.replaceState(null, '', '/env/dev/containers/c1?state=stopped&q=api&tab=stats')
+  const node = document.createElement('div')
+  document.body.append(node)
+  const root = createRoot(node)
+  const client = createQueryClient()
+  const stopped = { ...detail, state: 'exited', health_status: '' }
+  client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], stopped)
+  vi.spyOn(commands, 'getContainerDetail').mockResolvedValue(stopped)
+  vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
+  const stats = vi.spyOn(commands, 'getContainerStatsHistory')
+  const button = (label: string) => node.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ContainerDetailPage environment={environment} containerId="c1" />
+        </QueryClientProvider>
+      )
+    )
+    expect(node.textContent).toContain(i18n.t('ui.workbench.requiresRunning'))
+    expect(button(i18n.t('ui.containers.start'))?.disabled).toBe(false)
+    expect(button(i18n.t('ui.containers.stop'))).toBeNull()
+    await act(async () => button(i18n.t('ui.containers.terminal'))!.click())
+    expect(node.textContent).toContain(i18n.t('ui.workbench.requiresRunning'))
+    expect(stats).not.toHaveBeenCalled()
+    await act(async () => button(i18n.t('ui.containers.title'))!.click())
+    expect(location.pathname + location.search).toBe('/env/dev/containers?state=stopped&q=api')
+  } finally {
+    act(() => root.unmount())
+    node.remove()
+    client.clear()
     history.replaceState(null, '', '/')
     vi.restoreAllMocks()
     vi.unstubAllGlobals()

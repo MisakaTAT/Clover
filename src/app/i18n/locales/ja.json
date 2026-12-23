@@ -1320,7 +1320,6 @@
       "startFollow": "ライブ追跡",
       "stop": "停止",
       "stopFollow": "追跡を停止",
-      "subtitle": "ログ",
       "tail": "末尾 {{count}} 行",
       "timestamps": "タイムスタンプ"
     },
@@ -2128,6 +2127,7 @@
       "go": "Stack の詳細を開く"
     },
     "workbench": {
+      "requiresRunning": "コンテナの実行中に利用できます",
       "disconnect": "切断",
       "editPath": "パスを編集",
       "parentDirectory": "親ディレクトリ",

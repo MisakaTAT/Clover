@@ -1320,7 +1320,6 @@
       "startFollow": "Follow live",
       "stop": "Stop",
       "stopFollow": "Stop following",
-      "subtitle": "Logs",
       "tail": "Last {{count}} lines",
       "timestamps": "Timestamps"
     },
@@ -2128,6 +2127,7 @@
       "go": "Go to Stack details"
     },
     "workbench": {
+      "requiresRunning": "Available while the container is running",
       "disconnect": "Disconnect",
       "editPath": "Edit path",
       "parentDirectory": "Parent directory",

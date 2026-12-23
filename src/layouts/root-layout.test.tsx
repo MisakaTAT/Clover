@@ -157,6 +157,18 @@ it('keeps host terminal navigation out of local Docker environments', () => {
   expect(labeled('article', i18n.t('ui.workspace.tabTerminal'))).toBeNull()
 })
 
+it('prefetches host metrics once for the current supported environment only', async () => {
+  const read = vi.spyOn(commands, 'getHostMetrics').mockResolvedValue(null)
+  mount('/env/ssh/containers', [ssh, local, tls])
+  expect(read).toHaveBeenCalledExactlyOnceWith(ssh.id)
+  await act(async () => appLocation.navigate('/env/ssh/dashboard'))
+  await act(async () => appLocation.navigate('/env/remote/dashboard'))
+  expect(read).toHaveBeenCalledTimes(1)
+  await act(async () => appLocation.navigate('/env/local/containers'))
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenLastCalledWith(local.id)
+})
+
 it('respects deep links and keeps the terminal mounted across environment changes', () => {
   localStorage.setItem('clover.activeEnvironmentId', tls.id)
   const node = mount('/env/ssh/terminal', [ssh, tls])

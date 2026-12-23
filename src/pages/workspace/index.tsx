@@ -1,5 +1,7 @@
 import { LoadingState } from '@/shared/components/loading-state'
-import { lazy, Suspense, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { hostMetricsOptions } from '@/shared/api/metrics'
 import { useLocation } from 'wouter'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { useDockerAccess } from '@/features/engine/api/use-docker-access'
@@ -72,6 +74,11 @@ interface WorkspaceProps {
 export default function Workspace({ environment, route, children }: WorkspaceProps) {
   const docker = useDockerAccess(environment.id)
   const stream = useDockerEventInvalidation(environment.id, docker.ok)
+  const client = useQueryClient()
+  const canSample = docker.ok && environment.capabilities.host_shell
+  useEffect(() => {
+    if (canSample) void client.prefetchQuery(hostMetricsOptions(environment.id))
+  }, [client, environment.id, canSample])
   return (
     <EventStatusContext.Provider value={docker.ok ? stream.status : null}>
       {children}

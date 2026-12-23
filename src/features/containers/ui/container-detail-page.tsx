@@ -1,6 +1,6 @@
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { Overview } from '@/features/containers/ui/container-overview'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearch } from 'wouter'
 import { hasUpdate, useImageUpdates } from '@/features/images/api/use-image-updates'
@@ -26,6 +26,7 @@ import type { Environment } from '@/features/environments/model/environment-sche
 import { ContainerFileBrowser } from '@/features/files/ui/file-browser'
 import TerminalPanel from '@/features/terminal/ui/terminal-panel'
 import { commands } from '@/types/app-bindings'
+import { containerStatsOptions } from '@/shared/api/metrics'
 import { qk } from '@/shared/api/query-keys'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { environmentPath } from '@/shared/lib/app-router'
@@ -107,6 +108,10 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     gcTime: 0,
   })
   const d = query.data
+  const runningId = d?.state === 'running' ? d.id : undefined
+  useEffect(() => {
+    if (runningId) void queryClient.prefetchQuery(containerStatsOptions(envId, runningId))
+  }, [queryClient, envId, runningId])
   const stacks = useQuery({
     queryKey: qk.stacks(envId),
     queryFn: () => commands.listStacks(envId),

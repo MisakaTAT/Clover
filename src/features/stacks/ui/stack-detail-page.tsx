@@ -4,7 +4,7 @@ import { useLocation } from 'wouter'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { skipToken, useIsMutating, useQuery } from '@tanstack/react-query'
-import { Folder, Save } from 'lucide-react'
+import { FileDiff, Folder, Save } from 'lucide-react'
 import { useComposeCli, useStackDetail, useUpdateStack } from '@/features/stacks/api/use-stacks'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { resolveEnv, type EnvDraft } from '@/features/stacks/model/env-vars'
@@ -14,6 +14,7 @@ import { ComposeEditor, EnvEditor } from '@/features/stacks/ui/stack-editors'
 import { GitSyncBar } from '@/features/stacks/ui/git-sync-bar'
 import { StackLogs } from '@/features/stacks/ui/stack-logs'
 import { useContainerAction } from '@/features/containers/api/use-containers'
+import { StackChanges } from '@/features/stacks/ui/stack-changes'
 import { StackServices } from '@/features/stacks/ui/stack-services'
 import { qk } from '@/shared/api/query-keys'
 import { environmentPath } from '@/shared/lib/app-router'
@@ -46,6 +47,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const source = detailSource(envId, params, 'stack')
   const back = () => navigate(source?.path ?? environmentPath(envId, 'stacks'))
   const initial = params.get('tab')
+  const [compare, setCompare] = useState(false)
   const [compose, setCompose] = useState<string>()
   const [env, setEnv] = useState<EnvDraft>()
   const update = useUpdateStack(envId, stackId)
@@ -185,6 +187,16 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                         {[dirty.compose && stack?.compose_file, dirty.env && '.env'].filter(Boolean).join(' · ')}
                       </span>
                     )}
+                    {changed && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => (vars ? setCompare(true) : setSelectedTab('env'))}
+                      >
+                        <FileDiff />
+                        {t('ui.stacks.compare')}
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant={changed ? 'default' : 'outline'}
@@ -261,6 +273,16 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           )}
         </PageContent>
       </Tabs>
+      {compare && detail.data && vars && changed && (
+        <StackChanges
+          detail={detail.data}
+          yaml={yaml}
+          vars={vars}
+          dirty={dirty}
+          tab={tab}
+          onClose={() => setCompare(false)}
+        />
+      )}
       <StackOpLogDrawer {...operation} retry={busy ? undefined : retry} />
     </PageShell>
   )

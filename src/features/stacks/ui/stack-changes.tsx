@@ -1,0 +1,73 @@
+import { lazy, Suspense, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { FileDiff } from 'lucide-react'
+import { envComparison } from '@/features/stacks/model/env-vars'
+import { LoadingState } from '@/shared/components/loading-state'
+import { StandardDialog } from '@/shared/components/standard-dialog'
+import { Button } from '@/shared/ui/button'
+import { ButtonGroup } from '@/shared/ui/button-group'
+import type { StackDetail, StackEnvVar } from '@/types/app-bindings'
+
+const StackDiff = lazy(() => import('@/features/stacks/ui/stack-diff'))
+
+export function StackChanges({
+  detail,
+  yaml,
+  vars,
+  dirty,
+  tab,
+  onClose,
+}: {
+  detail: StackDetail
+  yaml: string
+  vars: StackEnvVar[]
+  dirty: { compose: boolean; env: boolean }
+  tab: string
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const [file, setFile] = useState<'compose' | 'env'>(
+    (tab === 'env' && dirty.env) || !dirty.compose ? 'env' : 'compose'
+  )
+  const diff =
+    file === 'compose'
+      ? { original: detail.compose_yaml, modified: yaml }
+      : envComparison(detail.env_vars, vars, t('ui.stacks.valueChanged'))
+  return (
+    <StandardDialog
+      open
+      onOpenChange={onClose}
+      title={t('ui.stacks.compare')}
+      icon={FileDiff}
+      widthClassName="w-[min(1140px,94vw)]"
+      headerActions={
+        <ButtonGroup aria-label={t('ui.stacks.compare')}>
+          {(['compose', 'env'] as const).map(
+            (key) =>
+              dirty[key] && (
+                <Button
+                  key={key}
+                  size="sm"
+                  variant={file === key ? 'secondary' : 'outline'}
+                  aria-pressed={file === key}
+                  onClick={() => setFile(key)}
+                >
+                  {key === 'compose' ? detail.summary.compose_file : '.env'}
+                </Button>
+              )
+          )}
+        </ButtonGroup>
+      }
+    >
+      <div className="mb-2 flex justify-between text-xs text-muted-foreground">
+        <span>{t('ui.stacks.savedVersion')}</span>
+        <span>{t('ui.stacks.draftVersion')}</span>
+      </div>
+      <div className="h-[60vh] overflow-hidden rounded-lg border">
+        <Suspense fallback={<LoadingState />}>
+          <StackDiff key={file} language={file === 'compose' ? 'yaml' : 'ini'} {...diff} />
+        </Suspense>
+      </div>
+    </StandardDialog>
+  )
+}

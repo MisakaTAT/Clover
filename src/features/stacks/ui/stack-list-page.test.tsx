@@ -25,6 +25,13 @@ import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }))
+vi.mock('@/features/stacks/ui/stack-diff', () => ({
+  default: ({ original, modified }: { original: string; modified: string }) => (
+    <div data-testid="diff">
+      {original} → {modified}
+    </div>
+  ),
+}))
 vi.mock('@/shared/components/code-viewer', () => ({
   CodeViewer: ({ value, onChange }: { value: string; onChange?: (value: string) => void }) => (
     <input aria-label="yaml" value={value} onChange={(event) => onChange?.(event.target.value)} />
@@ -713,6 +720,23 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
   expect(location.pathname).toBe('/env/dev/containers/b')
   expect(new URLSearchParams(location.search).get('from')).toBe('/env/dev/stacks/s1?tab=services&q=green')
   expect(new URLSearchParams(location.search).get('tab')).toBe('logs')
+})
+
+it('opens a read-only comparison for both drafts without exposing secret values', async () => {
+  const update = editStack()
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  input(yamlField(), changedYaml)
+  await click(i18n.t('ui.stacks.env'))
+  input(document.querySelector('input[type=password]')!, 'private-value')
+  await click(i18n.t('ui.stacks.compare'))
+  await settle()
+  const diff = () => document.querySelector('[data-testid=diff]')?.textContent
+  expect(diff()).toContain(i18n.t('ui.stacks.valueChanged'))
+  expect(diff()).not.toMatch(/abc|private-value/)
+  await click(stack.compose_file)
+  expect(diff()).toContain(changedYaml)
+  expect(diff()).toContain(detail.compose_yaml)
+  expect(update).not.toHaveBeenCalled()
 })
 
 it('keeps receiving output after navigation and retries an accepted operation without replaying drafts', async () => {

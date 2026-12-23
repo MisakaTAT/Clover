@@ -110,3 +110,20 @@ export function resolveEnv({ vars, raw }: EnvDraft): EnvResult {
   }
   return { vars }
 }
+
+// Never pass a protected value to either Monaco model, even when the flag changes.
+export function envComparison(saved: StackEnvVar[], draft: StackEnvVar[], changed: string) {
+  const protectedKeys = new Set([...saved, ...draft].filter((v) => v.secret).map((v) => v.key))
+  const original = new Map(saved.map((v) => [v.key, v]))
+  function masked(entries: StackEnvVar[], modified: boolean) {
+    return serializeEnv(
+      entries.map((entry) => {
+        if (!protectedKeys.has(entry.key)) return entry
+        const previous = original.get(entry.key)
+        const updated = modified && previous && (previous.value !== entry.value || previous.secret !== entry.secret)
+        return { ...entry, value: updated ? '•••• ' + changed : '••••' }
+      })
+    )
+  }
+  return { original: masked(saved, false), modified: masked(draft, true) }
+}

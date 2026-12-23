@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   defaultStackName,
+  envComparison,
   filterStacks,
   parseEnv,
   resolveEnv,
@@ -76,4 +77,24 @@ it('normalizes app keys to valid Compose project names', () => {
   expect(defaultStackName('_.Git.Lab_1')).toBe('git-lab_1')
   expect(validStackName(defaultStackName('包'))).toBe(true)
   expect(validStackName('-A')).toBe(false)
+})
+
+it('compares env edits without passing old or new protected values to the editor', () => {
+  const diff = envComparison(
+    [
+      { key: 'TOKEN', value: 'old-value', secret: true },
+      { key: 'PORT', value: '80', secret: false },
+      { key: 'NEW', value: 'hide-me', secret: false },
+    ],
+    [
+      { key: 'TOKEN', value: 'new-value', secret: false },
+      { key: 'PORT', value: '443', secret: false },
+      { key: 'NEW', value: 'hide-me', secret: true },
+    ],
+    'changed'
+  )
+  expect(diff.original).toContain('PORT=80')
+  expect(diff.modified).toContain('PORT=443')
+  expect(diff.modified.match(/changed/g)).toHaveLength(2)
+  expect(JSON.stringify(diff)).not.toMatch(/old-value|new-value|hide-me/)
 })

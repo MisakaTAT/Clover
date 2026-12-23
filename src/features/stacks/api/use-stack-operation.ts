@@ -26,6 +26,7 @@ export interface OperationLog {
 class StackOperation {
   private log: OperationLog | null = null
   private output?: ComposeOutput
+  private detach?: () => void
   private listeners = new Set<() => void>()
   getLog = () => this.log
   getOutput = () => this.output?.text ?? ''
@@ -35,6 +36,14 @@ class StackOperation {
   }
   private notify() {
     this.listeners.forEach((listener) => listener())
+  }
+
+  clear() {
+    this.detach?.()
+    this.detach = undefined
+    this.log = null
+    this.output = undefined
+    this.notify()
   }
 
   async run(
@@ -54,14 +63,19 @@ class StackOperation {
     // A fast operation may emit before the IPC response. Other operations (including logs) share the stream.
     const early: OperationEvent[] = []
     const listeners: Promise<() => void>[] = []
-    const finish = (status: 'success' | 'failed', error?: unknown) => {
-      output.finish()
-      this.log = { ...current, status, error, draftRejected: !id && config !== null }
+    this.detach = () => {
       for (const listener of listeners)
         void listener.then(
           (unlisten) => unlisten(),
           () => undefined
         )
+    }
+    const finish = (status: 'success' | 'failed', error?: unknown) => {
+      if (this.log !== current) return
+      this.detach?.()
+      this.detach = undefined
+      output.finish()
+      this.log = { ...current, status, error, draftRejected: !id && config !== null }
       this.notify()
     }
     const handle = (event: OperationEvent) => {
@@ -88,6 +102,7 @@ class StackOperation {
       listeners.push(events.stackOpOutput.listen(({ payload }) => handle(payload)))
       listeners.push(events.stackOpDone.listen(({ payload }) => handle(payload)))
       await Promise.all(listeners)
+      if (this.log !== current) return
       const start = {
         up: () => commands.stackUp(envId, stack.id, config),
         down: () => commands.stackDown(envId, stack.id, false),
@@ -95,6 +110,7 @@ class StackOperation {
         pull: () => commands.stackPullRedeploy(envId, stack.id),
       }
       const result = await start[action]()
+      if (this.log !== current) return
       if (config && action === 'up') {
         qc.setQueryData<StackDetail>(qk.stackDetail(envId, stack.id), (prev) => prev && { ...prev, ...config })
       }
@@ -107,6 +123,10 @@ class StackOperation {
       return { started: false, error } as const
     }
   }
+}
+
+export function discardStackOperation(qc: QueryClient, envId: string) {
+  qc.getQueryData<StackOperation>(qk.stackOperation(envId))?.clear()
 }
 
 export function useStackOperation(envId: string) {

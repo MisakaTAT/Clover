@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { commands, type AppError, type ImageTaskFrame } from '@/types/app-bindings'
-import { clearFinished, imageTasks, startImageTask } from '@/features/images/model/image-tasks'
+import { clearFinished, discardImageTasks, imageTasks, startImageTask } from '@/features/images/model/image-tasks'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 
@@ -85,4 +85,17 @@ it('restores the running task when cancellation fails and allows retry after fai
   expect(startImageTask(client, 'a', first.request)).not.toBe(id)
   channels[1]({ type: 'done', payload: null })
   await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('completed'))
+})
+
+it('discards late frames when an environment target changes, even before the stream ID arrives', async () => {
+  const cancel = vi.spyOn(commands, 'cancelImageTask').mockResolvedValue(null)
+  startImageTask(client, 'a', pull)
+  discardImageTasks('a')
+  const id = startImageTask(client, 'a', pull)
+  await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith('stream-1'))
+  channels[0]({ type: 'done', payload: null })
+  channels[1]({ type: 'done', payload: null })
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('completed'))
+  expect(imageTasks('a').map((task) => task.id)).toEqual([id])
+  expect(toast.success).toHaveBeenCalledTimes(1)
 })

@@ -74,6 +74,12 @@ function publish(envId: string, tasks: ImageTask[]) {
   else environments.delete(envId)
   listeners.forEach((notify) => notify())
 }
+export function discardImageTasks(envId: string) {
+  const tasks = imageTasks(envId)
+  if (!tasks.length) return
+  publish(envId, [])
+  for (const task of tasks) if (isActive(task)) task.cancel()
+}
 export function clearFinished(envId: string) {
   publish(envId, imageTasks(envId).filter(isActive))
 }
@@ -105,8 +111,10 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
   const task: ImageTask = { id, key, request, progress, state, cancel }
   publish(envId, [task, ...imageTasks(envId)])
 
+  const attached = () => imageTasks(envId).some((item) => item.id === id)
   function transition(next: ImageTask['state'], error?: unknown) {
     state = next
+    if (!attached()) return
     const updated = { ...task, state, error }
     const remaining = imageTasks(envId).filter((item) => item.id !== id)
     const active = remaining.filter(isActive)
@@ -119,7 +127,7 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
 
   function stop(id: string) {
     void commands.cancelImageTask(id).catch((error) => {
-      if (state !== 'cancelling') return
+      if (state !== 'cancelling' || !attached()) return
       transition('running')
       toastAppError(error)
     })
@@ -141,10 +149,12 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
   })
     .then(
       () => {
+        if (!attached()) return
         transition('completed')
         toast.success(successMessage(request))
       },
       (error) => {
+        if (!attached()) return
         if (getErrorCode(error) === 'image.task_cancelled') transition('cancelled')
         else {
           transition('failed', error)
@@ -154,7 +164,7 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
     )
     .finally(() => {
       progress.flush()
-      if (request.kind !== 'export') void client.invalidateQueries({ queryKey: qk.images(envId) })
+      if (attached() && request.kind !== 'export') void client.invalidateQueries({ queryKey: qk.images(envId) })
     })
   return id
 }

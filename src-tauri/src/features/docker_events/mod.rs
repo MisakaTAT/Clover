@@ -284,6 +284,9 @@ async fn run_event_stream_task(
                             Some(Ok(raw)) => {
                                 if let Some(event) = parse_docker_event(raw) {
                                     super::notifications::notify_container_event(&ctx, &env_id, &event);
+                                    if event.event_type == "container" {
+                                        ctx.runtime.invalidate_container_summaries(&env_id);
+                                    }
                                     attempt = 0;
                                     pending.record(&event.event_type, &event.action);
                                     ctx.events.emit(DockerStreamPayload {

@@ -5,7 +5,14 @@ use super::{activity, docker_events};
 use crate::{AppError, AppResult, AppState, crypto, events::DockerEvent, features::notifications::types::*};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
+use tokio::sync::Semaphore;
+
+const MAX_PENDING_DELIVERIES: usize = 64;
+static DELIVERY_SLOTS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(MAX_PENDING_DELIVERIES)));
 
 const EVENTS: &[&str] = &[
     "container_exit",
@@ -125,11 +132,8 @@ struct Target {
 
 async fn send(ctx: &AppState, target: &Target, payload: Value) -> AppResult<()> {
     let endpoint = crypto::decrypt_string(&ctx.secrets.master_key()?, &target.endpoint_enc)?;
-    let response = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| failed())?
+    let response = ctx
+        .http
         .post(endpoint)
         .json(&payload)
         .send()
@@ -170,6 +174,15 @@ pub fn dispatch_alert(
     env_id: Option<&str>,
     severity: &str,
 ) {
+    let dedupe_key = format!("{event_type}:{}:{severity}:{title}", env_id.unwrap_or("global"));
+    if !ctx.runtime.claim_notification(&dedupe_key) {
+        log::debug!("Coalescing duplicate notification event={event_type}");
+        return;
+    }
+    let Some(slot) = DELIVERY_SLOTS.clone().try_acquire_owned().ok() else {
+        log::warn!("Notification queue is full, dropping event={event_type}");
+        return;
+    };
     let ctx = ctx.clone();
     let (event, title, msg, env, severity) = (
         event_type.to_owned(),
@@ -179,6 +192,7 @@ pub fn dispatch_alert(
         severity.to_owned(),
     );
     tokio::spawn(async move {
+        let _slot = slot;
         let targets = repository::subscribed(&ctx.db, &event).await;
         let Ok(targets) = targets else {
             log::warn!("Could not read notification subscriptions");

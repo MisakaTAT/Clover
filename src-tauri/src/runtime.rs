@@ -2,9 +2,11 @@ use crate::{AppError, AppResult};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock, atomic::AtomicU64};
 use std::sync::{MutexGuard, RwLockReadGuard, RwLockWriteGuard};
+use std::time::Duration;
 use std::time::Instant;
 
 use crate::events::EventStreamStatus;
+use crate::features::appstore::types::AppListItem;
 use crate::features::port_forward::types::PortForwardError;
 
 use tokio::sync::{mpsc as tokio_mpsc, watch};
@@ -37,6 +39,7 @@ pub(crate) struct EventStreamHandle {
 pub struct RuntimeRegistry {
     revisions: Mutex<HashMap<String, u32>>,
     pub(crate) active_jobs: ActiveOperations<String>,
+    pub(crate) scheduler_environments: KeyedLocks,
     pub(crate) git_caches: KeyedLocks,
     pub(crate) deployments: KeyedLocks,
     pub(crate) sessions: KeyedLocks,
@@ -44,8 +47,60 @@ pub struct RuntimeRegistry {
     terminals: RwLock<HashMap<String, TerminalHandle>>,
     streams: Mutex<HashMap<String, StreamHandle>>,
     pub(crate) event_streams: RwLock<HashMap<String, EventStreamHandle>>,
+    container_summaries: Mutex<HashMap<String, (Instant, Arc<Vec<bollard::models::ContainerSummary>>)>>,
+    appstore_apps: Mutex<HashMap<String, (Instant, Arc<Vec<AppListItem>>)>>,
+    notification_dedupe: Mutex<HashMap<String, Instant>>,
     pub(crate) port_forwards: RwLock<HashMap<String, PortForwardRuntimeState>>,
     pub(crate) forward_changes: tokio::sync::Mutex<()>,
+}
+
+impl RuntimeRegistry {
+    pub(crate) fn cached_container_summaries(&self, env_id: &str) -> Option<Vec<bollard::models::ContainerSummary>> {
+        let cache = self.container_summaries.lock().unwrap_or_else(|e| e.into_inner());
+        let (at, rows) = cache.get(env_id)?;
+        (at.elapsed() < Duration::from_secs(2)).then(|| rows.as_ref().clone())
+    }
+
+    pub(crate) fn cache_container_summaries(&self, env_id: &str, rows: Vec<bollard::models::ContainerSummary>) {
+        self.container_summaries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(env_id.to_owned(), (Instant::now(), Arc::new(rows)));
+    }
+
+    pub(crate) fn invalidate_container_summaries(&self, env_id: &str) {
+        self.container_summaries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(env_id);
+    }
+
+    pub(crate) fn cached_appstore_apps(&self, source_id: &str) -> Option<Vec<AppListItem>> {
+        let cache = self.appstore_apps.lock().unwrap_or_else(|e| e.into_inner());
+        let (at, apps) = cache.get(source_id)?;
+        (at.elapsed() < Duration::from_secs(60)).then(|| apps.as_ref().clone())
+    }
+
+    pub(crate) fn cache_appstore_apps(&self, source_id: &str, apps: Vec<AppListItem>) {
+        self.appstore_apps
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(source_id.to_owned(), (Instant::now(), Arc::new(apps)));
+    }
+
+    pub(crate) fn invalidate_appstore_apps(&self) {
+        self.appstore_apps.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    pub(crate) fn claim_notification(&self, key: &str) -> bool {
+        let mut seen = self.notification_dedupe.lock().unwrap_or_else(|e| e.into_inner());
+        seen.retain(|_, at| at.elapsed() < Duration::from_secs(2));
+        if seen.contains_key(key) {
+            return false;
+        }
+        seen.insert(key.to_owned(), Instant::now());
+        true
+    }
 }
 
 pub(crate) struct PortForwardRuntimeHandle {

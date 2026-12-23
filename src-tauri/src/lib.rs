@@ -49,7 +49,7 @@ pub fn run() {
                 ])
                 .level(LevelFilter::Trace)
                 .filter(config::app_settings::log_record_enabled)
-                .rotation_strategy(RotationStrategy::KeepAll)
+                .rotation_strategy(RotationStrategy::KeepSome(10))
                 .max_file_size(10_000_000)
                 .build(),
         )

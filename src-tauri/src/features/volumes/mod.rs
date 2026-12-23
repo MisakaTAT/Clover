@@ -5,14 +5,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bollard::models::{Volume, VolumeCreateRequest, VolumePruneResponse};
-use bollard::query_parameters::{
-    ListContainersOptionsBuilder, ListVolumesOptions, PruneVolumesOptions, RemoveVolumeOptions,
-};
+use bollard::query_parameters::{ListVolumesOptions, PruneVolumesOptions, RemoveVolumeOptions};
 use log::{debug, info};
 
 use crate::docker::client::{map_bollard_error, pretty_json};
 use crate::error::AppResult;
 use crate::features::cleanup::CleanupResult;
+use crate::features::containers;
 use crate::features::volumes::types::Volume as VolumeDto;
 use crate::utils::formatting::{format_bytes_u64, format_datetime_string, format_time_ago_from_datetime_string};
 use crate::utils::sort::sort_by_created_desc_then_id;
@@ -20,11 +19,12 @@ use crate::utils::sort::sort_by_created_desc_then_id;
 pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<VolumeDto>> {
     debug!(target: "clover_lib::features::volumes", "listing volumes; env_id={}", env_id);
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
-    let (api, containers) = tokio::try_join!(
+    let (api_result, containers_result) = tokio::join!(
         docker.list_volumes(None::<ListVolumesOptions>),
-        docker.list_containers(Some(ListContainersOptionsBuilder::default().all(true).build())),
-    )
-    .map_err(map_bollard_error)?;
+        containers::container_summaries(ctx, &env_id)
+    );
+    let api = api_result.map_err(map_bollard_error)?;
+    let containers = containers_result?;
 
     let mut list = api.volumes.unwrap_or_default();
     sort_by_created_desc_then_id(

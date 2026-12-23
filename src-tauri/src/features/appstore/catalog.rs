@@ -231,6 +231,7 @@ impl AppstoreRepo {
                 Err(_) => continue,
             };
 
+            let versions = self.read_versions(&app_dir).await;
             items.push(AppListItem {
                 source_id: source.id.clone(),
                 key,
@@ -242,13 +243,24 @@ impl AppstoreRepo {
                 short_desc_zh: manifest.additional.short_desc_zh.clone(),
                 short_desc_en: manifest.additional.short_desc_en.clone(),
                 website: manifest.additional.website.clone().unwrap_or_default(),
-                icon: self.read_icon_base64(&app_dir).await,
-                versions: self.read_versions(&app_dir).await,
+                // Icons are loaded by the card only when it enters the viewport.
+                icon: String::new(),
+                versions,
             });
         }
 
         items.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(items)
+    }
+
+    pub(crate) async fn get_app_icon(&self, source_id: &str, app_key: &str) -> AppResult<String> {
+        Self::ensure_safe_component("appstore.app_key_invalid", app_key)?;
+        let source = self.source(source_id).await?;
+        let app_dir = self.app_dir(&self.cache_dir_for_source(&source), app_key);
+        if !is_directory(&app_dir).await? {
+            return Err(AppError::not_found("appstore.app_not_found").param("app", app_key));
+        }
+        Ok(self.read_icon_base64(&app_dir).await)
     }
 
     pub(crate) async fn get_app_detail(&self, source_id: &str, app_key: &str) -> AppResult<AppDetail> {
@@ -305,8 +317,16 @@ impl AppstoreRepo {
     }
 
     async fn read_icon_base64(&self, app_dir: &Path) -> String {
+        const MAX_ICON_BYTES: u64 = 256 * 1024;
         let logo_path = app_dir.join("logo.png");
         if !fs::try_exists(&logo_path).await.unwrap_or(false) {
+            return String::new();
+        }
+        if fs::metadata(&logo_path)
+            .await
+            .map(|m| m.len() > MAX_ICON_BYTES)
+            .unwrap_or(true)
+        {
             return String::new();
         }
         let bytes = fs::read(&logo_path).await.unwrap_or_default();

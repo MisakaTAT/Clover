@@ -7,7 +7,13 @@ use crate::{
 };
 use chrono::{SecondsFormat, Utc};
 use serde::Deserialize;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
+use tokio::sync::Semaphore;
+
+static SCHEDULER_SLOTS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(4));
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -184,10 +190,21 @@ async fn run(ctx: &Arc<AppState>, id: &str, due_only: bool) -> AppResult<Option<
     let Some(_guard) = ctx.runtime.active_jobs.begin(id.to_owned()) else {
         return Ok(None);
     };
+    let _slot = SCHEDULER_SLOTS
+        .acquire()
+        .await
+        .map_err(|_| AppError::unavailable("scheduler.stopped"))?;
     let job = repository::load(&ctx.db, id).await?;
     if due_only && (!job.enabled || job.next_run_at.as_ref().is_some_and(|t| t > &db::now())) {
         return Ok(None);
     }
+    // Keep jobs targeting the same environment serialized. The global semaphore
+    // still allows unrelated environments to run concurrently.
+    let _environment_guard = if let Some(environment_id) = job.environment_id.as_deref() {
+        Some(ctx.runtime.scheduler_environments.acquire(environment_id).await)
+    } else {
+        None
+    };
     let env = job.environment_id.as_deref();
     let result = execute(ctx, &job).await;
     activity::audit(ctx, env, "scheduled_job", Some(id), "run", &result).await;

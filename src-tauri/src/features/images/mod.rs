@@ -15,8 +15,8 @@ pub use updates::{check_image_updates, get_cached_image_updates};
 
 use bollard::models::{BuildPruneResponse, ImageHistoryResponseItem, ImageInspect, ImagePruneResponse};
 use bollard::query_parameters::{
-    ListContainersOptionsBuilder, ListImagesOptions, PruneBuildOptionsBuilder, PruneImagesOptionsBuilder,
-    PushImageOptionsBuilder, RemoveImageOptionsBuilder, TagImageOptionsBuilder,
+    ListImagesOptions, PruneBuildOptionsBuilder, PruneImagesOptionsBuilder, PushImageOptionsBuilder,
+    RemoveImageOptionsBuilder, TagImageOptionsBuilder,
 };
 use futures_util::StreamExt;
 use log::{debug, info};
@@ -25,6 +25,7 @@ use crate::docker::client::{map_bollard_error, pretty_json};
 use crate::docker::mapping::api_image_to_dto;
 use crate::error::{AppError, AppResult};
 use crate::features::cleanup::CleanupResult;
+use crate::features::containers;
 use crate::features::images::types::Image;
 use crate::utils::formatting::{format_bytes_i64, format_bytes_u64, format_unix_seconds};
 use crate::utils::sort::sort_by_created_desc_then_id;
@@ -32,11 +33,12 @@ use crate::utils::sort::sort_by_created_desc_then_id;
 pub async fn list_images(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Image>> {
     debug!(target: "clover_lib::features::images", "listing images; env_id={}", env_id);
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
-    let (mut api, containers) = tokio::try_join!(
+    let (api_result, containers_result) = tokio::join!(
         docker.list_images(None::<ListImagesOptions>),
-        docker.list_containers(Some(ListContainersOptionsBuilder::default().all(true).build())),
-    )
-    .map_err(map_bollard_error)?;
+        containers::container_summaries(ctx, &env_id)
+    );
+    let mut api = api_result.map_err(map_bollard_error)?;
+    let containers = containers_result?;
 
     let mut used_by: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
     for c in containers {

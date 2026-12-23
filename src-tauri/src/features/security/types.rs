@@ -46,6 +46,39 @@ pub struct VulnerabilityScanDetail {
     pub findings: Vec<VulnerabilityFinding>,
 }
 
+#[derive(Default, Deserialize, Type)]
+pub struct VulnerabilityScanQuery {
+    pub latest_per_image: bool,
+    pub status: Option<String>,
+    pub severity: Option<String>,
+    pub image_ref: Option<String>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Type)]
+pub struct VulnerabilityScanPage {
+    pub items: Vec<VulnerabilityScanSummary>,
+    #[specta(type = specta_typescript::Number)]
+    pub total: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Type)]
+pub struct VulnerabilityScanOverview {
+    #[specta(type = specta_typescript::Number)]
+    pub image_count: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub critical_count: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub high_count: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub medium_count: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub low_count: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub unknown_count: u64,
+}
+
 #[derive(Debug, Serialize, Deserialize, Type, sqlx::FromRow)]
 pub struct SecurityPolicy {
     pub environment_id: String,

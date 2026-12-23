@@ -29,9 +29,18 @@ pub async fn update_security_policy(
 pub async fn list_vulnerability_scans(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
-    latest_per_image: bool,
-) -> AppResult<Vec<VulnerabilityScanSummary>> {
-    security::list_vulnerability_scans(ctx.inner(), &env_id, latest_per_image).await
+    query: VulnerabilityScanQuery,
+) -> AppResult<VulnerabilityScanPage> {
+    security::list_vulnerability_scans(ctx.inner(), &env_id, query).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_vulnerability_scan_overview(
+    ctx: State<'_, Arc<AppState>>,
+    env_id: String,
+) -> AppResult<VulnerabilityScanOverview> {
+    security::get_vulnerability_scan_overview(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]

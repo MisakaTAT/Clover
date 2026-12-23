@@ -89,11 +89,17 @@ async fn problems(ctx: &AppState, id: &str) -> AppResult<Vec<ProblemContainer>> 
         {
             return None;
         }
+        let inspect = unhealthy || matches!(c.state.as_str(), "dead" | "restarting");
         let docker = &docker;
         Some(async move {
-            let detail = docker.inspect_container(&id, None).await.ok();
+            let detail = if inspect {
+                docker.inspect_container(&id, None).await.ok()
+            } else {
+                None
+            };
             let state = detail.as_ref().and_then(|d| d.state.as_ref());
-            if !unhealthy && c.state == "exited" && state.and_then(|s| s.exit_code).or(code).unwrap_or_default() == 0 {
+            let exit_code = state.and_then(|s| s.exit_code).or(code);
+            if !unhealthy && c.state == "exited" && exit_code.unwrap_or_default() == 0 {
                 return None;
             }
             let health_status = state

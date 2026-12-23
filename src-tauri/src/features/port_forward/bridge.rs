@@ -10,7 +10,6 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpListener as TokioTcpListener;
 use tokio::net::TcpStream as TokioTcpStream;
-use tokio::sync::Semaphore;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -208,7 +207,6 @@ pub(super) async fn accept_loop(args: PortForwardAcceptArgs) {
     } = args;
 
     const MAX_ACTIVE_BRIDGES: usize = 64;
-    let permits = Arc::new(Semaphore::new(MAX_ACTIVE_BRIDGES));
     let mut bridges = JoinSet::new();
     loop {
         tokio::select! {
@@ -218,7 +216,8 @@ pub(super) async fn accept_loop(args: PortForwardAcceptArgs) {
                     break;
                 }
             }
-            accepted = listener.accept() => match accepted {
+            // Leave excess connections in the bounded OS backlog until a bridge exits.
+            accepted = listener.accept(), if bridges.len() < MAX_ACTIVE_BRIDGES => match accepted {
                 Ok((stream, _addr)) => {
                     let stream = match stream.into_std() {
                         Ok(stream) => stream,
@@ -231,11 +230,7 @@ pub(super) async fn accept_loop(args: PortForwardAcceptArgs) {
                     let rx = rx_bytes.clone();
                     let rp = remote_port;
                     let stop_rx = stop_rx.clone();
-                    let permits = Arc::clone(&permits);
                     bridges.spawn(async move {
-                        let Ok(_permit) = permits.acquire_owned().await else {
-                            return;
-                        };
                         bridge_once(PortForwardBridgeArgs {
                             local_stream: stream,
                             pool,environment: cfg,

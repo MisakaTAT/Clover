@@ -7,6 +7,7 @@ use crate::{
     features::topology::types::*,
 };
 use bollard::models::{ContainerSummary, Volume};
+use bollard::query_parameters::{ListNetworksOptions, ListVolumesOptions};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -17,13 +18,18 @@ pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResul
     let (stacks, containers, networks, volumes) = tokio::join!(
         stacks::list(&ctx.db, &env_id),
         super::containers::container_summaries(ctx, &env_id),
-        super::networks::list_networks(ctx, env_id.clone()),
-        docker.list_volumes(None::<bollard::query_parameters::ListVolumesOptions>)
+        docker.list_networks(None::<ListNetworksOptions>),
+        docker.list_volumes(None::<ListVolumesOptions>),
     );
+    let mut network_rows = networks.map_err(map_bollard_error)?;
+    network_rows.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     Ok(build(
         stacks?.into_iter().map(|s| (s.id, s.name, s.status)),
         containers?,
-        networks?,
+        network_rows
+            .into_iter()
+            .map(super::networks::api_network_to_dto)
+            .collect(),
         volumes.map_err(map_bollard_error)?.volumes.unwrap_or_default(),
     ))
 }

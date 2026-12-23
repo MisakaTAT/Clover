@@ -4,6 +4,7 @@ mod repository;
 pub(crate) mod types;
 
 use super::{activity, registries::ImageReference};
+use crate::transport::EnvironmentContext;
 use crate::{AppError, AppResult, AppState, features::security::types::*};
 
 fn validate_image_ref(image: &str) -> AppResult<()> {
@@ -52,47 +53,50 @@ fn build_scan_command(scanner: &str, image_ref: &str, ignore_unfixed: bool, sock
 pub async fn scanner_availability(ctx: &AppState, env: &str) -> AppResult<ScannerAvailability> {
     let policy = get_security_policy(ctx, env).await?;
     let Ok(env_ctx) = ctx.environment_context(env).await else {
-        return Ok(ScannerAvailability {
-            trivy_cli: false,
-            grype_cli: false,
-            docker_fallback: false,
-            active_scanner: None,
-        });
+        return Ok(unavailable_scanners());
     };
+    Ok(probe_scanners(&policy, &env_ctx).await)
+}
+
+fn unavailable_scanners() -> ScannerAvailability {
+    ScannerAvailability {
+        trivy_cli: false,
+        grype_cli: false,
+        docker_fallback: false,
+        active_scanner: None,
+    }
+}
+
+async fn probe_scanners(policy: &SecurityPolicy, env_ctx: &EnvironmentContext) -> ScannerAvailability {
     let probe = env_ctx
         .executor
         .exec("sh -c 'command -v trivy >/dev/null 2>&1 && echo trivy; command -v grype >/dev/null 2>&1 && echo grype; command -v docker >/dev/null 2>&1 && echo docker; true'")
         .await;
     let Ok(output) = probe else {
-        return Ok(ScannerAvailability {
-            trivy_cli: false,
-            grype_cli: false,
-            docker_fallback: false,
-            active_scanner: None,
-        });
+        return unavailable_scanners();
     };
     let lines: Vec<&str> = output.stdout.lines().map(str::trim).collect();
     let trivy_cli = lines.contains(&"trivy");
     let grype_cli = lines.contains(&"grype");
     let docker_fallback = lines.contains(&"docker");
     let active_scanner = choose_active_scanner(&policy.preferred_scanner, trivy_cli, grype_cli, docker_fallback);
-    Ok(ScannerAvailability {
+    ScannerAvailability {
         trivy_cli,
         grype_cli,
         docker_fallback,
         active_scanner,
-    })
+    }
 }
 
 pub async fn scan_image(ctx: &AppState, env: &str, image_ref: &str) -> AppResult<VulnerabilityScanDetail> {
     validate_image_ref(image_ref)?;
     let result = async {
         let policy = get_security_policy(ctx, env).await?;
-        let availability = scanner_availability(ctx, env).await?;
+        let env_ctx = ctx.environment_context(env).await?;
+        let availability = probe_scanners(&policy, &env_ctx).await;
         let scanner = availability
             .active_scanner
             .ok_or_else(|| AppError::unavailable("security.scanner_unavailable"))?;
-        let env_ctx = ctx.environment_context(env).await?;
         let socket_path = env_ctx
             .docker_host
             .as_deref()
@@ -149,10 +153,15 @@ pub async fn update_security_policy(
 pub async fn list_vulnerability_scans(
     ctx: &AppState,
     env: &str,
-    latest_per_image: bool,
-) -> AppResult<Vec<VulnerabilityScanSummary>> {
+    query: VulnerabilityScanQuery,
+) -> AppResult<VulnerabilityScanPage> {
     repository::ensure_environment(&ctx.db, env).await?;
-    repository::list(&ctx.db, env, latest_per_image).await
+    repository::list(&ctx.db, env, &query).await
+}
+
+pub async fn get_vulnerability_scan_overview(ctx: &AppState, env: &str) -> AppResult<VulnerabilityScanOverview> {
+    repository::ensure_environment(&ctx.db, env).await?;
+    repository::overview(&ctx.db, env).await
 }
 
 pub async fn get_vulnerability_scan_detail(ctx: &AppState, env: &str, id: &str) -> AppResult<VulnerabilityScanDetail> {
@@ -248,7 +257,7 @@ pub(super) async fn safe_pull(
             Some(raw) => serde_json::from_str(&raw)?,
             None => {
                 let avail = scanner_availability(ctx, env).await?;
-                if avail.trivy_cli || avail.grype_cli {
+                if avail.active_scanner.is_some() {
                     scan_image(ctx, env, image).await?.findings
                 } else {
                     return Err(AppError::not_found("security.report_not_found"));

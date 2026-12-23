@@ -1,6 +1,6 @@
 use super::{counts, types::*};
 use crate::{AppError, AppResult, db, utils::id::generate_id};
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{FromRow, QueryBuilder, Sqlite, SqlitePool};
 pub(super) async fn ensure_environment(pool: &SqlitePool, env: &str) -> AppResult<()> {
     if !sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM environments WHERE id=?)")
         .bind(env)
@@ -97,27 +97,96 @@ pub(super) async fn save_policy(
 pub(super) async fn list(
     pool: &SqlitePool,
     env: &str,
-    latest_per_image: bool,
-) -> AppResult<Vec<VulnerabilityScanSummary>> {
-    // Only rank row IDs, never copy full findings into the window.
-    let filter = if latest_per_image {
-        "rowid IN (
-            SELECT scan_row FROM (
+    query: &VulnerabilityScanQuery,
+) -> AppResult<VulnerabilityScanPage> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 100) as i64;
+    let offset = query.offset.unwrap_or_default() as i64;
+
+    let mut total = QueryBuilder::<Sqlite>::new("SELECT COUNT(*) FROM vulnerability_scans");
+    push_filters(&mut total, env, query);
+    let total: i64 = total.build_query_scalar().fetch_one(pool).await?;
+
+    let mut rows = QueryBuilder::<Sqlite>::new(
+        "SELECT id, environment_id, image_ref, image_digest, scanner, status,
+        critical_count, high_count, medium_count, low_count, unknown_count, error_detail, scanned_at
+        FROM vulnerability_scans",
+    );
+    push_filters(&mut rows, env, query);
+    rows.push(" ORDER BY scanned_at DESC, rowid DESC LIMIT ")
+        .push_bind(limit)
+        .push(" OFFSET ")
+        .push_bind(offset);
+    let items = rows.build_query_as().fetch_all(pool).await?;
+    Ok(VulnerabilityScanPage {
+        items,
+        total: total.max(0) as u64,
+    })
+}
+
+pub(super) async fn overview(pool: &SqlitePool, env: &str) -> AppResult<VulnerabilityScanOverview> {
+    let row: (i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(SUM(critical_count),0), COALESCE(SUM(high_count),0),
+                COALESCE(SUM(medium_count),0), COALESCE(SUM(low_count),0), COALESCE(SUM(unknown_count),0)
+         FROM vulnerability_scans
+         WHERE environment_id=? AND status='completed' AND image_digest IS NOT NULL
+           AND rowid IN (
+             SELECT scan_row FROM (
+               SELECT rowid AS scan_row,
+                      row_number() OVER (PARTITION BY image_digest ORDER BY scanned_at DESC, rowid DESC) AS rank
+               FROM vulnerability_scans
+               WHERE environment_id=? AND status='completed' AND image_digest IS NOT NULL
+             ) WHERE rank=1
+           )",
+    )
+    .bind(env)
+    .bind(env)
+    .fetch_one(pool)
+    .await?;
+    Ok(VulnerabilityScanOverview {
+        image_count: row.0.max(0) as u64,
+        critical_count: row.1.max(0) as u64,
+        high_count: row.2.max(0) as u64,
+        medium_count: row.3.max(0) as u64,
+        low_count: row.4.max(0) as u64,
+        unknown_count: row.5.max(0) as u64,
+    })
+}
+
+fn push_filters(builder: &mut QueryBuilder<'_, Sqlite>, env: &str, query: &VulnerabilityScanQuery) {
+    builder.push(" WHERE environment_id=").push_bind(env.to_owned());
+    if query.latest_per_image {
+        builder.push(
+            " AND rowid IN (SELECT scan_row FROM (
                 SELECT rowid AS scan_row,
                        row_number() OVER (PARTITION BY image_digest ORDER BY scanned_at DESC, rowid DESC) AS rank
                 FROM vulnerability_scans
-                WHERE environment_id=? AND status='completed' AND image_digest IS NOT NULL
-            ) WHERE rank=1
-        )"
-    } else {
-        "environment_id=? ORDER BY scanned_at DESC, rowid DESC"
-    };
-    let sql = format!(
-        "SELECT id, environment_id, image_ref, image_digest, scanner, status,
-        critical_count, high_count, medium_count, low_count, unknown_count, error_detail, scanned_at
-        FROM vulnerability_scans WHERE {filter}"
-    );
-    Ok(sqlx::query_as(&sql).bind(env).fetch_all(pool).await?)
+                WHERE environment_id=",
+        );
+        builder.push_bind(env.to_owned());
+        builder.push(" AND status='completed' AND image_digest IS NOT NULL) WHERE rank=1)");
+    }
+    if let Some(status) = query
+        .status
+        .as_deref()
+        .filter(|value| matches!(*value, "completed" | "failed"))
+    {
+        builder.push(" AND status=").push_bind(status.to_owned());
+    }
+    if let Some(column) = query.severity.as_deref().and_then(|severity| match severity {
+        "critical" => Some("critical_count"),
+        "high" => Some("high_count"),
+        "medium" => Some("medium_count"),
+        "low" => Some("low_count"),
+        "unknown" => Some("unknown_count"),
+        _ => None,
+    }) {
+        builder.push(" AND ").push(column).push(" > 0");
+    }
+    if let Some(image_ref) = query.image_ref.as_deref().filter(|value| !value.trim().is_empty()) {
+        builder
+            .push(" AND image_ref LIKE ")
+            .push_bind(format!("%{}%", image_ref.trim()));
+    }
 }
 
 #[derive(FromRow)]

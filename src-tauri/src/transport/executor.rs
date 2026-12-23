@@ -94,6 +94,8 @@ fn local_path(raw: &str) -> AppResult<PathBuf> {
     Ok(path.to_owned())
 }
 
+const MAX_EXEC_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
+
 #[derive(Default)]
 pub(crate) struct OutputBuffer {
     bytes: Vec<u8>,
@@ -102,7 +104,11 @@ pub(crate) struct OutputBuffer {
 
 impl OutputBuffer {
     pub(crate) fn push(&mut self, chunk: &[u8], callback: &mut ChunkCallback<'_>) {
-        self.bytes.extend_from_slice(chunk);
+        let remaining = MAX_EXEC_OUTPUT_BYTES.saturating_sub(self.bytes.len());
+        if remaining == 0 {
+            return;
+        }
+        self.bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
         let pending = &self.bytes[self.sent..];
         // Keep an incomplete UTF-8 character for the next read on this same pipe.
         let len = match std::str::from_utf8(pending) {
@@ -173,9 +179,11 @@ impl HostExecutor for LocalHostExecutor {
             .spawn()?;
         let mut pipe = child.stdin.take().expect("piped stdin");
         let ((), output) = tokio::try_join!(async move { pipe.write_all(stdin).await }, child.wait_with_output())?;
+        let stdout = &output.stdout[..output.stdout.len().min(MAX_EXEC_OUTPUT_BYTES)];
+        let stderr = &output.stderr[..output.stderr.len().min(MAX_EXEC_OUTPUT_BYTES)];
         Ok(ExecOutput {
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            stdout: String::from_utf8_lossy(stdout).into_owned(),
+            stderr: String::from_utf8_lossy(stderr).into_owned(),
             exit_code: output.status.code().unwrap_or(-1),
         })
     }

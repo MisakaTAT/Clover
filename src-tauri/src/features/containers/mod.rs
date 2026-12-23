@@ -47,6 +47,9 @@ pub(super) async fn container_summaries(
     ctx: &AppState,
     env_id: &str,
 ) -> AppResult<Vec<bollard::models::ContainerSummary>> {
+    if let Some(cached) = ctx.runtime.cached_container_summaries(env_id) {
+        return Ok(cached);
+    }
     let env = ctx.environment_context(env_id).await?;
     let docker = env.docker.docker_streaming().await?;
     let options = ListContainersOptionsBuilder::default().all(true).build();
@@ -56,6 +59,7 @@ pub(super) async fn container_summaries(
         |x| x.created.unwrap_or_default(),
         |x| x.id.clone().unwrap_or_default(),
     );
+    ctx.runtime.cache_container_summaries(env_id, api.clone());
     Ok(api)
 }
 
@@ -74,6 +78,7 @@ pub async fn start_container(ctx: &Arc<AppState>, env_id: String, container_id: 
     .await;
 
     super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "start", &result).await;
+    ctx.runtime.invalidate_container_summaries(&env_id);
     result
 }
 
@@ -92,6 +97,7 @@ pub async fn stop_container(ctx: &Arc<AppState>, env_id: String, container_id: S
     .await;
 
     super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "stop", &result).await;
+    ctx.runtime.invalidate_container_summaries(&env_id);
     result
 }
 
@@ -110,6 +116,7 @@ pub async fn restart_container(ctx: &Arc<AppState>, env_id: String, container_id
     .await;
 
     super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "restart", &result).await;
+    ctx.runtime.invalidate_container_summaries(&env_id);
     result
 }
 
@@ -134,6 +141,7 @@ pub async fn remove_container(ctx: &Arc<AppState>, env_id: String, container_id:
     .await;
 
     super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "remove", &result).await;
+    ctx.runtime.invalidate_container_summaries(&env_id);
     result
 }
 
@@ -158,6 +166,7 @@ pub async fn prune_stopped_containers(ctx: &Arc<AppState>, env_id: String) -> Ap
     .await;
 
     super::activity::audit(ctx, Some(&env_id), "container", None, "prune", &result).await;
+    ctx.runtime.invalidate_container_summaries(&env_id);
     result
 }
 
@@ -357,6 +366,7 @@ pub async fn run_container(ctx: &Arc<AppState>, env_id: String, params: RunConta
         &result,
     )
     .await;
+    ctx.runtime.invalidate_container_summaries(&env_id);
     result
 }
 

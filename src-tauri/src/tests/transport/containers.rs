@@ -402,19 +402,39 @@ async fn safe_pull_checks_exact_report_before_any_disruption() -> AppResult<()> 
             let doc = import_security_report(&ctx, &env, report(mock_image_id())).await?;
             assert_eq!(doc.summary.critical_count, 1);
             let newest = import_security_report(&ctx, &env, report(mock_image_id())).await?;
-            let rows = list_vulnerability_scans(&ctx, &env, false).await?;
-            assert_eq!(rows.len(), 2);
-            let latest = list_vulnerability_scans(&ctx, &env, true).await?;
-            assert_eq!(latest.len(), 1);
-            assert_eq!(latest[0].id, newest.summary.id);
+            let rows = list_vulnerability_scans(
+                &ctx,
+                &env,
+                crate::features::security::types::VulnerabilityScanQuery {
+                    latest_per_image: false,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            assert_eq!((rows.total, rows.items.len()), (2, 2));
+            let latest = list_vulnerability_scans(
+                &ctx,
+                &env,
+                crate::features::security::types::VulnerabilityScanQuery {
+                    latest_per_image: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            assert_eq!((latest.total, latest.items.len()), (1, 1));
+            assert_eq!(latest.items[0].id, newest.summary.id);
             assert_eq!(
-                get_vulnerability_scan_detail(&ctx, &env, &rows[0].id)
+                get_vulnerability_scan_detail(&ctx, &env, &rows.items[0].id)
                     .await?
                     .findings
                     .len(),
                 1
             );
-            assert!(get_vulnerability_scan_detail(&ctx, "other", &rows[0].id).await.is_err());
+            assert!(
+                get_vulnerability_scan_detail(&ctx, "other", &rows.items[0].id)
+                    .await
+                    .is_err()
+            );
         }
     }
     update_security_policy(&ctx, &env, policy(1)).await?;

@@ -53,6 +53,12 @@ pub async fn get_app_detail(source_id: String, app_key: String, ctx: State<'_, A
 
 #[tauri::command]
 #[specta::specta]
+pub async fn get_app_icon(source_id: String, app_key: String, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
+    super::get_app_icon(ctx.inner(), &source_id, &app_key).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn install_app(env_id: String, req: InstallApp, ctx: State<'_, Arc<AppState>>) -> AppResult<StackSummary> {
     super::install_app(ctx.inner(), &env_id, &req).await
 }

@@ -16,6 +16,45 @@ use crate::features::cleanup::CleanupResult;
 use crate::utils::formatting::{format_bytes_u64, format_datetime_string, format_time_ago_from_datetime_string};
 use crate::utils::sort::sort_by_created_desc_then_id;
 
+pub(crate) fn api_network_to_dto(n: BollardNetwork) -> Network {
+    let mut subnets = Vec::new();
+    let mut gateways = Vec::new();
+    if let Some(cfgs) = n.ipam.and_then(|i| i.config) {
+        for c in cfgs {
+            subnets.push(c.subnet.unwrap_or_default());
+            gateways.push(c.gateway.unwrap_or_default());
+        }
+    }
+    let mut labels: Vec<String> = n
+        .labels
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, v): (String, String)| if v.is_empty() { k } else { format!("{k}={v}") })
+        .collect();
+    labels.sort();
+    Network {
+        id: n.id.unwrap_or_default(),
+        name: n.name.unwrap_or_default(),
+        driver: n.driver.unwrap_or_default(),
+        scope: n.scope.unwrap_or_default(),
+        created_at: n
+            .created
+            .as_ref()
+            .map(|v| format_datetime_string(&v.to_string()))
+            .unwrap_or_default(),
+        created_ago: n
+            .created
+            .as_ref()
+            .map(|v| format_time_ago_from_datetime_string(&v.to_string()))
+            .unwrap_or_default(),
+        subnets,
+        gateways,
+        labels,
+        internal: n.internal.unwrap_or(false),
+        attachable: n.attachable.unwrap_or(false),
+    }
+}
+
 pub async fn list_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Network>> {
     debug!(target: "clover_lib::features::networks", "listing networks; env_id={}", env_id);
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
@@ -28,47 +67,7 @@ pub async fn list_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec
         |x| x.created.as_ref().map(|v| v.to_string()).unwrap_or_default(),
         |x| x.id.clone().unwrap_or_default(),
     );
-    let networks: Vec<Network> = api
-        .into_iter()
-        .map(|n| {
-            let mut subnets = Vec::new();
-            let mut gateways = Vec::new();
-            if let Some(cfgs) = n.ipam.and_then(|i| i.config) {
-                for c in cfgs {
-                    subnets.push(c.subnet.unwrap_or_default());
-                    gateways.push(c.gateway.unwrap_or_default());
-                }
-            }
-            let mut labels: Vec<String> = n
-                .labels
-                .unwrap_or_default()
-                .into_iter()
-                .map(|(k, v): (String, String)| if v.is_empty() { k } else { format!("{k}={v}") })
-                .collect();
-            labels.sort();
-            Network {
-                id: n.id.unwrap_or_default(),
-                name: n.name.unwrap_or_default(),
-                driver: n.driver.unwrap_or_default(),
-                scope: n.scope.unwrap_or_default(),
-                created_at: n
-                    .created
-                    .as_ref()
-                    .map(|v| format_datetime_string(&v.to_string()))
-                    .unwrap_or_default(),
-                created_ago: n
-                    .created
-                    .as_ref()
-                    .map(|v| format_time_ago_from_datetime_string(&v.to_string()))
-                    .unwrap_or_default(),
-                subnets,
-                gateways,
-                labels,
-                internal: n.internal.unwrap_or(false),
-                attachable: n.attachable.unwrap_or(false),
-            }
-        })
-        .collect();
+    let networks = api.into_iter().map(api_network_to_dto).collect::<Vec<_>>();
     info!(target: "clover_lib::features::networks", "listed networks; env_id={} count={}", env_id, networks.len());
     Ok(networks)
 }

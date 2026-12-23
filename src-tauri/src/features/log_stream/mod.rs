@@ -19,6 +19,8 @@ use crate::utils::id::generate_id;
 use crate::utils::output::TextOutputBuffer;
 
 const LOG_CHUNK_BYTES: usize = 8 * 1024;
+const MAX_LOG_BYTES: usize = 2 * 1024 * 1024;
+const MAX_LOG_LINES: usize = 10_000;
 
 async fn run_log_stream_task(
     env_id: String,
@@ -61,7 +63,8 @@ async fn run_log_stream_task(
     };
     let mut stream = docker.logs(&container_id, Some(options));
 
-    let mut output_buffer = TextOutputBuffer::new(LOG_CHUNK_BYTES, None, "");
+    let mut output_buffer =
+        TextOutputBuffer::new(LOG_CHUNK_BYTES, Some(MAX_LOG_BYTES), "\r\n[log output truncated]\r\n");
 
     let mut channel = "stdout";
     let emit = |stream: &str, chunks: Vec<String>| {
@@ -140,6 +143,7 @@ pub async fn stop_log_stream(ctx: &Arc<AppState>, stream_id: String) -> crate::e
 }
 
 fn log_options(q: ContainerLogsQuery, follow: bool) -> AppResult<LogsOptions> {
+    const MAX_REQUESTED_TAIL: u32 = 10_000;
     let invalid = || AppError::validation("container.invalid_logs_query");
     let time = |v: Option<i64>| i32::try_from(v.unwrap_or_default()).map_err(|_| invalid());
     if (!q.stdout && !q.stderr) || matches!((q.since,q.until),(Some(a),Some(b)) if a>b) {
@@ -152,7 +156,7 @@ fn log_options(q: ContainerLogsQuery, follow: bool) -> AppResult<LogsOptions> {
         since: time(q.since)?,
         until: time(q.until)?,
         timestamps: q.timestamps,
-        tail: q.tail.to_string(),
+        tail: q.tail.min(MAX_REQUESTED_TAIL).to_string(),
     })
 }
 
@@ -176,15 +180,31 @@ pub async fn get_container_logs_structured(
     let mut logs = docker.logs(&container_id, Some(options));
     let mut lines = Vec::new();
     let mut pending = [String::new(), String::new()];
+    let mut total_bytes = 0usize;
     while let Some(item) = logs.next().await {
         let (stream, message) = decode(item.map_err(map_bollard_error)?);
+        if lines.len() >= MAX_LOG_LINES || total_bytes >= MAX_LOG_BYTES {
+            break;
+        }
+        let remaining = MAX_LOG_BYTES - total_bytes;
+        let message = if message.len() > remaining {
+            &message[..crate::utils::output::floor_char_boundary(&message, remaining)]
+        } else {
+            &message
+        };
+        total_bytes += message.len();
         let buffer = &mut pending[usize::from(stream == "stderr")];
-        buffer.push_str(&message);
+        buffer.push_str(message);
         if let Some(end) = buffer.rfind('\n') {
-            lines.extend(buffer[..=end].lines().map(|line| ContainerLogLine {
-                stream: stream.into(),
-                line: line.into(),
-            }));
+            lines.extend(
+                buffer[..=end]
+                    .lines()
+                    .take(MAX_LOG_LINES - lines.len())
+                    .map(|line| ContainerLogLine {
+                        stream: stream.into(),
+                        line: line.into(),
+                    }),
+            );
             buffer.drain(..=end);
         }
     }

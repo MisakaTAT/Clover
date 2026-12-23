@@ -21,6 +21,7 @@ pub async fn recreate_container(
         Some(serde_json::json!({"previous_id":container_id,"error":result.as_ref().err().map(|e|&e.code)}).to_string()),
     )
     .await;
+    ctx.runtime.invalidate_container_summaries(&env_id);
     result
 }
 

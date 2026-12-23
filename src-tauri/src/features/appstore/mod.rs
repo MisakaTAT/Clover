@@ -25,6 +25,7 @@ const DATA_UPLOAD_PROGRESS_BYTES: u64 = 4 * 1024 * 1024;
 
 pub async fn sync_appstore(ctx: &AppState) -> AppResult<PathBuf> {
     let cache_dirs = AppstoreRepo::sync_enabled_with_progress(ctx).await?;
+    ctx.runtime.invalidate_appstore_apps();
     let last_cache_dir = cache_dirs
         .last()
         .cloned()
@@ -34,7 +35,13 @@ pub async fn sync_appstore(ctx: &AppState) -> AppResult<PathBuf> {
 }
 
 pub async fn list_apps(ctx: &AppState, source_id: Option<&str>) -> AppResult<Vec<AppListItem>> {
-    AppstoreRepo::new(ctx).list_apps(source_id).await
+    let cache_key = source_id.unwrap_or("*");
+    if let Some(apps) = ctx.runtime.cached_appstore_apps(cache_key) {
+        return Ok(apps);
+    }
+    let apps = AppstoreRepo::new(ctx).list_apps(source_id).await?;
+    ctx.runtime.cache_appstore_apps(cache_key, apps.clone());
+    Ok(apps)
 }
 
 pub async fn get_appstore_settings(ctx: &AppState) -> AppResult<AppstoreSettings> {
@@ -42,7 +49,9 @@ pub async fn get_appstore_settings(ctx: &AppState) -> AppResult<AppstoreSettings
 }
 
 pub async fn update_appstore_settings(ctx: &AppState, settings: AppstoreSettings) -> AppResult<AppstoreSettings> {
-    AppstoreRepo::new(ctx).save_settings(settings).await
+    let saved = AppstoreRepo::new(ctx).save_settings(settings).await?;
+    ctx.runtime.invalidate_appstore_apps();
+    Ok(saved)
 }
 
 pub async fn get_appstore_cache_info(ctx: &AppState) -> AppResult<AppstoreCacheInfo> {
@@ -50,11 +59,17 @@ pub async fn get_appstore_cache_info(ctx: &AppState) -> AppResult<AppstoreCacheI
 }
 
 pub async fn clear_appstore_cache(ctx: &AppState) -> AppResult<()> {
-    AppstoreRepo::new(ctx).clear_cache().await
+    AppstoreRepo::new(ctx).clear_cache().await?;
+    ctx.runtime.invalidate_appstore_apps();
+    Ok(())
 }
 
 pub async fn get_app_detail(ctx: &AppState, source_id: &str, app_key: &str) -> AppResult<AppDetail> {
     AppstoreRepo::new(ctx).get_app_detail(source_id, app_key).await
+}
+
+pub async fn get_app_icon(ctx: &AppState, source_id: &str, app_key: &str) -> AppResult<String> {
+    AppstoreRepo::new(ctx).get_app_icon(source_id, app_key).await
 }
 
 fn emit_step(ctx: &AppState, step: &str, status: &str, message_code: &str) {

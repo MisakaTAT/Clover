@@ -247,6 +247,8 @@ pub async fn get_stack_logs(
     timestamps: bool,
     service: Option<String>,
 ) -> AppResult<String> {
+    const MAX_STACK_LOG_TAIL: u32 = 10_000;
+    let tail = tail.min(MAX_STACK_LOG_TAIL);
     if service.as_deref().is_some_and(|s| !config::service_name(s)) {
         return Err(AppError::validation("stack.service_invalid"));
     }

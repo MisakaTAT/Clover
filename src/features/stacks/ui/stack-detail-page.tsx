@@ -11,6 +11,7 @@ import { resolveEnv, type EnvDraft } from '@/features/stacks/model/env-vars'
 import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
 import { StackOpLogDrawer } from '@/features/stacks/ui/stack-op-log-drawer'
 import { ComposeEditor, EnvEditor } from '@/features/stacks/ui/stack-editors'
+import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { GitSyncBar } from '@/features/stacks/ui/git-sync-bar'
 import { StackLogs } from '@/features/stacks/ui/stack-logs'
 import { useContainerAction } from '@/features/containers/api/use-containers'
@@ -135,10 +136,14 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                     {file && <span className="max-w-full shrink-0 truncate text-foreground">/{file}</span>}
                   </span>
                   {stack.source_type === 'appstore' && <AppOrigin meta={stack.source_meta} />}
-                  {isGit && binding?.branch && (
-                    <span className="truncate" title={binding.branch}>
-                      · {binding.branch}
-                    </span>
+                  {isGit && binding && (
+                    <button
+                      className="max-w-52 min-w-0 truncate [&>span]:max-w-full"
+                      title={binding.repository_name}
+                      onClick={() => setSelectedTab('git')}
+                    >
+                      <GitStackStatus binding={binding} />
+                    </button>
                   )}
                   {cli.data && (
                     <span className="hidden shrink-0 @xl:inline">

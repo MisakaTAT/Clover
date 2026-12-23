@@ -795,6 +795,34 @@ it('keeps a rejected draft editable and retries with the latest changes', async 
   expect(deploy).toHaveBeenLastCalledWith('dev', 's1', { compose_yaml: corrected, env_vars: detail.env_vars })
 })
 
+it('opens the Git sync tab from a failed deployment badge and fetches bindings once', async () => {
+  client.setQueryData(qk.stacks('dev'), [{ ...stack, source_type: 'git' }])
+  const bindings = vi.spyOn(commands, 'listGitStackBindings').mockResolvedValue([
+    {
+      stack_name: stack.name,
+      binding: {
+        stack_id: stack.id,
+        repository_id: 'r1',
+        repository_name: 'repo',
+        repository_url: 'repo',
+        branch: 'main',
+        compose_path: 'compose.yaml',
+        env_path: null,
+        auto_sync_interval_secs: null,
+        last_commit_sha: '1234',
+        last_sync_at: null,
+        last_sync_status: 'deploy_failed',
+        last_sync_error: 'stack.config_invalid',
+      },
+    },
+  ])
+  render(<StackListPage environment={env} />)
+  await settle()
+  expect(bindings).toHaveBeenCalledTimes(1)
+  await click('main · ' + i18n.t('ui.gitops.deploy_failed'))
+  expect(location.pathname + location.search).toBe('/env/dev/stacks/s1?tab=git')
+})
+
 it('registers a new stack once and uses the same operation drawer for immediate deployment', async () => {
   const create = vi.spyOn(commands, 'createStack').mockResolvedValue(stack)
   const up = vi.spyOn(commands, 'stackUp').mockRejectedValue(new Error('compose failed'))

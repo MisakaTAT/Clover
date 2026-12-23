@@ -19,6 +19,8 @@ import {
   RefreshButton,
 } from '@/shared/components'
 import { useStacks, useDiscoverExternalStacks } from '@/features/stacks/api/use-stacks'
+import { useGitStacks } from '@/features/gitops/api/use-git-stacks'
+import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { filterStacks, statusLabels, sourceLabels, statuses, sources } from '@/features/stacks/model/env-vars'
 import { CreateGitStackDialog } from '@/features/stacks/ui/create-git-stack-dialog'
@@ -38,6 +40,9 @@ export function StackListPage({ environment }: { environment: Environment }) {
   const [, navigate] = useLocation()
   const envId = environment.id
   const stacks = useStacks(envId)
+  const hasGit = stacks.data?.some((s) => s.source_type === 'git') ?? false
+  const git = useGitStacks(envId, hasGit)
+  const bindings = new Map(git.data?.map(({ binding }) => [binding.stack_id, binding]))
   const updates = useImageUpdates(envId)
   const containers = useContainers(envId, !!updates?.size)
   const outdated = new Set(containers.data?.filter((c) => hasUpdate(updates, c.image)).map((c) => c.stack))
@@ -94,6 +99,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
             onClick={() => {
               void stacks.refetch()
               void external.refetch()
+              if (hasGit) void git.refetch()
             }}
           />
         }
@@ -140,6 +146,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
           !visible.length && <EmptyState illustration="search" title={t('ui.common.noMatch')} />
         )}
         {visible.map((stack) => {
+          const binding = bindings.get(stack.id)
           const path = environmentPath(envId, 'stacks', stack.id)
           return (
             <article
@@ -156,6 +163,17 @@ export function StackListPage({ environment }: { environment: Environment }) {
                     {stack.name}
                   </button>
                   <StackStatus stack={stack} />
+                  {binding && (
+                    <button
+                      className="relative max-w-52 min-w-0 truncate [&>span]:max-w-full"
+                      title={[binding.repository_name, binding.branch, binding.last_commit_sha?.slice(0, 8)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      onClick={() => navigate(path + '?tab=git')}
+                    >
+                      <GitStackStatus binding={binding} />
+                    </button>
+                  )}
                   {outdated.has(stack.name) && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
                 </div>
                 <div className="relative ml-auto flex flex-wrap items-center gap-1">
@@ -168,7 +186,12 @@ export function StackListPage({ environment }: { environment: Environment }) {
                   >
                     <FileText />
                   </Button>
-                  <StackActions stack={stack} operation={operation} compact />
+                  <StackActions
+                    stack={stack}
+                    operation={operation}
+                    compact
+                    disabled={binding?.last_sync_status === 'deploying'}
+                  />
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">

@@ -5,11 +5,11 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
 import { commands } from '@/types/app-bindings'
 
-export function useGitStacks(envId: string) {
+export function useGitStacks(envId: string, enabled = true) {
   return useQuery({
     queryKey: qk.gitBindings(envId),
     queryFn: () => commands.listGitStackBindings(envId),
-    enabled: !!envId,
+    enabled: !!envId && enabled,
     staleTime: 0,
     refetchInterval: 15000,
   })

@@ -6,12 +6,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, RefreshCw, Settings2 } from 'lucide-react'
 import { BindingDialog } from '@/features/stacks/ui/binding-dialog'
 import { Button } from '@/shared/ui/button'
-import { Badge } from '@/shared/ui/badge'
+import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { commands, type GitStackBinding } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useGitStackSync } from '@/features/gitops/api/use-git-stacks'
-import { statusLabels } from '@/features/gitops/model/sync-status'
 
 export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackId: string; disabled?: boolean }) {
   const { t, i18n } = useTranslation()
@@ -51,23 +50,17 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
     )
   const binding = query.data
   if (!binding) return <LoadingState />
-  const { repository_name, repository_url, branch, last_commit_sha, last_sync_at, last_sync_status, last_sync_error } =
-    binding
+  const { repository_name, repository_url, last_commit_sha, last_sync_at, last_sync_error } = binding
   const props = { envId, binding, onClose: () => setDialog(false) }
   return (
     <section className="space-y-2 rounded-lg border bg-muted/20 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <GitBranch className="size-4 text-primary" />
         <strong title={repository_url}>{repository_name}</strong>
-        <code className="break-all">{branch}</code>
+        <GitStackStatus binding={binding} />
         <code className="text-xs text-muted-foreground select-all" title={last_commit_sha ?? ''}>
           {last_commit_sha?.slice(0, 8)}
         </code>
-        {last_sync_status && (
-          <Badge variant="outline">
-            {t(statusLabels[last_sync_status] ?? last_sync_status, { defaultValue: last_sync_status })}
-          </Badge>
-        )}
         {last_sync_at && (
           <time dateTime={last_sync_at} className="text-xs text-muted-foreground">
             {t('ui.gitops.last', { date: new Date(last_sync_at).toLocaleString(i18n.language) })}

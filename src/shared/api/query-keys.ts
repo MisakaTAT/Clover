@@ -47,8 +47,6 @@ export const qk = {
   topology: (envId: string) => [...environment(envId), 'topology'] as const,
   networkDetail: (envId: string, id: string) => [...environment(envId), 'networks', id, 'detail'] as const,
   networks: (envId: string) => [...environment(envId), 'networks'] as const,
-  networkInspect: (envId: string, networkId: string) =>
-    [...environment(envId), 'networks', networkId, 'inspect'] as const,
 
   volumes: (envId: string) => [...environment(envId), 'volumes'] as const,
   volumeInspect: (envId: string, name: string) => [...environment(envId), 'volumes', name, 'inspect'] as const,

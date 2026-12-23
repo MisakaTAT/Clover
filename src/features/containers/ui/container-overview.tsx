@@ -24,6 +24,8 @@ import type { Environment } from '@/features/environments/model/environment-sche
 import { ForwardDialog } from '@/features/port-forward/ui/forward-dialog'
 import { commands, type ContainerDetail } from '@/types/app-bindings'
 import { toastAppError } from '@/shared/lib/errors'
+import { linkedDetailPath } from '@/shared/lib/workspace-nav'
+import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
 import { formatBytes } from '@/shared/lib/format'
 import { formatDateTimeString } from '@/shared/lib/datetime'
@@ -172,7 +174,10 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
   })
   const stackId = stacks.data?.find((stack) => stack.name === d.stack)?.id
   const { t } = useTranslation()
-  const [, navigate] = useLocation()
+  const [location, navigate] = useLocation()
+  const params = usePageParams()
+  const openResource = (section: 'networks' | 'volumes', name: string) =>
+    navigate(linkedDetailPath(environment.id, section, name, location, params))
   const [copiedId, setCopiedId] = useState(false)
   const [forwardPort, setForwardPort] = useState<number>()
 
@@ -341,7 +346,13 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
             <ul className="space-y-2 text-xs leading-5 select-text">
               {d.networks.map((n) => (
                 <li key={n.name} className="flex flex-wrap justify-between gap-x-4 wrap-anywhere">
-                  <span className="font-medium">{n.name}</span>
+                  <button
+                    type="button"
+                    className="cursor-pointer text-left font-medium hover:underline"
+                    onClick={() => openResource('networks', n.name)}
+                  >
+                    {n.name}
+                  </button>
                   <span className="font-mono">
                     {[n.ipv4_address, n.ipv6_address].filter(Boolean).join(' / ')}
                     {n.gateway && <span className="text-muted-foreground"> → {n.gateway}</span>}

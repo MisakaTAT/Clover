@@ -1403,7 +1403,15 @@
       "disconnect": "切断",
       "noCandidates": "接続可能なコンテナなし",
       "staticIp": "固定 IPv4（任意）",
-      "aliases": "エイリアス（任意）"
+      "aliases": "エイリアス（任意）",
+      "details": "ネットワークの詳細",
+      "staticIpv6": "固定 IPv6（任意）",
+      "disconnectTitle": "ネットワークから切断",
+      "disconnectDesc": "コンテナ「{{name}}」をネットワーク「{{network}}」から切断しますか？このネットワーク上の通信が中断されます。",
+      "builtIn": "組み込みネットワークは削除できません",
+      "reserved": "Docker の組み込みネットワークで使用されている名前です",
+      "subnetRequired": "ゲートウェイを指定する場合はサブネットを入力してください",
+      "invalidSubnet": "サブネットを CIDR 形式で入力してください"
     },
     "overview": {
       "containers": "コンテナ",
@@ -1977,7 +1985,8 @@
       "username": "ユーザー名を入力してください",
       "volumeContainerPath": "ボリュームのコンテナパスは必須です",
       "volumeHostPath": "ボリュームのホストパスは必須です",
-      "volumeName": "ボリューム名を入力してください"
+      "volumeName": "ボリューム名を入力してください",
+      "resourceExists": "「{{name}}」は既に存在します。別の名前を指定してください。"
     },
     "volumes": {
       "created": "ボリュームを作成しました",

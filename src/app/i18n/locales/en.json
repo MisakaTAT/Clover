@@ -1403,7 +1403,15 @@
       "disconnect": "Disconnect",
       "noCandidates": "No available containers",
       "staticIp": "Static IPv4 (optional)",
-      "aliases": "Aliases (optional)"
+      "aliases": "Aliases (optional)",
+      "details": "Network details",
+      "staticIpv6": "Static IPv6 (optional)",
+      "disconnectTitle": "Disconnect container",
+      "disconnectDesc": "Disconnect {{name}} from {{network}}? Connections through this network will be interrupted.",
+      "builtIn": "Built-in networks cannot be deleted",
+      "reserved": "This name is reserved for a built-in Docker network",
+      "subnetRequired": "Specify a subnet when setting a gateway",
+      "invalidSubnet": "Enter the subnet in CIDR notation"
     },
     "overview": {
       "containers": "Containers",
@@ -1977,7 +1985,8 @@
       "username": "Enter a username",
       "volumeContainerPath": "Volume container path can't be empty",
       "volumeHostPath": "Volume host path can't be empty",
-      "volumeName": "Enter a volume name"
+      "volumeName": "Enter a volume name",
+      "resourceExists": "{{name}} already exists. Choose a different name."
     },
     "volumes": {
       "created": "Volume created",

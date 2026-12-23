@@ -80,7 +80,6 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::networks::commands::get_network_detail,
             features::networks::commands::connect_container_to_network,
             features::networks::commands::disconnect_container_from_network,
-            features::networks::commands::inspect_network,
             features::networks::commands::remove_network,
             features::networks::commands::prune_unused_networks,
             features::files::commands::save_text_file,

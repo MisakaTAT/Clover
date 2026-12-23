@@ -161,8 +161,8 @@ function WorkspaceContent({
       {section === 'images' && <ImagePanel key={id} envId={id} />}
       {section === 'security' && <SecurityPage key={id} envId={id} />}
       {section === 'topology' && <TopologyPanel envId={id} />}
-      {section === 'networks' && <NetworkPanel envId={id} detailId={detailId} />}
-      {section === 'volumes' && <VolumePanel envId={id} detailId={detailId} />}
+      {section === 'networks' && <NetworkPanel key={id} envId={id} detailId={detailId} />}
+      {section === 'volumes' && <VolumePanel key={id} envId={id} detailId={detailId} />}
       {section === 'engine' && <DockerManagePanel envId={id} />}
       {section === 'events' && <WorkspaceEvents stream={stream} />}
     </>

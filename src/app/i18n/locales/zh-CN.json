@@ -1403,7 +1403,15 @@
       "disconnect": "断开",
       "noCandidates": "暂无可接入容器",
       "staticIp": "静态 IPv4（可选）",
-      "aliases": "别名（可选）"
+      "aliases": "别名（可选）",
+      "details": "网络详情",
+      "staticIpv6": "静态 IPv6（可选）",
+      "disconnectTitle": "断开网络连接",
+      "disconnectDesc": "将容器「{{name}}」从网络「{{network}}」断开？通过此网络的连接会中断。",
+      "builtIn": "无法删除内置网络",
+      "reserved": "此名称已由 Docker 内置网络使用",
+      "subnetRequired": "指定网关时需要填写子网",
+      "invalidSubnet": "请使用 CIDR 格式填写子网"
     },
     "overview": {
       "containers": "容器",
@@ -1977,7 +1985,8 @@
       "username": "请填写用户名",
       "volumeContainerPath": "卷挂载容器路径不能为空",
       "volumeHostPath": "卷挂载主机路径不能为空",
-      "volumeName": "请填写卷名称"
+      "volumeName": "请填写卷名称",
+      "resourceExists": "「{{name}}」已存在，请更换名称"
     },
     "volumes": {
       "created": "存储卷已创建",

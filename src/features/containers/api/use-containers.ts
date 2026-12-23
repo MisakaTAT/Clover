@@ -42,14 +42,17 @@ export function useContainerAction(envId: string) {
           return commands.removeContainer(envId, containerId, Boolean(force))
       }
     },
-    invalidate: [qk.containers(envId)],
+    invalidate: ({ variables }) =>
+      variables.action === 'remove'
+        ? [qk.containers(envId), qk.networks(envId), qk.volumes(envId), qk.topology(envId)]
+        : [qk.containers(envId), qk.networks(envId), qk.topology(envId)],
   })
 }
 
 export function usePruneStoppedContainers(envId: string) {
   return useInvalidatingMutation({
     mutationFn: () => commands.pruneStoppedContainers(envId),
-    invalidate: [qk.containers(envId)],
+    invalidate: [qk.containers(envId), qk.networks(envId), qk.volumes(envId), qk.topology(envId)],
     onSuccess: (result) => {
       toast.success(i18n.t('ui.containers.pruned'), {
         description: i18n.t('ui.containers.prunedDesc', {

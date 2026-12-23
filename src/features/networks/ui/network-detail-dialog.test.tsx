@@ -19,12 +19,12 @@ it('excludes connected short IDs, connects with static IP and aliases, then forc
   const detail = {
     name: 'lan',
     id: 'n',
-    subnet: '10.0.0.0/24',
+    subnets: ['10.0.0.0/24', 'fd00::/64'],
     driver: 'bridge',
     scope: 'local',
     internal: false,
     attachable: false,
-    gateway: '',
+    gateways: ['', 'fd00::1'],
     created_at: '',
     raw_inspect_json: '{}',
     containers: [
@@ -66,13 +66,16 @@ it('excludes connected short IDs, connects with static IP and aliases, then forc
         </QueryClientProvider>
       )
     )
+    expect(document.body.textContent).toContain('::2/64')
+    expect(document.body.textContent).toContain('fd00::1')
+    expect(document.querySelector('form')).toBeNull()
+    await click(i18n.t('ui.networks.connect'))
     const select = await openFilter(i18n.t('ui.workspace.tabContainers'))
     expect(select.options.map((item) => item.textContent)).toEqual([i18n.t('ui.common.selectPlaceholder'), 'worker'])
-    expect(document.body.textContent).toContain('::2/64')
     await select.choose('worker')
     await act(async () => {
       const inputs = document.querySelectorAll<HTMLInputElement>('form input[placeholder]')
-      for (const [index, value] of ['10.0.0.4', 'worker, api'].entries()) {
+      for (const [index, value] of ['10.0.0.4', 'fd00::4', 'worker, api，worker'].entries()) {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(inputs[index], value)
         inputs[index].dispatchEvent(new Event('input', { bubbles: true }))
       }
@@ -81,13 +84,26 @@ it('excludes connected short IDs, connects with static IP and aliases, then forc
     expect(connect).toHaveBeenCalledWith('dev', 'n', {
       container_id: 'other',
       ipv4_address: '10.0.0.4',
-      ipv6_address: null,
+      ipv6_address: 'fd00::4',
       aliases: ['worker', 'api'],
     })
-    await act(async () => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click())
+    await act(async () => {
+      await vi.waitFor(() => expect(client.isMutating()).toBe(0))
+    })
     await click(i18n.t('ui.networks.disconnect'))
+    expect(disconnect).not.toHaveBeenCalled()
+    const checkbox = () => document.querySelector<HTMLElement>('[role=alertdialog] [role=checkbox]')!
+    await act(async () => checkbox().click())
+    await click(i18n.t('ui.common.cancel'))
+    await click(i18n.t('ui.networks.disconnect'))
+    expect(checkbox().getAttribute('aria-checked')).toBe('false')
+    await act(async () => checkbox().click())
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find(
+      (b) => b.textContent === i18n.t('ui.networks.disconnect')
+    )!
+    await act(async () => confirm.click())
     expect(disconnect).toHaveBeenCalledWith('dev', 'n', { container_id: id, force: true })
-    expect(inspect.mock.calls.length).toBeGreaterThanOrEqual(3)
+    expect(inspect.mock.calls.length).toBeGreaterThanOrEqual(2)
   } finally {
     act(() => root.unmount())
     node.remove()

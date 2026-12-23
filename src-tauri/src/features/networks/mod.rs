@@ -5,7 +5,7 @@ use crate::features::networks::types::{
     Network, NetworkConnectInput, NetworkConnectedContainer, NetworkCreate, NetworkDetail, NetworkDisconnectInput,
 };
 use bollard::models::{EndpointIpamConfig, EndpointSettings, NetworkConnectRequest, NetworkDisconnectRequest};
-use bollard::models::{Ipam, IpamConfig, Network as BollardNetwork, NetworkCreateRequest, NetworkInspect};
+use bollard::models::{Ipam, IpamConfig, Network as BollardNetwork, NetworkCreateRequest};
 use bollard::query_parameters::{InspectNetworkOptions, ListNetworksOptions, PruneNetworksOptions};
 use log::{debug, info};
 use std::sync::Arc;
@@ -16,15 +16,16 @@ use crate::features::cleanup::CleanupResult;
 use crate::utils::formatting::{format_bytes_u64, format_datetime_string, format_time_ago_from_datetime_string};
 use crate::utils::sort::sort_by_created_desc_then_id;
 
+fn address_pools(ipam: Option<Ipam>) -> (Vec<String>, Vec<String>) {
+    ipam.and_then(|i| i.config)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|c| (c.subnet.unwrap_or_default(), c.gateway.unwrap_or_default()))
+        .unzip()
+}
+
 pub(crate) fn api_network_to_dto(n: BollardNetwork) -> Network {
-    let mut subnets = Vec::new();
-    let mut gateways = Vec::new();
-    if let Some(cfgs) = n.ipam.and_then(|i| i.config) {
-        for c in cfgs {
-            subnets.push(c.subnet.unwrap_or_default());
-            gateways.push(c.gateway.unwrap_or_default());
-        }
-    }
+    let (subnets, gateways) = address_pools(n.ipam);
     let mut labels: Vec<String> = n
         .labels
         .unwrap_or_default()
@@ -70,20 +71,6 @@ pub async fn list_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec
     let networks = api.into_iter().map(api_network_to_dto).collect::<Vec<_>>();
     info!(target: "clover_lib::features::networks", "listed networks; env_id={} count={}", env_id, networks.len());
     Ok(networks)
-}
-
-pub async fn inspect_network(ctx: &Arc<AppState>, env_id: String, network_id: String) -> AppResult<String> {
-    debug!(target: "clover_lib::features::networks", "inspecting network; env_id={} network_id={}", env_id, network_id);
-    let response: NetworkInspect = ctx
-        .environment_context(&env_id)
-        .await?
-        .docker
-        .docker()
-        .await?
-        .inspect_network(&network_id, None::<InspectNetworkOptions>)
-        .await
-        .map_err(map_bollard_error)?;
-    pretty_json(&response)
 }
 
 pub async fn remove_network(ctx: &Arc<AppState>, env_id: String, network_id: String) -> AppResult<()> {
@@ -205,7 +192,7 @@ pub async fn get_network_detail(ctx: &Arc<AppState>, env_id: String, network_id:
         })
         .collect();
     containers.sort_by(|a, b| a.name.cmp(&b.name));
-    let configs = n.ipam.and_then(|ipam| ipam.config).unwrap_or_default();
+    let (subnets, gateways) = address_pools(n.ipam);
     Ok(NetworkDetail {
         id: n.id.unwrap_or(network_id),
         name: n.name.unwrap_or_default(),
@@ -213,16 +200,8 @@ pub async fn get_network_detail(ctx: &Arc<AppState>, env_id: String, network_id:
         scope: n.scope.unwrap_or_default(),
         internal: n.internal.unwrap_or_default(),
         attachable: n.attachable.unwrap_or_default(),
-        subnet: configs
-            .iter()
-            .filter_map(|c| c.subnet.as_deref())
-            .collect::<Vec<_>>()
-            .join(", "),
-        gateway: configs
-            .iter()
-            .filter_map(|c| c.gateway.as_deref())
-            .collect::<Vec<_>>()
-            .join(", "),
+        subnets,
+        gateways,
         created_at: n
             .created
             .map(|v| format_datetime_string(&v.to_string()))
@@ -267,6 +246,9 @@ pub async fn connect_container_to_network(
     }
     .await;
 
+    if result.is_ok() {
+        ctx.runtime.invalidate_container_summaries(&env_id);
+    }
     super::activity::record(
         ctx,
         Some(&env_id),
@@ -304,6 +286,9 @@ pub async fn disconnect_container_from_network(
     }
     .await;
 
+    if result.is_ok() {
+        ctx.runtime.invalidate_container_summaries(&env_id);
+    }
     super::activity::record(
         ctx,
         Some(&env_id),

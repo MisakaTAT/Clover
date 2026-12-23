@@ -16,3 +16,34 @@ export function switchEnvironmentPath(location: string, environment: Environment
   const section = parseEnvironmentPath(location)?.section ?? 'dashboard'
   return environmentPath(environment.id, canOpenSection(section, environment) ? section : 'dashboard')
 }
+
+type LinkedSection = 'networks' | 'volumes' | 'containers'
+
+export function resourcePath(envId: string, section: LinkedSection, query: string, id?: string) {
+  const path = id ? environmentPath(envId, section, id) : environmentPath(envId, section)
+  return query ? path + '?' + new URLSearchParams({ q: query }) : path
+}
+
+export function linkedDetailPath(
+  envId: string,
+  section: LinkedSection,
+  id: string,
+  location: string,
+  params: URLSearchParams
+) {
+  // Keep one return target, even if the user follows links back and forth.
+  const filters = new URLSearchParams(params)
+  filters.delete('from')
+  const from = location + (filters.size ? '?' + filters : '')
+  return environmentPath(envId, section, id) + '?' + new URLSearchParams({ from })
+}
+
+export function detailSource(envId: string, params: URLSearchParams, target: 'container' | 'resource') {
+  const path = params.get('from')
+  if (!path) return
+  const route = parseEnvironmentPath(path)
+  if (!route?.detailId || route.envId !== envId) return
+  const { section } = route
+  if (target === 'resource' ? section === 'containers' : section === 'volumes' || section === 'networks')
+    return { path, section }
+}

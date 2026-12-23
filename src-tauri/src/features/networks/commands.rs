@@ -14,12 +14,6 @@ pub async fn list_networks(env_id: String, ctx: State<'_, Arc<AppState>>) -> App
 
 #[tauri::command]
 #[specta::specta]
-pub async fn inspect_network(env_id: String, network_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
-    super::inspect_network(ctx.inner(), env_id, network_id).await
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn remove_network(env_id: String, network_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::remove_network(ctx.inner(), env_id, network_id).await
 }

@@ -1,9 +1,12 @@
 import { RowAction } from '@/features/resources/ui/row-actions'
 import { actions, content, compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
+import { isBuiltInNetwork } from '@/features/networks/model/network-create-schema'
 import { NetworkLabels, NetworkSubnets } from '@/features/networks/ui/network-table-cells'
 import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
 import { DialogPresence } from '@/shared/components/dialog-presence'
+import { detailSource, resourcePath } from '@/shared/lib/workspace-nav'
+import { usePageParams } from '@/shared/hooks/use-page-params'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useMemo, useState } from 'react'
@@ -52,6 +55,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
   const pruneUnusedNetworks = usePruneUnusedNetworks(envId)
 
   const [search, setSearch] = usePageSearch()
+  const source = detailSource(envId, usePageParams(), 'resource')
   const [showCreate, setShowCreate] = useState(false)
   useCreateIntent(() => setShowCreate(true))
   const [removeTarget, setRemoveTarget] = useState<Network | null>(null)
@@ -82,11 +86,17 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         enableHiding: false,
         header: t('ui.common.name'),
         cell: ({ row }) => (
-          <TableText
-            value={row.original.name}
-            title={`${row.original.name} · ${row.original.id}`}
-            className="font-medium text-foreground"
-          />
+          <button
+            type="button"
+            className="block w-full cursor-pointer text-left"
+            onClick={() => navigate(resourcePath(envId, 'networks', search, row.original.id))}
+          >
+            <TableText
+              value={row.original.name}
+              title={`${row.original.name} · ${row.original.id}`}
+              className="font-medium text-foreground"
+            />
+          </button>
         ),
       },
       {
@@ -156,11 +166,12 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         header: t('ui.common.actions'),
         cell: ({ row }) => {
           const n = row.original
+          const builtIn = isBuiltInNetwork(n.name)
           return (
             <div className="flex justify-center">
               <RowAction
                 title={t('ui.networks.manage')}
-                onClick={() => navigate(environmentPath(envId, 'networks', n.id))}
+                onClick={() => navigate(resourcePath(envId, 'networks', search, n.id))}
               >
                 <Cable />
               </RowAction>
@@ -168,7 +179,8 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
                 <ScanSearch />
               </RowAction>
               <RowAction
-                title={t('ui.common.delete')}
+                disabled={builtIn}
+                title={builtIn ? t('ui.networks.builtIn') : t('ui.common.delete')}
                 onClick={() => setRemoveTarget(n)}
                 className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
               >
@@ -179,7 +191,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         },
       },
     ],
-    [t, envId, navigate]
+    [t, envId, navigate, search]
   )
 
   const controls = useResourceTable('networks', columns, defaultVisibility)
@@ -246,12 +258,12 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
             key={detailId}
             envId={envId}
             networkId={detailId}
-            onClose={() => navigate(environmentPath(envId, 'networks'), { replace: true })}
+            onClose={() => navigate(source?.path ?? resourcePath(envId, 'networks', search), { replace: true })}
           />
         )}
       </DialogPresence>
       <DialogPresence>
-        {showCreate && <NetworkCreateDialog envId={envId} open onOpenChange={setShowCreate} />}
+        {showCreate && <NetworkCreateDialog existing={networks} envId={envId} open onOpenChange={setShowCreate} />}
       </DialogPresence>
 
       <DialogPresence>

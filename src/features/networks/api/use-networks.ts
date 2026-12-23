@@ -22,21 +22,21 @@ export function useNetworks(envId: string, enabled = true) {
 export function useRemoveNetwork(envId: string) {
   return useInvalidatingMutation({
     mutationFn: (networkId: string) => commands.removeNetwork(envId, networkId),
-    invalidate: [qk.networks(envId)],
+    invalidate: [qk.networks(envId), qk.topology(envId)],
   })
 }
 
 export function useCreateNetwork(envId: string) {
   return useInvalidatingMutation({
     mutationFn: (params: NetworkCreate) => commands.createNetwork(envId, params),
-    invalidate: [qk.networks(envId)],
+    invalidate: [qk.networks(envId), qk.topology(envId)],
   })
 }
 
 export function usePruneUnusedNetworks(envId: string) {
   return useInvalidatingMutation({
     mutationFn: () => commands.pruneUnusedNetworks(envId),
-    invalidate: [qk.networks(envId)],
+    invalidate: [qk.networks(envId), qk.topology(envId)],
     onSuccess: (result) => {
       toast.success(i18n.t('ui.networks.pruned'), {
         description: i18n.t('ui.networks.prunedDesc', { count: String(result.deleted_count) }),

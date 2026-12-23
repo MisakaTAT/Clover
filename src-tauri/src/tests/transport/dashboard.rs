@@ -21,7 +21,7 @@ pub(super) fn dashboard_response(path: &str, payload: &[u8]) -> Option<String> {
         "/containers/c/json" => json!({"State":{"ExitCode":137}}),
         "/containers/d/json" | "/containers/e/json" => json!({}),
         "/networks/lan" => {
-            json!({"Name":"lan","Id":"n1","IPAM":{"Config":[{"Subnet":"10.0.0.0/24","Gateway":"10.0.0.1"}]},
+            json!({"Name":"lan","Id":"n1","IPAM":{"Config":[{"Subnet":"10.0.0.0/24"},{"Subnet":"fd00::/64","Gateway":"fd00::1"}]},
             "Containers":{"abc":{"Name":"api","IPv4Address":"10.0.0.2/24","IPv6Address":"::2/64","MacAddress":"00:11:22:33:44:55"}}})
         }
         "/networks/lan/connect" => {
@@ -117,7 +117,8 @@ async fn network_round_trip() -> AppResult<()> {
     use crate::{features::networks::types::*, features::networks::*};
     let (_dir, ctx, id) = fixture().await?;
     let n = get_network_detail(&ctx, id.clone(), "lan".into()).await?;
-    assert_eq!(n.subnet, "10.0.0.0/24");
+    assert_eq!(n.subnets, ["10.0.0.0/24", "fd00::/64"]);
+    assert_eq!(n.gateways, ["", "fd00::1"]);
     assert_eq!(n.containers[0].ipv4_address, "10.0.0.2/24");
     assert_eq!(n.containers[0].mac_address, "00:11:22:33:44:55");
     connect_container_to_network(

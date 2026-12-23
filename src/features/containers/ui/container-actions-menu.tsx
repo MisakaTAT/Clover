@@ -26,6 +26,25 @@ interface ContainerActionsMenuProps {
   onRemove: () => void
 }
 
+export function ContainerEditItems({
+  onEdit,
+  disabled,
+}: Pick<ContainerActionsMenuProps, 'onEdit'> & { disabled?: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <DropdownMenuItem onClick={() => onEdit('recreate')} disabled={disabled}>
+        <Pencil />
+        {t('ui.workbench.recreate')}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onEdit('duplicate')} disabled={disabled}>
+        <Copy />
+        {t('ui.workbench.duplicate')}
+      </DropdownMenuItem>
+    </>
+  )
+}
+
 export function ContainerActionsMenu({
   container,
   busy,
@@ -45,14 +64,7 @@ export function ContainerActionsMenu({
         <PanelTop />
         {t('ui.common.details')}
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onEdit('recreate')} disabled={disabled}>
-        <Pencil />
-        {t('ui.workbench.recreate')}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onEdit('duplicate')} disabled={disabled}>
-        <Copy />
-        {t('ui.workbench.duplicate')}
-      </DropdownMenuItem>
+      <ContainerEditItems onEdit={onEdit} disabled={disabled} />
       <DropdownMenuItem
         onClick={() => onAction(canStop ? 'stop' : 'start')}
         disabled={disabled || container.state === 'paused'}

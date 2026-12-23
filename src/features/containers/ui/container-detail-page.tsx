@@ -8,11 +8,10 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BarChart2,
-  Copy,
+  Ellipsis,
   FileText,
   Folder,
   LayoutGrid,
-  Pencil,
   Play,
   ArrowDownToLine,
   RotateCcw,
@@ -44,6 +43,14 @@ import {
 } from '@/shared/components'
 import { usePageParam, usePageParams } from '@/shared/hooks/use-page-params'
 import { ContainerInspect } from '@/features/containers/ui/container-inspect'
+import { ContainerEditItems } from '@/features/containers/ui/container-actions-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/shared/ui/dropdown-menu'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
 import { useContainerAction } from '@/features/containers/api/use-containers'
@@ -171,13 +178,15 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                   disabled={busy || d.state === 'paused' || d.state === 'removing'}
                   onClick={() => action.mutate({ containerId, action: primaryAction })}
                 />
-                <ToolbarButton
-                  icon={RotateCcw}
-                  label={t('ui.containers.restart')}
-                  disabled={busy || d.state === 'removing'}
-                  busy={action.isPending && action.variables.action === 'restart'}
-                  onClick={() => action.mutate({ containerId, action: 'restart' })}
-                />
+                {canStop && (
+                  <ToolbarButton
+                    icon={RotateCcw}
+                    label={t('ui.containers.restart')}
+                    disabled={busy}
+                    busy={action.isPending && action.variables.action === 'restart'}
+                    onClick={() => action.mutate({ containerId, action: 'restart' })}
+                  />
+                )}
               </ButtonGroup>
               <ButtonGroup aria-label={t('ui.common.actions')}>
                 {availableUpdate && (
@@ -196,29 +205,22 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                     }
                   />
                 )}
-                <ToolbarButton
-                  icon={Pencil}
-                  label={t('ui.workbench.recreate')}
-                  disabled={busy || filesDirty}
-                  onClick={() => openEditor({ mode: 'recreate', containerId })}
-                />
-                <ToolbarButton
-                  iconOnly
-                  icon={Copy}
-                  label={t('ui.workbench.duplicate')}
-                  disabled={busy || filesDirty}
-                  onClick={() => openEditor({ mode: 'duplicate', containerId })}
-                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    data-slot="button"
+                    disabled={busy || filesDirty || d.state === 'removing'}
+                    render={<ToolbarButton iconOnly icon={Ellipsis} label={t('ui.common.moreActions')} />}
+                  />
+                  <DropdownMenuContent align="end" className="w-auto min-w-40">
+                    <ContainerEditItems onEdit={(mode) => openEditor({ mode, containerId })} />
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onClick={() => setRemove(true)}>
+                      <Trash2 />
+                      {t('ui.common.delete')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </ButtonGroup>
-              <ToolbarButton
-                iconOnly
-                icon={Trash2}
-                label={t('ui.common.delete')}
-                variant="outline"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                disabled={busy || filesDirty}
-                onClick={() => setRemove(true)}
-              />
               {refresh}
             </>
           }

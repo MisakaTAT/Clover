@@ -65,7 +65,7 @@ export function WorkspaceTasks({ envId }: { envId: string }) {
         <ListTodo className="size-4" />
         {active > 0 && <span className="font-medium text-primary">{active}</span>}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[26rem] max-w-(--available-width) gap-0 p-0">
+      <PopoverContent align="end" className="w-[26rem] max-w-(--available-width) gap-0 overflow-hidden p-0">
         <div className="flex h-11 items-center justify-between border-b px-3">
           <PopoverTitle>{title}</PopoverTitle>
           {finished && (
@@ -82,13 +82,13 @@ export function WorkspaceTasks({ envId }: { envId: string }) {
             </Button>
           )}
         </div>
-        <div className="max-h-[min(52vh,26rem)] divide-y overflow-y-auto overscroll-contain px-2 py-1">
+        <div className="max-h-[min(52vh,26rem)] divide-y overflow-y-auto overscroll-contain *:rounded-none *:px-3">
           {rows.map(({ label, name, path }) => (
             <button
               key={path}
               type="button"
               onClick={() => go(path)}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-3 text-left text-xs hover:bg-muted/60"
+              className="flex w-full cursor-pointer items-center gap-3 py-3 text-left text-xs hover:bg-muted/60"
             >
               <span className="shrink-0 text-muted-foreground">{label}</span>
               <span className="flex-1 truncate" title={name}>
@@ -102,7 +102,7 @@ export function WorkspaceTasks({ envId }: { envId: string }) {
             <button
               type="button"
               onClick={() => go(environmentPath(envId, 'stacks', log.stack.id), log.stack.id)}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-3 text-left text-xs hover:bg-muted/60"
+              className="flex w-full cursor-pointer items-center gap-3 py-3 text-left text-xs hover:bg-muted/60"
             >
               <span className="shrink-0 text-muted-foreground">
                 {t(log.action === 'restart' ? 'ui.containers.restart' : `ui.stacks.${log.action}`)}

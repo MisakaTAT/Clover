@@ -1970,7 +1970,6 @@
       "create": "New Stack",
       "discover": "Adopt stack",
       "none": "Deploy services together from a Compose file or adopt an existing Compose project.",
-      "updated": "Updated {{date}}",
       "name": "Stack name",
       "directory": "Working directory",
       "file": "Compose filename",

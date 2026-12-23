@@ -1,4 +1,5 @@
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -20,6 +21,7 @@ import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
+vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }))
 vi.mock('@/shared/components/code-viewer', () => ({ CodeViewer: () => null }))
 
 const env: Environment = {
@@ -133,7 +135,7 @@ it('renders managed stacks, lets the operator correct a discovered path and open
   expect(document.body.textContent).toContain('website')
   expect(document.body.textContent).toContain(i18n.t('ui.stacks.running'))
   expect(document.body.textContent).not.toContain('2/2')
-  expect(document.body.textContent).toContain(stack.ports[0])
+  expect(button(stack.ports[0]).title).toContain('http://localhost:8080')
   expect(button(i18n.t('ui.stacks.discover')).textContent).toContain('1')
   await click(i18n.t('ui.stacks.discover'))
   const dialog = document.querySelector('[role=dialog]')!
@@ -150,6 +152,21 @@ it('renders managed stacks, lets the operator correct a discovered path and open
     compose_file: 'custom.yml',
   })
   expect(location.pathname).toBe('/env/dev/stacks/s2')
+})
+
+it('separates port numbers and opens additional published ports without navigating to the stack', async () => {
+  const ports = ['0.0.0.0:8080->80/tcp', '127.0.0.1:5353->53/udp', '[::]:8443->443/tcp', '3306/tcp']
+  client.setQueryData(qk.stacks(env.id), [{ ...stack, ports }])
+  vi.mocked(openUrl).mockResolvedValue(undefined)
+  render(<StackListPage environment={env} />)
+  expect(button(ports[0]).querySelector('span + svg + span')?.textContent).toBe('80')
+  expect(document.querySelector('article')?.textContent).toContain('53/udp')
+  expect(document.querySelector('article')?.textContent).not.toContain('8443')
+  await click('+2')
+  expect(document.querySelector('[data-slot=popover-content]')?.textContent).toContain('3306/tcp')
+  await click(ports[2])
+  expect(openUrl).toHaveBeenCalledWith('https://localhost:8443')
+  expect(location.pathname).toBe('/')
 })
 
 it.each([true, false])(

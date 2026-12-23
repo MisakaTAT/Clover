@@ -1970,7 +1970,6 @@
       "create": "Stack を作成",
       "discover": "スタックを取り込む",
       "none": "Compose ファイルから複数のサービスをデプロイするか、既存の Compose プロジェクトを取り込めます。",
-      "updated": "更新日時 {{date}}",
       "name": "Stack 名",
       "directory": "作業ディレクトリ",
       "file": "Compose ファイル名",

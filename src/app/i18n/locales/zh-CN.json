@@ -1970,7 +1970,6 @@
       "create": "新建 Stack",
       "discover": "接管 Stack",
       "none": "用 Compose 文件部署一组服务，或接管已有的 Compose 项目。",
-      "updated": "更新于 {{date}}",
       "name": "Stack 名称",
       "directory": "工作目录",
       "file": "Compose 文件名",

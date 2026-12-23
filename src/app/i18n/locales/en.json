@@ -2291,7 +2291,6 @@
       "image_update_check": "Check for image updates",
       "docker_prune": "Prune Docker resources",
       "git_sync": "Sync Git stacks",
-      "metrics_cleanup": "Clean up metrics",
       "activity_cleanup": "Clean up activity logs",
       "container_exit": "Abnormal container exit",
       "container_unhealthy": "Unhealthy container",

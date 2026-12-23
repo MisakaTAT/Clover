@@ -17,7 +17,7 @@ function JobFields({ row }: { row?: ScheduledJob }) {
   const { t } = useTranslation()
   const { environments, active } = useEnvironmentContext()
   const [kind, setKind] = useState(row?.job_type ?? jobTypes[0])
-  const cleanup = kind.endsWith('_cleanup')
+  const cleanup = kind === 'activity_cleanup'
   const defaultEnvironment = (isCleanup: boolean) => row?.environment_id ?? (isCleanup ? '' : (active?.id ?? ''))
   const [environment, setEnvironment] = useState(defaultEnvironment(cleanup))
   const [interval, setIntervalValue] = useState(String(row?.interval_secs ?? 3600))
@@ -37,7 +37,7 @@ function JobFields({ row }: { row?: ScheduledJob }) {
           label={t('ui.automation.type')}
           value={kind}
           onValueChange={(next) => {
-            const nextCleanup = next.endsWith('_cleanup')
+            const nextCleanup = next === 'activity_cleanup'
             if (cleanup !== nextCleanup) setEnvironment(defaultEnvironment(nextCleanup))
             setKind(next)
           }}
@@ -142,13 +142,14 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
       const base = { name: read('name'), enabled: row?.enabled ?? true }
       if (editor.kind === 'jobs') {
         const job_type = read('job_type')
-        const config = job_type.endsWith('_cleanup')
-          ? { retention_days: Number(read('retention_days')) }
-          : job_type === 'git_sync'
-            ? { stack_id: read('stack_id') || undefined }
-            : job_type === editor.row?.job_type
-              ? JSON.parse(editor.row.config_json)
-              : {}
+        const config =
+          job_type === 'activity_cleanup'
+            ? { retention_days: Number(read('retention_days')) }
+            : job_type === 'git_sync'
+              ? { stack_id: read('stack_id') || undefined }
+              : job_type === editor.row?.job_type
+                ? JSON.parse(editor.row.config_json)
+                : {}
         const input = {
           ...base,
           job_type,

@@ -157,7 +157,7 @@ CREATE TABLE scheduled_jobs (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     environment_id TEXT REFERENCES environments(id) ON DELETE CASCADE,
-    job_type TEXT NOT NULL CHECK(job_type IN ('image_update_check','docker_prune','git_sync','metrics_cleanup','activity_cleanup')),
+    job_type TEXT NOT NULL CHECK(job_type IN ('image_update_check','docker_prune','git_sync','activity_cleanup')),
     interval_secs INTEGER NOT NULL CHECK(interval_secs > 0),
     config_json TEXT NOT NULL DEFAULT '{}',
     enabled INTEGER NOT NULL DEFAULT 1,

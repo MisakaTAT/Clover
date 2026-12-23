@@ -71,7 +71,7 @@ pub async fn list_activity_logs(ctx: &AppState, query: ActivityLogQuery) -> AppR
 }
 
 pub async fn clear_activity_logs(ctx: &AppState, older_than_days: Option<u32>) -> AppResult<u64> {
-    activity::clear(&ctx.db, older_than_days).await
+    activity::clear(&ctx.db, older_than_days, None).await
 }
 
 #[cfg(test)]

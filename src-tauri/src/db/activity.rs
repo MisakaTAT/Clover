@@ -52,17 +52,21 @@ pub async fn list(
     .await?)
 }
 
-pub async fn clear(db: impl SqliteExecutor<'_>, older_than_days: Option<u32>) -> AppResult<u64> {
-    let deleted = match older_than_days {
-        None => sqlx::query("DELETE FROM activity_logs").execute(db).await?,
-        Some(days) => {
-            sqlx::query("DELETE FROM activity_logs WHERE julianday(created_at) < julianday('now') - ?")
-                .bind(days)
-                .execute(db)
-                .await?
-        }
-    };
-    Ok(deleted.rows_affected())
+pub async fn clear(
+    db: impl SqliteExecutor<'_>,
+    older_than_days: Option<u32>,
+    environment_id: Option<&str>,
+) -> AppResult<u64> {
+    let mut query = QueryBuilder::new("DELETE FROM activity_logs WHERE 1=1");
+    if let Some(days) = older_than_days {
+        query
+            .push(" AND julianday(created_at) < julianday('now') - ")
+            .push_bind(days);
+    }
+    if let Some(id) = environment_id {
+        query.push(" AND environment_id = ").push_bind(id);
+    }
+    Ok(query.build().execute(db).await?.rows_affected())
 }
 
 fn filtered<'a>(select: &'static str, query: &'a ActivityLogQuery) -> QueryBuilder<'a, Sqlite> {

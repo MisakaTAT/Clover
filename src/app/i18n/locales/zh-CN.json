@@ -2291,7 +2291,6 @@
       "image_update_check": "检测镜像更新",
       "docker_prune": "清理 Docker 资源",
       "git_sync": "同步 Git Stack",
-      "metrics_cleanup": "清理监控指标",
       "activity_cleanup": "清理操作日志",
       "container_exit": "容器异常退出",
       "container_unhealthy": "容器健康检查失败",

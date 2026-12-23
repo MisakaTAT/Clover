@@ -44,21 +44,6 @@ pub(super) async fn delete(pool: &SqlitePool, id: &str) -> AppResult<Option<Stri
     Ok(env)
 }
 
-pub(super) async fn cleanup(pool: &SqlitePool, metrics: bool, days: u32, env: Option<&str>) -> AppResult<u64> {
-    let sql = if metrics {
-        "DELETE FROM metric_samples WHERE sampled_at < unixepoch()-?*86400 AND (? IS NULL OR environment_id=?2)"
-    } else {
-        "DELETE FROM activity_logs WHERE julianday(created_at)<julianday('now')-? AND (? IS NULL OR environment_id=?2)"
-    };
-    let deleted = sqlx::query(sql)
-        .bind(days)
-        .bind(env)
-        .execute(pool)
-        .await?
-        .rows_affected();
-    Ok(deleted)
-}
-
 pub(super) async fn git_stacks(pool: &SqlitePool, id: &str, stack: Option<&str>) -> AppResult<Vec<String>> {
     let stacks: Vec<String> = sqlx::query_scalar(
         "SELECT stack_id FROM git_stack_bindings JOIN stacks ON stacks.id=stack_id

@@ -270,3 +270,23 @@ async fn metrics_separates_host_and_container_samples() -> AppResult<()> {
     assert_eq!(metrics::list(&db, "e", None, 10).await?, [row]);
     Ok(())
 }
+
+#[tokio::test]
+async fn activity_cleanup_respects_retention_and_environment() -> AppResult<()> {
+    let dir = tempdir()?;
+    let db = init_pool(dir.path()).await?;
+    sqlx::query(
+        "INSERT INTO activity_logs(environment_id, resource_type, action, status, created_at) VALUES
+            ('a', 'stack', 'start', 'ok', datetime('now', '-60 days')),
+            ('a', 'stack', 'start', 'ok', datetime('now')),
+            ('b', 'stack', 'start', 'ok', datetime('now', '-60 days'))",
+    )
+    .execute(&db)
+    .await?;
+    assert_eq!(activity::clear(&db, Some(30), Some("a")).await?, 1);
+    assert_eq!(activity::list(&db, Some("a"), 10).await?.len(), 1);
+    assert_eq!(activity::list(&db, Some("b"), 10).await?.len(), 1);
+    assert_eq!(activity::clear(&db, Some(30), None).await?, 1);
+    assert_eq!(activity::clear(&db, None, None).await?, 1);
+    Ok(())
+}

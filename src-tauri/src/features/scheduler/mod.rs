@@ -56,7 +56,7 @@ async fn save(ctx: &AppState, id: Option<&str>, input: CreateScheduledJobInput) 
         || input.interval_secs == 0
         || !match kind {
             "docker_prune" | "image_update_check" | "git_sync" => input.environment_id.is_some(),
-            "metrics_cleanup" | "activity_cleanup" => true,
+            "activity_cleanup" => true,
             _ => false,
         }
     {
@@ -92,14 +92,8 @@ async fn execute(ctx: &Arc<AppState>, job: &ScheduledJob) -> AppResult<String> {
     let env = job.environment_id.as_deref();
     let target = || env.ok_or_else(invalid);
     match job.job_type.as_str() {
-        "metrics_cleanup" | "activity_cleanup" => {
-            let deleted = repository::cleanup(
-                &ctx.db,
-                job.job_type == "metrics_cleanup",
-                config.retention_days.unwrap_or(30),
-                env,
-            )
-            .await?;
+        "activity_cleanup" => {
+            let deleted = db::activity::clear(&ctx.db, Some(config.retention_days.unwrap_or(30)), env).await?;
             Ok(format!("Deleted {deleted} records"))
         }
         "docker_prune" => {

@@ -20,7 +20,7 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
   const job = {
     id: 'job',
     name: 'Maintenance',
-    job_type: 'metrics_cleanup',
+    job_type: 'activity_cleanup',
     enabled: true,
     environment_id: null,
     interval_secs: 900,
@@ -86,8 +86,8 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
     expect(run).toHaveBeenCalledWith('job')
     await click(i18n.t('ui.common.edit'))
     const type = await openFilter(i18n.t('ui.automation.type'))
-    expect(type.options).toHaveLength(5)
-    await type.choose(i18n.t('ui.automation.metrics_cleanup'))
+    expect(type.options).toHaveLength(4)
+    await type.choose(i18n.t('ui.automation.activity_cleanup'))
     const interval = await openFilter(i18n.t('ui.automation.interval'))
     expect(interval.options).toHaveLength(4)
     await interval.choose('15m')

@@ -2291,7 +2291,6 @@
       "image_update_check": "イメージの更新を確認",
       "docker_prune": "Docker リソースを整理",
       "git_sync": "Git スタックを同期",
-      "metrics_cleanup": "古いメトリクスを削除",
       "activity_cleanup": "古い操作ログを削除",
       "container_exit": "コンテナの異常終了",
       "container_unhealthy": "コンテナのヘルスチェック失敗",

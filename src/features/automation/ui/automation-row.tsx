@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import {
   Bell,
   Boxes,
-  ChartNoAxesCombined,
   CircleCheck,
   CircleX,
   GitBranch,
@@ -25,7 +24,6 @@ const jobIcons: Record<string, LucideIcon> = {
   image_update_check: PackageSearch,
   docker_prune: Boxes,
   git_sync: GitBranch,
-  metrics_cleanup: ChartNoAxesCombined,
   activity_cleanup: History,
 }
 

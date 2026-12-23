@@ -16,7 +16,6 @@ export function useDashboard(envId: string, canMonitorHost: boolean) {
     ...overviewOptions,
     queryKey: qk.dashboard(envId),
     queryFn: () => commands.getDashboardSummary(envId),
-    staleTime: 0,
   })
   const host = useQuery({ ...hostMetricsOptions(envId), enabled: canMonitorHost })
   const hostDisk = useQuery({
@@ -34,7 +33,12 @@ export function useDashboard(envId: string, canMonitorHost: boolean) {
     staleTime: 60_000,
   })
 
-  const queries = [summary, host, hostDisk, dockerDisk].filter((query) => query.isEnabled)
+  const panels = [
+    { label: 'ui.nav.dashboard', query: summary },
+    { label: 'ui.dashboard.host', query: host },
+    { label: 'ui.dashboard.disk', query: hostDisk },
+  ] as const
+  const queries = [...panels.map((panel) => panel.query), dockerDisk].filter((query) => query.isEnabled)
   async function refresh() {
     setRefreshing(true)
     try {
@@ -54,7 +58,9 @@ export function useDashboard(envId: string, canMonitorHost: boolean) {
     awaitingDelta: !host.isError && !!host.data?.awaiting_delta,
     loadingHostDisk: canMonitorHost && hostDisk.isPending,
     loadingUsage: dockerDisk.isPending,
-    error: queries.find((query) => query.error)?.error,
+    errors: panels.filter(({ query }) => query.isEnabled && query.error),
+    usageError: dockerDisk.error,
+    retryUsage: dockerDisk.refetch,
     refresh,
     refreshing,
   }

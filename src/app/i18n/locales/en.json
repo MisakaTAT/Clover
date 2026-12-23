@@ -2310,7 +2310,8 @@
       "reviewAgain": "Review usage",
       "scope": "Docker removes all eligible resources of the selected types at execution time. Filters only affect the view. Deletion is permanent.",
       "incomplete": "Some details are missing. Cleanup is disabled for this type.",
-      "busy": "Another operation is in progress for this type. Try again when it finishes."
+      "busy": "Another operation is in progress for this type. Try again when it finishes.",
+      "host": "Host metrics"
     },
     "topology": {
       "searchStacks": "Search stacks",

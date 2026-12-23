@@ -9,6 +9,7 @@ import { environmentPath } from '@/shared/lib/app-router'
 import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/components'
+import { Button } from '@/shared/ui/button'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
 
 const HostResources = lazy(() => import('@/features/engine/ui/host-resources'))
@@ -37,7 +38,9 @@ export default function EnvironmentOverview({
     awaitingDelta,
     loadingHostDisk,
     loadingUsage,
-    error,
+    errors,
+    usageError,
+    retryUsage,
     refresh,
     refreshing,
   } = useDashboard(envId, canMonitorHost)
@@ -108,11 +111,25 @@ export default function EnvironmentOverview({
             <RefreshButton busy={refreshing} onClick={() => void refresh()} />
           </div>
         </header>
-        {error && (
-          <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-destructive">
-            {getErrorMessage(error)}
-          </p>
-        )}
+        {errors.map(({ label, query }) => (
+          <div
+            key={label}
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 px-4 py-2 text-xs text-destructive"
+          >
+            <span className="break-all">
+              {t(label)} · {getErrorMessage(query.error)}
+            </span>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch({ cancelRefetch: false })}
+            >
+              {t('ui.common.retry')}
+            </Button>
+          </div>
+        ))}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
           {loadingHost && hostLoader}
           {metrics && (
@@ -133,6 +150,9 @@ export default function EnvironmentOverview({
             envId={envId}
             info={info}
             usage={usage}
+            usageError={usageError}
+            retryUsage={retryUsage}
+            canOpenStacks={canMonitorHost}
             stackCount={data?.stack_count}
             loadingSummary={loadingSummary}
             loadingUsage={loadingUsage}
@@ -149,6 +169,9 @@ interface OverviewPanelsProps {
   envId: string
   info?: DockerEngineInfo
   usage?: DockerDiskUsage
+  usageError: Error | null
+  retryUsage: () => void
+  canOpenStacks: boolean
   stackCount?: number
   loadingSummary: boolean
   loadingUsage: boolean
@@ -158,7 +181,7 @@ interface OverviewPanelsProps {
 
 // Host samples arrive every two seconds. Keep the other cards independent of chart updates.
 const OverviewPanels = memo(function OverviewPanels({ canConfigureEngine, ...workload }: OverviewPanelsProps) {
-  const { envId, info, usage, showHost, loadingSummary, loadingUsage } = workload
+  const { envId, info, usage, showHost, loadingSummary, usageError, retryUsage } = workload
   const engineInfo = (info || loadingSummary) && (
     <EngineInfo envId={envId} info={info} canConfigureEngine={canConfigureEngine} showCapacity={!showHost} />
   )
@@ -166,7 +189,7 @@ const OverviewPanels = memo(function OverviewPanels({ canConfigureEngine, ...wor
     <>
       <WorkloadOverview {...workload} />
       {!showHost && engineInfo}
-      {(usage || loadingUsage) && <DiskUsage envId={envId} usage={usage} fullWidth={!showHost} />}
+      <DiskUsage envId={envId} usage={usage} error={usageError} retry={retryUsage} fullWidth={!showHost} />
       {showHost && engineInfo}
     </>
   )
@@ -177,6 +200,7 @@ function WorkloadOverview({
   info,
   usage,
   stackCount,
+  canOpenStacks,
   loadingSummary,
   loadingUsage,
   showHost,
@@ -254,25 +278,27 @@ function WorkloadOverview({
         )}
       </button>
       <div className="mt-4 divide-y divide-border border-t border-border">
-        {rows.map(({ section, icon: Icon, label, count, size, loading }) => (
-          <button
-            type="button"
-            key={section}
-            className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:text-primary"
-            onClick={() => navigate(environmentPath(envId, section))}
-          >
-            <span className="flex items-center gap-2">
-              <Icon className="size-4 text-muted-foreground" />
-              {label}
-            </span>
-            <span className="flex items-center gap-2 tabular-nums">
-              {count ?? (loading ? null : '—')}
-              {loading && <LoadingState compact className="size-4" label={label} />}
-              {size != null && <span className="text-xs text-muted-foreground">· {formatBytes(size)}</span>}
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </span>
-          </button>
-        ))}
+        {rows
+          .filter((row) => canOpenStacks || row.section !== 'stacks')
+          .map(({ section, icon: Icon, label, count, size, loading }) => (
+            <button
+              type="button"
+              key={section}
+              className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:text-primary"
+              onClick={() => navigate(environmentPath(envId, section))}
+            >
+              <span className="flex items-center gap-2">
+                <Icon className="size-4 text-muted-foreground" />
+                {label}
+              </span>
+              <span className="flex items-center gap-2 tabular-nums">
+                {count ?? (loading ? null : '—')}
+                {loading && <LoadingState compact className="size-4" label={label} />}
+                {size != null && <span className="text-xs text-muted-foreground">· {formatBytes(size)}</span>}
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </span>
+            </button>
+          ))}
       </div>
     </section>
   )

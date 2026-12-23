@@ -435,6 +435,7 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
     expect(engine.classList.contains('xl:col-span-6')).toBe(true)
     expect(disk.classList.contains('xl:col-span-12')).toBe(true)
     expect(workload.querySelector('button span[style]')).toBeNull()
+    expect(workload.textContent).not.toContain(i18n.t('ui.nav.stacks'))
     expect(workload.textContent).toContain('0 Running · 0 Paused · 0 Stopped')
     expect(engine.textContent).toContain('8 · 16 GiB')
     expect(engine.querySelector('button, details')).toBeNull()
@@ -582,6 +583,29 @@ it('skips a new sample while a previous one is pending and stops polling on unmo
   await vi.advanceTimersByTimeAsync(60_000)
   expect(host).toHaveBeenCalledTimes(1)
   expect(info).toHaveBeenCalledTimes(1)
+})
+
+it('retries Docker disk usage independently and keeps the last good summary', async () => {
+  vi.useFakeTimers()
+  const info = vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const disk = vi
+    .spyOn(commands, 'getDockerDiskUsage')
+    .mockRejectedValueOnce(new Error('disk unavailable'))
+    .mockResolvedValue(usage)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost={false} />)
+  try {
+    await advance(10)
+    expect(node.querySelector('[role=alert]')?.textContent).toContain('disk unavailable')
+    expect(node.querySelector('h1')?.textContent).toBe('lab-host')
+    await act(async () => node.querySelector<HTMLButtonElement>('[role=alert] button')!.click())
+    await advance(10)
+    expect(node.querySelector('[role=alert]')).toBeNull()
+    expect(node.querySelectorAll('tbody tr')).toHaveLength(4)
+    expect(info).toHaveBeenCalledTimes(1)
+    expect(disk).toHaveBeenCalledTimes(2)
+  } finally {
+    close()
+  }
 })
 
 it('never starts host reads on Docker-only connections, including manual refresh', async () => {

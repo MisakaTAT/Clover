@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight, Eraser } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { LoadingState } from '@/shared/components'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { cn } from '@/shared/lib/utils'
 import { formatBytes } from '@/shared/lib/format'
 import type { DockerDiskUsage } from '@/types/app-bindings'
@@ -14,10 +15,14 @@ import { DiskCleanupDialog } from '@/features/engine/ui/disk-cleanup-dialog'
 export function DiskUsage({
   envId,
   usage,
+  error,
+  retry,
   fullWidth = false,
 }: {
   envId: string
   usage?: DockerDiskUsage
+  error?: Error | null
+  retry?: () => void
   fullWidth?: boolean
 }) {
   const { t } = useTranslation()
@@ -53,7 +58,15 @@ export function DiskUsage({
           </div>
         )}
       </div>
-      {usage ? <UsageBreakdown usage={usage} open={setDisk} /> : <LoadingState className="min-h-60" />}
+      {error && (
+        <div role="alert" className="flex flex-1 items-center justify-center gap-3 pt-3 text-xs text-destructive">
+          <span className="break-all">{getErrorMessage(error)}</span>
+          <Button size="xs" variant="outline" onClick={() => retry?.()}>
+            {t('ui.common.retry')}
+          </Button>
+        </div>
+      )}
+      {usage ? <UsageBreakdown usage={usage} open={setDisk} /> : !error && <LoadingState className="min-h-60" />}
       <DialogPresence>
         {active && (
           <DiskCleanupDialog

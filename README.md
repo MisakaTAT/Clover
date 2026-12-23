@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./src-tauri/icons/128x128@2x.png" alt="Clover Logo" width="104" height="104" />
   <h1>Clover</h1>
-  <p>面向本地与远程主机的跨平台 Docker 桌面客户端</p>
+  <p>A cross-platform Docker desktop client for local and remote hosts</p>
 
   <p>
     <a href="https://github.com/MisakaTAT/ShipyardX/releases"><img src="https://img.shields.io/github/v/release/MisakaTAT/ShipyardX?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
@@ -12,99 +12,103 @@
   </p>
 
   <p>
-    <a href="#核心能力">核心能力</a> ·
-    <a href="#下载与安装">下载与安装</a> ·
-    <a href="#连接方式与运行说明">连接说明</a> ·
-    <a href="#本地开发">本地开发</a> ·
-    <a href="#校验与构建">校验与构建</a> ·
+    <strong>English</strong> · <a href="./docs/README.zh-CN.md">简体中文</a>
+  </p>
+
+  <p>
+    <a href="#features">Features</a> ·
+    <a href="#download-and-installation">Download & Installation</a> ·
+    <a href="#connection-modes">Connection Modes</a> ·
+    <a href="#local-development">Local Development</a> ·
+    <a href="#checks-and-builds">Checks & Builds</a> ·
     <a href="https://github.com/MisakaTAT/ShipyardX/releases">Releases</a>
   </p>
 
-  <!-- 截图占位：放入主界面截图后取消注释并替换路径 -->
-  <!-- <img src="./docs/screenshots/dashboard.png" alt="Clover 主界面预览" width="880" /> -->
+  <!-- Screenshot placeholder: uncomment and update the path after adding a dashboard screenshot -->
+  <!-- <img src="./docs/screenshots/dashboard.png" alt="Clover dashboard preview" width="880" /> -->
 </div>
 
 ---
 
-Clover 基于 Tauri、Rust 与 React 构建，通过本地 Socket、SSH 或 TCP（可选 TLS）直连目标 Docker Engine，**无需在服务器上部署任何 Agent**。
+Clover is built with Tauri, Rust, and React. It connects directly to target Docker Engines over a local socket, SSH, or TCP (with optional TLS), **with no agent required on your servers**.
 
-- **无侵入直连**：开箱即用，不在受控主机植入守护进程；一个窗口按分组和标签同时管理开发、测试与生产多环境，会话彼此隔离。
-- **本地加密托管**：SSH 密码与私钥口令、TLS 私钥、镜像仓库/Git 凭据及通知 Webhook 均经 AES-256-GCM 加密落盘，主密钥交由操作系统密钥链托管。
-- **轻量原生体验**：支持 Windows、macOS 与 Linux，内置简体中文、English、日本語三语界面。
+- **Agentless direct connection**: Ready out of the box with no daemon installed on managed hosts. Organize development, staging, and production environments with groups and tags in a single window, with isolated sessions.
+- **Encrypted local vault**: SSH passwords and private key passphrases, TLS private keys, registry/Git credentials, and notification webhooks are encrypted on disk with AES-256-GCM, with the master key stored in the OS keychain.
+- **Lightweight native experience**: Runs on Windows, macOS, and Linux, with built-in English, Simplified Chinese, and Japanese interfaces.
 
-## 核心能力
+## Features
 
-### 容器与基础设施
+### Containers and Infrastructure
 
-- **容器与运行监控**：完整的生命周期管理（创建、按现有配置重建、批量操作与清理），支持实时资源监控、流式日志过滤及内置容器文件浏览器。
-- **镜像与私有仓库**：分层拉取进度与随时取消，支持标签、推送、导入/导出、更新检测、层历史检视与缓存清理；集中管理多个私有 Registry 凭据。
-- **数据卷、网络与拓扑**：支持卷内文件管理与 `.tar.gz` 备份恢复；提供网络拓扑图直观呈现容器关联，并基于共享事件流实时跟踪 Engine 状态。
-- **Daemon 配置**：在本地或 SSH 环境下直接编辑目标主机的 Docker Daemon 配置并重启引擎服务。
+- **Containers and monitoring**: Full lifecycle management (create, recreate from existing config, batch actions, and cleanup), with real-time resource monitoring, streaming log filtering, and a built-in container file browser.
+- **Images and private registries**: Layered pull progress with cancellation, tagging, pushing, import/export, update checks, layer history inspection, and cache cleanup. Centrally manage credentials for multiple private registries.
+- **Volumes, networks, and topology**: Browse and manage files inside volumes with `.tar.gz` backup and restore; visualize container relationships with a network topology graph; track engine state in real time over a shared event stream.
+- **Daemon configuration**: Edit the target host's Docker daemon configuration directly and restart the engine service in local or SSH environments.
 
-### 编排、应用商店与 GitOPS
+### Orchestration, App Store, and GitOPS
 
-Clover 将多容器应用统一抽象为 **Stack**，覆盖三种常见部署方式：
+Clover unifies multi-container applications under the **Stack** abstraction, supporting three common deployment workflows:
 
-- **Compose 编排与接管**：内置 `compose.yml` 与 `.env`（支持敏感变量标记）编辑器，流式输出部署日志；可自动发现并接管主机上已运行的外部 Compose 项目。
-- **应用商店**：兼容 1Panel 应用仓库规范，内置 `1Panel-dev/appstore` 与 `okxlin/appstore` 源，支持自定义 Git 源、代理与本地缓存，通过表单填写参数即可一键部署。
-- **GitOPS 持续同步**：支持公开仓库、HTTPS Token 与 SSH 密钥认证，将 Stack 绑定到指定仓库与分支，按周期自动拉取新提交并重新部署（也可手动触发）。
+- **Compose authoring and adoption**: Built-in `compose.yml` and `.env` (with sensitive variable marking) editors with streaming deployment logs. Automatically discover and adopt existing external Compose projects running on the host.
+- **App Store**: Compatible with the 1Panel app repository specification, preconfigured with `1Panel-dev/appstore` and `okxlin/appstore`. Supports custom Git sources, proxies, and local caching, with form-based one-click deployment.
+- **GitOPS continuous sync**: Supports public repositories, HTTPS tokens, and SSH key authentication. Bind a Stack to a repository and branch to automatically pull new commits and redeploy on a schedule (or trigger manually).
 
-### 终端与 SSH 端口转发
+### Terminal and SSH Port Forwarding
 
-- **交互式终端**：基于 xterm.js，同时支持宿主机终端（本地 Shell / 远程 SSH）与容器 `exec` 终端，可自定义系统字体与外观样式。
-- **容器级端口转发**：通过 SSH 隧道直接将远程容器内部端口（即使未暴露至宿主机）映射到本机，支持启动自动恢复与实时上下行速率采样。
+- **Interactive terminal**: Powered by xterm.js, supporting both host terminals (local shell / remote SSH) and container `exec` terminals, with customizable system fonts and appearance.
+- **Container-level port forwarding**: Forward remote container internal ports directly to localhost over SSH tunnels (even if not exposed on the host), with automatic recovery on launch and real-time upload/download throughput sampling.
 
-### 镜像安全、调度与告警
+### Image Security, Scheduling, and Alerts
 
-- **漏洞扫描与 Safe-Pull**：自动调用目标主机的 `Trivy` / `Grype` CLI，未安装时回退至 `aquasec/trivy` 容器执行；纯 TCP 或离线场景支持导入 JSON 报告（最大 16 MB）。可按环境配置 `Critical` / `High` 等拦截基线与数量阈值，不达标的镜像更新将被阻止，不影响在线容器。
-- **定时任务与告警审计**：支持资源清理、镜像更新检查、GitOPS 同步及日志清理的周期调度或手动执行；内置 `Webhook`、`Slack`、`Discord`、`飞书`、`钉钉`、`企业微信` 与 `Apprise` 通知渠道，订阅容器异常退出、健康检查异常、镜像可更新、同步/任务失败与 Safe-Pull 拦截事件，并保留完整操作审计记录。
+- **Vulnerability scanning and Safe-Pull**: Automatically uses `Trivy` / `Grype` CLIs on the target host and falls back to the `aquasec/trivy` container when not installed; pure TCP or offline environments can import JSON reports (up to 16 MB). Configure per-environment blocking baselines and count thresholds such as `Critical` / `High` — image updates that fail the policy are blocked without affecting running containers.
+- **Scheduled tasks and alert auditing**: Run resource cleanup, image update checks, GitOPS sync, and log cleanup on a schedule or on demand. Built-in notification channels include `Webhook`, `Slack`, `Discord`, `Feishu`, `DingTalk`, `WeCom`, and `Apprise`, subscribing to abnormal container exits, unhealthy checks, available image updates, sync/task failures, and Safe-Pull blocks, with a full audit log.
 
-## 下载与安装
+## Download and Installation
 
-前往 [GitHub Releases](https://github.com/MisakaTAT/ShipyardX/releases) 下载对应平台的安装包，客户端内置自动更新检查。
+Download the installer for your platform from [GitHub Releases](https://github.com/MisakaTAT/ShipyardX/releases). The client includes built-in update checking.
 
-| 平台 | 架构 | 安装包格式 |
+| Platform | Architecture | Installer |
 | --- | --- | --- |
 | **macOS** | Apple Silicon (`aarch64`) / Intel (`x64`) | `.dmg` |
-| **Windows** | `x64` / `ARM64` | `setup.exe`（NSIS） |
+| **Windows** | `x64` / `ARM64` | `setup.exe` (NSIS) |
 | **Linux** | `x64` / `ARM64` | `.AppImage` / `.deb` / `.rpm` |
 
 > [!TIP]
-> **macOS 首次打开提示**：当前构建采用自签名（未经过 Apple 公证），若系统提示“已损坏”或“无法验证开发者”，拖入“应用程序”后执行以下命令再启动：
+> **First launch on macOS**: Current builds are self-signed (not notarized by Apple). If macOS warns that the app is "damaged" or that the "developer cannot be verified", move it to Applications and run:
 > ```bash
 > xattr -cr /Applications/Clover.app
 > ```
 
-## 连接方式与运行说明
+## Connection Modes
 
-Clover 会根据连接协议自动启用或隐藏依赖宿主机权限的功能模块：
+Clover automatically enables or hides features that depend on host-level access based on the connection protocol:
 
-| 连接方式 | 认证与接入 | 宿主机终端 / Daemon / 端口转发 | 漏洞扫描方式 |
+| Connection Mode | Authentication & Access | Host Terminal / Daemon / Port Forwarding | Vulnerability Scanning |
 | --- | --- | :---: | --- |
-| **本地 Socket** | 自动探测常见路径或自定义路径 | 终端与 Daemon 支持（无端口转发） | 本机 CLI / 容器回退 / 报告导入 |
-| **SSH** | 密码、私钥（含口令）、SSH Agent、`ProxyJump`、`~/.ssh/config`、自定义 `DOCKER_HOST` | 全部支持 | 远程 CLI / 容器回退 / 报告导入 |
-| **TCP / TLS** | 明文 TCP、自定义 CA 或双向 TLS（mTLS） | 不支持 | 导入 JSON 扫描报告 |
+| **Local Socket** | Auto-detects common paths or accepts a custom path | Terminal and daemon supported (no port forwarding) | Local CLI / container fallback / report import |
+| **SSH** | Password, private key (with passphrase), SSH agent, `ProxyJump`, `~/.ssh/config`, custom `DOCKER_HOST` | All supported | Remote CLI / container fallback / report import |
+| **TCP / TLS** | Plain TCP, custom CA, or mutual TLS (mTLS) | Not supported | JSON scan report import |
 
-- 保存连接配置前支持直接测试草稿连通性；SSH 连接内置 Known Hosts 指纹校验，首次连接或指纹变更时弹窗确认，支持集中查看与清理。
+- Test draft connectivity directly before saving a connection profile. SSH connections include Known Hosts fingerprint verification with a confirmation prompt on first connect or fingerprint changes, plus centralized viewing and cleanup.
 
 > [!NOTE]
-> 定时任务调度、GitOPS 自动轮询、告警事件监听及 SSH 端口转发均运行在本地桌面进程中，仅在 Clover 处于运行状态时生效。
+> Scheduled task execution, GitOPS polling, alert event listeners, and SSH port forwarding all run inside the local desktop process and are active only while Clover is running.
 
-## 本地开发
+## Local Development
 
-### 环境要求
+### Prerequisites
 
-- **Node.js**：24（CI 使用 `24.16.0`）
-- **pnpm**：`11.3.0`
-- **Rust**：`stable` 工具链（需包含 `rustfmt` 与 `clippy`）
+- **Node.js**: 24 (CI uses `24.16.0`)
+- **pnpm**: `11.3.0`
+- **Rust**: `stable` toolchain (including `rustfmt` and `clippy`)
 
-各平台系统构建依赖：
+Platform build dependencies:
 
-- **macOS**：安装 Xcode Command Line Tools
+- **macOS**: Install Xcode Command Line Tools
   ```bash
   xcode-select --install
   ```
-- **Linux（Ubuntu / Debian）**：
+- **Linux (Ubuntu / Debian)**:
   ```bash
   sudo apt-get update
   sudo apt-get install -y \
@@ -114,36 +118,36 @@ Clover 会根据连接协议自动启用或隐藏依赖宿主机权限的功能�
     librsvg2-dev \
     patchelf
   ```
-  在 Linux ARM64 环境下执行打包时，另需安装 `libssl-dev`、`libfuse2` 与 `xdg-utils`。
-- **Windows**：安装 Microsoft Visual Studio C++ Build Tools 与 WebView2 Runtime。
+  When packaging on Linux ARM64, also install `libssl-dev`, `libfuse2`, and `xdg-utils`.
+- **Windows**: Install Microsoft Visual Studio C++ Build Tools and WebView2 Runtime.
 
-### 启动开发模式
+### Running in Development
 
-在仓库根目录执行：
+From the repository root:
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-所有 Tauri 命令与事件统一注册在 `src-tauri/src/bindings.rs`。Debug 构建启动时会自动重新生成 `src/types/app-bindings.ts`；若只需更新绑定文件而不启动窗口，可执行：
+All Tauri commands and events are registered in `src-tauri/src/bindings.rs`. Debug builds automatically regenerate `src/types/app-bindings.ts` on startup; to regenerate the bindings without launching the app window, run:
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --lib export_bindings
 ```
 
-## 校验与构建
+## Checks and Builds
 
-提交代码前可运行与 CI 一致的完整校验：
+Before submitting changes, run the same checks used in CI:
 
 ```bash
-# Rust 格式、静态检查、测试及 Specta 类型绑定一致性
+# Rust formatting, linting, tests, and Specta type binding consistency
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 git diff --exit-code -- src/types/app-bindings.ts
 
-# 前端架构边界、类型检查、Lint、国际化键完整性与单元测试
+# Frontend architecture boundaries, typecheck, lint, i18n key completeness, and unit tests
 pnpm check:architecture
 pnpm typecheck
 pnpm lint
@@ -151,19 +155,19 @@ pnpm check:i18n
 pnpm test
 ```
 
-本地构建与版本同步：
+Local builds and version synchronization:
 
 ```bash
-# 仅编译桌面端二进制（不生成安装包）
+# Compile the desktop binary only (no installer bundle)
 pnpm tauri build --no-bundle
 
-# 生成当前平台的完整安装包
+# Build the full installer for the current platform
 pnpm tauri build
 
-# 同步更新 package.json、src-tauri/Cargo.toml 与 src-tauri/tauri.conf.json 版本号
+# Sync the version across package.json, src-tauri/Cargo.toml, and src-tauri/tauri.conf.json
 pnpm release-version <version>
 ```
 
-## 许可证
+## License
 
-本项目基于 [GNU General Public License v3.0](./LICENSE) 协议开源。
+This project is open source under the [GNU General Public License v3.0](./LICENSE).

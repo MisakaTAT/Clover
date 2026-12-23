@@ -1029,3 +1029,16 @@ it('keeps the import and local detection options in the add menu', async () => {
   expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.env.import'))
   expect(currentPath().pathname).toBe('/environments')
 })
+
+it('finds an image from a task link containing a repository and tag', () => {
+  const base = { repository: 'demo', size: '4 MB', created_at: '', created_ago: '', used_by_count: 0 }
+  client.setQueryData(qk.images(local.id), [
+    { ...base, id: 'a', tag: 'v1' },
+    { ...base, id: 'b', tag: 'v2' },
+  ])
+  const node = mount('/env/local/images?q=demo%3Av1&scroll=240', [local])
+  expect([...node.querySelectorAll('tbody tr[data-row-id]')].map((row) => row.getAttribute('data-row-id'))).toEqual([
+    'demo:v1',
+  ])
+  expect(node.querySelector<HTMLElement>('[data-table-viewport]')?.scrollTop).toBe(240)
+})

@@ -129,10 +129,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     const q = search.trim().toLowerCase()
     if (!q) return images
     return images.filter(
-      (img) =>
-        img.repository.toLowerCase().includes(q) ||
-        img.tag.toLowerCase().includes(q) ||
-        img.id.toLowerCase().includes(q)
+      (img) => (img.repository + ':' + img.tag).toLowerCase().includes(q) || img.id.toLowerCase().includes(q)
     )
   }, [images, search])
 

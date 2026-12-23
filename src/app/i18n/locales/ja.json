@@ -43,6 +43,12 @@
         "compose_file_missing": {
           "message": "作業ディレクトリに Compose ファイルが見つかりません"
         },
+        "config_invalid": {
+          "message": "Compose の検証に失敗しました。サービスと環境変数を確認してください。"
+        },
+        "unset_variables": {
+          "message": "未設定の変数が参照されています。.env または既定値を設定してください。"
+        },
         "compose_yaml_invalid": {
           "message": "services にサービスを定義した有効な Compose YAML を指定してください"
         },

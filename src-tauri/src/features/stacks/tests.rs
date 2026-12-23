@@ -249,6 +249,13 @@ impl HostExecutor for RecordingHost {
     async fn exec_streaming(&self, cmd: &str, mut callback: ChunkCallback<'_>) -> AppResult<ExecOutput> {
         self.calls.lock().unwrap().push(cmd.into());
         callback("chunk".into());
+        if cmd.ends_with("'config' '--quiet'") && cmd.contains("'unset'") {
+            return Ok(ExecOutput {
+                stdout: String::new(),
+                stderr: "The PORT variable is not set. Defaulting to a blank string.".into(),
+                exit_code: 0,
+            });
+        }
         let failed = cmd.contains("'inspect'") || cmd.contains("'broken'") || cmd.contains("'pull'");
         Ok(ExecOutput {
             stdout: "chunk".into(),
@@ -342,6 +349,58 @@ async fn cli_selection_and_cache() -> AppResult<()> {
 }
 
 #[tokio::test]
+async fn unset_variables_block_launch_and_restore_both_files() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let dir = temp.path().join("project");
+    let mut request = input(&dir);
+    request.name = "unset".into();
+    let stack = create_stack(&ctx, &id, request).await?;
+    fs::write(dir.join(".env"), "# existing\nPORT=80").await?;
+    let draft = UpdateStackInput {
+        compose_yaml: YAML.replace("nginx", "redis"),
+        env_vars: vec![],
+    };
+    let error = stack_up(&ctx, &id, &stack.id, Some(draft)).await.unwrap_err();
+    assert_eq!(error.code, "stack.unset_variables");
+    assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, YAML);
+    assert_eq!(fs::read_to_string(dir.join(".env")).await?, "# existing\nPORT=80");
+    assert_eq!(load(&ctx, &id, &stack.id).await?.compose_yaml, YAML);
+    let mut done = ctx.events.listen::<StackOpDone>();
+    stack_pull_redeploy(&ctx, &id, &stack.id).await?;
+    assert!(!done.recv().await.unwrap().success);
+    assert!(
+        !host
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.contains("'up'") || s.contains("'pull'"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn save_and_deploy_checks_config_once_before_up() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let stack = create_stack(&ctx, &id, input(&temp.path().join("demo"))).await?;
+    let mut done = ctx.events.listen::<StackOpDone>();
+    let draft = UpdateStackInput {
+        compose_yaml: YAML.replace("nginx", "redis"),
+        env_vars: vec![],
+    };
+    stack_up(&ctx, &id, &stack.id, Some(draft.clone())).await?;
+    assert!(done.recv().await.unwrap().success);
+    assert_eq!(load(&ctx, &id, &stack.id).await?.compose_yaml, draft.compose_yaml);
+    let calls = host.calls.lock().unwrap();
+    assert_eq!(calls.len(), 3);
+    assert!(calls[1].ends_with("'config' '--quiet'"));
+    assert!(calls[2].ends_with("'up' '-d' '--remove-orphans'"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn lifecycle_streams_and_audits_success_and_failure() -> AppResult<()> {
     let temp = tempfile::tempdir()?;
     let (ctx, id, host) = recording(temp.path(), 2).await?;
@@ -385,10 +444,12 @@ async fn lifecycle_streams_and_audits_success_and_failure() -> AppResult<()> {
             .is_err()
     );
     let calls = host.calls.lock().unwrap();
-    assert_eq!(calls.len(), 6);
-    assert!(calls[1].ends_with("'compose' '-p' 'demo' '-f' 'custom.yml' 'up' '-d' '--remove-orphans'"));
-    assert!(calls[2].ends_with("'down' '-v'"));
-    assert!(calls[5].ends_with("'logs' '--no-color' '--tail' '15' '--timestamps' 'web'"));
+    assert_eq!(calls.len(), 8);
+    assert!(calls[1].ends_with("'compose' '-p' 'demo' '-f' 'custom.yml' 'config' '--quiet'"));
+    assert!(calls[2].ends_with("'compose' '-p' 'demo' '-f' 'custom.yml' 'up' '-d' '--remove-orphans'"));
+    assert!(calls[3].ends_with("'down' '-v'"));
+    assert_eq!(calls[5], calls[1]);
+    assert!(calls[7].ends_with("'logs' '--no-color' '--tail' '15' '--timestamps' 'web'"));
     Ok(())
 }
 

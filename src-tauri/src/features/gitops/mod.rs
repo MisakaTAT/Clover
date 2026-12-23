@@ -153,7 +153,7 @@ async fn create(ctx: &AppState, env_id: &str, input: CreateGitStackInput) -> App
         return Err(e);
     }
     if input.deploy_now {
-        let deploy = compose::up_and_wait(ctx, &env, &row, false).await;
+        let deploy = compose::run(ctx, &env, &row, compose::Action::Up, None).await;
         let status = if deploy.is_ok() { "deployed" } else { "deploy_failed" };
         bindings::record_sync(&ctx.db, &row.id, None, status, deploy.as_ref().err()).await?;
         deploy?;
@@ -227,10 +227,10 @@ async fn sync(ctx: &AppState, env_id: &str, id: &str, force: bool) -> AppResult<
         let retry = matches!(binding.last_sync_status.as_deref(), Some("deploy_failed" | "deploying"));
         let op_id = if changed || force || retry {
             row.source_meta_json = Some(meta);
-            stacks::save_config(ctx, env.executor.as_ref(), &mut row, snapshot.yaml, &vars).await?;
             failure = "deploy_failed";
+            stacks::save_config(ctx, &env, &mut row, snapshot.yaml, &vars, true).await?;
             bindings::record_sync(&ctx.db, id, None, "deploying", None).await?;
-            Some(compose::up_and_wait(ctx, &env, &row, force).await?)
+            Some(compose::deploy_checked_config(ctx, &env, &row, force).await?)
         } else {
             None
         };

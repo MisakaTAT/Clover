@@ -99,24 +99,64 @@ fn operation(row: &Stack) -> StackOpResult {
     }
 }
 
+fn project_args<'a>(binary: &'a str, row: &'a Stack) -> Vec<&'a str> {
+    let mut argv: Vec<_> = binary.split_ascii_whitespace().collect();
+    argv.extend(["-p", &row.name, "-f", &row.compose_file]);
+    argv
+}
+
+pub(super) async fn check_config(env: &EnvironmentContext, row: &Stack) -> AppResult<()> {
+    // Resolve interpolation, env_file and relative paths exactly as up will, without printing secrets.
+    let mut argv = project_args(&cli(env).await?.binary, row);
+    argv.extend(["config", "--quiet"]);
+    let result = env
+        .executor
+        .exec_docker(&row.working_dir, env.docker_host.as_deref(), &argv, Box::new(|_| {}))
+        .await?;
+    // Both Compose versions warn but exit successfully when substituting an unset variable with "".
+    let missing = result
+        .stderr
+        .lines()
+        .filter(|line| {
+            (line.contains("variable is not set") && line.contains("blank string"))
+                || (line.contains("required variable ") && line.contains(" is missing a value"))
+        })
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        return Err(AppError::validation("stack.unset_variables").with_detail(missing.join("\n")));
+    }
+    if result.exit_code != 0 {
+        let detail = if result.stderr.trim().is_empty() {
+            result.stdout
+        } else {
+            result.stderr
+        };
+        return Err(AppError::validation("stack.config_invalid").with_detail(detail));
+    }
+    Ok(())
+}
+
 async fn execute(
     ctx: &AppState,
     env: &EnvironmentContext,
     row: &Stack,
     action: &Action,
     op: &StackOpResult,
+    config_checked: bool,
     mut install_output: Option<&mut (dyn FnMut(&str) + Send)>,
 ) -> AppResult<String> {
     config::validate_name(&row.name)?;
     config::validate_file(&row.compose_file)?;
     let binary = &cli(env).await?.binary;
     if matches!(action, Action::Up | Action::ForceUp | Action::PullRedeploy) {
+        if !config_checked {
+            check_config(env, row).await?;
+        }
         crate::features::appstore::runtime::prepare_launch(ctx, env, row).await?;
     }
     let mut output = String::new();
     for command in action.commands() {
-        let mut argv: Vec<_> = binary.split_ascii_whitespace().collect();
-        argv.extend(["-p", &row.name, "-f", &row.compose_file]);
+        let mut argv = project_args(binary, row);
         argv.extend(command.iter().map(String::as_str));
         output = env
             .executor
@@ -177,12 +217,12 @@ pub(crate) async fn run(
     install_output: Option<&mut (dyn FnMut(&str) + Send)>,
 ) -> AppResult<String> {
     let op = operation(row);
-    let result = execute(ctx, env, row, &action, &op, install_output).await;
+    let result = execute(ctx, env, row, &action, &op, false, install_output).await;
     finish(ctx, row, &action, op, result).await
 }
 
-// Git sync holds the deployment lock and needs the final outcome as well as the event ID.
-pub(crate) async fn up_and_wait(
+// Git sync has already validated the staged files under the same deployment lock.
+pub(crate) async fn deploy_checked_config(
     ctx: &AppState,
     env: &EnvironmentContext,
     row: &Stack,
@@ -190,7 +230,7 @@ pub(crate) async fn up_and_wait(
 ) -> AppResult<String> {
     let action = if force { Action::ForceUp } else { Action::Up };
     let op = operation(row);
-    let result = execute(ctx, env, row, &action, &op, None).await;
+    let result = execute(ctx, env, row, &action, &op, true, None).await;
     finish(ctx, row, &action, op.clone(), result).await?;
     Ok(op.op_id)
 }
@@ -221,15 +261,9 @@ async fn start(
         finish(ctx, &row, &action, op.clone(), Err(error)).await?;
     }
     // Keep the same environment lock from the file write through Compose up.
+    let config_checked = config.is_some();
     if let Some(config) = config {
-        let saved = super::save_config(
-            ctx,
-            env.executor.as_ref(),
-            &mut row,
-            config.compose_yaml,
-            &config.env_vars,
-        )
-        .await;
+        let saved = super::save_config(ctx, &env, &mut row, config.compose_yaml, &config.env_vars, true).await;
         activity::audit(ctx, Some(env_id), "stack", Some(stack_id), "update", &saved).await;
         saved?;
     }
@@ -237,7 +271,7 @@ async fn start(
     let handle = op.clone();
     tokio::spawn(activity::with_actor(activity::actor(), async move {
         let _guard = guard;
-        let result = execute(&ctx, &env, &row, &action, &op, None).await;
+        let result = execute(&ctx, &env, &row, &action, &op, config_checked, None).await;
         let _ = finish(&ctx, &row, &action, op, result).await;
     }));
     Ok(handle)

@@ -43,6 +43,12 @@
         "compose_file_missing": {
           "message": "工作目录下未找到 Compose 文件"
         },
+        "config_invalid": {
+          "message": "Compose 配置校验失败，请检查服务定义和环境变量"
+        },
+        "unset_variables": {
+          "message": "Compose 引用了未设置的变量，请在 .env 中补充或指定默认值"
+        },
         "compose_yaml_invalid": {
           "message": "请提供合法的 Compose YAML，并在 services 中定义至少一个服务"
         },

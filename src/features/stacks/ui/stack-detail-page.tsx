@@ -169,7 +169,8 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
     } catch (error) {
       const code = getErrorCode(error)
       if (code === 'stack.compose_yaml_invalid') setSelectedTab('compose')
-      if (code === 'stack.env_invalid') setSelectedTab('env')
+      if (code === 'stack.env_invalid' || code === 'stack.unset_variables') setSelectedTab('env')
+      if (code === 'stack.config_invalid') setSelectedTab('compose')
     }
   }
   return (

@@ -43,6 +43,12 @@
         "compose_file_missing": {
           "message": "Compose file not found in the working directory"
         },
+        "config_invalid": {
+          "message": "Compose validation failed. Check the services and environment variables."
+        },
+        "unset_variables": {
+          "message": "Compose references unset variables. Set them in .env or provide default values."
+        },
         "compose_yaml_invalid": {
           "message": "Use valid Compose YAML with a nonempty services mapping"
         },

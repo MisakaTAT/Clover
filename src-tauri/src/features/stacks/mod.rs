@@ -15,7 +15,7 @@ use crate::{
         stacks::{self, Stack},
     },
     features::stacks::types::*,
-    transport::HostExecutor,
+    transport::{EnvironmentContext, HostExecutor},
 };
 use uuid::Uuid;
 
@@ -201,30 +201,29 @@ async fn update_stack_inner(
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
     let mut row = load(ctx, env_id, stack_id).await?;
-    save_config(
-        ctx,
-        env.executor.as_ref(),
-        &mut row,
-        input.compose_yaml,
-        &input.env_vars,
-    )
-    .await?;
+    save_config(ctx, &env, &mut row, input.compose_yaml, &input.env_vars, false).await?;
     projects::detail(ctx, row).await
 }
 
 pub(crate) async fn save_config(
     ctx: &AppState,
-    host: &dyn HostExecutor,
+    env: &EnvironmentContext,
     row: &mut Stack,
     yaml: String,
     vars: &[StackEnvVar],
+    deploy: bool,
 ) -> AppResult<()> {
+    let host = env.executor.as_ref();
     config::validate_file(&row.compose_file)?;
     config::services(&yaml)?;
     row.compose_yaml = yaml;
     row.env_enc = Some(config::encode(ctx, vars)?);
     row.updated_at = db::now();
     let backup = write_config(host, row, vars, false).await?;
+    if deploy && let Err(error) = compose::check_config(env, row).await {
+        backup.restore(host).await;
+        return Err(error);
+    }
     match stacks::update(&ctx.db, row).await {
         Ok(true) => {}
         result => {

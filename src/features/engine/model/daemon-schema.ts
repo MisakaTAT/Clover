@@ -39,7 +39,8 @@ export const dockerDaemonFormSchema = z
     }
 
     if (values.log_rotation) {
-      if (!values.log_max_size.trim()) {
+      const size = values.log_max_size.trim()
+      if (!/^\d+(?:\.\d+)?(?:[kmgtp]i?)?b?$/i.test(size) || !(Number.parseFloat(size) > 0)) {
         ctx.addIssue({
           code: 'custom',
           path: ['log_max_size'],
@@ -47,7 +48,8 @@ export const dockerDaemonFormSchema = z
         })
       }
 
-      if (!values.log_max_file.trim()) {
+      const files = values.log_max_file.trim()
+      if (!/^\d+$/.test(files) || !Number.isSafeInteger(Number(files)) || Number(files) < 1) {
         ctx.addIssue({
           code: 'custom',
           path: ['log_max_file'],

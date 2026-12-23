@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { getErrorCode, toastAppError } from '@/shared/lib/errors'
@@ -67,6 +67,20 @@ export function useDockerDaemonSettings(envId: string, enabled = true) {
   })
 }
 
+type DaemonState = 'saved' | 'pending' | 'recovering'
+
+const daemonStateKey = (envId: string) => [...qk.environment(envId), 'daemon-state'] as const
+
+// The settings file cannot tell us whether Docker has reloaded it. Track saves in this session only.
+export function useDaemonState(envId: string) {
+  return useQuery<DaemonState>({
+    queryKey: daemonStateKey(envId),
+    queryFn: skipToken,
+    initialData: 'saved',
+    gcTime: Infinity,
+  }).data
+}
+
 export function useUpdateDockerDaemonSettings(envId: string) {
   const client = useQueryClient()
   return useMutation({
@@ -74,7 +88,10 @@ export function useUpdateDockerDaemonSettings(envId: string) {
     gcTime: 0,
     mutationFn: (params: Parameters<typeof commands.updateDockerDaemonSettings>[1]) =>
       commands.updateDockerDaemonSettings(envId, params),
-    onSuccess: () => client.invalidateQueries({ queryKey: qk.dockerDaemon(envId) }),
+    onSuccess: () => {
+      client.setQueryData<DaemonState>(daemonStateKey(envId), 'pending')
+      return client.invalidateQueries({ queryKey: qk.dockerDaemon(envId) })
+    },
   })
 }
 
@@ -85,8 +102,9 @@ export function useRestartDockerDaemon(envId: string) {
   return useMutation({
     mutationKey: [...qk.dockerDaemon(envId), 'restart'],
     gcTime: 0,
-    mutationFn: async (password: string | null) => {
-      await commands.restartDockerDaemon(envId, password)
+    mutationFn: async (request: { checkOnly: true } | { password: string | null }) => {
+      if ('checkOnly' in request) return commands.checkDockerAccess(envId)
+      await commands.restartDockerDaemon(envId, request.password)
       // Probing through the workspace query would unmount the editor on the first failed attempt.
       for (let attempt = 1; ; attempt++) {
         try {
@@ -98,13 +116,17 @@ export function useRestartDockerDaemon(envId: string) {
       }
     },
     onSuccess: async (info) => {
+      client.setQueryData<DaemonState>(daemonStateKey(envId), 'saved')
       client.setQueryData(qk.dockerAccess(envId), info)
       await Promise.all(
         [qk.dashboard(envId), qk.dockerDaemon(envId)].map((queryKey) => client.invalidateQueries({ queryKey }))
       )
     },
     onError: (error) => {
-      if (error instanceof DockerRecoveryError) void client.invalidateQueries({ queryKey: qk.dockerAccess(envId) })
+      if (error instanceof DockerRecoveryError) {
+        client.setQueryData<DaemonState>(daemonStateKey(envId), 'recovering')
+        void client.invalidateQueries({ queryKey: qk.dockerAccess(envId), refetchType: 'none' })
+      }
     },
   })
 }

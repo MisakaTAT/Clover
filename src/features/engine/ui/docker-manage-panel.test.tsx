@@ -9,7 +9,7 @@ import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import DockerManagePanel from '@/features/engine/ui/docker-manage-panel'
 
-vi.mock('@/shared/components/toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('@/shared/components/toast', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
 const settings: DaemonSettings = {
   cgroup_driver: 'systemd',
@@ -125,4 +125,57 @@ it('never retries restart or requests sudo when only the recovery probes fail', 
   expect(toast.error).toHaveBeenCalledWith(i18n.t('ui.daemon.restartPending'), expect.anything())
   expect(document.querySelector('[role=dialog]')).toBeNull()
   expect(restart().disabled).toBe(false)
+  expect(restart().textContent).toContain(i18n.t('ui.daemon.recheck'))
+  vi.mocked(commands.checkDockerAccess).mockResolvedValueOnce({ server_version: 'online' } as DockerEngineInfo)
+  await act(async () => restart().click())
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
+  expect(commands.restartDockerDaemon).toHaveBeenCalledTimes(1)
+  expect(commands.checkDockerAccess).toHaveBeenCalledTimes(21)
+  expect(container.querySelector('[role=alert]')).toBeNull()
+  expect(restart().textContent).toContain(i18n.t('ui.daemon.restart'))
+})
+
+it('blocks invalid rotation limits and saves corrected values without restarting Docker', async () => {
+  const save = vi.spyOn(commands, 'updateDockerDaemonSettings').mockResolvedValue(null)
+  await mount()
+  const rotation = container.querySelector<HTMLElement>('[aria-label="' + i18n.t('ui.daemon.logRotation') + '"]')!
+  await act(async () => rotation.click())
+  const change = (name: string, value: string) => {
+    const input = container.querySelector<HTMLInputElement>('input[name="' + name + '"]')!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const submit = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+  act(() => {
+    change('log_max_size', 'bad-size')
+    change('log_max_file', '0')
+  })
+  await act(async () => submit())
+  expect(save).not.toHaveBeenCalled()
+  expect(toast.warning).toHaveBeenCalledWith(i18n.t('ui.validation.logSize'))
+  expect(container.querySelectorAll('input[aria-invalid="true"]')).toHaveLength(2)
+  await act(async () => {
+    change('log_max_size', '25m')
+    change('log_max_file', '4')
+  })
+  expect(container.querySelector('details tbody')?.textContent).toContain('25m')
+  expect(container.querySelector('details tbody')?.textContent).not.toContain('systemd')
+  await act(async () => submit())
+  expect(save).toHaveBeenCalledWith(
+    'dev',
+    expect.objectContaining({ log_rotation: true, log_max_size: '25m', log_max_file: '4' })
+  )
+  expect(commands.restartDockerDaemon).not.toHaveBeenCalled()
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  expect(container.querySelector('[role=status]')?.textContent).toContain(i18n.t('ui.daemon.pending'))
+  expect(container.querySelector('details')).toBeNull()
+  await confirmRestart()
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  expect(container.querySelector('[role=status]')?.textContent).toContain(i18n.t('ui.daemon.fileSaved'))
 })

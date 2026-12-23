@@ -14,17 +14,18 @@ import {
 } from '@/features/engine/model/daemon-schema'
 import {
   DockerRecoveryError,
+  useDaemonState,
   useDockerDaemonSettings,
   useRestartDockerDaemon,
   useUpdateDockerDaemonSettings,
 } from '@/features/engine/api/use-docker-access'
+import { DaemonChanges } from '@/features/engine/ui/daemon-changes'
 import DockerSudoPasswordDialog from '@/features/engine/ui/docker-sudo-password-dialog'
 import { Loader2, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
-import { Checkbox } from '@/shared/ui/checkbox'
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field'
+import { Switch } from '@/shared/ui/switch'
 import { Input } from '@/shared/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group'
 import { Textarea } from '@/shared/ui/textarea'
@@ -55,8 +56,14 @@ export default function DockerManagePanel({ envId }: Props) {
   const dirty = daemonForm.formState.isDirty
   const saving = useIsMutating({ mutationKey: [...qk.dockerDaemon(envId), 'save'] }) > 0
   const restarting = useIsMutating({ mutationKey: [...qk.dockerDaemon(envId), 'restart'] }) > 0
+  const state = useDaemonState(envId)
+  const recovering = state === 'recovering'
   const busy = saving || restarting
-  const logRotation = daemonForm.watch('log_rotation')
+  const {
+    register,
+    control,
+    formState: { errors },
+  } = daemonForm
 
   useEffect(() => {
     if (data && !dirty) daemonForm.reset(daemonSettingsToFormValues(data))
@@ -82,7 +89,7 @@ export default function DockerManagePanel({ envId }: Props) {
   async function runRestart(password?: string) {
     if (busy || dirty || !data) return
     try {
-      await restartDaemon.mutateAsync(password ?? null)
+      await restartDaemon.mutateAsync({ password: password ?? null })
       setAuthorize(null)
       toast.success(t('ui.daemon.restarted'))
     } catch (e) {
@@ -94,6 +101,15 @@ export default function DockerManagePanel({ envId }: Props) {
       } else {
         toastAppError(e)
       }
+    }
+  }
+
+  async function recheck() {
+    try {
+      await restartDaemon.mutateAsync({ checkOnly: true })
+      toast.success(t('ui.dockerAccess.ok'))
+    } catch (e) {
+      toastAppError(e)
     }
   }
 
@@ -128,192 +144,180 @@ export default function DockerManagePanel({ envId }: Props) {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setConfirmRestart(true)}
+            onClick={() => (recovering ? void recheck() : setConfirmRestart(true))}
             disabled={busy || dirty}
             title={dirty ? t('ui.daemon.saveFirst') : undefined}
           >
             {restarting ? <Loader2 className="animate-spin" /> : <RotateCcw />}
-            {t(restarting ? 'ui.daemon.restarting' : 'ui.daemon.restart')}
+            {recovering ? t('ui.daemon.recheck') : t(restarting ? 'ui.daemon.restarting' : 'ui.daemon.restart')}
           </Button>
         }
         right={
-          <ButtonGroup aria-label={t('ui.common.actions')}>
-            <Button
-              type="button"
-              variant="outline"
-              title={t('ui.daemon.revert')}
-              onClick={() => daemonForm.reset(daemonSettingsToFormValues(data))}
-              disabled={busy || !dirty}
-            >
-              <Undo2 />
-              {t('ui.daemon.revert')}
-            </Button>
-            <Button type="submit" variant="outline" form={`${daemonFormId}-daemon`} disabled={busy || !dirty}>
-              {saving ? <Loader2 className="animate-spin" /> : <Save />}
-              {t('ui.common.save')}
-            </Button>
-          </ButtonGroup>
+          <div className="flex min-w-0 items-center gap-3">
+            {!restarting && !saving && (
+              <span
+                role="status"
+                className={
+                  state === 'pending' ? 'text-xs text-amber-600 dark:text-amber-400' : 'text-xs text-muted-foreground'
+                }
+              >
+                {dirty
+                  ? t('ui.daemon.unsaved')
+                  : state === 'pending'
+                    ? t('ui.daemon.pending')
+                    : recovering
+                      ? t('ui.daemon.offline')
+                      : t('ui.daemon.fileSaved')}
+              </span>
+            )}
+            <ButtonGroup aria-label={t('ui.common.actions')}>
+              <Button
+                type="button"
+                variant="outline"
+                title={t('ui.daemon.revert')}
+                onClick={() => daemonForm.reset(daemonSettingsToFormValues(data))}
+                disabled={busy || !dirty}
+              >
+                <Undo2 />
+                {t('ui.daemon.revert')}
+              </Button>
+              <Button type="submit" variant="outline" form={daemonFormId} disabled={busy || !dirty}>
+                {saving ? <Loader2 className="animate-spin" /> : <Save />}
+                {t('ui.common.save')}
+              </Button>
+            </ButtonGroup>
+          </div>
         }
       />
       <PageContent>
-        <form id={`${daemonFormId}-daemon`} onSubmit={submit()} className="contents">
-          <FieldGroup className="gap-3">
-            <SettingsCard>
-              <div className="text-sm font-medium text-foreground">{t('ui.daemon.mirrors')}</div>
-              <div className="mt-1 text-xs text-muted-foreground">{t('ui.daemon.mirrorsHint')}</div>
-              <div className="mt-3">
-                <Controller
-                  control={daemonForm.control}
-                  name="mirrorText"
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <FieldContent>
-                        <Textarea
-                          {...field}
-                          placeholder={'https://docker.1panel.live\nhttps://mirror.example.com'}
-                          className="h-24 resize-none"
-                          disabled={busy}
-                          aria-invalid={fieldState.invalid}
-                        />
-                      </FieldContent>
-                    </Field>
-                  )}
+        {recovering && (
+          <p role="alert" className="mb-3 text-sm text-destructive">
+            {t('ui.daemon.restartPending')}
+          </p>
+        )}
+        {dirty && <DaemonChanges current={data} control={control} />}
+        <form
+          id={daemonFormId}
+          onSubmit={submit()}
+          className="@container divide-y divide-border rounded-xl border border-border bg-card"
+        >
+          <DaemonRow
+            label={t('ui.daemon.mirrors')}
+            hint={t('ui.daemon.mirrorsHint')}
+            htmlFor={daemonFormId + '-mirrors'}
+          >
+            <Textarea
+              {...register('mirrorText')}
+              id={daemonFormId + '-mirrors'}
+              spellCheck={false}
+              placeholder="https://mirror.example.com"
+              className="h-24 resize-none font-mono text-xs"
+              disabled={busy}
+              aria-invalid={!!errors.mirrorText}
+            />
+          </DaemonRow>
+          <DaemonRow
+            label={t('ui.daemon.socketPath')}
+            hint={t('ui.daemon.socketHint')}
+            htmlFor={daemonFormId + '-socket'}
+          >
+            <Input
+              {...register('socket_path')}
+              id={daemonFormId + '-socket'}
+              spellCheck={false}
+              placeholder="unix:///var/run/docker.sock"
+              className="font-mono text-xs"
+              disabled={busy}
+              aria-invalid={!!errors.socket_path}
+            />
+          </DaemonRow>
+          <DaemonRow
+            label="cgroup driver"
+            hint={t('ui.daemon.cgroupCurrent', { driver: data.cgroup_driver || t('ui.common.default') })}
+          >
+            <Controller
+              control={control}
+              name="cgroup_driver"
+              render={({ field }) => (
+                <RadioGroup
+                  value={field.value || 'default'}
+                  aria-label="cgroup driver"
+                  onValueChange={(value) => field.onChange(value === 'default' ? '' : value)}
+                  disabled={busy}
+                  className="flex flex-wrap items-center gap-x-5 gap-y-2 @xl:justify-end"
+                >
+                  {['default', 'systemd', 'cgroupfs'].map((driver) => (
+                    <label key={driver} className="flex cursor-pointer items-center gap-2 text-sm">
+                      <RadioGroupItem value={driver} />
+                      {driver === 'default' ? t('ui.common.default') : driver}
+                    </label>
+                  ))}
+                </RadioGroup>
+              )}
+            />
+          </DaemonRow>
+          <DaemonRow label="Live restore" hint={t('ui.daemon.liveRestoreHint')} htmlFor={daemonFormId + '-live'} toggle>
+            <Controller
+              control={control}
+              name="live_restore"
+              render={({ field }) => (
+                <Switch
+                  id={daemonFormId + '-live'}
+                  aria-label="Live restore"
+                  checked={field.value}
+                  disabled={busy}
+                  onCheckedChange={field.onChange}
                 />
-              </div>
-            </SettingsCard>
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              <SettingsCard>
-                <Controller
-                  control={daemonForm.control}
-                  name="live_restore"
-                  render={({ field }) => (
-                    <Field>
-                      <FieldLabel className="text-sm font-medium text-foreground">Live restore</FieldLabel>
-                      <FieldDescription>{t('ui.daemon.liveRestoreHint')}</FieldDescription>
-                      <FieldContent className="mt-3">
-                        <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                          <Checkbox
-                            checked={field.value}
-                            disabled={busy}
-                            onCheckedChange={(c) => field.onChange(c === true)}
-                          />
-                          {field.value ? t('ui.common.enabled') : t('ui.common.disabled')}
-                        </label>
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
-              </SettingsCard>
-
-              <SettingsCard>
-                <Controller
-                  control={daemonForm.control}
-                  name="cgroup_driver"
-                  render={({ field }) => (
-                    <Field>
-                      <FieldLabel className="text-sm font-medium text-foreground">cgroup driver</FieldLabel>
-                      <FieldDescription>
-                        {t('ui.daemon.cgroupCurrent', { driver: data.cgroup_driver || t('ui.common.default') })}
-                      </FieldDescription>
-                      <FieldContent className="mt-3">
-                        <RadioGroup
-                          value={field.value === '' ? 'default' : field.value}
-                          onValueChange={(v) => field.onChange(v === 'default' ? '' : v)}
-                          disabled={busy}
-                          className="flex flex-row flex-wrap items-center gap-x-5 gap-y-2"
-                        >
-                          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                            <RadioGroupItem value="default" id={`${daemonFormId}-cgroup-default`} />
-                            {t('ui.common.default')}
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                            <RadioGroupItem value="systemd" id={`${daemonFormId}-cgroup-systemd`} />
-                            systemd
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                            <RadioGroupItem value="cgroupfs" id={`${daemonFormId}-cgroup-cgroupfs`} />
-                            cgroupfs
-                          </label>
-                        </RadioGroup>
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
-              </SettingsCard>
-            </div>
-
-            <SettingsCard>
-              <Controller
-                control={daemonForm.control}
-                name="socket_path"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel className="text-sm font-medium text-foreground">{t('ui.daemon.socketPath')}</FieldLabel>
-                    <FieldDescription>{t('ui.daemon.socketHint')}</FieldDescription>
-                    <FieldContent className="mt-3">
+              )}
+            />
+          </DaemonRow>
+          <Controller
+            control={control}
+            name="log_rotation"
+            render={({ field }) => (
+              <div>
+                <DaemonRow
+                  label={t('ui.daemon.logRotation')}
+                  hint={t('ui.daemon.rotationHint')}
+                  htmlFor={daemonFormId + '-rotation'}
+                  toggle
+                >
+                  <Switch
+                    id={daemonFormId + '-rotation'}
+                    aria-label={t('ui.daemon.logRotation')}
+                    checked={field.value}
+                    disabled={busy}
+                    onCheckedChange={field.onChange}
+                  />
+                </DaemonRow>
+                {field.value && (
+                  <div className="grid grid-cols-2 gap-3 px-4 pb-4 @xl:ml-[40%]">
+                    <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
+                      {t('ui.daemon.maxSize')}
                       <Input
-                        {...field}
-                        placeholder="unix:///var/run/docker.sock"
+                        {...register('log_max_size')}
+                        placeholder="10m"
                         disabled={busy}
-                        aria-invalid={fieldState.invalid}
+                        aria-invalid={!!errors.log_max_size}
+                        className="text-foreground"
                       />
-                    </FieldContent>
-                  </Field>
+                    </label>
+                    <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
+                      {t('ui.daemon.maxFiles')}
+                      <Input
+                        {...register('log_max_file')}
+                        inputMode="numeric"
+                        placeholder="3"
+                        disabled={busy}
+                        aria-invalid={!!errors.log_max_file}
+                        className="text-foreground"
+                      />
+                    </label>
+                  </div>
                 )}
-              />
-            </SettingsCard>
-
-            <SettingsCard>
-              <Controller
-                control={daemonForm.control}
-                name="log_rotation"
-                render={({ field }) => (
-                  <Field>
-                    <FieldLabel className="text-sm font-medium text-foreground">
-                      {t('ui.daemon.logRotation')}
-                    </FieldLabel>
-                    <FieldContent className="mt-3">
-                      <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                        <Checkbox
-                          checked={field.value}
-                          disabled={busy}
-                          onCheckedChange={(c) => field.onChange(c === true)}
-                        />
-                        {t('ui.daemon.enableLogRotation')}
-                      </label>
-                      {logRotation ? (
-                        <div className="mt-2 grid grid-cols-2 gap-3">
-                          <Controller
-                            control={daemonForm.control}
-                            name="log_max_size"
-                            render={({ field: f, fieldState }) => (
-                              <Field data-invalid={fieldState.invalid}>
-                                <FieldContent>
-                                  <Input {...f} placeholder="10m" disabled={busy} aria-invalid={fieldState.invalid} />
-                                </FieldContent>
-                              </Field>
-                            )}
-                          />
-                          <Controller
-                            control={daemonForm.control}
-                            name="log_max_file"
-                            render={({ field: f, fieldState }) => (
-                              <Field data-invalid={fieldState.invalid}>
-                                <FieldContent>
-                                  <Input {...f} placeholder="3" disabled={busy} aria-invalid={fieldState.invalid} />
-                                </FieldContent>
-                              </Field>
-                            )}
-                          />
-                        </div>
-                      ) : null}
-                    </FieldContent>
-                  </Field>
-                )}
-              />
-            </SettingsCard>
-          </FieldGroup>
+              </div>
+            )}
+          />
         </form>
       </PageContent>
       <ConfirmDialog
@@ -339,6 +343,34 @@ export default function DockerManagePanel({ envId }: Props) {
   )
 }
 
-function SettingsCard({ children }: { children: ReactNode }) {
-  return <div className="rounded-xl border border-border bg-card p-5">{children}</div>
+function DaemonRow({
+  label,
+  hint,
+  htmlFor,
+  toggle,
+  children,
+}: {
+  label: string
+  hint: string
+  htmlFor?: string
+  toggle?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={
+        toggle
+          ? 'flex items-center justify-between gap-5 p-4'
+          : 'grid items-center gap-3 p-4 @xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @xl:gap-6'
+      }
+    >
+      <div className="min-w-0 space-y-1">
+        <div className="text-sm font-medium text-foreground">
+          {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : label}
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
+      </div>
+      {children}
+    </div>
+  )
 }

@@ -47,7 +47,7 @@ export function ImagePullProgressPanel({ progress }: ImagePullProgressProps) {
 
   return (
     <div className="rounded-xl border border-border/75 bg-background">
-      <div className="border-b border-border/70 px-4 py-3">
+      <div className="px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <p className="truncate text-sm font-medium text-foreground">{progress.image}</p>
@@ -68,7 +68,7 @@ export function ImagePullProgressPanel({ progress }: ImagePullProgressProps) {
       </div>
 
       {progress.layers.length > 0 ? (
-        <div className="max-h-72 overflow-y-auto px-4 py-2">
+        <div className="max-h-72 overflow-y-auto border-t border-border/70 px-4 py-2">
           <div>
             {progress.layers.map((layer, index) => (
               <div key={layer.id} className={index > 0 ? 'border-t border-border/55' : ''}>

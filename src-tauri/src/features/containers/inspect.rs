@@ -134,10 +134,34 @@ fn mounts(raw: &ContainerInspectResponse) -> Vec<ContainerMount> {
         .collect()
 }
 
+fn format_health_duration(value: Option<i64>) -> String {
+    let Some(value) = value.filter(|value| *value > 0) else {
+        return String::new();
+    };
+    if value % 1_000_000_000 == 0 {
+        format!("{}s", value / 1_000_000_000)
+    } else if value % 1_000_000 == 0 {
+        format!("{}ms", value / 1_000_000)
+    } else if value % 1_000 == 0 {
+        format!("{}us", value / 1_000)
+    } else {
+        format!("{value}ns")
+    }
+}
+
 fn spec(raw: &ContainerInspectResponse) -> RunContainer {
     let config = raw.config.clone().unwrap_or_default();
     let host = raw.host_config.clone().unwrap_or_default();
     let policy = host.restart_policy.unwrap_or_default();
+    let health = config.healthcheck.clone().unwrap_or_default();
+    let health_test = health.test.clone().unwrap_or_default();
+    let no_healthcheck = health_test.first().is_some_and(|value| value == "NONE");
+    let health_cmd = if no_healthcheck || health_test.len() < 2 {
+        String::new()
+    } else {
+        health_test[1..].join(" ")
+    };
+    let log = host.log_config.clone().unwrap_or_default();
     let mut networks = networks(raw, false);
     let mut tmpfs = host.tmpfs.unwrap_or_default();
     for mount in raw
@@ -161,11 +185,7 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
         .iter()
         .position(|n| n.name == network || network == "default" && n.name == "bridge")
         .map(|i| networks.remove(i));
-    let quota = match (host.nano_cpus.unwrap_or_default(), host.cpu_quota.unwrap_or_default()) {
-        (n, _) if n > 0 => n as f64 / 1e9,
-        (_, q) if q > 0 => q as f64 / host.cpu_period.filter(|v| *v > 0).unwrap_or(100_000) as f64,
-        _ => 0.,
-    };
+    let quota = host.nano_cpus.unwrap_or_default().max(0) as f64 / 1e9;
     let hostname = config
         .hostname
         .filter(|h| h.len() != 12 || !raw.id.as_deref().unwrap_or_default().starts_with(h))
@@ -175,6 +195,16 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
             config.image.or_else(|| raw.image.clone()).unwrap_or_default(),
             config.labels.as_ref(),
         ),
+        platform: raw.platform.clone().filter(|v| v.contains('/')).unwrap_or_default(),
+        health_cmd,
+        health_interval: format_health_duration(health.interval),
+        health_timeout: format_health_duration(health.timeout),
+        health_retries: health.retries.filter(|value| *value > 0).map(|value| value as u32),
+        health_start_period: format_health_duration(health.start_period),
+        health_start_interval: format_health_duration(health.start_interval),
+        no_healthcheck,
+        log_driver: log.typ.unwrap_or_default(),
+        log_options: log.config.unwrap_or_default().into_iter().collect(),
         name: raw.name.as_deref().map(|n| n.trim_start_matches('/').to_owned()),
         env: config.env.unwrap_or_default(),
         ports: ports(raw, false)
@@ -191,6 +221,17 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
             .filter(|m| matches!(m.kind.as_str(), "bind" | "volume" | ""))
             .map(|m| RunContainerVolumeSpec {
                 host_path: if !m.name.is_empty() { m.name } else { m.source },
+                options: raw
+                    .mounts
+                    .iter()
+                    .flatten()
+                    .find(|mount| mount.destination.as_ref() == Some(&m.destination))
+                    .and_then(|mount| mount.mode.as_deref())
+                    .unwrap_or_default()
+                    .split(',')
+                    .filter(|option| !matches!(*option, "ro" | "rw" | ""))
+                    .collect::<Vec<_>>()
+                    .join(","),
                 container_path: m.destination,
                 read_only: m.read_only,
             })
@@ -214,6 +255,105 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
         user: config.user.unwrap_or_default(),
         working_dir: config.working_dir.unwrap_or_default(),
         hostname,
+        domainname: config.domainname.unwrap_or_default(),
+        mac_address: String::new(),
+        stop_signal: config.stop_signal.unwrap_or_default(),
+        stop_timeout: config.stop_timeout.and_then(|v| i32::try_from(v).ok()),
+        read_only: host.readonly_rootfs.unwrap_or_default(),
+        init: host.init.unwrap_or_default(),
+        pids_limit: host.pids_limit.and_then(|v| i32::try_from(v).ok()),
+        oom_kill_disable: host.oom_kill_disable.unwrap_or_default(),
+        memory_reservation_mb: (host.memory_reservation.unwrap_or_default().max(0) / (1024 * 1024)) as u32,
+        memory_swap_mb: host
+            .memory_swap
+            .and_then(|v| i32::try_from(if v == -1 { -1 } else { v / (1024 * 1024) }).ok()),
+        memory_swappiness: host.memory_swappiness.and_then(|v| u32::try_from(v).ok()),
+        cpu_period_us: host.cpu_period.and_then(|v| u32::try_from(v).ok()),
+        cpu_quota_us: host.cpu_quota.and_then(|v| i32::try_from(v).ok()),
+        cpu_realtime_period_us: host.cpu_realtime_period.and_then(|v| u32::try_from(v).ok()),
+        cpu_realtime_runtime_us: host.cpu_realtime_runtime.and_then(|v| i32::try_from(v).ok()),
+        cpuset_cpus: host.cpuset_cpus.unwrap_or_default(),
+        cpuset_mems: host.cpuset_mems.unwrap_or_default(),
+        blkio_weight: host.blkio_weight,
+        device_cgroup_rules: host.device_cgroup_rules.unwrap_or_default(),
+        oom_score_adj: host.oom_score_adj.and_then(|v| i32::try_from(v).ok()),
+        shm_size_mb: (host.shm_size.unwrap_or_default().max(0) / (1024 * 1024)) as u32,
+        cap_add: host.cap_add.unwrap_or_default(),
+        cap_drop: host.cap_drop.unwrap_or_default(),
+        security_opt: host.security_opt.unwrap_or_default(),
+        dns: host.dns.unwrap_or_default(),
+        dns_search: host.dns_search.unwrap_or_default(),
+        dns_options: host.dns_options.unwrap_or_default(),
+        extra_hosts: host.extra_hosts.unwrap_or_default(),
+        sysctls: host.sysctls.unwrap_or_default().into_iter().collect(),
+        cgroup_parent: host.cgroup_parent.unwrap_or_default(),
+        runtime: host.runtime.unwrap_or_default(),
+        pid_mode: host.pid_mode.unwrap_or_default(),
+        ipc_mode: host.ipc_mode.unwrap_or_default(),
+        userns_mode: host.userns_mode.unwrap_or_default(),
+        cgroupns_mode: host.cgroupns_mode.map(|v| v.to_string()).unwrap_or_default(),
+        group_add: host.group_add.unwrap_or_default(),
+        links: host.links.unwrap_or_default(),
+        devices: host
+            .devices
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|device| {
+                Some(RunContainerDevice {
+                    host_path: device.path_on_host?,
+                    container_path: device.path_in_container?,
+                    permissions: device.cgroup_permissions.unwrap_or_else(|| "rwm".into()),
+                })
+            })
+            .collect(),
+        gpus: host
+            .device_requests
+            .iter()
+            .flatten()
+            .find(|request| request.capabilities.iter().flatten().flatten().any(|cap| cap == "gpu"))
+            .map(|request| {
+                let mut options = Vec::new();
+                if let Some(driver) = request.driver.as_ref().filter(|s| !s.is_empty()) {
+                    options.push(format!("driver={driver}"));
+                }
+                if let Some(ids) = request.device_ids.as_ref().filter(|ids| !ids.is_empty()) {
+                    options.push(format!("device={}", ids.join(",")));
+                } else {
+                    options.push(match request.count {
+                        Some(n) if n > 0 => format!("count={n}"),
+                        _ => "count=all".to_string(),
+                    });
+                }
+                if let Some(caps) = request
+                    .capabilities
+                    .as_ref()
+                    .and_then(|groups| groups.first())
+                    .filter(|group| group.len() > 1)
+                {
+                    options.push(format!("capabilities={}", caps.join(",")));
+                }
+                options.join(",")
+            })
+            .unwrap_or_default(),
+        attach: Vec::new(),
+        isolation: host.isolation.map(|value| value.to_string()).unwrap_or_default(),
+        storage_opt: host.storage_opt.unwrap_or_default().into_iter().collect(),
+        volume_driver: host.volume_driver.unwrap_or_default(),
+        volumes_from: host.volumes_from.unwrap_or_default(),
+        ulimits: host
+            .ulimits
+            .unwrap_or_default()
+            .into_iter()
+            .map(|value| {
+                format!(
+                    "{}={}:{}",
+                    value.name.unwrap_or_default(),
+                    value.soft.unwrap_or_default(),
+                    value.hard.unwrap_or_default()
+                )
+            })
+            .collect(),
+        uts_mode: host.uts_mode.unwrap_or_default(),
         labels: config
             .labels
             .unwrap_or_default()
@@ -287,7 +427,12 @@ pub async fn get_container_detail(
         hostname: config.hostname.unwrap_or_default(),
         restart_policy: spec.restart_policy,
         cpu_shares: spec.cpu_shares,
-        cpu_quota_cores: spec.cpu_quota_cores,
+        cpu_quota_cores: match spec.cpu_quota_us {
+            Some(quota) if quota > 0 && spec.cpu_quota_cores == 0.0 => {
+                f64::from(quota) / f64::from(spec.cpu_period_us.filter(|v| *v > 0).unwrap_or(100_000))
+            }
+            _ => spec.cpu_quota_cores,
+        },
         memory_mb: spec.memory_mb,
         privileged: spec.privileged,
         tty: spec.tty,

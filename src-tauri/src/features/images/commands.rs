@@ -87,9 +87,10 @@ pub async fn start_image_pull(
     env_id: String,
     image: String,
     output: tauri::ipc::Channel<crate::events::PullFrame>,
+    platform: Option<String>,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<String> {
-    super::start_image_pull(ctx.inner(), env_id, image, output).await
+    super::start_image_pull(ctx.inner(), env_id, image, output, platform).await
 }
 
 #[tauri::command]

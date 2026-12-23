@@ -38,7 +38,10 @@ function getFirstFormErrorMessage<TFieldValues extends FieldValues>(
   return findFirstErrorMessage(errors) ?? fallback ?? i18n.t('ui.form.validationFailed')
 }
 
-function toastFormErrors<TFieldValues extends FieldValues>(errors: FieldErrors<TFieldValues>, fallback?: string) {
+export function toastFormErrors<TFieldValues extends FieldValues>(
+  errors: FieldErrors<TFieldValues>,
+  fallback?: string
+) {
   toast.warning(getFirstFormErrorMessage(errors, fallback))
 }
 

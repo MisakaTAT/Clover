@@ -1,50 +1,54 @@
 import { CheckCircle2, Circle, Loader2, XCircle } from 'lucide-react'
-import type { StepState } from '@/features/containers/ui/run-container/use-run-container'
+import { useTranslation } from 'react-i18next'
+import type { useRunContainerFlow } from '@/features/containers/ui/run-container/use-run-container'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
-import type { ImagePullViewModel } from '@/features/images/lib/image-pull-view'
 
-interface ProgressStep {
-  status: StepState
-  title: string
-  detail?: string
-}
+type Progress = NonNullable<ReturnType<typeof useRunContainerFlow>['progress']>
 
-interface PullProgressProps {
-  steps: ProgressStep[]
-  pullProgress: ImagePullViewModel | null
-  showPullProgress: boolean
-  error: string | null
-}
-
-const StepIcon = ({ status }: { status: StepState }) => {
-  if (status === 'done') return <CheckCircle2 className="size-5 shrink-0 text-green-500" />
-  if (status === 'error') return <XCircle className="size-5 shrink-0 text-red-500" />
-  if (status === 'active') return <Loader2 className="size-5 shrink-0 animate-spin text-primary" />
-  return <Circle className="size-5 shrink-0 text-muted-foreground" />
-}
-
-export function PullProgress({ steps, pullProgress, showPullProgress, error }: PullProgressProps) {
+export function PullProgress({ progress, recreate }: { progress: Progress; recreate: boolean }) {
+  const { t } = useTranslation()
+  const { stage, request, error, pull, id } = progress
+  const steps = [
+    ...(!recreate
+      ? [
+          stage === 'pull'
+            ? t('ui.run.pullImage')
+            : stage === 'run'
+              ? t('ui.run.imageReady')
+              : t('ui.run.checkLocalImage'),
+        ]
+      : []),
+    recreate ? t('ui.workbench.recreate') : t('ui.run.createStep'),
+  ]
+  const active = id ? steps.length : stage === 'run' ? steps.length - 1 : 0
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-      <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4" role="status">
+      <div className="space-y-4 rounded-xl border bg-card p-4">
+        <p className="truncate font-mono text-sm">{request.params.image}</p>
         {steps.map((step, i) => (
-          <div key={i} className="flex gap-3">
-            <StepIcon status={step.status} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-foreground">{step.title}</p>
-              {step.detail ? <p className="mt-0.5 text-xs text-muted-foreground">{step.detail}</p> : null}
-            </div>
+          <div key={step} className="flex items-center gap-2 text-sm font-medium">
+            {i < active ? (
+              <CheckCircle2 className="size-4 text-green-500" />
+            ) : i > active ? (
+              <Circle className="size-4 text-muted-foreground" />
+            ) : error ? (
+              <XCircle className="size-4 text-destructive" />
+            ) : (
+              <Loader2 className="size-4 animate-spin text-primary" />
+            )}
+            {step}
           </div>
         ))}
       </div>
-
-      {showPullProgress ? <ImagePullProgressPanel progress={pullProgress} /> : null}
-
-      {error ? (
-        <p className="shrink-0 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">
+      {stage === 'pull' && !error && <ImagePullProgressPanel progress={pull ?? null} />}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm break-words whitespace-pre-wrap text-destructive"
+        >
           {error}
         </p>
-      ) : null}
+      )}
     </div>
   )
 }

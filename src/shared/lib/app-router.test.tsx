@@ -76,6 +76,22 @@ it('encodes detail IDs and rejects malformed, global or unsupported routes', asy
     const path = environmentPath('dev', section, detailId)
     expect(parseEnvironmentPath(path)).toEqual({ envId: 'dev', section, detailId })
   }
+  const { containerEditorPath } = await import('@/shared/lib/app-router')
+  expect(parseEnvironmentPath(containerEditorPath('dev', { mode: 'create' }))).toEqual({
+    envId: 'dev',
+    section: 'containers',
+    editor: { mode: 'create' },
+  })
+  expect(parseEnvironmentPath(containerEditorPath('dev', { mode: 'recreate', containerId: 'c1' }))).toEqual({
+    envId: 'dev',
+    section: 'containers',
+    editor: { mode: 'recreate', containerId: 'c1' },
+  })
+  expect(parseEnvironmentPath(containerEditorPath('dev', { mode: 'duplicate', containerId: 'c1' }))).toEqual({
+    envId: 'dev',
+    section: 'containers',
+    editor: { mode: 'duplicate', containerId: 'c1' },
+  })
   for (const path of [
     '/settings',
     '/environments',

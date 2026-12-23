@@ -1,12 +1,13 @@
+import { RefreshCw } from 'lucide-react'
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
-import { Button } from '@/shared/ui/button'
+import { OptionGrid, Toggle, PairFields } from '@/features/containers/ui/run-container/option-fields'
 import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 
-import { SectionHint, CheckRow, FormSection, StackField } from '@/features/containers/ui/run-container/form-editors'
+import { SectionHint, CheckRow, FormSection, SettingRow } from '@/features/containers/ui/run-container/form-editors'
 
 const RESTART_OPTIONS = [
   { value: 'no', labelKey: 'ui.run.policyNo' },
@@ -22,159 +23,57 @@ function getRestartPolicyLabel(t: TFunction, value: RunContainerFormValues['rest
 
 export function RuntimeFields({ form }: { form: UseFormReturn<RunContainerFormValues> }) {
   const { t } = useTranslation()
-  const { control, setValue } = form
-  const restartPolicy = useWatch({ control, name: 'restartPolicy' })
-
+  const privileged = useWatch({ control: form.control, name: 'privileged' })
   return (
     <>
-      {/* 资源限制 */}
-      <FormSection title={t('ui.run.resourcesTitle')} hint={t('ui.run.resourcesHint')}>
+      <FormSection title={t('ui.run.permissions')}>
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
+          <Toggle form={form} name="readOnly" />
+          <Toggle form={form} name="privileged" />
+        </div>
+        {privileged && (
+          <SectionHint className="text-amber-600 dark:text-amber-400">{t('ui.run.privilegedHint')}</SectionHint>
+        )}
+        <OptionGrid form={form} fields={['capAdd', 'capDrop', 'securityOpt', 'groupAdd', 'runtime', 'isolation']} />
+      </FormSection>
+      <FormSection title={t('ui.run.namespaces')}>
+        <OptionGrid
+          form={form}
+          fields={['pidMode', 'ipcMode', 'usernsMode', 'cgroupnsMode', 'utsMode', 'cgroupParent']}
+        />
+      </FormSection>
+      <PairFields form={form} name="sysctls" />
+    </>
+  )
+}
+
+export function RestartFields({ form }: { form: UseFormReturn<RunContainerFormValues> }) {
+  const { t } = useTranslation()
+  const { control } = form
+  const restartPolicy = useWatch({ control, name: 'restartPolicy' })
+  const remove = useWatch({ control, name: 'autoRemove' })
+  return (
+    <SettingRow label={t('ui.run.restartTitle')} icon={RefreshCw} htmlFor="run-restart">
+      <div className="grid items-center gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => setValue('cpuQuotaCores', '0.5')}>
-            {t('ui.run.halfCore')}
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setValue('cpuQuotaCores', '1')}>
-            {t('ui.run.oneCore')}
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setValue('memoryMb', '512')}>
-            512 MB
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setValue('memoryMb', '1024')}>
-            1 GB
-          </Button>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          <Controller
-            control={control}
-            name="cpuShares"
-            render={({ field, fieldState }) => (
-              <StackField label={t('ui.run.cpuShares')} htmlFor="run-cpu-shares" invalid={fieldState.invalid}>
-                <Input
-                  id="run-cpu-shares"
-                  type="number"
-                  min={0}
-                  {...field}
-                  placeholder={t('ui.run.cpuSharesPlaceholder')}
-                  aria-invalid={fieldState.invalid}
-                />
-              </StackField>
-            )}
-          />
-          <Controller
-            control={control}
-            name="cpuQuotaCores"
-            render={({ field, fieldState }) => (
-              <StackField label={t('ui.run.cpuQuota')} htmlFor="run-cpu-quota" invalid={fieldState.invalid}>
-                <Input
-                  id="run-cpu-quota"
-                  type="number"
-                  min={0}
-                  step="0.1"
-                  {...field}
-                  placeholder={t('ui.run.noLimitPlaceholder')}
-                  aria-invalid={fieldState.invalid}
-                />
-              </StackField>
-            )}
-          />
-          <Controller
-            control={control}
-            name="memoryMb"
-            render={({ field, fieldState }) => (
-              <StackField label={t('ui.run.memoryLimit')} htmlFor="run-mem" invalid={fieldState.invalid}>
-                <Input
-                  id="run-mem"
-                  type="number"
-                  min={0}
-                  {...field}
-                  placeholder={t('ui.run.noLimitPlaceholder')}
-                  aria-invalid={fieldState.invalid}
-                />
-              </StackField>
-            )}
-          />
-        </div>
-      </FormSection>
-
-      {/* 其它选项 */}
-      <FormSection title={t('ui.run.otherTitle')}>
-        <Controller
-          control={control}
-          name="autoRemove"
-          render={({ field }) => (
-            <CheckRow checked={field.value} onCheckedChange={field.onChange}>
-              {t('ui.run.autoRemove')}
-            </CheckRow>
-          )}
-        />
-        <SectionHint className="pl-6">{t('ui.run.autoRemoveHint')}</SectionHint>
-        <Controller
-          control={control}
-          name="privileged"
-          render={({ field }) => (
-            <CheckRow checked={field.value} onCheckedChange={field.onChange}>
-              {t('ui.run.privileged')}
-            </CheckRow>
-          )}
-        />
-        <SectionHint className="pl-6">{t('ui.run.privilegedHint')}</SectionHint>
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          <Controller
-            control={control}
-            name="tty"
-            render={({ field }) => (
-              <CheckRow checked={field.value} onCheckedChange={field.onChange}>
-                {t('ui.run.tty')}
-              </CheckRow>
-            )}
-          />
-          <Controller
-            control={control}
-            name="openStdin"
-            render={({ field }) => (
-              <CheckRow checked={field.value} onCheckedChange={field.onChange}>
-                {t('ui.run.stdin')}
-              </CheckRow>
-            )}
-          />
-        </div>
-        <SectionHint className="pl-6">{t('ui.run.ttyHint')}</SectionHint>
-      </FormSection>
-
-      {/* 重启策略 */}
-      <FormSection
-        title={t('ui.run.restartTitle')}
-        hint={
-          restartPolicy === 'no'
-            ? t('ui.run.restartNoHint')
-            : restartPolicy === 'always'
-              ? t('ui.run.restartAlwaysHint')
-              : restartPolicy === 'unless-stopped'
-                ? t('ui.run.restartUnlessStoppedHint')
-                : t('ui.run.restartOnFailureHint')
-        }
-      >
-        <div className="grid grid-cols-2 gap-3">
           <Controller
             control={control}
             name="restartPolicy"
             render={({ field, fieldState }) => (
-              <StackField label={t('ui.run.policy')} invalid={fieldState.invalid}>
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger aria-invalid={fieldState.invalid} className="w-full">
-                    <SelectValue>
-                      {(value) => getRestartPolicyLabel(t, value as RunContainerFormValues['restartPolicy'])}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    {RESTART_OPTIONS.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {t(o.labelKey)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </StackField>
+              <Select disabled={remove} value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id="run-restart" aria-invalid={fieldState.invalid} className="min-w-0 flex-[2_1_10rem]">
+                  <SelectValue>
+                    {(value) => getRestartPolicyLabel(t, value as RunContainerFormValues['restartPolicy'])}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent align="start">
+                  {RESTART_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {t(o.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
           />
           {restartPolicy === 'on-failure' ? (
@@ -182,14 +81,31 @@ export function RuntimeFields({ form }: { form: UseFormReturn<RunContainerFormVa
               control={control}
               name="restartMaxRetry"
               render={({ field, fieldState }) => (
-                <StackField label={t('ui.run.maxRetry')} htmlFor="run-restart-max" invalid={fieldState.invalid}>
-                  <Input id="run-restart-max" type="number" min={0} {...field} aria-invalid={fieldState.invalid} />
-                </StackField>
+                <Input
+                  id="run-restart-max"
+                  className="min-w-24 flex-1"
+                  type="number"
+                  min={0}
+                  {...field}
+                  aria-label={t('ui.run.maxRetry')}
+                  title={t('ui.run.maxRetry')}
+                  placeholder={t('ui.run.maxRetry')}
+                  aria-invalid={fieldState.invalid}
+                />
               )}
             />
           ) : null}
         </div>
-      </FormSection>
-    </>
+        <CheckRow
+          checked={remove}
+          onCheckedChange={(checked) => {
+            form.setValue('autoRemove', checked, { shouldDirty: true })
+            if (checked) form.setValue('restartPolicy', 'no', { shouldDirty: true, shouldValidate: true })
+          }}
+        >
+          {t('ui.run.autoRemove')}
+        </CheckRow>
+      </div>
+    </SettingRow>
   )
 }

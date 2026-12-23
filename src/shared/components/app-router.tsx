@@ -28,7 +28,7 @@ export function AppRouter({ children }: { children: ReactNode }) {
   )
 }
 
-export function UnsavedChanges({ busy, onSave }: { busy: boolean; onSave: (leave: () => void) => void }) {
+export function UnsavedChanges({ busy, onSave }: { busy: boolean; onSave?: (leave: () => void) => void }) {
   const { t } = useTranslation()
   const guard = useContext(NavigationGuard)
   const [path] = useLocation()
@@ -68,15 +68,17 @@ export function UnsavedChanges({ busy, onSave }: { busy: boolean; onSave: (leave
           >
             {t('ui.common.discard')}
           </AlertDialogAction>
-          <AlertDialogAction
-            disabled={busy}
-            onClick={() => {
-              setLeave(null)
-              if (leave) onSave(leave)
-            }}
-          >
-            {t('ui.common.saveAndLeave')}
-          </AlertDialogAction>
+          {onSave && (
+            <AlertDialogAction
+              disabled={busy}
+              onClick={() => {
+                setLeave(null)
+                if (leave) onSave(leave)
+              }}
+            >
+              {t('ui.common.saveAndLeave')}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

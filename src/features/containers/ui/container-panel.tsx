@@ -1,13 +1,12 @@
+import { useOpenContainerEditor } from '@/features/containers/ui/run-container/use-open-container-editor'
 import { ColumnSettings } from '@/shared/components/data-table'
 import { useContainerTable } from '@/features/containers/ui/use-container-table'
 import { ContainerTable } from '@/features/containers/ui/container-table'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
-import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useLocation } from 'wouter'
 import { usePageParam } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
-import { SpecDialog, type SpecTarget } from '@/features/containers/ui/run-container/spec-dialog'
 import { BatchActions } from '@/features/containers/ui/batch-actions'
 import { selectedContainers } from '@/features/containers/lib/container-workbench'
 import { useMemo, useState } from 'react'
@@ -29,7 +28,6 @@ import {
   RefreshButton,
 } from '@/shared/components'
 import { ContainerActionsMenu } from '@/features/containers/ui/container-actions-menu'
-import RunContainerDialog from '@/features/containers/ui/run-container/run-container-dialog'
 import { isProblemContainer, shouldForceRemoveContainer } from '@/features/containers/lib/container-state'
 import {
   useContainerAction,
@@ -60,8 +58,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const [stateParam, setStateParam] = usePageParam('state')
   const state = parseStateFilter(stateParam)
   const [search, setSearch] = usePageSearch()
-  const [runDialogOpen, setRunDialogOpen] = useState(false)
-  useCreateIntent(() => setRunDialogOpen(true))
+  const openEditor = useOpenContainerEditor(envId)
   const [logTarget, setLogTarget] = useState<Container | null>(null)
   const [execTarget, setExecTarget] = useState<Container | null>(null)
   const [inspectTarget, setInspectTarget] = useState<Container | null>(null)
@@ -84,7 +81,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const selectState = (next: ContainerStateFilter) => {
     setStateParam(next === 'all' ? '' : next)
   }
-  const [edit, setEdit] = useState<SpecTarget | null>(null)
   const [selected, setSelected] = useState(new Set<string>())
   const { visibility } = controls.view
   const inline = visibility.cpu || visibility.ram
@@ -107,7 +103,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const filtering = Boolean(search.trim() || state !== 'all')
   const showEmptyAction = !filtering && !containers.length && !isPlaceholderData && !error
   const createButton = (
-    <Button variant={showEmptyAction ? 'default' : 'outline'} onClick={() => setRunDialogOpen(true)}>
+    <Button variant={showEmptyAction ? 'default' : 'outline'} onClick={() => openEditor({ mode: 'create' })}>
       <Plus />
       {t('ui.containers.run')}
     </Button>
@@ -170,7 +166,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
               container={c}
               busy={action.isPending}
               onDetails={() => navigate(environmentPath(envId, 'containers', c.id))}
-              onEdit={(mode) => setEdit({ containerId: c.id, mode })}
+              onEdit={(mode) => openEditor({ containerId: c.id, mode })}
               onAction={(a) => runAction(c.id, a)}
               onRemove={() => setRemoveTarget(c)}
               onExec={() => setExecTarget(c)}
@@ -194,9 +190,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           }
         />
       </PageContent>
-      <DialogPresence>
-        {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}
-      </DialogPresence>
       <DialogPresence>
         {logTarget ? (
           <LogDialog
@@ -230,10 +223,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
             onClose={() => setExecTarget(null)}
           />
         ) : null}
-      </DialogPresence>
-
-      <DialogPresence>
-        {runDialogOpen && <RunContainerDialog open onOpenChange={setRunDialogOpen} envId={envId} />}
       </DialogPresence>
 
       <ConfirmDialog

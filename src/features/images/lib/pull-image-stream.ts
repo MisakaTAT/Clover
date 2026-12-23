@@ -8,6 +8,7 @@ import {
 import { Channel } from '@tauri-apps/api/core'
 
 interface PullImageOptions {
+  platform?: string
   onStreamId?: (streamId: string) => void
 }
 
@@ -30,7 +31,7 @@ export async function pullImage(
     if (frame.type === 'progress') callbacks.onProgress(frame.payload)
     else resolveDone(frame.payload)
   })
-  const streamId = await commands.startImagePull(envId, image, output)
+  const streamId = await commands.startImagePull(envId, image, output, options?.platform || null)
   options?.onStreamId?.(streamId)
   const result = await done
   callbacks.onDone?.(result)

@@ -210,12 +210,12 @@ it.each(['recreate', 'duplicate'] as const)('submits a prefilled %s and navigate
   const recreate = vi.spyOn(commands, 'recreateContainer').mockResolvedValue('replaced')
   const run = vi.spyOn(commands, 'runContainer').mockResolvedValue('copy')
   vi.spyOn(commands, 'listImages').mockResolvedValue([])
-  const { SpecDialog } = await import('@/features/containers/ui/run-container/spec-dialog')
+  const { default: RunContainerPage } = await import('@/features/containers/ui/run-container/run-container-page')
   try {
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <SpecDialog envId="dev" target={{ mode, containerId: 'c1' }} onClose={() => {}} />
+          <RunContainerPage envId="dev" editor={{ mode, containerId: 'c1' }} />
         </QueryClientProvider>
       )
     )

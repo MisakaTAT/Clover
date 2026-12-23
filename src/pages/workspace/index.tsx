@@ -28,6 +28,7 @@ const eagerModules =
         import('@/pages/workspace/docker-access-guide'),
         import('@/features/stacks/ui/stack-list-page'),
         import('@/features/stacks/ui/stack-detail-page'),
+        import('@/features/containers/ui/run-container/run-container-page'),
       ])
     : null
 // Components in this route table intentionally have different prop shapes.
@@ -63,6 +64,11 @@ const StackListPage = lazyOrEager(eagerModules?.[12].StackListPage, () =>
 )
 const StackDetailPage = lazyOrEager(eagerModules?.[13].StackDetailPage, () =>
   import('@/features/stacks/ui/stack-detail-page').then((m) => ({ default: m.StackDetailPage }))
+)
+
+const RunContainerPage = lazyOrEager(
+  eagerModules?.[14].default,
+  () => import('@/features/containers/ui/run-container/run-container-page')
 )
 
 interface WorkspaceProps {
@@ -145,7 +151,9 @@ function WorkspaceContent({
           <StackListPage environment={environment} />
         ))}
       {section === 'containers' &&
-        (detailId ? (
+        (route.editor ? (
+          <RunContainerPage key={route.editor.mode + ':' + route.editor.containerId} envId={id} editor={route.editor} />
+        ) : detailId ? (
           <ContainerDetailPage key={id + ':' + detailId} environment={environment} containerId={detailId} />
         ) : (
           <ContainerPanel envId={id} />

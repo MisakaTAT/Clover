@@ -1,4 +1,4 @@
-import { DialogPresence } from '@/shared/components/dialog-presence'
+import { useOpenContainerEditor } from '@/features/containers/ui/run-container/use-open-container-editor'
 import { Overview } from '@/features/containers/ui/container-overview'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -47,7 +47,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
 import { useContainerAction } from '@/features/containers/api/use-containers'
 import { canStopContainer, shouldForceRemoveContainer } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
-import { SpecDialog, type SpecTarget } from '@/features/containers/ui/run-container/spec-dialog'
 import { ContainerLogsView } from '@/features/containers/ui/container-logs-view'
 
 const Stats = lazy(() => import('@/features/containers/ui/container-stats-view'))
@@ -86,9 +85,9 @@ function Inspect({ json }: { json: string }) {
 export function ContainerDetailPage({ environment, containerId }: { environment: Environment; containerId: string }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
+  const openEditor = useOpenContainerEditor(environment.id)
   const tab = new URLSearchParams(useSearch()).get('tab')
   const envId = environment.id
-  const [edit, setEdit] = useState<SpecTarget | null>(null)
   const [filesDirty, setFilesDirty] = useState(false)
   const [remove, setRemove] = useState(false)
   const queryClient = useQueryClient()
@@ -209,13 +208,13 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                   icon={Pencil}
                   label={t('ui.workbench.recreate')}
                   disabled={action.isPending || update.isPending || filesDirty}
-                  onClick={() => setEdit({ mode: 'recreate', containerId })}
+                  onClick={() => openEditor({ mode: 'recreate', containerId })}
                 />
                 <ToolbarButton
                   icon={Copy}
                   label={t('ui.workbench.duplicate')}
                   disabled={action.isPending || update.isPending || filesDirty}
-                  onClick={() => setEdit({ mode: 'duplicate', containerId })}
+                  onClick={() => openEditor({ mode: 'duplicate', containerId })}
                 />
               </ButtonGroup>
               <ToolbarButton
@@ -254,9 +253,6 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           </TabsContent>
         </PageContent>
       </Tabs>
-      <DialogPresence>
-        {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}
-      </DialogPresence>
       <ConfirmDialog
         open={remove}
         onOpenChange={setRemove}

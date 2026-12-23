@@ -17,9 +17,12 @@ use std::{collections::BTreeMap, sync::Arc};
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
-pub(crate) fn pull_options(image: &str) -> CreateImageOptionsBuilder {
+pub(crate) fn pull_options(image: &str, platform: &str) -> CreateImageOptionsBuilder {
     let image = image.trim();
-    let options = CreateImageOptionsBuilder::default();
+    let mut options = CreateImageOptionsBuilder::default();
+    if !platform.is_empty() {
+        options = options.platform(platform);
+    }
     if image.contains('@') {
         return options.from_image(image);
     }
@@ -34,6 +37,7 @@ async fn run_pull_task(
     mut stop_rx: watch::Receiver<bool>,
     ctx: Arc<AppState>,
     output: Channel<PullFrame>,
+    platform: Option<String>,
 ) {
     let done_stream_id = pull_id.clone();
 
@@ -57,7 +61,7 @@ async fn run_pull_task(
             tracker.emit(&output);
             e
         })?;
-        let options = pull_options(&image);
+        let options = pull_options(&image, platform.as_deref().unwrap_or_default());
         let credentials = resolve_credentials_for_image(&ctx, &image).await?;
         let mut stream = docker.create_image(Some(options.build()), None, credentials);
 
@@ -298,8 +302,9 @@ pub async fn start_image_pull(
     env_id: String,
     image: String,
     output: Channel<PullFrame>,
+    platform: Option<String>,
 ) -> AppResult<String> {
-    let result = start_image_pull_inner(ctx, env_id.clone(), image.clone(), output).await;
+    let result = start_image_pull_inner(ctx, env_id.clone(), image.clone(), output, platform).await;
 
     if result.is_err() {
         crate::features::activity::audit(ctx, Some(&env_id), "image", Some(&image), "pull", &result).await;
@@ -312,6 +317,7 @@ async fn start_image_pull_inner(
     env_id: String,
     image: String,
     output: Channel<PullFrame>,
+    platform: Option<String>,
 ) -> AppResult<String> {
     let _session = ctx.runtime.sessions.acquire(&env_id).await;
     ctx.environment_context(&env_id).await?;
@@ -326,7 +332,7 @@ async fn start_image_pull_inner(
         stop_tx,
         crate::features::activity::with_actor(
             crate::features::activity::actor(),
-            run_pull_task(env_id, pull_id, image, stop_rx, ctx.clone(), output),
+            run_pull_task(env_id, pull_id, image, stop_rx, ctx.clone(), output, platform),
         ),
         "image.pull_streams_lock_failed",
     )

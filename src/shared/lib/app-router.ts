@@ -26,7 +26,15 @@ const sections = [
   'templates',
 ] as const
 export type EnvironmentSection = (typeof sections)[number]
-export type EnvironmentRoute = { envId: string; section: EnvironmentSection; detailId?: string }
+export type ContainerEditor =
+  | { mode: 'create'; containerId?: never }
+  | { mode: 'duplicate' | 'recreate'; containerId: string }
+export type EnvironmentRoute = {
+  envId: string
+  section: EnvironmentSection
+  detailId?: string
+  editor?: ContainerEditor
+}
 
 export function environmentPath(envId: string, section?: EnvironmentSection): string
 export function environmentPath(
@@ -38,13 +46,30 @@ export function environmentPath(envId: string, section: EnvironmentSection = 'da
   return `/env/${encodeURIComponent(envId)}/${section}${detailId ? '/' + encodeURIComponent(detailId) : ''}`
 }
 
+export function containerEditorPath(envId: string, editor: ContainerEditor) {
+  return editor.mode === 'create'
+    ? environmentPath(envId, 'containers') + '/new'
+    : environmentPath(envId, 'containers', editor.containerId) + '/' + editor.mode
+}
+
 export function parseEnvironmentPath(path: string): EnvironmentRoute | null {
-  const match = /^\/env\/([^/]+)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(path.split(/[?#]/)[0])
+  const match = /^\/env\/([^/]+)\/([^/]+)(?:\/([^/]+)(?:\/(recreate|duplicate))?)?\/?$/.exec(path.split(/[?#]/)[0])
   if (!match) return null
   const section = sections.find((s) => s === match[2])
   if (!section || (match[3] && !['stacks', 'containers', 'networks', 'volumes'].includes(section))) return null
   try {
     const route = { envId: decodeURIComponent(match[1]), section }
+    if (match[4]) {
+      if (section !== 'containers') return null
+      return {
+        ...route,
+        editor: {
+          mode: match[4] === 'duplicate' ? 'duplicate' : 'recreate',
+          containerId: decodeURIComponent(match[3]),
+        },
+      }
+    }
+    if (section === 'containers' && match[3] === 'new') return { ...route, editor: { mode: 'create' } }
     return match[3] ? { ...route, detailId: decodeURIComponent(match[3]) } : route
   } catch {
     return null

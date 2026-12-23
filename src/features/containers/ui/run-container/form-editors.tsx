@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, type LucideIcon } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { FieldTitle, FieldDescription, FieldLabel } from '@/shared/ui/field'
@@ -36,13 +36,32 @@ export function FormSection({ title, invalid, action, hint, children }: FormSect
   return (
     <div className={SECTION_SHELL}>
       {title ? (
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <SectionTitle invalid={invalid}>{title}</SectionTitle>
           {action}
         </div>
       ) : null}
       {hint ? <SectionHint className="nth-last-2:mt-0">{hint}</SectionHint> : null}
       {children}
+    </div>
+  )
+}
+
+interface SettingRowProps {
+  icon: LucideIcon
+  label: string
+  htmlFor?: string
+  children: ReactNode
+}
+export function SettingRow({ icon: Icon, label, htmlFor, children }: SettingRowProps) {
+  const Label = htmlFor ? 'label' : 'div'
+  return (
+    <div className="grid gap-2 @3xl:grid-cols-[8.5rem_minmax(0,1fr)] @3xl:gap-4">
+      <Label htmlFor={htmlFor} className="flex items-center gap-2.5 self-start text-sm font-medium @3xl:min-h-8">
+        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        {label}
+      </Label>
+      <div className="min-w-0 space-y-2.5">{children}</div>
     </div>
   )
 }
@@ -82,7 +101,7 @@ export function CheckRow({ checked, onCheckedChange, children }: CheckRowProps) 
 
 interface KeyValueEditorProps {
   title: string
-  hint: ReactNode
+  hint?: ReactNode
   fields: Array<{ id: string }>
   invalid?: boolean
   onAdd: () => void
@@ -107,20 +126,18 @@ export function KeyValueEditor({
       title={title}
       invalid={invalid}
       action={
-        <Button type="button" variant="outline" size="sm" className="gap-1 px-2" onClick={onAdd}>
+        <Button type="button" variant="ghost" size="sm" className="gap-1 px-2 text-primary" onClick={onAdd}>
           <Plus className="size-3" />
           {t('ui.run.addEntry')}
         </Button>
       }
       hint={hint}
     >
-      {fields.length === 0 ? (
-        <SectionHint>{t('ui.run.noEntries')}</SectionHint>
-      ) : (
+      {fields.length > 0 && (
         <div className="space-y-2">
           {fields.map((row, i) => (
-            <div key={row.id} className="flex flex-row items-center gap-2 rounded-lg border border-border p-1">
-              <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+            <div key={row.id} className="flex flex-row items-center gap-2">
+              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
                 {renderKeyInput(i)}
                 {renderValueInput(i)}
               </div>
@@ -145,7 +162,7 @@ export function KeyValueEditor({
 
 interface ArgListEditorProps {
   title: string
-  hint: ReactNode
+  hint?: ReactNode
   mode: 'raw' | 'args'
   onModeChange: (mode: 'raw' | 'args') => void
   rawValue: string
@@ -172,19 +189,29 @@ export function ArgListEditor({
 }: ArgListEditorProps) {
   const { t } = useTranslation()
   return (
-    <FormSection title={title} hint={hint}>
-      <RadioGroup value={mode} onValueChange={(value) => onModeChange(value as 'raw' | 'args')} className="flex gap-4">
-        <label className={RADIO_ROW}>
-          <RadioGroupItem value="raw" />
-          <span>{t('ui.run.rawCommand')}</span>
-        </label>
-        <label className={RADIO_ROW}>
-          <RadioGroupItem value="args" />
-          <span>{t('ui.run.argList')}</span>
-        </label>
-      </RadioGroup>
+    <FormSection
+      title={title}
+      hint={hint}
+      action={
+        <RadioGroup
+          value={mode}
+          onValueChange={(value) => onModeChange(value as 'raw' | 'args')}
+          className="flex w-fit flex-wrap gap-x-4 gap-y-1"
+        >
+          <label className={RADIO_ROW}>
+            <RadioGroupItem value="raw" />
+            <span>{t('ui.run.rawCommand')}</span>
+          </label>
+          <label className={RADIO_ROW}>
+            <RadioGroupItem value="args" />
+            <span>{t('ui.run.argList')}</span>
+          </label>
+        </RadioGroup>
+      }
+    >
       {mode === 'raw' ? (
         <Textarea
+          aria-label={title}
           value={rawValue}
           onChange={(e) => onRawChange(e.target.value)}
           placeholder={rawPlaceholder}
@@ -192,9 +219,8 @@ export function ArgListEditor({
         />
       ) : (
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <FieldLabel>{t('ui.run.argList')}</FieldLabel>
-            <Button type="button" variant="outline" size="sm" className="gap-1 px-2" onClick={onAddArg}>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" className="gap-1 px-2 text-primary" onClick={onAddArg}>
               <Plus className="size-3" />
               {t('ui.run.addArg')}
             </Button>
@@ -204,7 +230,7 @@ export function ArgListEditor({
           ) : (
             <div className="space-y-2">
               {fields.map((row, i) => (
-                <div key={row.id} className="flex items-center gap-2 rounded-lg border border-border p-1">
+                <div key={row.id} className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">{renderArgInput(i)}</div>
                   <Button
                     type="button"

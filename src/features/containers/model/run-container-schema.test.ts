@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  runContainerFormDefaultValues,
-  runContainerFormSchema,
-  runFormValuesToBuildArgs,
-} from '@/features/containers/model/run-container-schema'
+import { runContainerFormDefaultValues, runContainerFormSchema } from '@/features/containers/model/run-container-schema'
 import { buildRunParamsFromForm } from '@/features/containers/lib/docker-run-cli'
 
 describe('runContainerFormSchema', () => {
@@ -40,20 +36,18 @@ describe('runContainerFormSchema', () => {
   })
 })
 
-describe('runFormValuesToBuildArgs', () => {
+describe('buildRunParamsFromForm', () => {
   it('converts structured fields into docker run params', () => {
-    const params = buildRunParamsFromForm(
-      runFormValuesToBuildArgs({
-        ...runContainerFormDefaultValues,
-        image: 'nginx:latest',
-        envEntries: [{ key: 'TZ', value: 'Asia/Shanghai' }],
-        labelEntries: [{ key: 'app', value: 'clover' }],
-        commandMode: 'args',
-        commandArgs: [{ value: 'nginx' }, { value: '-g' }, { value: 'daemon off;' }],
-        entrypointMode: 'raw',
-        entrypointText: '/docker-entrypoint.sh nginx',
-      })
-    )
+    const params = buildRunParamsFromForm({
+      ...runContainerFormDefaultValues,
+      image: 'nginx:latest',
+      envEntries: [{ key: 'TZ', value: 'Asia/Shanghai' }],
+      labelEntries: [{ key: 'app', value: 'clover' }],
+      commandMode: 'args',
+      commandArgs: [{ value: 'nginx' }, { value: '-g' }, { value: 'daemon off;' }],
+      entrypointMode: 'raw',
+      entrypointText: '/docker-entrypoint.sh nginx',
+    })
 
     expect(params.env).toEqual(['TZ=Asia/Shanghai'])
     expect(params.labels).toEqual(['app=clover'])

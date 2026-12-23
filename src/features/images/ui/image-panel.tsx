@@ -1,3 +1,4 @@
+import { useOpenContainerEditor } from '@/features/containers/ui/run-container/use-open-container-editor'
 import { ColumnSettings } from '@/shared/components/data-table'
 import { useImageTable } from '@/features/images/ui/use-image-table'
 import { ImageTable } from '@/features/images/ui/image-table'
@@ -11,7 +12,6 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
 import { imageRefLabel, listSelectableImageRefs } from '@/shared/lib/docker-image-ref'
 import { ImageTagDialog } from '@/features/images/ui/image-tag-dialog'
-import RunContainerDialog from '@/features/containers/ui/run-container/run-container-dialog'
 import { useImageUpdates, hasUpdate } from '@/features/images/api/use-image-updates'
 import { pullImage } from '@/features/images/lib/pull-image-stream'
 import { useMemo, useState } from 'react'
@@ -65,7 +65,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const qc = useQueryClient()
   const updates = useImageUpdates(envId)
   const [tagTarget, setTagTarget] = useState<Image | null>(null)
-  const [runTarget, setRunTarget] = useState<string | null>(null)
+  const openEditor = useOpenContainerEditor(envId)
   const [pushTarget, setPushTarget] = useState<string | null>(null)
   const refs = useMemo(() => listSelectableImageRefs(images), [images])
   const check = useInvalidatingMutation({
@@ -226,7 +226,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
               image={img}
               onScan={() => runScan(imageRefLabel(img))}
               onReport={() => choose(imageRefLabel(img))}
-              onRun={() => setRunTarget(imageRefLabel(img))}
+              onRun={() => openEditor({ mode: 'create' }, imageRefLabel(img))}
               onTag={() => setTagTarget(img)}
               onPush={() => setPushTarget(imageRefLabel(img))}
               onPull={hasUpdate(updates, imageRefLabel(img)) ? () => pull(imageRefLabel(img)) : undefined}
@@ -268,11 +268,6 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
       {dialogs}
       <DialogPresence>
         {tagTarget && <ImageTagDialog envId={envId} image={tagTarget} close={() => setTagTarget(null)} />}
-      </DialogPresence>
-      <DialogPresence>
-        {runTarget && (
-          <RunContainerDialog envId={envId} initialImage={runTarget} open onOpenChange={() => setRunTarget(null)} />
-        )}
       </DialogPresence>
       <ConfirmDialog
         open={!!pushTarget}

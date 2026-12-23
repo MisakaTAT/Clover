@@ -5,7 +5,7 @@ import { useIsLightMode, useTheme } from '@/app/theme'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { environmentTypeKey } from '@/features/environments/model/environment-schema'
 import { usePageParams } from '@/shared/hooks/use-page-params'
-import { APP_PATHS, environmentPath } from '@/shared/lib/app-router'
+import { APP_PATHS, containerEditorPath, environmentPath } from '@/shared/lib/app-router'
 import { ENVIRONMENT_NAV, PLATFORM_NAV } from '@/shared/lib/navigation'
 import { SETTINGS_SECTIONS, settingsPath } from '@/shared/lib/settings-sections'
 import { canOpenSection, switchEnvironmentPath } from '@/shared/lib/workspace-nav'
@@ -99,6 +99,10 @@ export function useCommands(): Command[] {
       context,
       icon: id === 'images' ? Download : Plus,
       execute: () => {
+        if (id === 'containers' && active) {
+          navigate(containerEditorPath(active.id, { mode: 'create' }))
+          return
+        }
         const [pathname, search] = path.split('?')
         const target = new URLSearchParams(search)
         const samePage = pathname === location && target.get('tab') === params.get('tab')

@@ -2,16 +2,14 @@ import { LoadingState } from '@/shared/components/loading-state'
 import type { Network } from '@/types/app-bindings'
 import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, ArrowLeftRight, HardDrive, Network as NetworkIcon, Plus, Trash2 } from 'lucide-react'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
 import { Button } from '@/shared/ui/button'
-import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
-import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 
-import { RADIO_ROW } from '@/features/containers/ui/run-container/form-styles'
-import { SectionHint, CheckRow, FormSection, StackField } from '@/features/containers/ui/run-container/form-editors'
+import { isCustomNetwork } from '@/features/containers/model/run-container-schema'
+import { CheckRow, SettingRow, StackField } from '@/features/containers/ui/run-container/form-editors'
 
 const BUILT_IN_NETWORKS = new Set(['bridge', 'host', 'none', 'default'])
 
@@ -27,15 +25,18 @@ export function NetworkAndMountFields({
   form,
   networks,
   networksLoading,
+  networksError,
 }: {
   form: UseFormReturn<RunContainerFormValues>
   networks: Network[]
   networksLoading: boolean
+  networksError?: boolean
 }) {
   const { t } = useTranslation()
   const { control } = form
   const network = useWatch({ control, name: 'network' })
-  const isCustomNetwork = Boolean(network.trim()) && !BUILT_IN_NETWORKS.has(network.trim().toLowerCase())
+  const custom = isCustomNetwork(network)
+  const [ip4, ip6] = useWatch({ control, name: ['ipv4Address', 'ipv6Address'] })
   const { fields: portFields, append: appendPort, remove: removePort } = useFieldArray({ control, name: 'ports' })
   const {
     fields: volumeFields,
@@ -44,57 +45,113 @@ export function NetworkAndMountFields({
   } = useFieldArray({ control, name: 'volumes' })
 
   return (
-    <>
-      {/* 端口 */}
-      <FormSection
-        title={t('ui.run.ports')}
-        action={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1 px-2"
-            onClick={() => appendPort(emptyPort())}
-          >
-            <Plus className="size-3" />
-            {t('ui.run.addPortMapping')}
-          </Button>
-        }
-        hint={t('ui.run.portsHint')}
-      >
-        <Controller
-          control={control}
-          name="publishAllPorts"
-          render={({ field }) => (
-            <RadioGroup
-              value={field.value ? 'all' : 'mapped'}
-              onValueChange={(v) => field.onChange(v === 'all')}
-              className="flex flex-col gap-2"
-              aria-label={t('ui.run.portModeLabel')}
-            >
-              <label className={RADIO_ROW}>
-                <RadioGroupItem value="mapped" id="run-port-mode-mapped" />
-                <span>{t('ui.run.portModeManual')}</span>
-              </label>
-              <label className={RADIO_ROW}>
-                <RadioGroupItem value="all" id="run-port-mode-all" />
-                <span>{t('ui.run.portModePublishAll')}</span>
-              </label>
-            </RadioGroup>
-          )}
-        />
-        {portFields.length === 0 ? (
-          <SectionHint>{t('ui.run.portsEmptyHint')}</SectionHint>
-        ) : (
+    <div className="space-y-4 border-t py-5">
+      <SettingRow label={t('ui.run.network')} icon={NetworkIcon} htmlFor="run-network">
+        <div className="grid items-center gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
+          <Controller
+            control={control}
+            name="network"
+            render={({ field, fieldState }) => (
+              <Select value={field.value.trim() || 'bridge'} onValueChange={field.onChange} disabled={networksLoading}>
+                <SelectTrigger
+                  id="run-network"
+                  className="w-full"
+                  aria-invalid={fieldState.invalid}
+                  aria-busy={networksLoading}
+                >
+                  {networksLoading ? (
+                    <LoadingState compact label={t('ui.run.networkLoading')} />
+                  ) : (
+                    <SelectValue className="min-w-0" placeholder={t('ui.run.selectNetwork')}>
+                      <span className="truncate">{field.value}</span>
+                    </SelectValue>
+                  )}
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem value="default">default</SelectItem>
+                  <SelectItem value="bridge">bridge</SelectItem>
+                  <SelectItem value="host">host</SelectItem>
+                  <SelectItem value="none">none</SelectItem>
+                  {networks
+                    .filter((n) => !BUILT_IN_NETWORKS.has(n.name.toLowerCase()))
+                    .map((n) => (
+                      <SelectItem key={n.id} value={n.name}>
+                        {n.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          <Controller
+            control={control}
+            name="publishAllPorts"
+            render={({ field }) => (
+              <CheckRow checked={field.value} onCheckedChange={field.onChange}>
+                {t('ui.run.portModePublishAll')}
+              </CheckRow>
+            )}
+          />
+        </div>
+        {networksError && <p className="text-xs text-destructive">{t('ui.run.loadNetworksFailed')}</p>}
+        {(custom || ip4 || ip6) && (
+          <div className="grid grid-cols-2 gap-4">
+            <Controller
+              control={control}
+              name="ipv4Address"
+              render={({ field, fieldState }) => (
+                <StackField label="IPv4" htmlFor="run-ctr-ipv4" invalid={fieldState.invalid}>
+                  <Input
+                    id="run-ctr-ipv4"
+                    {...field}
+                    placeholder={t('ui.run.autoAssign')}
+                    aria-invalid={fieldState.invalid}
+                  />
+                </StackField>
+              )}
+            />
+            <Controller
+              control={control}
+              name="ipv6Address"
+              render={({ field, fieldState }) => (
+                <StackField label="IPv6" htmlFor="run-ctr-ipv6" invalid={fieldState.invalid}>
+                  <Input
+                    id="run-ctr-ipv6"
+                    {...field}
+                    placeholder={t('ui.run.autoAssign')}
+                    aria-invalid={fieldState.invalid}
+                  />
+                </StackField>
+              )}
+            />
+          </div>
+        )}
+        {custom && <p className="text-xs text-muted-foreground">{t('ui.run.networkCustomHint')}</p>}
+      </SettingRow>
+      <SettingRow label={t('ui.run.ports')} icon={ArrowLeftRight}>
+        {portFields.length > 0 && (
           <div className="space-y-2">
+            <div className="mr-9 hidden grid-cols-[1.2fr_1fr_1rem_1fr_5.25rem] gap-2 text-xs text-muted-foreground @xl:grid">
+              <span>{t('ui.workbench.hostIp')}</span>
+              <span>{t('ui.run.hostPortLabel')}</span>
+              <span />
+              <span>{t('ui.run.containerPortLabel')}</span>
+              <span>{t('ui.run.protocol')}</span>
+            </div>
             {portFields.map((row, i) => (
-              <div key={row.id} className="flex flex-row items-center gap-2 rounded-lg border border-border p-1">
-                <div className="grid min-w-0 flex-1 grid-cols-4 gap-2">
+              <div key={row.id} className="flex flex-row items-center gap-2">
+                <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 @xl:grid-cols-[1.2fr_1fr_1rem_1fr_5.25rem]">
                   <Controller
                     control={control}
                     name={`ports.${i}.hostIp`}
-                    render={({ field }) => (
-                      <Input {...field} value={field.value ?? ''} placeholder={t('ui.workbench.hostIp')} />
+                    render={({ field, fieldState }) => (
+                      <Input
+                        {...field}
+                        aria-invalid={fieldState.invalid}
+                        value={field.value ?? ''}
+                        aria-label={t('ui.workbench.hostIp')}
+                        placeholder="0.0.0.0"
+                      />
                     )}
                   />
                   <Controller
@@ -106,6 +163,7 @@ export function NetworkAndMountFields({
                         type="number"
                         min={0}
                         max={65535}
+                        aria-label={t('ui.run.hostPortLabel')}
                         placeholder={t('ui.run.hostPortPlaceholder')}
                         value={field.value == null || field.value === 0 ? '' : field.value}
                         onChange={(e) => {
@@ -114,13 +172,14 @@ export function NetworkAndMountFields({
                             field.onChange(null)
                             return
                           }
-                          const n = parseInt(t, 10)
+                          const n = Number(t)
                           field.onChange(Number.isFinite(n) ? n : null)
                         }}
                         aria-invalid={fieldState.invalid}
                       />
                     )}
                   />
+                  <ArrowRight aria-hidden className="hidden size-4 self-center text-muted-foreground @xl:block" />
                   <Controller
                     control={control}
                     name={`ports.${i}.containerPort`}
@@ -130,10 +189,11 @@ export function NetworkAndMountFields({
                         type="number"
                         min={1}
                         max={65535}
+                        aria-label={t('ui.run.containerPortLabel')}
                         placeholder={t('ui.run.containerPortPlaceholder')}
                         value={field.value || ''}
                         onChange={(e) => {
-                          const v = parseInt(e.target.value, 10)
+                          const v = Number(e.target.value)
                           field.onChange(Number.isFinite(v) ? v : 0)
                         }}
                         aria-invalid={fieldState.invalid}
@@ -165,7 +225,8 @@ export function NetworkAndMountFields({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  className="shrink-0 text-muted-foreground hover:text-red-500"
+                  className="shrink-0 text-muted-foreground hover:text-destructive"
+                  aria-label={t('ui.run.removeEntry', { section: t('ui.run.ports'), index: String(i + 1) })}
                   onClick={() => removePort(i)}
                 >
                   <Trash2 />
@@ -174,115 +235,62 @@ export function NetworkAndMountFields({
             ))}
           </div>
         )}
-      </FormSection>
-
-      {/* 网络 */}
-      <FormSection
-        title={t('ui.run.network')}
-        hint={isCustomNetwork ? t('ui.run.networkCustomHint') : t('ui.run.networkDefaultHint')}
-      >
-        <Controller
-          control={control}
-          name="network"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid} className="gap-2">
-              <Select value={field.value.trim() || 'bridge'} onValueChange={field.onChange} disabled={networksLoading}>
-                <SelectTrigger aria-invalid={fieldState.invalid} aria-busy={networksLoading}>
-                  {networksLoading ? (
-                    <LoadingState compact label={t('ui.run.networkLoading')} />
-                  ) : (
-                    <SelectValue placeholder={t('ui.run.selectNetwork')} />
-                  )}
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectItem value="default">default</SelectItem>
-                  <SelectItem value="bridge">bridge</SelectItem>
-                  <SelectItem value="host">host</SelectItem>
-                  <SelectItem value="none">none</SelectItem>
-                  {networks
-                    .filter((n) => !BUILT_IN_NETWORKS.has(n.name.toLowerCase()))
-                    .map((n) => (
-                      <SelectItem key={n.id} value={n.name}>
-                        {n.name}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        />
-        <div className="grid grid-cols-2 gap-3">
-          <Controller
-            control={control}
-            name="ipv4Address"
-            render={({ field, fieldState }) => (
-              <StackField label="IPv4" htmlFor="run-ctr-ipv4" invalid={fieldState.invalid}>
-                <Input
-                  id="run-ctr-ipv4"
-                  {...field}
-                  placeholder={t('ui.run.autoAssign')}
-                  aria-invalid={fieldState.invalid}
-                />
-              </StackField>
-            )}
-          />
-          <Controller
-            control={control}
-            name="ipv6Address"
-            render={({ field, fieldState }) => (
-              <StackField label="IPv6" htmlFor="run-ctr-ipv6" invalid={fieldState.invalid}>
-                <Input
-                  id="run-ctr-ipv6"
-                  {...field}
-                  placeholder={t('ui.run.autoAssign')}
-                  aria-invalid={fieldState.invalid}
-                />
-              </StackField>
-            )}
-          />
-        </div>
-      </FormSection>
-
-      {/* 数据卷 */}
-      <FormSection
-        title={t('ui.run.volumes')}
-        action={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1 px-2"
-            onClick={() => appendVolume(emptyVolume())}
-          >
-            <Plus className="size-3" />
-            {t('ui.run.addMount')}
-          </Button>
-        }
-        hint={t('ui.run.volumesHint')}
-      >
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5 border-dashed bg-transparent px-3 text-muted-foreground hover:text-foreground"
+          onClick={() => appendPort(emptyPort())}
+        >
+          <Plus className="size-3" />
+          {t('ui.run.addPortMapping')}
+        </Button>
+      </SettingRow>
+      <SettingRow label={t('ui.run.volumes')} icon={HardDrive}>
+        {volumeFields.length > 0 && (
+          <div className="hidden grid-cols-[1fr_1rem_1fr_0.5fr] gap-2 pr-28 text-xs text-muted-foreground @xl:grid">
+            <span>{t('ui.run.hostPathPlaceholder')}</span>
+            <span />
+            <span>{t('ui.run.volumeTarget')}</span>
+            <span>{t('ui.run.volumeMode')}</span>
+          </div>
+        )}
         {volumeFields.map((row, i) => (
-          <div key={row.id} className="flex flex-row items-center gap-2 rounded-lg border border-border p-1">
-            <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+          <div key={row.id} className="flex flex-row items-center gap-2">
+            <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 @xl:grid-cols-[1fr_1rem_1fr_0.5fr]">
               <Controller
                 control={control}
                 name={`volumes.${i}.hostPath`}
                 render={({ field, fieldState }) => (
-                  <Input placeholder={t('ui.run.hostPathPlaceholder')} {...field} aria-invalid={fieldState.invalid} />
+                  <Input
+                    aria-label={t('ui.run.hostPathPlaceholder')}
+                    placeholder={t('ui.run.hostPathPlaceholder')}
+                    {...field}
+                    aria-invalid={fieldState.invalid}
+                  />
                 )}
               />
+              <ArrowRight aria-hidden className="hidden size-4 self-center text-muted-foreground @xl:block" />
               <Controller
                 control={control}
                 name={`volumes.${i}.containerPath`}
                 render={({ field, fieldState }) => (
                   <Input
+                    aria-label={t('ui.run.volumeTarget')}
                     placeholder={t('ui.run.containerPathPlaceholder')}
                     {...field}
                     aria-invalid={fieldState.invalid}
                   />
                 )}
               />
+              <Input
+                {...form.register(`volumes.${i}.options`)}
+                placeholder={t('ui.run.mountOptions')}
+                aria-label={t('ui.run.mountOptions')}
+                aria-invalid={!!form.formState.errors.volumes?.[i]?.options}
+              />
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center justify-end gap-2 @xl:w-[6.5rem]">
               <Controller
                 control={control}
                 name={`volumes.${i}.readOnly`}
@@ -296,7 +304,8 @@ export function NetworkAndMountFields({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="text-muted-foreground hover:text-red-500"
+                className="text-muted-foreground hover:text-destructive"
+                aria-label={t('ui.run.removeEntry', { section: t('ui.run.volumes'), index: String(i + 1) })}
                 onClick={() => removeVolume(i)}
               >
                 <Trash2 />
@@ -304,7 +313,17 @@ export function NetworkAndMountFields({
             </div>
           </div>
         ))}
-      </FormSection>
-    </>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5 border-dashed bg-transparent px-3 text-muted-foreground hover:text-foreground"
+          onClick={() => appendVolume(emptyVolume())}
+        >
+          <Plus className="size-3" />
+          {t('ui.run.addMount')}
+        </Button>
+      </SettingRow>
+    </div>
   )
 }

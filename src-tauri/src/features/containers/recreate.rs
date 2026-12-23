@@ -58,7 +58,7 @@ async fn recreate_container_inner(
     if pull_image {
         let client = env.docker.docker_streaming().await?;
         let mut stream = client.create_image(
-            Some(super::super::images::pull_options(&spec.image).build()),
+            Some(super::super::images::pull_options(&spec.image, &spec.platform).build()),
             None,
             crate::features::registries::resolve_credentials_for_image(ctx, &spec.image).await?,
         );

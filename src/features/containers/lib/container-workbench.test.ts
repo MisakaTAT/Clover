@@ -6,7 +6,7 @@ import {
   splitEntry,
 } from '@/features/containers/lib/container-workbench'
 import { buildRunParamsFromForm } from '@/features/containers/lib/docker-run-cli'
-import { runContainerFormSchema, runFormValuesToBuildArgs } from '@/features/containers/model/run-container-schema'
+import { runContainerFormSchema } from '@/features/containers/model/run-container-schema'
 import type { RunContainer } from '@/types/app-bindings'
 
 describe('container workbench', () => {
@@ -37,7 +37,7 @@ describe('container workbench', () => {
       open_stdin: true,
     }
     const form = runContainerFormSchema.parse(runFormFromSpec(spec, false))
-    expect(buildRunParamsFromForm(runFormValuesToBuildArgs(form))).toMatchObject(spec)
+    expect(buildRunParamsFromForm(form)).toMatchObject(spec)
     expect(runFormFromSpec(spec, true).name).toBe('web-copy')
     expect(spec.name).toBe('web')
   })

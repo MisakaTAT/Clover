@@ -21,6 +21,26 @@ pub use crate::docker::stats::{ContainerInlineStats, ContainerStatsPoint};
 #[derive(Debug, Serialize, Deserialize, Type)]
 pub struct RunContainer {
     pub image: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub health_cmd: String,
+    #[serde(default)]
+    pub health_interval: String,
+    #[serde(default)]
+    pub health_timeout: String,
+    #[serde(default)]
+    pub health_retries: Option<u32>,
+    #[serde(default)]
+    pub health_start_period: String,
+    #[serde(default)]
+    pub health_start_interval: String,
+    #[serde(default)]
+    pub no_healthcheck: bool,
+    #[serde(default)]
+    pub log_driver: String,
+    #[serde(default)]
+    pub log_options: std::collections::BTreeMap<String, String>,
     pub name: Option<String>,
     #[serde(default)]
     pub env: Vec<String>,
@@ -49,6 +69,98 @@ pub struct RunContainer {
     pub working_dir: String,
     #[serde(default)]
     pub hostname: String,
+    #[serde(default)]
+    pub domainname: String,
+    #[serde(default)]
+    pub mac_address: String,
+    #[serde(default)]
+    pub stop_signal: String,
+    #[serde(default)]
+    pub stop_timeout: Option<i32>,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub init: bool,
+    #[serde(default)]
+    pub pids_limit: Option<i32>,
+    #[serde(default)]
+    pub oom_kill_disable: bool,
+    #[serde(default)]
+    pub memory_reservation_mb: u32,
+    #[serde(default)]
+    pub memory_swap_mb: Option<i32>,
+    #[serde(default)]
+    pub memory_swappiness: Option<u32>,
+    #[serde(default)]
+    pub cpu_period_us: Option<u32>,
+    #[serde(default)]
+    pub cpu_quota_us: Option<i32>,
+    #[serde(default)]
+    pub cpu_realtime_period_us: Option<u32>,
+    #[serde(default)]
+    pub cpu_realtime_runtime_us: Option<i32>,
+    #[serde(default)]
+    pub cpuset_cpus: String,
+    #[serde(default)]
+    pub cpuset_mems: String,
+    #[serde(default)]
+    pub blkio_weight: Option<u16>,
+    #[serde(default)]
+    pub device_cgroup_rules: Vec<String>,
+    #[serde(default)]
+    pub oom_score_adj: Option<i32>,
+    #[serde(default)]
+    pub shm_size_mb: u32,
+    #[serde(default)]
+    pub cap_add: Vec<String>,
+    #[serde(default)]
+    pub cap_drop: Vec<String>,
+    #[serde(default)]
+    pub security_opt: Vec<String>,
+    #[serde(default)]
+    pub dns: Vec<String>,
+    #[serde(default)]
+    pub dns_search: Vec<String>,
+    #[serde(default)]
+    pub dns_options: Vec<String>,
+    #[serde(default)]
+    pub extra_hosts: Vec<String>,
+    #[serde(default)]
+    pub sysctls: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub cgroup_parent: String,
+    #[serde(default)]
+    pub runtime: String,
+    #[serde(default)]
+    pub pid_mode: String,
+    #[serde(default)]
+    pub ipc_mode: String,
+    #[serde(default)]
+    pub userns_mode: String,
+    #[serde(default)]
+    pub cgroupns_mode: String,
+    #[serde(default)]
+    pub group_add: Vec<String>,
+    #[serde(default)]
+    pub links: Vec<String>,
+    #[serde(default)]
+    pub devices: Vec<RunContainerDevice>,
+    #[serde(default)]
+    pub gpus: String,
+    #[serde(default)]
+    pub attach: Vec<String>,
+    #[serde(default)]
+    pub isolation: String,
+    #[serde(default)]
+    pub storage_opt: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub volume_driver: String,
+    #[serde(default)]
+    pub volumes_from: Vec<String>,
+    #[serde(default)]
+    pub ulimits: Vec<String>,
+    #[serde(default)]
+    pub uts_mode: String,
     #[serde(default)]
     pub ipv4_address: String,
     #[serde(default)]
@@ -91,10 +203,24 @@ fn default_port_protocol() -> String {
 
 #[derive(Debug, Serialize, Deserialize, Type)]
 pub struct RunContainerVolumeSpec {
+    #[serde(default)]
+    pub options: String,
     pub host_path: String,
     pub container_path: String,
     #[serde(default)]
     pub read_only: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Type)]
+pub struct RunContainerDevice {
+    pub host_path: String,
+    pub container_path: String,
+    #[serde(default = "default_device_permissions")]
+    pub permissions: String,
+}
+
+fn default_device_permissions() -> String {
+    "rwm".to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize, Type)]

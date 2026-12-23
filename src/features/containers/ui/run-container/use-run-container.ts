@@ -1,168 +1,112 @@
 import i18n from '@/app/i18n'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { commands, type RunContainer, type Image } from '@/types/app-bindings'
+import { commands, type RunContainer } from '@/types/app-bindings'
+import { imagesOptions } from '@/features/images/api/use-images'
 import { pullImage } from '@/features/images/lib/pull-image-stream'
 import { toImagePullViewModel, type ImagePullViewModel } from '@/features/images/lib/image-pull-view'
 import { imageRefExistsOnHost } from '@/shared/lib/docker-image-ref'
 import { qk } from '@/shared/api/query-keys'
-import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
+import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
 
-type Phase = 'form' | 'progress'
-export type StepState = 'pending' | 'active' | 'done' | 'error'
+type Request = { params: RunContainer; policy: RunContainerFormValues['pullPolicy'] }
+type Attempt = { streamId?: string }
+type Progress = {
+  stage: 'check' | 'pull' | 'run'
+  request: Request
+  pull?: ImagePullViewModel
+  error?: string
+  id?: string
+}
 
-export function useRunContainerFlow(envId: string, onSuccess: (id: string) => void, recreateId?: string) {
+function cancelStream(id: string) {
+  void commands.cancelImagePull(id).catch(() => {})
+}
+
+export function useRunContainerFlow(envId: string, recreateId?: string) {
   const qc = useQueryClient()
-  const mountedRef = useRef(true)
-  const pendingParamsRef = useRef<RunContainer | null>(null)
-  const pendingForcePullRef = useRef(false)
-  const pullStreamIdRef = useRef<string | null>(null)
+  const current = useRef<Attempt | null>(null)
+  const [progress, setProgress] = useState<Progress | null>(null)
 
-  const [phase, setPhase] = useState<Phase>('form')
-  const [imageStep, setImageStep] = useState<StepState>('pending')
-  const [runStep, setRunStep] = useState<StepState>('pending')
-  const [imageStepTitle, setImageStepTitle] = useState('')
-  const [imageStepDetail, setImageStepDetail] = useState('')
-  const [pullProgress, setPullProgress] = useState<ImagePullViewModel | null>(null)
-  const [showPullProgress, setShowPullProgress] = useState(false)
-  const [progressError, setProgressError] = useState<string | null>(null)
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  const reset = useCallback(() => {
-    setPhase('form')
-    setImageStep('pending')
-    setRunStep('pending')
-    setImageStepTitle('')
-    setImageStepDetail('')
-    setPullProgress(null)
-    setShowPullProgress(false)
-    setProgressError(null)
-    pendingParamsRef.current = null
-    pendingForcePullRef.current = false
-    pullStreamIdRef.current = null
-  }, [])
-
-  const cancelPull = useCallback(async () => {
-    if (!pullStreamIdRef.current) return
-    try {
-      await commands.cancelImagePull(pullStreamIdRef.current)
-    } catch {
-      /* ignore */
-    }
-    pullStreamIdRef.current = null
-  }, [])
-
-  const handleBackFromProgress = useCallback(async () => {
-    await cancelPull()
-    setPhase('form')
-    setImageStep('pending')
-    setRunStep('pending')
-    setProgressError(null)
-    setPullProgress(null)
-    setShowPullProgress(false)
-  }, [cancelPull])
-
-  const executeRun = useCallback(
-    async (params: RunContainer, forcePull: boolean, localImages: Image[]) => {
-      const img = params.image.trim()
-      const needsPull = !recreateId && (forcePull || !imageRefExistsOnHost(img, localImages))
-
-      pullStreamIdRef.current = null
-      setProgressError(null)
-      setPullProgress(null)
-      setShowPullProgress(needsPull)
-      setRunStep('pending')
-
-      try {
-        if (recreateId) {
-          setImageStepTitle(i18n.t('ui.run.image'))
-          setImageStepDetail(img)
-          setImageStep('done')
-        } else if (needsPull) {
-          setImageStepTitle(i18n.t('ui.run.pullImage'))
-          setImageStepDetail(img)
-          setImageStep('active')
-          await pullImage(
-            envId,
-            img,
-            {
-              onProgress: (progress) => {
-                const view = toImagePullViewModel(progress)
-                setPullProgress(view)
-                setImageStepDetail(progress.detail ?? view.status)
-              },
-            },
-            {
-              onStreamId: (id) => {
-                pullStreamIdRef.current = id
-              },
-            }
-          )
-          if (!mountedRef.current) return
-          setImageStep('done')
-          setImageStepDetail(i18n.t('ui.run.imageReady'))
-        } else {
-          setImageStepTitle(i18n.t('ui.run.checkLocalImage'))
-          setImageStepDetail(i18n.t('ui.run.imageCached'))
-          setImageStep('done')
-        }
-
-        if (!mountedRef.current) return
-        setRunStep('active')
-        const containerId = recreateId
-          ? await commands.recreateContainer(envId, recreateId, params, forcePull)
-          : await commands.runContainer(envId, params)
-        if (!mountedRef.current) return
-        setRunStep('done')
-
-        const short = containerId.replace(/^sha256:/, '').slice(0, 12)
-        toast.success(i18n.t('ui.run.created', { name: short }))
-        qc.invalidateQueries({ queryKey: qk.containers(envId) })
-        qc.invalidateQueries({ queryKey: qk.images(envId) })
-        onSuccess(containerId)
-      } catch (e) {
-        if (!mountedRef.current) return
-        const msg = getErrorMessage(e)
-        setProgressError(msg)
-        toastAppError(e)
-        setRunStep((prev) => (prev === 'active' ? 'error' : prev))
-        setImageStep((prev) => (prev === 'active' ? 'error' : prev))
-      }
-    },
-    [envId, qc, onSuccess, recreateId]
-  )
-
-  const submit = useCallback(
-    (params: RunContainer, forcePull: boolean, localImages: Image[]) => {
-      pendingParamsRef.current = params
-      pendingForcePullRef.current = forcePull
-      setPhase('progress')
-      void executeRun(params, forcePull, localImages)
-    },
-    [executeRun]
-  )
-
-  const isStepActive = imageStep === 'active' || runStep === 'active'
-
-  return {
-    phase,
-    imageStep,
-    runStep,
-    imageStepTitle,
-    imageStepDetail,
-    pullProgress,
-    showPullProgress,
-    progressError,
-    isStepActive,
-    reset,
-    submit,
-    handleBackFromProgress,
+  function cancel() {
+    const stream = current.current?.streamId
+    current.current = null
+    if (stream) cancelStream(stream)
   }
+  useEffect(() => cancel, [])
+
+  function edit() {
+    if (progress?.stage === 'run' && !progress.error) return
+    cancel()
+    setProgress(null)
+  }
+
+  async function submit(request: Request) {
+    if (current.current) return
+    const attempt: Attempt = {}
+    current.current = attempt
+    const { params, policy } = request
+    const image = params.image
+    try {
+      // Recreate owns its pull, image approval and rollback in one backend operation.
+      let pull = policy === 'always'
+      if (policy === 'missing') {
+        setProgress({ stage: 'check', request })
+        const images = await qc.ensureQueryData(imagesOptions(envId))
+        if (current.current !== attempt) return
+        pull = !imageRefExistsOnHost(image, images)
+      }
+      if (!recreateId && pull) {
+        setProgress({ stage: 'pull', request })
+        await pullImage(
+          envId,
+          image,
+          {
+            onProgress: (update) => {
+              if (current.current === attempt)
+                setProgress({ stage: 'pull', request, pull: toImagePullViewModel(update) })
+            },
+          },
+          {
+            platform: params.platform,
+            onStreamId: (id) => {
+              // The user may leave before startImagePull resolves.
+              if (current.current === attempt) attempt.streamId = id
+              else cancelStream(id)
+            },
+          }
+        )
+        if (current.current !== attempt) return
+        attempt.streamId = undefined
+        void qc.invalidateQueries({ queryKey: qk.images(envId) })
+      }
+
+      setProgress({ stage: 'run', request })
+      const id = recreateId
+        ? await commands.recreateContainer(envId, recreateId, params, pull)
+        : await commands.runContainer(envId, params)
+      for (const key of [
+        qk.containers(envId),
+        qk.stacks(envId),
+        qk.networks(envId),
+        qk.volumes(envId),
+        qk.dashboard(envId),
+        qk.topology(envId),
+      ]) {
+        void qc.invalidateQueries({ queryKey: key, exact: true })
+      }
+      if (recreateId && pull) void qc.invalidateQueries({ queryKey: qk.images(envId) })
+      if (current.current !== attempt) return
+      toast.success(i18n.t('ui.run.created', { name: params.name || id.slice(0, 12) }))
+      setProgress({ stage: 'run', request, id })
+    } catch (error) {
+      if (current.current !== attempt) return
+      current.current = null
+      const message = getErrorMessage(error)
+      setProgress((prev) => prev && { ...prev, error: message })
+    }
+  }
+  return { progress, submit, edit }
 }

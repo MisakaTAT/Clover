@@ -95,7 +95,6 @@ it('publishes event batches to history subscribers without rerendering the works
         event_id: String(id),
         event_type: 'image',
         event_type_label: '',
-        event_type_icon: '',
         action: 'pull',
         action_tone: '',
         actor_id: '',
@@ -104,6 +103,7 @@ it('publishes event batches to history subscribers without rerendering the works
         scope: '',
         time: '',
         detail: '',
+        attributes: [],
       }
       listen({ id, event: 'payload', payload: { stream_id: 's', event } })
     }

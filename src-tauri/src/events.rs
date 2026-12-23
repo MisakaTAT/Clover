@@ -30,7 +30,6 @@ pub struct DockerEvent {
     pub event_id: String,
     pub event_type: String,
     pub event_type_label: String,
-    pub event_type_icon: String,
     pub action: String,
     pub action_tone: String,
     pub actor_id: String,
@@ -39,6 +38,13 @@ pub struct DockerEvent {
     pub scope: String,
     pub time: String,
     pub detail: String,
+    pub attributes: Vec<DockerEventAttribute>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct DockerEventAttribute {
+    pub key: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]

@@ -115,7 +115,7 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
         header: t('ui.events.colType'),
         cell: ({ row }) => (
           <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-            {typeIcon(row.original.event_type_icon)}
+            {typeIcon(row.original.event_type)}
             <span className="min-w-0 truncate">{row.original.event_type_label || row.original.event_type}</span>
           </span>
         ),

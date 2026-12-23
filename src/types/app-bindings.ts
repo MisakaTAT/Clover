@@ -694,7 +694,6 @@ export type DockerEvent = {
 	event_id: string,
 	event_type: string,
 	event_type_label: string,
-	event_type_icon: string,
 	action: string,
 	action_tone: string,
 	actor_id: string,
@@ -703,6 +702,12 @@ export type DockerEvent = {
 	scope: string,
 	time: string,
 	detail: string,
+	attributes: DockerEventAttribute[],
+};
+
+export type DockerEventAttribute = {
+	key: string,
+	value: string,
 };
 
 export type DockerResource = "container" | "image" | "network" | "volume";

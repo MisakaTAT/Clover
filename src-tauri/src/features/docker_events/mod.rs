@@ -12,33 +12,31 @@ use crate::config::timeouts::{DOCKER_EVENT_RECONNECT_DELAYS_SECS, DOCKER_EVENT_R
 use crate::docker::client::map_bollard_error;
 use crate::error::{AppError, AppResult};
 use crate::events::{
-    DockerEvent, DockerResource, DockerStreamError, DockerStreamPayload, DockerStreamRefresh, DockerStreamStatus,
-    EventStreamStatus, EventSubscription,
+    DockerEvent, DockerEventAttribute, DockerResource, DockerStreamError, DockerStreamPayload, DockerStreamRefresh,
+    DockerStreamStatus, EventStreamStatus, EventSubscription,
 };
 
 use crate::runtime::{EventStreamHandle, lock_read, lock_write};
 use crate::utils::formatting::format_unix_seconds_time;
 use crate::utils::id::generate_id;
 
-const HIDDEN_ATTR_KEYS: &[&str] = &["name", "image", "maintainer", "desktop.docker.binds"];
+fn event_attributes(attrs: std::collections::HashMap<String, String>) -> Vec<DockerEventAttribute> {
+    let mut attributes: Vec<_> = attrs
+        .into_iter()
+        .map(|(key, value)| DockerEventAttribute { key, value })
+        .collect();
+    attributes.sort_by(|a, b| a.key.cmp(&b.key));
+    attributes
+}
 
-fn event_type_label(event_type: &str) -> &'static str {
+fn event_type_label(event_type: &str) -> &str {
     match event_type {
         "container" => "Container",
         "image" => "Image",
         "network" => "Network",
         "volume" => "Volume",
-        _ => "Other",
-    }
-}
-
-fn event_type_icon(event_type: &str) -> &'static str {
-    match event_type {
-        "container" => "box",
-        "image" => "layers",
-        "network" => "share-2",
-        "volume" => "database",
-        _ => "circle-dot",
+        "" => "Other",
+        other => other,
     }
 }
 
@@ -61,84 +59,58 @@ fn action_tone(action: &str) -> &'static str {
     "muted"
 }
 
-fn build_detail(event_type: &str, action: &str, attrs: &std::collections::HashMap<String, String>) -> String {
-    let mut parts: Vec<String> = Vec::new();
-
-    if let Some(code) = attrs.get("exitCode") {
-        parts.push(format!("exit={}", code));
+fn build_detail(event_type: &str, action: &str, attrs: &[DockerEventAttribute]) -> String {
+    let get = |key: &str| attrs.iter().find(|a| a.key == key).map(|a| a.value.as_str());
+    let mut parts = Vec::new();
+    if let Some(code) = get("exitCode") {
+        parts.push(format!("exit={code}"));
     }
-    if let Some(sig) = attrs.get("signal") {
-        parts.push(format!("signal={}", sig));
+    if let Some(sig) = get("signal") {
+        parts.push(format!("signal={sig}"));
     }
     if event_type == "network" {
-        if let Some(ntype) = attrs.get("type") {
-            parts.push(format!("driver={}", ntype));
+        if let Some(driver) = get("type") {
+            parts.push(format!("driver={driver}"));
         }
-        if let Some(container) = attrs.get("container") {
-            let short = if container.len() > 12 {
-                &container[..container.floor_char_boundary(12)]
-            } else {
-                container.as_str()
-            };
-            parts.push(format!("container={}", short));
+        if let Some(container) = get("container") {
+            parts.push(format!("container={container:.12}"));
         }
     }
     if event_type == "volume"
-        && let Some(driver) = attrs.get("driver")
+        && let Some(driver) = get("driver")
     {
-        parts.push(format!("driver={}", driver));
+        parts.push(format!("driver={driver}"));
     }
-    if action == "health_status"
-        && let Some(hs) = attrs.get("health_status")
+    if action.starts_with("health_status")
+        && let Some(status) = action
+            .strip_prefix("health_status:")
+            .map(str::trim)
+            .or_else(|| get("health_status"))
     {
-        parts.push(hs.clone());
+        parts.push(status.to_owned());
     }
-
     if parts.is_empty() {
-        for (k, v) in attrs {
-            if HIDDEN_ATTR_KEYS.contains(&k.as_str()) {
-                continue;
-            }
-            if !v.is_empty() && parts.len() < 3 {
-                parts.push(format!(
-                    "{}={}",
-                    k,
-                    if v.len() > 24 {
-                        &v[..v.floor_char_boundary(24)]
-                    } else {
-                        v
-                    }
-                ));
-            }
+        for attr in attrs.iter().filter(|a| !a.value.is_empty()).take(3) {
+            parts.push(format!("{}={:.48}", attr.key, attr.value));
         }
     }
-
     parts.join(", ")
 }
 
-fn parse_docker_event(raw: EventMessage) -> Option<DockerEvent> {
-    let action = raw.action?;
-    if action.starts_with("exec_") {
-        return None;
-    }
+fn parse_docker_event(raw: EventMessage) -> DockerEvent {
+    let action = raw.action.unwrap_or_default();
     let time = raw.time.unwrap_or(0);
-    let time_nano = raw.time_nano.unwrap_or(0);
     let actor = raw.actor.unwrap_or_default();
-    let actor_id_raw = actor.id.unwrap_or_default();
-    let actor_id = if actor_id_raw.len() > 12 {
-        actor_id_raw[..actor_id_raw.floor_char_boundary(12)].to_string()
-    } else {
-        actor_id_raw
-    };
-    let attrs = actor.attributes.unwrap_or_default();
+    let actor_id = actor.id.unwrap_or_default();
+    let mut attrs = actor.attributes.unwrap_or_default();
     let event_type = raw.typ.map(|v| v.to_string()).unwrap_or_default();
-    let actor_name = attrs.get("name").cloned().unwrap_or_default();
-    let actor_image = attrs.get("image").cloned().unwrap_or_default();
-    let detail = build_detail(&event_type, &action, &attrs);
-    Some(DockerEvent {
-        event_id: format!("{}:{}:{}:{}", time_nano, event_type, action, actor_id),
+    let actor_name = attrs.remove("name").unwrap_or_default();
+    let actor_image = attrs.remove("image").unwrap_or_default();
+    let attributes = event_attributes(attrs);
+    let detail = build_detail(&event_type, &action, &attributes);
+    DockerEvent {
+        event_id: generate_id(),
         event_type_label: event_type_label(&event_type).to_string(),
-        event_type_icon: event_type_icon(&event_type).to_string(),
         action_tone: action_tone(&action).to_string(),
         event_type,
         action,
@@ -148,7 +120,8 @@ fn parse_docker_event(raw: EventMessage) -> Option<DockerEvent> {
         scope: raw.scope.map(|v| v.to_string()).unwrap_or_default(),
         time: format_unix_seconds_time(time),
         detail,
-    })
+        attributes,
+    }
 }
 
 #[derive(Default)]
@@ -282,18 +255,17 @@ async fn run_event_stream_task(
                     item = stream.next() => {
                         match item {
                             Some(Ok(raw)) => {
-                                if let Some(event) = parse_docker_event(raw) {
-                                    super::notifications::notify_container_event(&ctx, &env_id, &event);
-                                    if event.event_type == "container" {
-                                        ctx.runtime.invalidate_container_summaries(&env_id);
-                                    }
-                                    attempt = 0;
-                                    pending.record(&event.event_type, &event.action);
-                                    ctx.events.emit(DockerStreamPayload {
-                                        stream_id: stream_id.clone(),
-                                        event,
-                                    });
+                                let event = parse_docker_event(raw);
+                                super::notifications::notify_container_event(&ctx, &env_id, &event);
+                                if event.event_type == "container" {
+                                    ctx.runtime.invalidate_container_summaries(&env_id);
                                 }
+                                attempt = 0;
+                                pending.record(&event.event_type, &event.action);
+                                ctx.events.emit(DockerStreamPayload {
+                                    stream_id: stream_id.clone(),
+                                    event,
+                                });
                             }
                             Some(Err(error)) => {
                                 let error = map_bollard_error(error);
@@ -463,6 +435,75 @@ pub(super) fn release(ctx: &AppState, id: &str, consumer: Consumer<'_>) -> AppRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bollard::models::{EventActor, EventMessage, EventMessageTypeEnum};
+    use std::collections::HashMap;
+
+    #[test]
+    fn event_attributes_preserve_original_keys_and_values_in_sorted_order() {
+        let attrs = HashMap::from([
+            ("zeta".to_string(), "last".to_string()),
+            ("alpha".to_string(), "first".to_string()),
+            ("access_token".to_string(), "secret".to_string()),
+            ("name".to_string(), "worker".to_string()),
+            ("desktop.docker.binds".to_string(), "/src:/app".to_string()),
+        ]);
+
+        let parsed = parse_docker_event(EventMessage {
+            typ: Some(EventMessageTypeEnum::SERVICE),
+            action: Some("update".into()),
+            actor: Some(EventActor {
+                attributes: Some(attrs),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert_eq!(parsed.actor_name, "worker");
+        assert_eq!(parsed.event_type_label, "service");
+        assert_eq!(
+            parsed.detail,
+            "access_token=secret, alpha=first, desktop.docker.binds=/src:/app"
+        );
+        let attributes = parsed.attributes;
+        assert_eq!(attributes[0].value, "secret");
+        assert_eq!(attributes[3].value, "last");
+        assert_eq!(
+            attributes.iter().map(|attr| attr.key.as_str()).collect::<Vec<_>>(),
+            ["access_token", "alpha", "desktop.docker.binds", "zeta"]
+        );
+    }
+
+    #[test]
+    fn exec_events_are_kept_and_actor_ids_are_not_shortened() {
+        let actor_id = "0123456789abcdef0123456789abcdef";
+        let event = parse_docker_event(EventMessage {
+            typ: Some(EventMessageTypeEnum::CONTAINER),
+            action: Some("exec_start: run --password=example".to_string()),
+            actor: Some(EventActor {
+                id: Some(actor_id.to_string()),
+                ..Default::default()
+            }),
+            time: Some(1),
+            time_nano: Some(2),
+            ..Default::default()
+        });
+
+        assert_eq!(event.action, "exec_start: run --password=example");
+        assert!(!event.event_id.contains("example"));
+        assert_eq!(event.actor_id, actor_id);
+    }
+
+    #[test]
+    fn missing_action_or_timestamp_does_not_drop_or_merge_events() {
+        let raw = EventMessage {
+            typ: Some(EventMessageTypeEnum::DAEMON),
+            ..Default::default()
+        };
+        let first = parse_docker_event(raw.clone());
+        let second = parse_docker_event(raw);
+        assert_eq!(first.event_type, "daemon");
+        assert!(first.action.is_empty());
+        assert_ne!(first.event_id, second.event_id);
+    }
 
     #[test]
     fn refresh_batches_mixed_resources_once() {

@@ -2129,6 +2129,9 @@
       "go": "Stack の詳細を開く"
     },
     "workbench": {
+      "editPath": "パスを編集",
+      "parentDirectory": "親ディレクトリ",
+      "transferring": "転送中…",
       "all": "すべての出力",
       "allTime": "全期間",
       "directory": "作業ディレクトリ",
@@ -2187,7 +2190,7 @@
       "mode": "権限",
       "modified": "更新日時",
       "empty": "空のディレクトリです",
-      "select": "編集するテキストファイルを選択してください",
+      "downloaded": "{{name}} をダウンロードしました",
       "dirty": "未保存の変更",
       "saved": "保存しました",
       "binary": "バイナリファイルです。ダウンロードして確認してください。",

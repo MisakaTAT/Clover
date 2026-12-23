@@ -2129,6 +2129,9 @@
       "go": "Go to Stack details"
     },
     "workbench": {
+      "editPath": "Edit path",
+      "parentDirectory": "Parent directory",
+      "transferring": "Transferring…",
       "all": "All streams",
       "allTime": "All time",
       "directory": "Working directory",
@@ -2187,7 +2190,7 @@
       "mode": "Mode",
       "modified": "Modified",
       "empty": "This directory is empty",
-      "select": "Select a text file to edit",
+      "downloaded": "Downloaded {{name}}",
       "dirty": "Unsaved changes",
       "saved": "File saved",
       "binary": "Binary file. Download it to view its contents.",

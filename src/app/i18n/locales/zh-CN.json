@@ -2129,6 +2129,9 @@
       "go": "前往 Stack 详情"
     },
     "workbench": {
+      "editPath": "编辑路径",
+      "parentDirectory": "返回上级目录",
+      "transferring": "传输中…",
       "all": "全部输出",
       "allTime": "全部时间",
       "directory": "工作目录",
@@ -2187,7 +2190,7 @@
       "mode": "权限",
       "modified": "修改时间",
       "empty": "此目录为空",
-      "select": "选择文本文件开始编辑",
+      "downloaded": "已下载 {{name}}",
       "dirty": "未保存",
       "saved": "文件已保存",
       "binary": "这是二进制文件，请下载后查看。",

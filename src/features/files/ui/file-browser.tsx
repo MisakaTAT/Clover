@@ -17,7 +17,9 @@ import {
   LoaderCircle,
   RefreshCw,
   Save,
-  Search,
+  Pencil,
+  X,
+  ArrowUp,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -29,6 +31,7 @@ import { toast } from '@/shared/components/toast'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
 import { pickDownloadPath, pickFile } from '@/shared/lib/file-dialogs'
+import { SearchInput } from '@/shared/components/search-input'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -36,15 +39,119 @@ import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/shared/ui/di
 import { breadcrumbs, fileLanguage, validName, visibleEntries } from '@/features/files/lib/files'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 
-type Props = { envId: string; target: string; volume: boolean; onDirtyChange?: (dirty: boolean) => void }
+type Props = {
+  active?: boolean
+  envId: string
+  target: string
+  volume: boolean
+  onDirtyChange?: (dirty: boolean) => void
+}
 type OpenFile = { entry: FileEntry; result: FileReadResult; draft: string }
 const icons = { directory: Folder, file: File, symlink: Link2, other: FileQuestion }
 
-export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
+function scrollToCurrentFolder(el: HTMLElement | null) {
+  if (el) el.scrollLeft = el.scrollWidth
+}
+
+function FilePath({
+  dir,
+  input,
+  setInput,
+  navigate,
+}: {
+  dir: string
+  input: string | null
+  setInput: (value: string | null) => void
+  navigate: (path: string) => void
+}) {
+  const { t } = useTranslation()
+  const parts = breadcrumbs(dir)
+  return (
+    <div className="flex min-w-40 flex-1 items-center gap-1 @max-2xl:basis-full">
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        disabled={dir === '/'}
+        title={t('ui.workbench.parentDirectory')}
+        aria-label={t('ui.workbench.parentDirectory')}
+        onClick={() => navigate(parts[parts.length - 2].path)}
+      >
+        <ArrowUp />
+      </Button>
+      {input !== null ? (
+        <form
+          className="flex min-w-0 flex-1 items-center gap-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            navigate(input)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setInput(null)
+          }}
+        >
+          <Input
+            autoFocus
+            aria-label={t('ui.files.path')}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            className="h-7 font-mono text-xs"
+          />
+          <Button type="submit" variant="ghost" size="icon-sm" title={t('ui.files.go')} aria-label={t('ui.files.go')}>
+            <ArrowRight />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            title={t('ui.common.cancel')}
+            aria-label={t('ui.common.cancel')}
+            onClick={() => setInput(null)}
+          >
+            <X />
+          </Button>
+        </form>
+      ) : (
+        <>
+          <nav
+            aria-label={t('ui.files.path')}
+            className="flex min-w-0 items-center gap-1 overflow-x-auto font-mono text-xs"
+            key={dir}
+            ref={scrollToCurrentFolder}
+          >
+            {parts.map(({ name, path }, i) => (
+              <span key={path} className="flex shrink-0 items-center gap-1">
+                {i > 0 && <ChevronRight className="size-3 text-muted-foreground" />}
+                <button
+                  className="rounded px-1.5 py-1 hover:bg-muted aria-current:font-semibold aria-current:text-primary"
+                  aria-current={path === dir ? 'page' : undefined}
+                  onClick={() => navigate(path)}
+                >
+                  {name}
+                </button>
+              </span>
+            ))}
+          </nav>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t('ui.workbench.editPath')}
+            aria-label={t('ui.workbench.editPath')}
+            onClick={() => setInput(dir)}
+          >
+            <Pencil />
+          </Button>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function FileBrowser({ active = true, envId, target, volume, onDirtyChange }: Props) {
   const { t } = useTranslation()
   const light = useIsLightMode()
   const [dir, setDir] = useState('/')
-  const [input, setInput] = useState('/')
+  const [input, setInput] = useState<string | null>(null)
+  const [transferring, setTransferring] = useState(false)
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
   const [folder, setFolder] = useState<string | null>(null)
@@ -53,6 +160,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
   const requestLeave = useRequestLeave()
   const dirty = !!open && open.draft !== open.result.content
   const list = useQuery({
+    enabled: active,
     queryKey: qk.files(envId, volume ? 'volume' : 'container', target, dir),
     queryFn: () => (volume ? commands.listVolumeFiles : commands.listContainerFiles)(envId, target, dir),
     gcTime: 0,
@@ -73,7 +181,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
     }
     const normalized = parts[parts.length - 1].path
     setFilter('')
-    setInput(normalized)
+    setInput(null)
     setDir(normalized)
     if (normalized === dir) void list.refetch()
   }
@@ -85,6 +193,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
     } catch (e) {
       toastAppError(e)
     } finally {
+      setTransferring(false)
       setBusy(false)
     }
   }
@@ -96,7 +205,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
   }
   function choose(entry: FileEntry) {
     if (entry.kind === 'directory') navigate(entry.path)
-    else requestLeave(() => load(entry))
+    else if (open?.entry.path !== entry.path) requestLeave(() => load(entry))
   }
   function save(leave?: () => void) {
     if (!open || !editable || !dirty) return
@@ -115,14 +224,22 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
   function download(entry: FileEntry) {
     void run(async () => {
       const dest = await pickDownloadPath(entry.name + (entry.kind === 'directory' ? '.tar' : ''))
-      if (dest)
-        await (volume ? commands.downloadVolumeFile : commands.downloadContainerFile)(envId, target, entry.path, dest)
+      if (!dest) return
+      setTransferring(true)
+      const result = await (volume ? commands.downloadVolumeFile : commands.downloadContainerFile)(
+        envId,
+        target,
+        entry.path,
+        dest
+      )
+      toast.success(t('ui.files.downloaded', { name: result.file_name }))
     })
   }
   function upload() {
     void run(async () => {
       const source = await pickFile()
       if (!source) return
+      setTransferring(true)
       await (volume ? commands.uploadVolumeFile : commands.uploadContainerFile)(envId, target, dir, source)
       change(null)
       toast.success(t('ui.files.uploaded'))
@@ -151,7 +268,7 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
   }
   return (
     <section
-      className="flex h-full min-h-0 min-w-0 flex-col text-sm"
+      className="@container flex h-full min-h-0 min-w-0 flex-col text-sm"
       aria-busy={busy || list.isFetching}
       onKeyDownCapture={(e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -161,24 +278,15 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
         }
       }}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/20 px-3 py-2">
-        <form
-          className="flex min-w-44 flex-1 items-center gap-1"
-          onSubmit={(e) => {
-            e.preventDefault()
-            navigate(input)
-          }}
-        >
-          <Input
-            aria-label={t('ui.files.path')}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            className="font-mono text-xs"
-          />
-          <Button type="submit" variant="ghost" size="icon-sm" title={t('ui.files.go')}>
-            <ArrowRight />
-          </Button>
-        </form>
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2">
+        <FilePath dir={dir} input={input} setInput={setInput} navigate={navigate} />
+        <SearchInput
+          className="w-40 @max-2xl:flex-1"
+          inputClassName="h-7 text-xs"
+          placeholder={t('ui.files.filter')}
+          value={filter}
+          onChange={setFilter}
+        />
         <Button
           size="icon-sm"
           variant="ghost"
@@ -208,37 +316,21 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
             <VolumeTransfers name={target} disabled={busy || dirty} />
           </VolumeTransferScope>
         )}
-        {busy && <LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
-      </div>
-      <nav
-        aria-label={t('ui.files.path')}
-        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5 font-mono text-xs"
-      >
-        {breadcrumbs(dir).map(({ name, path }, i) => (
-          <span key={path} className="flex shrink-0 items-center gap-1">
-            {i > 0 && <ChevronRight className="size-3 text-muted-foreground" />}
-            <button
-              className="rounded px-1.5 py-1 hover:bg-muted aria-current:font-semibold aria-current:text-primary"
-              aria-current={path === dir ? 'page' : undefined}
-              onClick={() => navigate(path)}
-            >
-              {name}
-            </button>
+        {busy && (
+          <span role="status" className="flex items-center gap-1 text-xs text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" />
+            {transferring && t('ui.workbench.transferring')}
           </span>
-        ))}
-      </nav>
-      <div className="grid min-h-0 flex-1 grid-rows-2 md:grid-cols-[minmax(0,46%)_minmax(0,1fr)] md:grid-rows-1">
-        <div className="flex min-h-0 min-w-0 flex-col border-b md:border-r md:border-b-0">
-          <div className="relative m-2">
-            <Search className="absolute top-2 left-2 size-4 text-muted-foreground" />
-            <Input
-              className="pl-8"
-              aria-label={t('ui.files.filter')}
-              placeholder={t('ui.files.filter')}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </div>
+        )}
+      </div>
+      <div
+        className={
+          open
+            ? 'grid min-h-0 flex-1 grid-rows-2 @2xl:grid-cols-[minmax(0,40%)_minmax(0,1fr)] @2xl:grid-rows-1'
+            : 'flex min-h-0 flex-1'
+        }
+      >
+        <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
           <Table
             aria-label={t('ui.workbench.files')}
             containerClassName="min-h-0 overflow-auto"
@@ -247,10 +339,10 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
           >
             <TableHeader className="sticky top-0 z-10 bg-surface-subtle">
               <TableRow>
-                <TableHead className="min-w-36">{t('ui.common.name')}</TableHead>
+                <TableHead className="min-w-24">{t('ui.common.name')}</TableHead>
                 <TableHead className="w-20">{t('ui.files.size')}</TableHead>
-                <TableHead className="w-36">{t('ui.files.modified')}</TableHead>
-                <TableHead className="w-14">{t('ui.files.mode')}</TableHead>
+                <TableHead className="w-36 @max-xl:hidden">{t('ui.files.modified')}</TableHead>
+                <TableHead className="w-14 @max-md:hidden">{t('ui.files.mode')}</TableHead>
                 <TableHead pinned className="w-16">
                   {t('ui.common.actions')}
                 </TableHead>
@@ -284,10 +376,10 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
                       </button>
                     </TableCell>
                     <TableCell className="tabular-nums">{folder ? '—' : formatBytes(entry.size)}</TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="text-muted-foreground @max-xl:hidden">
                       {entry.modified_at ? new Date(entry.modified_at).toLocaleString() : '—'}
                     </TableCell>
-                    <TableCell className="font-mono text-muted-foreground">{entry.mode}</TableCell>
+                    <TableCell className="font-mono text-muted-foreground @max-md:hidden">{entry.mode}</TableCell>
                     <TableCell pinned>
                       <Button
                         size="icon-xs"
@@ -332,60 +424,64 @@ export function FileBrowser({ envId, target, volume, onDirtyChange }: Props) {
             )
           )}
         </div>
-        <div className="flex min-h-0 min-w-0 flex-col">
-          {!open ? (
-            <div className="m-auto overflow-auto">
-              <EmptyState compact illustration={entries.length ? 'file' : undefined} title={t('ui.files.select')} />
-            </div>
-          ) : (
-            <>
-              <header className="flex items-center gap-2 border-b px-3 py-2">
-                <span title={open.entry.path} className="flex-1 truncate font-mono text-xs select-text">
-                  {open.entry.path}
-                </span>
-                {dirty && <Badge variant="secondary">{t('ui.files.dirty')}</Badge>}
-                {editable && (
-                  <Button size="sm" onClick={() => void save()} disabled={busy || !dirty} title="⌘ / Ctrl + S">
-                    <Save />
-                    {t('ui.common.save')}
-                  </Button>
-                )}
-              </header>
-              {editable ? (
-                <div className="min-h-0 flex-1">
-                  <CodeViewer
-                    key={open.entry.path}
-                    value={open.draft}
-                    language={fileLanguage(open.entry.name)}
-                    theme={light ? 'vs' : 'vs-dark'}
-                    options={{
-                      automaticLayout: true,
-                      readOnly: busy,
-                      minimap: { enabled: false },
-                      scrollBeyondLastLine: false,
-                      fontSize: 13,
-                    }}
-                    onChange={(value) => {
-                      if (value !== undefined && !busy) change({ ...open, draft: value })
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="m-auto flex max-w-full flex-col items-center gap-3 overflow-auto p-5 text-center">
-                  <FileQuestion className="size-8 text-muted-foreground" />
-                  <strong>{open.result.is_binary ? t('ui.files.binary') : t('ui.files.large')}</strong>
-                  <span className="break-all text-muted-foreground">
-                    {open.entry.name} · {formatBytes(open.result.size)} · {open.entry.mode}
-                  </span>
-                  <Button disabled={busy} onClick={() => download(open.entry)}>
-                    <Download />
-                    {t('ui.files.download')}
-                  </Button>
-                </div>
+        {open && (
+          <div className="flex min-h-0 min-w-0 flex-col border-t @2xl:border-t-0 @2xl:border-l">
+            <header className="flex h-9 shrink-0 items-center gap-2 border-b bg-surface-subtle px-3">
+              <span title={open.entry.path} className="flex-1 truncate font-mono text-xs select-text">
+                {open.entry.path}
+              </span>
+              {dirty && <Badge variant="secondary">{t('ui.files.dirty')}</Badge>}
+              {editable && (
+                <Button size="sm" onClick={() => void save()} disabled={busy || !dirty} title="⌘ / Ctrl + S">
+                  <Save />
+                  {t('ui.common.save')}
+                </Button>
               )}
-            </>
-          )}
-        </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={t('ui.common.close')}
+                aria-label={t('ui.common.close')}
+                disabled={busy}
+                onClick={() => requestLeave(() => change(null))}
+              >
+                <X />
+              </Button>
+            </header>
+            {editable ? (
+              <div className="min-h-0 flex-1">
+                <CodeViewer
+                  key={open.entry.path}
+                  value={open.draft}
+                  language={fileLanguage(open.entry.name)}
+                  theme={light ? 'vs' : 'vs-dark'}
+                  options={{
+                    automaticLayout: true,
+                    readOnly: busy,
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false,
+                    fontSize: 13,
+                  }}
+                  onChange={(value) => {
+                    if (value !== undefined && !busy) change({ ...open, draft: value })
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="m-auto flex max-w-full flex-col items-center gap-3 overflow-auto p-5 text-center">
+                <FileQuestion className="size-8 text-muted-foreground" />
+                <strong>{open.result.is_binary ? t('ui.files.binary') : t('ui.files.large')}</strong>
+                <span className="break-all text-muted-foreground">
+                  {open.entry.name} · {formatBytes(open.result.size)} · {open.entry.mode}
+                </span>
+                <Button disabled={busy} onClick={() => download(open.entry)}>
+                  <Download />
+                  {t('ui.files.download')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <Dialog
         open={folder !== null}

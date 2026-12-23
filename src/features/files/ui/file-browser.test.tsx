@@ -130,3 +130,26 @@ it.each([true, false])('confirms before replacing an edited volume file (save=%s
   expect(el.querySelector('[data-language]')?.textContent).toBe('/b.txt')
   expect(document.querySelector('[role=alertdialog]')).toBeNull()
 })
+
+it('protects an edited file when closing the editor and allows saving before closing', async () => {
+  vi.spyOn(commands, 'listContainerFiles').mockResolvedValue([entry('/settings.json')])
+  const read = vi
+    .spyOn(commands, 'readContainerFile')
+    .mockResolvedValue({ path: '/settings.json', content: 'initial', size: 7, is_binary: false, truncated: false })
+  const write = vi.spyOn(commands, 'writeContainerFile').mockResolvedValue(null)
+  const { el, click } = await mount()
+  await click('settings.json')
+  await click('initial')
+  await click('settings.json')
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(el.querySelector('[data-language]')?.textContent).toBe('edited')
+  await act(async () =>
+    el.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.common.close') + '"]')!.click()
+  )
+  const saveAndClose = [...document.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')].find(
+    (b) => b.textContent === i18n.t('ui.common.saveAndLeave')
+  )!
+  await act(async () => saveAndClose.click())
+  expect(write).toHaveBeenCalledWith('dev', 'one', { path: '/settings.json', content: 'edited' })
+  expect(el.querySelector('[data-language]')).toBeNull()
+})

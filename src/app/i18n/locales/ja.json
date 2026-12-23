@@ -1313,9 +1313,7 @@
     "logs": {
       "connecting": "ログストリームに接続中…",
       "copyAll": "すべてコピー",
-      "ended": "ログストリームが終了しました",
       "follow": "追跡",
-      "lineCount": "{{count}} 行",
       "showTimestamps": "タイムスタンプを表示",
       "startFollow": "ライブ追跡",
       "stop": "停止",
@@ -2132,6 +2130,7 @@
       "unfoldAll": "すべて展開",
       "wrap": "折り返し",
       "disconnect": "切断",
+      "noLogs": "ログがありません",
       "editPath": "パスを編集",
       "parentDirectory": "親ディレクトリ",
       "transferring": "転送中…",

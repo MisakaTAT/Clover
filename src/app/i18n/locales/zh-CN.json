@@ -1313,9 +1313,7 @@
     "logs": {
       "connecting": "正在连接日志流...",
       "copyAll": "复制全部",
-      "ended": "日志流已结束",
       "follow": "跟踪",
-      "lineCount": "{{count}} 行",
       "showTimestamps": "显示时间戳",
       "startFollow": "实时跟踪",
       "stop": "停止",
@@ -2132,6 +2130,7 @@
       "unfoldAll": "全部展开",
       "wrap": "自动换行",
       "disconnect": "断开连接",
+      "noLogs": "暂无日志",
       "editPath": "编辑路径",
       "parentDirectory": "返回上级目录",
       "transferring": "传输中…",

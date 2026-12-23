@@ -1313,9 +1313,7 @@
     "logs": {
       "connecting": "Connecting to the log stream…",
       "copyAll": "Copy all",
-      "ended": "Log stream ended",
       "follow": "Follow",
-      "lineCount": "{{count}} lines",
       "showTimestamps": "Show timestamps",
       "startFollow": "Follow live",
       "stop": "Stop",
@@ -2132,6 +2130,7 @@
       "unfoldAll": "Expand all",
       "wrap": "Word wrap",
       "disconnect": "Disconnect",
+      "noLogs": "No logs",
       "editPath": "Edit path",
       "parentDirectory": "Parent directory",
       "transferring": "Transferring…",

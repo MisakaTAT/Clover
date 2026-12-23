@@ -4,17 +4,18 @@ import { it, vi, expect } from 'vitest'
 import { commands, type LogFrame } from '@/types/app-bindings'
 import { useContainerLogs } from '@/features/containers/api/use-container-logs'
 
-function Probe({ tail }: { tail: number }) {
-  const { lines, status } = useContainerLogs(
-    'env',
-    'ctr',
+function Probe({ tail, enabled = true }: { tail: number; enabled?: boolean }) {
+  const { lines, status } = useContainerLogs({
+    envId: 'env',
+    containerId: 'ctr',
     tail,
-    tail === 200,
-    tail === 200 ? 'stderr' : 'all',
-    0,
-    true,
-    0
-  )
+    timestamps: tail === 200,
+    stream: tail === 200 ? 'stderr' : 'all',
+    seconds: 0,
+    follow: true,
+    refresh: 0,
+    enabled,
+  })
   return (
     <div>
       {status} {lines.map((l) => l.line).join(',')}
@@ -64,6 +65,38 @@ it('reconnects Follow without waiting on a stale start and keeps early data from
     expect(node.textContent).toBe('ended new error')
     await act(async () => resolveOld('old'))
     expect(stop).toHaveBeenCalledWith('old')
+  } finally {
+    act(() => root.unmount())
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('stops the stream while the tab is hidden and ignores late frames after reopening', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  const node = document.createElement('div')
+  const root = createRoot(node)
+  const start = vi
+    .spyOn(commands, 'startLogStreamFiltered')
+    .mockResolvedValueOnce('first')
+    .mockResolvedValueOnce('second')
+  const stop = vi.spyOn(commands, 'stopLogStream').mockResolvedValue(null)
+  try {
+    await act(async () => root.render(<Probe tail={100} />))
+    const first = start.mock.calls[0][3]
+    await act(async () => root.render(<Probe tail={100} enabled={false} />))
+    expect(stop).toHaveBeenCalledWith('first')
+    expect(start).toHaveBeenCalledTimes(1)
+    await act(async () => root.render(<Probe tail={100} />))
+    const second = start.mock.calls[1][3]
+    act(() => {
+      first.onmessage({ type: 'data', stream: 'stdout', chunk: 'old' })
+      first.onmessage({ type: 'done' })
+      second.onmessage({ type: 'data', stream: 'stdout', chunk: 'new' })
+      second.onmessage({ type: 'done' })
+    })
+    expect(node.textContent).toBe('ended new')
   } finally {
     act(() => root.unmount())
     vi.restoreAllMocks()

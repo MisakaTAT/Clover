@@ -91,7 +91,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   // The panels mount lazily. Keep their local state after the first visit.
   useEffect(() => {
     if (tab === 'terminal' && !runningId) return
-    if (d && ['files', 'terminal'].includes(tab) && !visited.includes(tab)) setVisited([...visited, tab])
+    if (d && ['files', 'terminal', 'logs'].includes(tab) && !visited.includes(tab)) setVisited([...visited, tab])
   }, [tab, d, runningId, visited])
   const back = () => {
     const filters = new URLSearchParams(params)
@@ -225,8 +225,13 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           <TabsContent value="overview" className="min-h-0 overflow-auto">
             <Overview d={d} environment={environment} stackId={stack?.id} />
           </TabsContent>
-          <TabsContent value="logs" className="min-h-0">
-            <ContainerLogsView envId={envId} containerId={containerId} containerName={d.name} />
+          <TabsContent value="logs" className="min-h-0" keepMounted={visited.includes('logs')}>
+            <ContainerLogsView
+              active={activeTab === 'logs'}
+              envId={envId}
+              containerId={containerId}
+              containerName={d.name}
+            />
           </TabsContent>
           <TabsContent value="terminal" className="min-h-0" keepMounted={!!runningId && visited.includes('terminal')}>
             {runningId ? <TerminalPanel envId={envId} containerId={containerId} /> : inactive}

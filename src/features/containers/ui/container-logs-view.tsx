@@ -1,5 +1,5 @@
 import { LoadingState, FilterSelect } from '@/shared/components'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Clock, Copy, Download, Play, RefreshCw, Regex, Square } from 'lucide-react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
@@ -15,10 +15,12 @@ export function ContainerLogsView({
   envId,
   containerId,
   containerName,
+  active,
 }: {
   envId: string
   containerId: string
   containerName: string
+  active: boolean
 }) {
   const { t } = useTranslation()
   const [keyword, setKeyword] = useState('')
@@ -31,24 +33,38 @@ export function ContainerLogsView({
   const [refresh, setRefresh] = useState(0)
   const [index, setIndex] = useState(0)
   const ref = useRef<VirtuosoHandle>(null)
-  const { lines, status } = useContainerLogs(envId, containerId, tail, timestamps, stream, seconds, follow, refresh)
+  const { lines, status } = useContainerLogs({
+    envId,
+    containerId,
+    tail,
+    timestamps,
+    stream,
+    seconds,
+    follow,
+    refresh,
+    enabled: active,
+  })
   const visible = useMemo(() => filterLogs(lines, stream), [lines, stream])
-  const { hits, byRow, invalid } = useMemo(() => searchLogs(visible, keyword, regex), [visible, keyword, regex])
+  const search = useDeferredValue(keyword)
+  const { hits, byRow, invalid } = useMemo(() => searchLogs(visible, search, regex), [visible, search, regex])
   const current = hits.length ? index % hits.length : 0
   const activeRow = hits[current]?.row
   const jump = (step: number) => {
     if (hits.length) setIndex((current + step + hits.length) % hits.length)
   }
   useEffect(() => {
-    if (activeRow != null) ref.current?.scrollToIndex({ index: activeRow, align: 'center' })
-  }, [activeRow, current, keyword, regex])
+    if (active && activeRow != null) ref.current?.scrollToIndex({ index: activeRow, align: 'center' })
+  }, [active, activeRow, current, search, regex])
+  if (!active) return null
+  const following = follow && status !== 'ended'
   const text = () => visible.map((i) => i.line).join('\n')
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b p-2">
-        <div className="flex min-w-48 flex-1 items-center gap-1">
+    <div className="@container flex h-full min-h-0 flex-col">
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
+        <div className="flex min-w-52 flex-1 items-center gap-0.5 @max-3xl:basis-full">
           <Input
             type="search"
+            aria-label={t('ui.workbench.search')}
             value={keyword}
             aria-invalid={invalid}
             placeholder={t('ui.workbench.search')}
@@ -58,7 +74,7 @@ export function ContainerLogsView({
               setIndex(0)
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') jump(e.shiftKey ? -1 : 1)
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) jump(e.shiftKey ? -1 : 1)
             }}
           />
           <Button
@@ -73,35 +89,42 @@ export function ContainerLogsView({
           >
             <Regex />
           </Button>
-          <span
-            aria-live="polite"
-            className="min-w-12 text-center text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-          >
-            {invalid ? t('ui.workbench.invalidRegex') : `${hits.length ? current + 1 : 0} / ${hits.length}`}
-          </span>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            disabled={!hits.length}
-            title={t('ui.workbench.previous')}
-            onClick={() => jump(-1)}
-          >
-            <ArrowUp />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            disabled={!hits.length}
-            title={t('ui.workbench.next')}
-            onClick={() => jump(1)}
-          >
-            <ArrowDown />
-          </Button>
+          {keyword && (
+            <>
+              <span
+                aria-live="polite"
+                className="min-w-12 text-center text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+              >
+                {invalid ? t('ui.workbench.invalidRegex') : `${hits.length ? current + 1 : 0} / ${hits.length}`}
+              </span>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={!hits.length}
+                title={t('ui.workbench.previous')}
+                onClick={() => jump(-1)}
+              >
+                <ArrowUp />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={!hits.length}
+                title={t('ui.workbench.next')}
+                onClick={() => jump(1)}
+              >
+                <ArrowDown />
+              </Button>
+            </>
+          )}
         </div>
         <FilterSelect
           label={t('ui.workbench.stream')}
           value={stream}
-          onValueChange={(v) => setStream(v as StreamFilter)}
+          onValueChange={(v) => {
+            setStream(v as StreamFilter)
+            setIndex(0)
+          }}
           options={[
             { value: 'all', label: t('ui.workbench.all') },
             { value: 'stdout', label: 'stdout' },
@@ -129,24 +152,27 @@ export function ContainerLogsView({
           }))}
         />
         <Button
-          size="sm"
+          size="icon-sm"
+          aria-label={t('ui.logs.timestamps')}
           variant={timestamps ? 'default' : 'outline'}
           title={t('ui.logs.showTimestamps')}
           aria-pressed={timestamps}
           onClick={() => setTimestamps(!timestamps)}
         >
           <Clock />
-          {t('ui.logs.timestamps')}
         </Button>
         <Button
           size="sm"
-          variant={follow ? 'default' : 'outline'}
-          title={follow ? t('ui.logs.stopFollow') : t('ui.logs.startFollow')}
-          aria-pressed={follow}
-          onClick={() => setFollow(!follow)}
+          variant={following ? 'default' : 'outline'}
+          title={following ? t('ui.logs.stopFollow') : t('ui.logs.startFollow')}
+          aria-pressed={following}
+          onClick={() => {
+            if (follow && status === 'ended') setRefresh((n) => n + 1)
+            else setFollow(!follow)
+          }}
         >
-          {follow ? <Square /> : <Play />}
-          {follow ? t('ui.logs.stop') : t('ui.logs.follow')}
+          {following ? <Square /> : <Play />}
+          {following ? t('ui.logs.stop') : t('ui.logs.follow')}
         </Button>
         <Button size="icon-sm" variant="ghost" title={t('ui.common.refresh')} onClick={() => setRefresh((n) => n + 1)}>
           <RefreshCw className={status === 'loading' ? 'animate-spin' : ''} />
@@ -154,6 +180,7 @@ export function ContainerLogsView({
         <Button
           size="icon-sm"
           variant="ghost"
+          disabled={!visible.length}
           title={t('ui.logs.copyAll')}
           onClick={() => void navigator.clipboard.writeText(text()).catch((e) => toastAppError(e))}
         >
@@ -162,20 +189,28 @@ export function ContainerLogsView({
         <Button
           size="sm"
           variant="outline"
+          aria-label={t('ui.common.export')}
+          title={t('ui.common.export')}
+          disabled={!visible.length}
           onClick={() => void saveTextFile(containerName + '.log', text()).catch((e) => toastAppError(e))}
         >
           <Download />
-          {t('ui.common.export')}
+          <span className="@max-5xl:hidden">{t('ui.common.export')}</span>
         </Button>
       </div>
       <div className="min-h-0 flex-1 bg-[#0d1117] py-2 font-mono text-[13px] leading-5 text-slate-200 select-text">
         {status === 'loading' && !lines.length ? (
           <LoadingState className="text-slate-400" label={t('ui.logs.connecting')} />
+        ) : !visible.length ? (
+          <div className="flex h-full items-center justify-center text-sm text-slate-400">
+            {t('ui.workbench.noLogs')}
+          </div>
         ) : (
           <Virtuoso
             ref={ref}
             data={visible}
             defaultItemHeight={20}
+            initialTopMostItemIndex={follow && !keyword ? { index: 'LAST', align: 'end' } : 0}
             followOutput={follow && !keyword}
             computeItemKey={(_, l) => l.id}
             itemContent={(row, line) => {
@@ -202,6 +237,8 @@ export function ContainerLogsView({
                         )
                       )}
                     </span>
+                  ) : !line.html ? (
+                    <span className="break-all whitespace-pre-wrap">{line.line}</span>
                   ) : (
                     <span
                       className="break-all whitespace-pre-wrap"
@@ -213,14 +250,6 @@ export function ContainerLogsView({
             }}
           />
         )}
-      </div>
-      <div className="flex gap-3 border-t px-3 py-1.5 text-xs text-muted-foreground">
-        <span>{t('ui.logs.lineCount', { count: String(visible.length) })}</span>
-        {status === 'ended' ? (
-          t('ui.logs.ended')
-        ) : status === 'live' ? (
-          <span className="text-emerald-500">● {t('ui.logs.follow')}</span>
-        ) : null}
       </div>
     </div>
   )

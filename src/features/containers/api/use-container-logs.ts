@@ -9,23 +9,39 @@ const maxLines = 5000
 // Docker TTY output uses ESC [ for ANSI control sequences.
 const escape = String.fromCharCode(27)
 const ansiControl = new RegExp(escape + String.raw`\[[0-9;?]*[ -/]*[@-~]`, 'g')
-type Line = ContainerLogLine & { id: number; html: string }
+type Line = ContainerLogLine & { id: number; html?: string }
 
-export function useContainerLogs(
-  envId: string,
-  containerId: string,
-  tail: number,
-  timestamps: boolean,
-  stream: StreamFilter,
-  seconds: number,
-  follow: boolean,
+interface LogOptions {
+  envId: string
+  containerId: string
+  tail: number
+  timestamps: boolean
+  stream: StreamFilter
+  seconds: number
+  follow: boolean
   refresh: number
-) {
+  enabled: boolean
+}
+
+export function useContainerLogs({
+  envId,
+  containerId,
+  tail,
+  timestamps,
+  stream,
+  seconds,
+  follow,
+  refresh,
+  enabled,
+}: LogOptions) {
   const [lines, setLines] = useState<Line[]>([])
   const [status, setStatus] = useState<'loading' | 'live' | 'ended' | 'idle'>('loading')
   useEffect(() => {
+    setStatus('loading')
+    setLines([])
+    if (!enabled) return
     const query = logQuery(tail, timestamps, stream, seconds)
-    const ansi = new AnsiUp()
+    let ansi: AnsiUp | undefined
     const assembler = logAssembler()
     let ended = false
     let active = true
@@ -42,10 +58,17 @@ export function useContainerLogs(
     }
     function append(items: ContainerLogLine[]) {
       for (const { line, stream } of items) {
+        // ANSI styling may carry over to later lines. Plain streams need no HTML.
+        if (!ansi && !line.includes(escape)) {
+          pending.push({ stream, id: next++, line })
+          continue
+        }
+        ansi ??= new AnsiUp()
         const html = ansi.ansi_to_html(line)
         pending.push({ stream, id: next++, html, line: line.replace(ansiControl, '') })
       }
-      if (timer === undefined) timer = setTimeout(flush, 50)
+      if (pending.length > maxLines) pending = pending.slice(-maxLines)
+      if (follow && pending.length && timer === undefined) timer = setTimeout(flush, 50)
     }
     function receive(frame: LogFrame) {
       if (!active || ended) return
@@ -59,12 +82,11 @@ export function useContainerLogs(
       }
     }
     async function start() {
-      setStatus('loading')
-      setLines([])
       if (!follow) {
         const result = await commands.getContainerLogsStructured(envId, containerId, query)
         if (active) {
           append(result.slice(-maxLines))
+          flush()
           setStatus('idle')
         }
         return
@@ -85,6 +107,6 @@ export function useContainerLogs(
       clearTimeout(timer)
       if (id && !ended) void commands.stopLogStream(id).catch(() => {})
     }
-  }, [envId, containerId, tail, timestamps, stream, seconds, follow, refresh])
+  }, [envId, containerId, tail, timestamps, stream, seconds, follow, refresh, enabled])
   return { lines, status }
 }

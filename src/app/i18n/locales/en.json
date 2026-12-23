@@ -2129,6 +2129,7 @@
       "foldAll": "Fold all",
       "unfoldAll": "Expand all",
       "wrap": "Word wrap",
+      "limit": "Limit {{value}}",
       "disconnect": "Disconnect",
       "noLogs": "No logs",
       "editPath": "Edit path",

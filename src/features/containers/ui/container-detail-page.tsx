@@ -239,7 +239,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           <TabsContent value="stats" className="min-h-0 overflow-auto">
             {runningId ? (
               <Suspense fallback={<LoadingState label={t('ui.stats.loading')} />}>
-                <Stats envId={envId} containerId={runningId} />
+                <Stats envId={envId} containerId={runningId} cpuLimit={d.cpu_quota_cores} memoryMb={d.memory_mb} />
               </Suspense>
             ) : (
               inactive

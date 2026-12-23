@@ -2129,6 +2129,7 @@
       "foldAll": "すべて折りたたむ",
       "unfoldAll": "すべて展開",
       "wrap": "折り返し",
+      "limit": "上限 {{value}}",
       "disconnect": "切断",
       "noLogs": "ログがありません",
       "editPath": "パスを編集",

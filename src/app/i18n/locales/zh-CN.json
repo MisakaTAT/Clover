@@ -2129,6 +2129,7 @@
       "foldAll": "全部折叠",
       "unfoldAll": "全部展开",
       "wrap": "自动换行",
+      "limit": "上限 {{value}}",
       "disconnect": "断开连接",
       "noLogs": "暂无日志",
       "editPath": "编辑路径",

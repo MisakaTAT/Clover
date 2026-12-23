@@ -35,7 +35,7 @@ export function MetricAreaChart<T extends { sampled_at: number }>({
 }: MetricAreaChartProps<T>) {
   const percentage = series.find((item) => item.yAxisId === 'percent')
   return (
-    <ResponsiveContainer width="100%" height={showAxes ? 175 : 169}>
+    <ResponsiveContainer width="100%" height={showAxes ? '100%' : 169}>
       <AreaChart
         data={samples}
         margin={{ top: showAxes ? 8 : 4, right: 0, bottom: 2, left: 0 }}

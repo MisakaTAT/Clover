@@ -4,9 +4,19 @@ import { containerStatsOptions } from '@/shared/api/metrics'
 import { MetricAreaChart } from '@/shared/components/metric-area-chart'
 import { NetworkTraffic } from '@/shared/components/network-traffic'
 import { getErrorMessage } from '@/shared/lib/errors'
-import { formatMetric } from '@/shared/lib/format'
+import { formatBytes, formatMetric } from '@/shared/lib/format'
 
-export default function ContainerStatsView({ envId, containerId }: { envId: string; containerId: string }) {
+export default function ContainerStatsView({
+  envId,
+  containerId,
+  cpuLimit,
+  memoryMb,
+}: {
+  envId: string
+  containerId: string
+  cpuLimit: number | null
+  memoryMb: number
+}) {
   const { t } = useTranslation()
   const query = useQuery(containerStatsOptions(envId, containerId))
   const data = query.data ?? []
@@ -20,10 +30,12 @@ export default function ContainerStatsView({ envId, containerId }: { envId: stri
   const charts = [
     {
       title: t('ui.stats.cpuPercent'),
+      limit: cpuLimit ? cpuLimit + ' CPU' : null,
       series: [{ dataKey: 'cpu_percent', name: 'CPU', unit: '%', stroke: 'var(--chart-1)' }],
     },
     {
       title: t('ui.stats.memUsage'),
+      limit: memoryMb ? formatBytes(memoryMb * 1024 * 1024) : null,
       series: [
         { dataKey: 'mem_used_bytes', name: t('ui.stats.memUsage'), unit: 'B', stroke: 'var(--chart-2)' },
         {
@@ -48,39 +60,52 @@ export default function ContainerStatsView({ envId, containerId }: { envId: stri
     },
   ] as const
   return (
-    <div aria-busy={query.isPending} className="@container space-y-3 bg-muted/20 p-4">
+    <div aria-busy={query.isPending} className="@container flex min-h-full flex-col gap-3 bg-background p-4">
       {query.error && (
         <p role="alert" className="text-xs text-destructive">
           {getErrorMessage(query.error)}
         </p>
       )}
-      <div className="grid gap-3 @min-[40rem]:grid-cols-2">
-        {charts.map(({ title, series }) => (
-          <section className="@container min-w-0 rounded-xl border border-border bg-card p-4" key={title}>
-            <h3 className="font-semibold">{title}</h3>
-            {series ? (
-              <>
-                <div className="mt-2 mb-4 flex h-6 items-center gap-2 @xs:gap-4">
-                  {series.map(({ dataKey, name, unit, stroke }) => (
-                    <span
-                      className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground @xs:gap-1.5"
-                      key={dataKey}
-                    >
-                      <span className="size-2 rounded-full" style={{ background: stroke }} />
-                      {name}
-                      <strong className="text-sm text-foreground tabular-nums @xs:text-base">
-                        {formatMetric(latest?.[dataKey], unit)}
-                      </strong>
-                    </span>
-                  ))}
-                </div>
-                <MetricAreaChart samples={data} series={series} unit={series[0].unit} showAxes />
-              </>
-            ) : (
-              <NetworkTraffic samples={data} showAxes />
-            )}
-          </section>
-        ))}
+      <div className="grid flex-1 auto-rows-[1fr] gap-3 @min-[40rem]:grid-cols-2 [&_.recharts-surface]:overflow-visible">
+        {charts.map((chart) => {
+          const { title, series } = chart
+          return (
+            <section
+              className="@container grid min-w-0 grid-rows-[auto_auto_minmax(7.5rem,1fr)] rounded-xl border bg-card px-4 py-3"
+              key={title}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-semibold">{title}</h3>
+                {'limit' in chart && chart.limit && (
+                  <span className="text-xs text-muted-foreground">
+                    {t('ui.workbench.limit', { value: chart.limit })}
+                  </span>
+                )}
+              </div>
+              {series ? (
+                <>
+                  <div className="mt-2 mb-4 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
+                    {series.map(({ dataKey, name, unit, stroke }) => (
+                      <span
+                        className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground @xs:gap-1.5"
+                        key={dataKey}
+                      >
+                        <span className="size-2 rounded-full" style={{ background: stroke }} />
+                        {name}
+                        <strong className="text-sm text-foreground tabular-nums @xs:text-base">
+                          {formatMetric(latest?.[dataKey], unit)}
+                        </strong>
+                      </span>
+                    ))}
+                  </div>
+                  <MetricAreaChart samples={data} series={series} unit={series[0].unit} showAxes />
+                </>
+              ) : (
+                <NetworkTraffic samples={data} showAxes />
+              )}
+            </section>
+          )
+        })}
       </div>
     </div>
   )

@@ -154,6 +154,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
       await pending
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
+    expect(node.textContent).toContain('128 MiB')
     expect(node.textContent).toContain('1.2 KB/s')
     expect(node.textContent).toContain('0 B/s')
     expect(node.textContent).toContain('12 B')

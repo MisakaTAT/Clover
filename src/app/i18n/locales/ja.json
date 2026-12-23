@@ -1447,7 +1447,12 @@
       "paused": "一時停止",
       "running": "実行中",
       "stopped": "停止済み",
-      "storageDriver": "ストレージドライバー"
+      "storageDriver": "ストレージドライバー",
+      "cgroupDriver": "Cgroup ドライバー",
+      "dataDirectory": "データディレクトリ",
+      "copyDirectory": "データディレクトリのパスをコピー",
+      "directoryCopied": "データディレクトリのパスをコピーしました",
+      "defaultRuntime": "デフォルトランタイム"
     },
     "palette": {
       "buttonTitle": "コマンドパレット（{{hotkey}}）",

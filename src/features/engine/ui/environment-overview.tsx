@@ -1,10 +1,11 @@
 import { lazy, memo, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDashboard } from '@/features/engine/api/use-dashboard'
-import { ArrowUpRight, ChevronRight, Database, Layers3, Package } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Copy, Database, Layers3, Package } from 'lucide-react'
 import { useLocation } from 'wouter'
 import type { DockerDiskUsage, DockerEngineInfo } from '@/types/app-bindings'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
+import { toast } from '@/shared/components/toast'
 import { environmentPath } from '@/shared/lib/app-router'
 import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
@@ -45,6 +46,7 @@ export default function EnvironmentOverview({
     refreshing,
   } = useDashboard(envId, canMonitorHost)
   const info = data?.info ?? engine
+  const hostPlatform = [info?.os, info?.architecture, info?.kernel_version].filter(Boolean).join(' · ')
   const uptime = metrics?.uptime_secs
   const hostLoader = (
     <section className="flex min-h-72 min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
@@ -55,14 +57,14 @@ export default function EnvironmentOverview({
     <PageShell>
       <PageContent innerClassName="flex min-h-full flex-col gap-4 text-sm">
         <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
               {info?.name || t('ui.nav.dashboard')}
             </h1>
             {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-[1.25em] text-xs" />}
-            {(info?.os || info?.architecture) && (
-              <p className="mt-0.5 truncate text-xs leading-tight text-muted-foreground">
-                {[info?.os, info?.architecture].filter(Boolean).join(' · ')}
+            {hostPlatform && (
+              <p className="mt-0.5 truncate text-xs leading-tight text-muted-foreground" title={hostPlatform}>
+                {hostPlatform}
               </p>
             )}
           </div>
@@ -344,11 +346,15 @@ function EngineInfo({
 
 function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapacity: boolean }) {
   const { t } = useTranslation()
+  const cgroup = [info.cgroup_driver, info.cgroup_version && 'v' + info.cgroup_version].filter(Boolean).join(' · ')
   const specs = [
     [t('ui.dashboard.version'), info.server_version],
     [t('ui.dashboard.apiVersion'), info.api_version],
-    [t('ui.overview.storageDriver'), info.storage_driver],
     [t('ui.overview.kernel'), info.kernel_version],
+    [t('ui.overview.defaultRuntime'), info.default_runtime],
+    [t('ui.overview.storageDriver'), info.storage_driver],
+    [t('ui.run.logDriver'), info.logging_driver],
+    [t('ui.overview.cgroupDriver'), cgroup],
   ]
   if (showCapacity)
     specs.push(['CPU / ' + t('ui.overview.memory'), [info.ncpu, info.mem_total].filter(Boolean).join(' · ')])
@@ -362,6 +368,35 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
           </dd>
         </div>
       ))}
+      <div>
+        <dt className="shrink-0 text-muted-foreground">{t('ui.overview.dataDirectory')}</dt>
+        <dd className="min-w-0">
+          {info.docker_root_dir ? (
+            <button
+              type="button"
+              className="group flex max-w-full items-center gap-1.5 hover:text-primary"
+              title={info.docker_root_dir}
+              aria-label={t('ui.overview.copyDirectory')}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(info.docker_root_dir)
+                  toast.success(t('ui.overview.directoryCopied'))
+                } catch (error) {
+                  toastAppError(error)
+                }
+              }}
+            >
+              <Copy
+                aria-hidden
+                className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+              />
+              <span className="truncate">{info.docker_root_dir}</span>
+            </button>
+          ) : (
+            '—'
+          )}
+        </dd>
+      </div>
       <div>
         <dt className="text-muted-foreground">Live Restore</dt>
         <dd className={info.live_restore_enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>

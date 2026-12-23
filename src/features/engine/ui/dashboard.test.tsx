@@ -228,6 +228,11 @@ const summary: DashboardSummary = {
     server_version: '28.1.0',
     api_version: '1.49',
     storage_driver: 'overlay2',
+    logging_driver: 'json-file',
+    default_runtime: 'runc',
+    cgroup_driver: 'systemd',
+    cgroup_version: '2',
+    docker_root_dir: '/var/lib/docker',
     kernel_version: '6.12',
     live_restore_enabled: true,
     ncpu: '8',
@@ -344,7 +349,7 @@ it('shows the dashboard grid directly below the header even when there are probl
     await act(async () => vi.dynamicImportSettled())
     const header = node.querySelector('header')!
     expect(header.querySelector('h1')?.textContent).toBe('lab-host')
-    expect(header.textContent).toContain('Linux · arm64')
+    expect(header.querySelector('p')?.textContent).toBe('Linux · arm64 · 6.12')
     expect([...header.querySelectorAll('dt')].map((el) => el.textContent)).toEqual([
       i18n.t('ui.dashboard.uptime'),
       i18n.t('ui.dashboard.load'),
@@ -396,11 +401,33 @@ it('shows the dashboard grid directly below the header even when there are probl
     expect(disk.textContent).toContain(i18n.t('ui.dashboard.reclaimable') + ' 1 KiB')
     expect(disk.querySelector<HTMLButtonElement>('tbody tr:last-child button')?.disabled).toBe(true)
     expect(engine.textContent).not.toContain('16 GiB')
+    expect(engine.textContent).toContain('json-file')
+    expect(engine.textContent).toContain('runc')
+    expect(engine.textContent).toContain('systemd · v2')
     expect(engine.textContent).not.toContain('Engine notice')
     const settings = engine.querySelector('button')!
     expect(settings.textContent).toBe(i18n.t('ui.nav.engine'))
     act(() => settings.click())
     expect(location.pathname).toBe('/env/lab%2F1/engine')
+  } finally {
+    close()
+  }
+})
+
+it('copies the full Docker data directory even when the visible path is truncated', async () => {
+  const path = '/mnt/' + 'storage/'.repeat(10) + 'docker'
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const copied = vi.spyOn(toast, 'success').mockReturnValue('copied')
+  const { node, close } = mountDashboard({ ...summary, info: { ...summary.info, docker_root_dir: path } }, false, false)
+  try {
+    const button = node.querySelector<HTMLButtonElement>(
+      'button[aria-label="' + i18n.t('ui.overview.copyDirectory') + '"]'
+    )!
+    expect(button.title).toBe(path)
+    await act(async () => button.click())
+    expect(writeText).toHaveBeenCalledWith(path)
+    expect(copied).toHaveBeenCalledWith(i18n.t('ui.overview.directoryCopied'))
   } finally {
     close()
   }
@@ -412,6 +439,9 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
       ...summary,
       info: {
         ...summary.info,
+        docker_root_dir: '',
+        cgroup_version: '',
+        kernel_version: '',
         containers_running: '0',
         containers_paused: '0',
         containers_stopped: '0',
@@ -424,7 +454,7 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
   )
   try {
     const header = node.querySelector('header')!
-    expect(header.textContent).toContain('Linux · arm64')
+    expect(header.querySelector('p')?.textContent).toBe('Linux · arm64')
     expect(header.textContent).not.toContain(i18n.t('ui.dashboard.uptime'))
     expect(header.textContent).not.toContain(i18n.t('ui.dashboard.load'))
     expect(node.querySelector('[role=status]')).toBeNull()
@@ -439,6 +469,8 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
     expect(workload.textContent).toContain('0 Running · 0 Paused · 0 Stopped')
     expect(engine.textContent).toContain('8 · 16 GiB')
     expect(engine.querySelector('button, details')).toBeNull()
+    expect(engine.textContent).toContain('systemd')
+    expect(engine.textContent).not.toContain('systemd ·')
     expect(disk.querySelectorAll('tbody tr')).toHaveLength(4)
   } finally {
     close()

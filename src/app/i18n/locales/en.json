@@ -1447,7 +1447,12 @@
       "paused": "Paused",
       "running": "Running",
       "stopped": "Stopped",
-      "storageDriver": "Storage driver"
+      "storageDriver": "Storage driver",
+      "cgroupDriver": "Cgroup driver",
+      "dataDirectory": "Data directory",
+      "copyDirectory": "Copy data directory path",
+      "directoryCopied": "Data directory path copied",
+      "defaultRuntime": "Default runtime"
     },
     "palette": {
       "buttonTitle": "Command palette ({{hotkey}})",

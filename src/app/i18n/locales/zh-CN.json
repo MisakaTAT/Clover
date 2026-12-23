@@ -1447,7 +1447,12 @@
       "paused": "已暂停",
       "running": "运行中",
       "stopped": "已停止",
-      "storageDriver": "存储驱动"
+      "storageDriver": "存储驱动",
+      "cgroupDriver": "Cgroup 驱动",
+      "dataDirectory": "数据目录",
+      "copyDirectory": "复制数据目录路径",
+      "directoryCopied": "数据目录路径已复制",
+      "defaultRuntime": "默认运行时"
     },
     "palette": {
       "buttonTitle": "命令面板（{{hotkey}}）",

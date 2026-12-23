@@ -1,7 +1,7 @@
 import { RowAction } from '@/features/resources/ui/row-actions'
 import { actions, content, compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
-import { AddressList } from '@/features/resources/ui/address-list'
+import { NetworkLabels, NetworkSubnets } from '@/features/networks/ui/network-table-cells'
 import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
@@ -23,16 +23,25 @@ import {
   PageToolbar,
   ToolbarButton,
   PageContent,
+  ToneBadge,
   ToolbarSearch,
   RefreshButton,
   type ColumnDef,
 } from '@/shared/components'
-import { TruncatedChips } from '@/shared/components/truncated-chips'
 import { useNetworks, usePruneUnusedNetworks, useRemoveNetwork } from '@/features/networks/api/use-networks'
 
 interface NetworkPanelProps {
   detailId?: string
   envId: string
+}
+
+const defaultVisibility = { id: false }
+
+function networkStack({ labels }: Network) {
+  const label =
+    labels.find((item) => item.startsWith('com.docker.compose.project=')) ??
+    labels.find((item) => item.startsWith('com.docker.stack.namespace='))
+  return label?.slice(label.indexOf('=') + 1) ?? ''
 }
 
 export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
@@ -69,50 +78,76 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
     () => [
       {
         accessorKey: 'name',
-        ...flex(196, 3),
+        ...flex(160, 3),
         enableHiding: false,
         header: t('ui.common.name'),
-        cell: ({ row }) => {
-          const n = row.original
-          return (
-            <>
-              <TableText value={n.name} className="font-medium text-foreground" />
-              <div className="truncate font-mono text-xs" title={n.id}>
-                {n.id.slice(0, 12)}
-              </div>
-            </>
-          )
-        },
+        cell: ({ row }) => (
+          <TableText
+            value={row.original.name}
+            title={`${row.original.name} · ${row.original.id}`}
+            className="font-medium text-foreground"
+          />
+        ),
+      },
+      {
+        accessorKey: 'id',
+        ...compact('id'),
+        header: 'ID',
+        cell: ({ row }) => (
+          <span className="font-mono text-xs select-text" title={row.original.id}>
+            {row.original.id.slice(0, 12)}
+          </span>
+        ),
+      },
+      {
+        id: 'stack',
+        accessorFn: networkStack,
+        ...flex(96, 2, 320),
+        header: t('ui.table.stack'),
+        cell: ({ getValue }) => <TableText value={getValue<string>() || '—'} />,
       },
       {
         id: 'subnets',
-        ...content(144),
+        accessorFn: (network) => network.subnets[0] ?? '',
+        ...content(136),
         enableHiding: false,
         header: t('ui.networks.colSubnets'),
-        cell: ({ row }) => <AddressList label={t('ui.networks.colSubnets')} items={row.original.subnets} />,
+        cell: ({ row }) => <NetworkSubnets network={row.original} />,
       },
       {
         id: 'gateways',
-        ...content(128),
+        accessorFn: (network) => network.gateways[0] ?? '',
+        ...content(116),
         header: t('ui.networks.colGateways'),
-        cell: ({ row }) => <AddressList label={t('ui.networks.colGateways')} items={row.original.gateways} />,
+        cell: ({ getValue }) => {
+          const gateway = getValue<string>()
+          return gateway ? <span className="font-mono text-xs select-text">{gateway}</span> : '—'
+        },
       },
       ...driverColumns<Network>(t),
       {
         id: 'attrs',
-        ...compact('attributes'),
+        ...content(92),
         header: t('ui.networks.colAttrs'),
         cell: ({ row }) => {
-          const n = row.original
-          const attrs = [n.internal && 'internal', n.attachable && 'attachable'].filter(Boolean).join(' · ')
-          return <span title={attrs}>{attrs || '—'}</span>
+          const { internal, attachable } = row.original
+          const attrs = [internal && t('ui.networks.internalShort'), attachable && t('ui.networks.attachableShort')]
+            .filter(Boolean)
+            .join(' · ')
+          return attrs ? (
+            <ToneBadge tone="muted" className="px-1.5 text-[11px]">
+              {attrs}
+            </ToneBadge>
+          ) : (
+            '—'
+          )
         },
       },
       {
         id: 'labels',
-        ...flex(128, 2),
+        ...compact('labels'),
         header: t('ui.common.labels'),
-        cell: ({ row }) => <TruncatedChips items={row.original.labels} />,
+        cell: ({ row }) => <NetworkLabels labels={row.original.labels} />,
       },
       createdColumn<Network>(t),
       {
@@ -147,7 +182,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
     [t, envId, navigate]
   )
 
-  const controls = useResourceTable('networks', columns)
+  const controls = useResourceTable('networks', columns, defaultVisibility)
   const filtering = Boolean(search.trim())
   const showEmptyAction = !filtering && !networks.length && !isPending && !error
   const createButton = (
@@ -185,7 +220,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
       <PageContent bleed>
         <DataTable<Network>
           label={t('ui.workspace.tabNetworks')}
-          estimatedRowHeight={80}
+          rowHeight={49}
           pinning={{ right: ['actions'] }}
           {...controls}
           data={filtered}

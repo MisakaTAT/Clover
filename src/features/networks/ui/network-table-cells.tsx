@@ -1,0 +1,82 @@
+import { Tags } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/table'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
+import type { Network } from '@/types/app-bindings'
+
+export function NetworkSubnets({ network }: { network: Network }) {
+  const { t } = useTranslation()
+  const { subnets, gateways } = network
+  const label = t('ui.networks.colSubnets')
+  return (
+    <div className="flex w-max items-center gap-1.5">
+      {subnets[0] ? <span className="font-mono text-xs text-foreground select-text">{subnets[0]}</span> : '—'}
+      {subnets.length > 1 && (
+        <Popover>
+          <PopoverTrigger
+            aria-label={`${label} +${subnets.length - 1}`}
+            className="cursor-pointer rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium hover:text-foreground"
+          >
+            +{subnets.length - 1}
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-max max-w-(--available-width) p-1">
+            <PopoverTitle className="sr-only">{network.name}</PopoverTitle>
+            <Table containerClassName="max-h-72 overflow-auto" className="text-xs select-text">
+              <TableHeader className="sticky top-0 bg-popover">
+                <TableRow>
+                  <TableHead>{label}</TableHead>
+                  <TableHead>{t('ui.networks.colGateways')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="bg-popover font-mono">
+                {subnets.map((subnet, index) => (
+                  <TableRow key={index}>
+                    <TableCell>{subnet || '—'}</TableCell>
+                    <TableCell>{gateways[index] || '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
+  )
+}
+
+export function NetworkLabels({ labels }: { labels: string[] }) {
+  const { t } = useTranslation()
+  if (!labels.length) return '—'
+  const title = t('ui.common.labels')
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label={`${title} (${labels.length})`}
+        className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs tabular-nums hover:bg-muted hover:text-foreground"
+      >
+        <Tags className="size-3.5" aria-hidden />
+        {labels.length}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-max max-w-[min(28rem,var(--available-width))]">
+        <PopoverTitle className="text-xs text-muted-foreground">{title}</PopoverTitle>
+        <ul className="max-h-72 divide-y overflow-auto font-mono text-xs break-all select-text">
+          {labels.map((label) => {
+            const separator = label.indexOf('=')
+            return (
+              <li key={label} className="py-2 first:pt-0 last:pb-0">
+                {separator < 0 ? (
+                  label
+                ) : (
+                  <>
+                    <span className="text-muted-foreground">{label.slice(0, separator + 1)}</span>
+                    {label.slice(separator + 1)}
+                  </>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}

@@ -1319,6 +1319,8 @@
     "networks": {
       "attachable": "Attachable (other engines may attach containers)",
       "colAttrs": "Attributes",
+      "internalShort": "Internal",
+      "attachableShort": "Attachable",
       "colGateways": "Gateways",
       "colSubnets": "Subnets",
       "created": "Network created",

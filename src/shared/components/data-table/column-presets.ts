@@ -24,7 +24,7 @@ const compactWidths = {
   findings: 176,
   updates: 132,
   count: 120,
-  attributes: 104,
+  labels: 72,
   eventType: 120,
   eventAction: 128,
 }

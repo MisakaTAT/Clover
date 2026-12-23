@@ -1319,6 +1319,8 @@
     "networks": {
       "attachable": "Attachable（允许其它引擎附加容器）",
       "colAttrs": "属性",
+      "internalShort": "内部",
+      "attachableShort": "可附加",
       "colGateways": "网关",
       "colSubnets": "子网",
       "created": "网络已创建",

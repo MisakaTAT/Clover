@@ -1319,6 +1319,8 @@
     "networks": {
       "attachable": "Attachable（他のエンジンからコンテナを接続可能）",
       "colAttrs": "属性",
+      "internalShort": "内部",
+      "attachableShort": "接続可",
       "colGateways": "ゲートウェイ",
       "colSubnets": "サブネット",
       "created": "ネットワークを作成しました",

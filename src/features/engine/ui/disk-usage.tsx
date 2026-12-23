@@ -101,7 +101,8 @@ function UsageBreakdown({ usage, open }: { usage: DockerDiskUsage; open: (key: s
       </div>
       <Table
         aria-label={t('ui.dashboard.usage')}
-        className="text-right text-xs text-muted-foreground tabular-nums [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0"
+        containerClassName="grow"
+        className="h-full text-right text-xs text-muted-foreground tabular-nums [&_td]:py-1.5 [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0"
       >
         <TableHeader>
           <TableRow>

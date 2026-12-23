@@ -35,7 +35,7 @@ export function HostNetwork({ envId, interfaces, awaitingDelta }: HostNetworkPro
 
   if (!interfaces.length) return null
   return (
-    <div className="mt-4 border-t border-border pt-3">
+    <div className="mt-4 grid grow grid-rows-[auto_minmax(7.5rem,1fr)] border-t border-border pt-3">
       <NetworkTraffic
         interfaceName={active?.name}
         samples={active?.history ?? []}

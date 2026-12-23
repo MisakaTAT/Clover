@@ -47,7 +47,7 @@ export default function EnvironmentOverview({
   const info = data?.info ?? engine
   const uptime = metrics?.uptime_secs
   const hostLoader = (
-    <section className="flex min-h-88 min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
+    <section className="flex min-h-72 min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
       <LoadingState label={t('ui.overview.loadingHost')} />
     </section>
   )
@@ -59,7 +59,7 @@ export default function EnvironmentOverview({
             <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
               {info?.name || t('ui.nav.dashboard')}
             </h1>
-            {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-4" />}
+            {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-[1.25em] text-xs" />}
             {(info?.os || info?.architecture) && (
               <p className="mt-0.5 truncate text-xs leading-tight text-muted-foreground">
                 {[info?.os, info?.architecture].filter(Boolean).join(' · ')}
@@ -130,7 +130,7 @@ export default function EnvironmentOverview({
             </Button>
           </div>
         ))}
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className="grid grow grid-cols-1 gap-4 xl:auto-rows-[1fr] xl:grid-cols-12">
           {loadingHost && hostLoader}
           {metrics && (
             <Suspense fallback={hostLoader}>
@@ -247,7 +247,7 @@ function WorkloadOverview({
     >
       <button
         type="button"
-        className="flex w-full flex-1 flex-col items-stretch justify-center gap-3 text-left transition-colors hover:text-primary"
+        className="flex w-full grow flex-col items-stretch justify-between gap-3 text-left transition-colors hover:text-primary"
         onClick={() => navigate(environmentPath(envId, 'containers'))}
       >
         <span className="flex items-center justify-between font-semibold">
@@ -277,14 +277,14 @@ function WorkloadOverview({
           </>
         )}
       </button>
-      <div className="mt-4 divide-y divide-border border-t border-border">
+      <div className="mt-4 grid grow auto-rows-fr divide-y divide-border border-t border-border">
         {rows
           .filter((row) => canOpenStacks || row.section !== 'stacks')
           .map(({ section, icon: Icon, label, count, size, loading }) => (
             <button
               type="button"
               key={section}
-              className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:text-primary"
+              className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:text-primary"
               onClick={() => navigate(environmentPath(envId, section))}
             >
               <span className="flex items-center gap-2">
@@ -353,14 +353,16 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
   if (showCapacity)
     specs.push(['CPU / ' + t('ui.overview.memory'), [info.ncpu, info.mem_total].filter(Boolean).join(' · ')])
   return (
-    <dl className="mt-2 divide-y divide-border text-xs tabular-nums">
+    <dl className="mt-2 grid grow auto-rows-fr divide-y divide-border text-xs tabular-nums *:flex *:min-w-0 *:items-center *:justify-between *:gap-4 *:py-0.5">
       {specs.map(([label, value]) => (
-        <div className="flex justify-between gap-4 py-3" key={label}>
+        <div key={label}>
           <dt className="shrink-0 text-muted-foreground">{label}</dt>
-          <dd className="text-right break-all select-text">{value || '—'}</dd>
+          <dd className="min-w-0 truncate text-right select-text" title={value}>
+            {value || '—'}
+          </dd>
         </div>
       ))}
-      <div className="flex items-center justify-between gap-4 py-3">
+      <div>
         <dt className="text-muted-foreground">Live Restore</dt>
         <dd className={info.live_restore_enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>
           {t(info.live_restore_enabled ? 'ui.common.enabled' : 'ui.common.notEnabled')}

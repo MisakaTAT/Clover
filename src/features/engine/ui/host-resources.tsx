@@ -57,7 +57,7 @@ export default function HostResources({
   ] as const
 
   return (
-    <section className="motion-enter flex min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
+    <section className="motion-enter flex min-w-0 flex-col justify-center rounded-xl border border-border bg-card p-5 xl:col-span-8">
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:divide-x sm:divide-border">
         {readouts.map(({ name, stroke, meta, value, loading }) => (
           <div key={name} className="flex min-w-0 flex-col tabular-nums sm:not-last:pr-4">

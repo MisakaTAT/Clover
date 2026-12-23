@@ -20,7 +20,8 @@ export const commands = {
 	scannerAvailability: (envId: string) => __TAURI_INVOKE<ScannerAvailability>("scanner_availability", { envId }),
 	getSecurityPolicy: (envId: string) => __TAURI_INVOKE<SecurityPolicy>("get_security_policy", { envId }),
 	updateSecurityPolicy: (envId: string, input: UpdateSecurityPolicyInput) => __TAURI_INVOKE<SecurityPolicy>("update_security_policy", { envId, input }),
-	listVulnerabilityScans: (envId: string, latestPerImage: boolean) => __TAURI_INVOKE<VulnerabilityScanSummary[]>("list_vulnerability_scans", { envId, latestPerImage }),
+	listVulnerabilityScans: (envId: string, query: VulnerabilityScanQuery) => __TAURI_INVOKE<VulnerabilityScanPage>("list_vulnerability_scans", { envId, query }),
+	getVulnerabilityScanOverview: (envId: string) => __TAURI_INVOKE<VulnerabilityScanOverview>("get_vulnerability_scan_overview", { envId }),
 	getVulnerabilityScanDetail: (envId: string, scanId: string) => __TAURI_INVOKE<VulnerabilityScanDetail>("get_vulnerability_scan_detail", { envId, scanId }),
 	importSecurityReport: (envId: string, input: ImportSecurityReportInput) => __TAURI_INVOKE<VulnerabilityScanDetail>("import_security_report", { envId, input }),
 	scanImage: (envId: string, imageRef: string) => __TAURI_INVOKE<VulnerabilityScanDetail>("scan_image", { envId, imageRef }),
@@ -158,6 +159,7 @@ export const commands = {
 	getAppstoreCacheInfo: () => __TAURI_INVOKE<AppstoreCacheInfo>("get_appstore_cache_info"),
 	clearAppstoreCache: () => __TAURI_INVOKE<null>("clear_appstore_cache"),
 	getAppDetail: (sourceId: string, appKey: string) => __TAURI_INVOKE<AppDetail_Serialize>("get_app_detail", { sourceId, appKey }),
+	getAppIcon: (sourceId: string, appKey: string) => __TAURI_INVOKE<string>("get_app_icon", { sourceId, appKey }),
 	installApp: (envId: string, req: InstallApp) => __TAURI_INVOKE<StackSummary>("install_app", { envId, req }),
 	listEnvironments: () => __TAURI_INVOKE<EnvironmentSummary_Serialize[]>("list_environments"),
 	createEnvironment: (input: CreateEnvironmentInput_Deserialize) => __TAURI_INVOKE<string>("create_environment", { input }),
@@ -288,6 +290,7 @@ export type AppListItem = {
 	short_desc_zh: string,
 	short_desc_en: string,
 	website: string,
+	/**  Kept empty in list responses. Cards load the icon through `get_app_icon` on demand. */
 	icon: string,
 	versions: string[],
 };
@@ -1468,6 +1471,29 @@ export type VulnerabilityFinding = {
 export type VulnerabilityScanDetail = {
 	summary: VulnerabilityScanSummary,
 	findings: VulnerabilityFinding[],
+};
+
+export type VulnerabilityScanOverview = {
+	image_count: number,
+	critical_count: number,
+	high_count: number,
+	medium_count: number,
+	low_count: number,
+	unknown_count: number,
+};
+
+export type VulnerabilityScanPage = {
+	items: VulnerabilityScanSummary[],
+	total: number,
+};
+
+export type VulnerabilityScanQuery = {
+	latest_per_image: boolean,
+	status: string | null,
+	severity: string | null,
+	image_ref: string | null,
+	limit: number | null,
+	offset: number | null,
 };
 
 export type VulnerabilityScanSummary = {

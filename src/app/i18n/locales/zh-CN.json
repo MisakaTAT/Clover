@@ -845,12 +845,20 @@
           "message": "通知发送失败，请检查渠道地址。"
         }
       },
+      "http": {
+        "client_init_failed": {
+          "message": "无法初始化 HTTP 客户端。"
+        }
+      },
       "scheduler": {
         "invalid": {
           "message": "请检查任务类型、环境、间隔及配置。"
         },
         "busy": {
           "message": "此任务正在执行中。"
+        },
+        "stopped": {
+          "message": "调度器正在停止。"
         }
       }
     },

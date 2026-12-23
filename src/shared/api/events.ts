@@ -6,9 +6,9 @@ import { qk } from '@/shared/api/query-keys'
 import type { DockerResource } from '@/types/app-bindings'
 
 export function refreshKeys(envId: string, resources: DockerResource[]) {
-  const keys = new Set<(id: string) => readonly string[]>([qk.dockerAccess, qk.dashboard])
+  const keys = new Set<(id: string) => readonly string[]>([qk.dashboard])
   const affected = {
-    container: [qk.containers, qk.stacks, qk.externalStacks, qk.topology],
+    container: [qk.images, qk.volumes, qk.containers, qk.stacks, qk.externalStacks, qk.topology],
     image: [qk.images],
     network: [qk.networks, qk.topology],
     volume: [qk.volumes, qk.topology],
@@ -26,7 +26,24 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
     envId,
     enabled,
     onRefresh: (resources) => {
-      for (const queryKey of refreshKeys(envId, resources)) void qc.invalidateQueries({ queryKey })
+      if (!resources.length) return
+      const affected = new Set(refreshKeys(envId, resources).map((key) => key[2]))
+      // Mark inactive lists stale, but refetch only mounted consumers. Skip sibling
+      // lookups (stats, Git bindings, image updates) under the same key prefix.
+      void qc.invalidateQueries({
+        queryKey: qk.environment(envId),
+        predicate: (query) => {
+          const key = query.queryKey
+          if (!affected.has(String(key[2]))) return false
+          if (qc.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount() === 0) return false
+          return (
+            key.length === 3 ||
+            ['detail', 'inspect'].includes(String(key[4])) ||
+            (key[2] === 'stacks' && key.length === 4 && key[3] !== 'git-bindings')
+          )
+        },
+        refetchType: 'active',
+      })
     },
   })
 

@@ -57,6 +57,8 @@ export function useApps(sourceId: string | null) {
     queryKey: qk.apps(sourceId),
     queryFn: () => commands.listApps(sourceId),
     placeholderData: [] as AppListItem[],
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
   })
 }
 
@@ -65,6 +67,16 @@ export function useAppDetail(sourceId: string, appKey: string) {
     queryKey: qk.appDetail(sourceId, appKey),
     queryFn: () => commands.getAppDetail(sourceId, appKey),
     enabled: !!sourceId && !!appKey,
+  })
+}
+
+export function useAppIcon(sourceId: string, appKey: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.appIcon(sourceId, appKey),
+    queryFn: () => commands.getAppIcon(sourceId, appKey),
+    enabled,
+    staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
   })
 }
 

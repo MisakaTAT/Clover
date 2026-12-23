@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -38,8 +38,10 @@ export function ContextSidebar({ onNavigate, onClose }: ContextSidebarProps) {
 
   // Keep the outgoing panel in place while the sidebar slides out. Only the drawer lists global pages.
   const domain = currentDomain === 'platform' && !onClose ? lastContextDomain : currentDomain
+  useLayoutEffect(() => {
+    if (currentDomain !== 'platform') setLastContextDomain(currentDomain)
+  }, [currentDomain])
   if (!domain) return null
-  if (domain !== 'platform' && domain !== lastContextDomain) setLastContextDomain(domain)
 
   const item = (path: string, label: string, Icon: LucideIcon, selected: boolean) => (
     <NavButton

@@ -845,12 +845,20 @@
           "message": "Notification delivery failed. Check the endpoint."
         }
       },
+      "http": {
+        "client_init_failed": {
+          "message": "The HTTP client could not be initialized."
+        }
+      },
       "scheduler": {
         "invalid": {
           "message": "Check the job type, environment, interval and settings."
         },
         "busy": {
           "message": "This job is already running."
+        },
+        "stopped": {
+          "message": "The scheduler is stopping."
         }
       }
     },

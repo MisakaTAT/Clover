@@ -3,7 +3,7 @@ import { actions, content, compact, flex, TableText, ColumnSettings } from '@/sh
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { AddressList } from '@/features/resources/ui/address-list'
 import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useMemo, useState } from 'react'

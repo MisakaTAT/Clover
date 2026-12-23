@@ -1,7 +1,7 @@
 import { ColumnSettings } from '@/shared/components/data-table'
 import { useContainerTable } from '@/features/containers/ui/use-container-table'
 import { ContainerTable } from '@/features/containers/ui/container-table'
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useLocation } from 'wouter'

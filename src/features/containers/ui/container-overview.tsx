@@ -1,4 +1,4 @@
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'

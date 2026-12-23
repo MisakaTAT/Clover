@@ -1,7 +1,7 @@
 import { ColumnSettings } from '@/shared/components/data-table'
 import { useImageTable } from '@/features/images/ui/use-image-table'
 import { ImageTable } from '@/features/images/ui/image-table'
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useQueryClient } from '@tanstack/react-query'
@@ -54,14 +54,14 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const controls = useImageTable(envId)
   const { t } = useTranslation()
   const { data: images = [], isPending, isFetching, error, refetch } = useImages(envId)
-  const { history, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId, 'latest')
+  const { latest: latestQuery, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId)
   const latest = useMemo(() => {
     const map = new Map<string, VulnerabilityScanSummary>()
-    for (const scan of history.data ?? []) {
+    for (const scan of latestQuery.data?.items ?? []) {
       if (scan.image_digest) map.set(scan.image_digest, scan)
     }
     return map
-  }, [history.data])
+  }, [latestQuery.data?.items])
   const qc = useQueryClient()
   const updates = useImageUpdates(envId)
   const [tagTarget, setTagTarget] = useState<Image | null>(null)

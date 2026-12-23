@@ -596,6 +596,9 @@ it('keeps page find editable, preserves other query params and leaves dialog foc
   enterText(input, 'literal %20 + ?')
   expect(input.value).toBe('literal %20 + ?')
   enterText(input, 'host:22 & demo')
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 180))
+  })
   expect(currentPath().searchParams.get('q')).toBe('host:22 & demo')
   expect(currentPath().searchParams.get('tab')).toBe('ssh-security')
   await keyDown('Escape')
@@ -606,6 +609,9 @@ it('keeps page find editable, preserves other query params and leaves dialog foc
   expect(document.activeElement).toBe(paletteInput())
   await keyDown('Escape')
   enterText(input, '')
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 180))
+  })
   expect(currentPath().search).toBe('?tab=ssh-security')
 })
 

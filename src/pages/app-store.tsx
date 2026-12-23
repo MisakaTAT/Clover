@@ -1,10 +1,10 @@
-import { DialogPresence } from '@/shared/ui/dialog-presence'
-import { useEffect, useMemo, useState } from 'react'
+import { DialogPresence } from '@/shared/components/dialog-presence'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, Loader2, PackagePlus, Settings2, Stone } from 'lucide-react'
 import { useLocation } from 'wouter'
-import { useApps, useAppStoreSync, useAppStoreSyncIndicator } from '@/features/appstore/api/use-appstore'
+import { useAppIcon, useApps, useAppStoreSync, useAppStoreSyncIndicator } from '@/features/appstore/api/use-appstore'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { useAppSettings } from '@/app/settings-store'
 import { Button } from '@/shared/ui/button'
@@ -284,15 +284,38 @@ function AppCard({
   onInstall: (event: React.MouseEvent<HTMLButtonElement>) => void
 }) {
   const { t, i18n } = useTranslation()
+  const iconContainer = useRef<HTMLDivElement>(null)
+  const [iconVisible, setIconVisible] = useState(false)
+  useEffect(() => {
+    const node = iconContainer.current
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setIconVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return
+        setIconVisible(true)
+        observer.disconnect()
+      },
+      { rootMargin: '160px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const icon = useAppIcon(app.source_id, app.key, iconVisible)
   return (
     <div
       className="group cursor-pointer rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/30"
       onClick={onClick}
     >
       <div className="flex items-start gap-2.5">
-        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
-          {app.icon ? (
-            <img src={`data:image/png;base64,${app.icon}`} alt={app.name} className="size-full object-cover" />
+        <div
+          ref={iconContainer}
+          className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted"
+        >
+          {icon.data ? (
+            <img src={`data:image/png;base64,${icon.data}`} alt={app.name} className="size-full object-cover" />
           ) : (
             <Stone className="size-5 text-muted-foreground" />
           )}

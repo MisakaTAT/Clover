@@ -1,4 +1,4 @@
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import { commands } from '@/types/app-bindings'
@@ -11,18 +11,42 @@ async function readReport(file: File, imageRef: string, envId: string) {
   return commands.importSecurityReport(envId, { image_ref: imageRef, report_json: await file.text() })
 }
 
-export function useReports(envId: string, scope: 'history' | 'latest') {
+const HISTORY_PAGE_SIZE = 50
+
+export function useReports(envId: string, offset = 0, severity = 'all', includeLatest = true) {
   const client = useQueryClient()
   const history = useQuery({
-    queryKey: [...qk.securityScans(envId), scope],
-    queryFn: () => commands.listVulnerabilityScans(envId, scope === 'latest'),
+    queryKey: [...qk.securityScans(envId), 'history', offset, severity],
+    queryFn: () =>
+      commands.listVulnerabilityScans(envId, {
+        latest_per_image: false,
+        limit: HISTORY_PAGE_SIZE,
+        offset,
+        status: null,
+        severity: severity === 'all' ? null : severity,
+        image_ref: null,
+      }),
+    placeholderData: (previous) => previous,
+  })
+  const latest = useQuery({
+    queryKey: [...qk.securityScans(envId), 'latest'],
+    queryFn: () =>
+      commands.listVulnerabilityScans(envId, {
+        latest_per_image: true,
+        limit: 100,
+        offset: 0,
+        status: null,
+        severity: null,
+        image_ref: null,
+      }),
+    enabled: includeLatest,
   })
   const [scanId, view] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const image = useRef('')
   const upload = useInvalidatingMutation({
     mutationFn: ({ imageRef, source }: { imageRef: string; source: File }) => readReport(source, imageRef, envId),
-    invalidate: [qk.securityScans(envId)],
+    invalidate: [qk.securityScans(envId), qk.securityOverview(envId)],
     onSuccess: (doc) => {
       client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
       view(doc.summary.id)
@@ -31,7 +55,10 @@ export function useReports(envId: string, scope: 'history' | 'latest') {
   const scan = useInvalidatingMutation({
     mutationFn: (imageRef: string) => commands.scanImage(envId, imageRef),
     // Failed scans can also create a history entry.
-    onSettled: () => client.invalidateQueries({ queryKey: qk.securityScans(envId) }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: qk.securityScans(envId) })
+      void client.invalidateQueries({ queryKey: qk.securityOverview(envId) })
+    },
     onSuccess: (doc) => {
       client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
       view(doc.summary.id)
@@ -62,6 +89,8 @@ export function useReports(envId: string, scope: 'history' | 'latest') {
   )
   return {
     history,
+    latest,
+    pageSize: HISTORY_PAGE_SIZE,
     view,
     choose,
     runScan: scan.mutate,

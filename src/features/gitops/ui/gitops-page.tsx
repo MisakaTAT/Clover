@@ -1,4 +1,4 @@
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'

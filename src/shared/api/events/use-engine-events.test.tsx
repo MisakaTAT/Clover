@@ -135,11 +135,11 @@ it('publishes event batches to history subscribers without rerendering the works
 
 it('invalidates each affected resource once under the current environment', () => {
   const keys = refreshKeys('e', ['network', 'volume', 'container', 'image'])
-  expect(keys).toHaveLength(9)
+  expect(keys).toHaveLength(8)
+  expect(keys).not.toContainEqual(qk.dockerAccess('e'))
   expect(keys).toEqual(
     expect.arrayContaining([
       qk.dashboard('e'),
-      qk.dockerAccess('e'),
       qk.topology('e'),
       qk.stacks('e'),
       qk.externalStacks('e'),

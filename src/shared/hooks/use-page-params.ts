@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useLocation, useRouter } from 'wouter'
 
 export function usePageParams() {
@@ -11,11 +11,14 @@ export function usePageParams() {
 export function usePageParam(key: string) {
   const [location, navigate] = useLocation()
   const params = usePageParams()
-  const setValue = (value: string) => {
-    const next = new URLSearchParams(params)
-    if (value) next.set(key, value)
-    else next.delete(key)
-    navigate(location + (next.size ? '?' + next : ''), { replace: true })
-  }
+  const setValue = useCallback(
+    (value: string) => {
+      const next = new URLSearchParams(params)
+      if (value) next.set(key, value)
+      else next.delete(key)
+      navigate(location + (next.size ? '?' + next : ''), { replace: true })
+    },
+    [key, location, navigate, params]
+  )
   return [params.get(key) ?? '', setValue] as const
 }

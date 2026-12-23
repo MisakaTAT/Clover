@@ -21,6 +21,14 @@ import { imageRefLabel } from '@/shared/lib/docker-image-ref'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/shared/ui/pagination'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableText } from '@/shared/components/table'
 import { scannerName } from '@/features/security/model/scanner'
@@ -35,16 +43,6 @@ const severities = [
   ['medium', 'info', CircleAlert],
   ['low', 'default', Info],
 ] as const
-
-function latestReports(scans: VulnerabilityScanSummary[]) {
-  const latest = new Map<string, VulnerabilityScanSummary>()
-  for (const scan of scans) {
-    if (scan.status !== 'completed') continue
-    const existing = latest.get(scan.image_ref)
-    if (!existing || Date.parse(scan.scanned_at) > Date.parse(existing.scanned_at)) latest.set(scan.image_ref, scan)
-  }
-  return Array.from(latest.values())
-}
 
 function ScanFailure({ scan }: { scan: VulnerabilityScanSummary }) {
   const { t } = useTranslation()
@@ -64,25 +62,30 @@ function ScanFailure({ scan }: { scan: VulnerabilityScanSummary }) {
 export function SecurityPage({ envId }: { envId: string }) {
   const { t } = useTranslation()
   const images = useImages(envId)
-  const { history, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId, 'history')
+  const [offset, setOffset] = useState(0)
+  const [severity, setSeverity] = useState('all')
+  const { history, view, choose, runScan, dialogs, uploading, scanning, pageSize } = useReports(
+    envId,
+    offset,
+    severity,
+    false
+  )
   const policy = useQuery({ queryKey: qk.securityPolicy(envId), queryFn: () => commands.getSecurityPolicy(envId) })
   const scanners = useQuery({
     queryKey: qk.securityScanners(envId),
     queryFn: () => commands.scannerAvailability(envId),
   })
+  const overview = useQuery({
+    queryKey: qk.securityOverview(envId),
+    queryFn: () => commands.getVulnerabilityScanOverview(envId),
+  })
   const [selected, setSelected] = useState('')
   const refs = useMemo(() => new Map(images.data?.map((image) => [imageRefLabel(image), image.id])), [images.data])
-  const [severity, setSeverity] = useState('all')
-  const latest = useMemo(() => latestReports(history.data ?? []), [history.data])
-  const reports = history.data?.filter(
-    (scan) =>
-      severity === 'all' ||
-      severities.some(([key]) => key === severity && scan.status === 'completed' && scan[`${key}_count`] > 0)
-  )
+  const reports = history.data?.items
   const ref = refs.has(selected) ? selected : (refs.keys().next().value ?? '')
   const active = scanners.data?.active_scanner
   const emptyHint = !refs.size ? 'ui.security.noImages' : active ? 'ui.security.emptyHint' : 'ui.security.importHint'
-  const queries = [policy, scanners, images, history]
+  const queries = [policy, scanners, overview, images, history]
   const error = queries.find((q) => q.error)?.error
   return (
     <PageShell>
@@ -142,9 +145,12 @@ export function SecurityPage({ envId }: { envId: string }) {
                 icon={icon}
                 tone={tone}
                 label={t(`ui.security.${key}`)}
-                value={latest.length ? latest.reduce((sum, scan) => sum + scan[`${key}_count`], 0) : '—'}
+                value={overview.data ? overview.data[`${key}_count`] : '—'}
                 className={severity === key ? 'ring-1 ring-primary' : undefined}
-                onClick={() => setSeverity(severity === key ? 'all' : key)}
+                onClick={() => {
+                  setSeverity(severity === key ? 'all' : key)
+                  setOffset(0)
+                }}
               />
             ))}
           </div>
@@ -158,7 +164,10 @@ export function SecurityPage({ envId }: { envId: string }) {
             <FilterSelect
               label={t('ui.security.severity')}
               value={severity}
-              onValueChange={setSeverity}
+              onValueChange={(value) => {
+                setSeverity(value)
+                setOffset(0)
+              }}
               options={[
                 { value: 'all', label: t('ui.security.allSeverities') },
                 ...severities.map(([value]) => ({ value, label: t(`ui.security.${value}`) })),
@@ -241,12 +250,47 @@ export function SecurityPage({ envId }: { envId: string }) {
               ) : (
                 <EmptyState
                   compact
-                  illustration={history.data.length ? 'search' : 'security'}
-                  title={t(history.data.length ? 'ui.security.noMatches' : 'ui.security.empty')}
-                  description={history.data.length ? undefined : t(emptyHint)}
+                  illustration={history.data.total || severity !== 'all' ? 'search' : 'security'}
+                  title={t(history.data.total || severity !== 'all' ? 'ui.security.noMatches' : 'ui.security.empty')}
+                  description={history.data.total || severity !== 'all' ? undefined : t(emptyHint)}
                 />
               )}
             </div>
+          )}
+          {history.data && history.data.total > pageSize && (
+            <footer className="flex items-center justify-between gap-3 border-t px-1 py-2 text-xs text-muted-foreground tabular-nums">
+              <span>
+                {Math.min(offset + 1, history.data.total)}–{Math.min(offset + pageSize, history.data.total)} /{' '}
+                {history.data.total}
+              </span>
+              <Pagination className="mx-0 w-auto" aria-label={t('ui.nav.activity')}>
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      text={t('ui.activity.prev')}
+                      aria-disabled={offset === 0}
+                      tabIndex={offset === 0 ? -1 : 0}
+                      className="h-7 text-xs aria-disabled:pointer-events-none aria-disabled:opacity-40"
+                      onClick={() => offset > 0 && setOffset(Math.max(0, offset - pageSize))}
+                    />
+                  </PaginationItem>
+                  <PaginationItem>
+                    <PaginationLink size="sm" isActive>
+                      {Math.floor(offset / pageSize) + 1}
+                    </PaginationLink>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <PaginationNext
+                      text={t('ui.activity.next')}
+                      aria-disabled={offset + pageSize >= history.data.total}
+                      tabIndex={offset + pageSize >= history.data.total ? -1 : 0}
+                      className="h-7 text-xs aria-disabled:pointer-events-none aria-disabled:opacity-40"
+                      onClick={() => offset + pageSize < history.data.total && setOffset(offset + pageSize)}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            </footer>
           )}
         </section>
       </PageContent>

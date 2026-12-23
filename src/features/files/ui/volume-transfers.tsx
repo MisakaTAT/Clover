@@ -1,5 +1,5 @@
 import { RowAction } from '@/features/resources/ui/row-actions'
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArchiveRestore, FileArchive, LoaderCircle } from 'lucide-react'

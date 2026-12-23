@@ -1,4 +1,4 @@
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useAppSettings } from '@/app/settings-store'
 import { matchHotkey } from '@/shared/lib/hotkeys'

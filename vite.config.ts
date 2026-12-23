@@ -9,6 +9,11 @@ const host = process.env.TAURI_DEV_HOST
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
   build: {
+    // Pages are still statically imported for deterministic startup and test rendering.
+    // Avoid downloading every split page chunk before the first screen is painted.
+    modulePreload: {
+      resolveDependencies: () => [],
+    },
     rolldownOptions: {
       output: {
         // Preserve initialization order across circular imports in split vendor modules.

@@ -99,12 +99,18 @@ export interface EnvironmentHealth {
   counts?: string
 }
 
-export function useEnvironmentHealth(environments: Environment[]) {
+export function useEnvironmentHealth(environments: Environment[], manage = false) {
   const results = useQueries({
     queries: environments.map(({ id }) =>
       queryOptions({
         ...dockerAccessOptions(id),
-        refetchInterval: (query) => (getErrorCode(query.state.error).startsWith('ssh.host_key') ? false : 30_000),
+        enabled: manage,
+        refetchInterval: (query) => {
+          if (!manage || getErrorCode(query.state.error).startsWith('ssh.host_key')) return false
+          return query.state.error
+            ? Math.min(300_000, 30_000 * 2 ** Math.max(0, query.state.fetchFailureCount - 1))
+            : 30_000
+        },
       })
     ),
   })

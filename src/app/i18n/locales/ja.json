@@ -845,12 +845,20 @@
           "message": "通知を送信できません。URL を確認してください。"
         }
       },
+      "http": {
+        "client_init_failed": {
+          "message": "HTTP クライアントを初期化できませんでした。"
+        }
+      },
       "scheduler": {
         "invalid": {
           "message": "ジョブの種類、環境、間隔と設定を確認してください。"
         },
         "busy": {
           "message": "このジョブは実行中です。"
+        },
+        "stopped": {
+          "message": "スケジューラーを停止しています。"
         }
       }
     },

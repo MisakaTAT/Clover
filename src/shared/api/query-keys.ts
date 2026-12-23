@@ -37,6 +37,7 @@ export const qk = {
   securityPolicy: (envId: string) => [...environment(envId), 'security', 'policy'] as const,
   securityScanners: (envId: string) => [...environment(envId), 'security', 'scanners'] as const,
   securityScans: (envId: string) => [...environment(envId), 'security', 'scans'] as const,
+  securityOverview: (envId: string) => [...environment(envId), 'security', 'overview'] as const,
   securityReport: (envId: string, id: string) => [...environment(envId), 'security', 'report', id] as const,
   imageUpdates: (envId: string) => [...environment(envId), 'images', 'updates'] as const,
   images: (envId: string) => [...environment(envId), 'images'] as const,
@@ -69,4 +70,5 @@ export const qk = {
   apps: (sourceId: string | null) => ['appstore', sourceId, 'apps'] as const,
   appDetail: (sourceId: string | null, appKey: string | null) =>
     ['appstore', sourceId, 'apps', appKey, 'detail'] as const,
+  appIcon: (sourceId: string, appKey: string) => ['appstore', sourceId, 'apps', appKey, 'icon'] as const,
 } as const

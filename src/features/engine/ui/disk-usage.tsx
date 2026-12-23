@@ -1,5 +1,5 @@
 import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
-import { DialogPresence } from '@/shared/ui/dialog-presence'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eraser } from 'lucide-react'

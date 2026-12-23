@@ -47,6 +47,14 @@ it('saves policy settings, loads a report on demand and filters findings', async
     docker_fallback: true,
     active_scanner: 'docker-trivy',
   })
+  vi.spyOn(commands, 'getVulnerabilityScanOverview').mockResolvedValue({
+    image_count: 1,
+    critical_count: 1,
+    high_count: 0,
+    medium_count: 0,
+    low_count: 0,
+    unknown_count: 0,
+  })
   vi.spyOn(commands, 'listImages').mockResolvedValue([])
   const summary = {
     id: 'record',
@@ -63,7 +71,7 @@ it('saves policy settings, loads a report on demand and filters findings', async
     scanned_at: '2026-01-01',
     error_detail: null,
   }
-  vi.spyOn(commands, 'listVulnerabilityScans').mockResolvedValue([summary])
+  vi.spyOn(commands, 'listVulnerabilityScans').mockResolvedValue({ items: [summary], total: 1 })
   const detail = vi.spyOn(commands, 'getVulnerabilityScanDetail').mockResolvedValue({
     summary,
     findings: [

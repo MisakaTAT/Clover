@@ -257,6 +257,9 @@ impl HostExecutor for RecordingHost {
             exit_code: i32::from(failed),
         })
     }
+    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        LocalHostExecutor.list_dirs(path).await
+    }
     async fn file_exists(&self, path: &str) -> AppResult<bool> {
         LocalHostExecutor.file_exists(path).await
     }
@@ -397,7 +400,7 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
     let dir = temp.path().join("appstore_cache/okxlin/apps/My.App/1");
     fs::create_dir_all(dir.join("data/sub")).await?;
     fs::write(dir.join("data/sub/config"), "payload").await?;
-    let template = "services:\n  web:\n    image: nginx\n    environment:\n      TOKEN: ${TOKEN}\n";
+    let template = "services:\n  web:\n    image: nginx\n    environment:\n      TOKEN: ${TOKEN}\nnetworks:\n  1panel-network: {external: true}\n";
     fs::write(dir.join(DEFAULT_FILE), template).await?;
     let mut request: InstallApp = serde_json::from_value(
         json!({"source_id":"okxlin","app_key":"My.App","version":"1","env_values":{"TOKEN":"secret-value"}}),
@@ -425,7 +428,7 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
             .lock()
             .unwrap()
             .iter()
-            .any(|s| s.contains("'network' 'create'"))
+            .any(|s| s.contains("'network' 'create' '1panel-network'"))
     );
     let second = install_app(&ctx, &id, &request).await?;
     assert!(second.name.starts_with("my-app-"));
@@ -435,10 +438,103 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
         "stack.already_exists"
     );
     request.stack_name = Some("broken".into());
-    assert!(install_app(&ctx, &id, &request).await.is_err());
-    assert_eq!(stacks::list(&ctx.db, &id).await?.len(), 2);
+    let error = install_app(&ctx, &id, &request).await.unwrap_err();
+    let failed = get_stack_detail(&ctx, &id, &error.params["stack_id"]).await?;
+    assert_eq!(failed.summary.name, "broken");
+    assert_eq!(failed.summary.source_type, StackSourceType::Appstore);
+    assert_eq!(failed.compose_yaml, template);
+    assert_eq!(failed.env_vars[0].value, request.env_values["TOKEN"]);
+    assert_eq!(list_stacks(&ctx, &id).await?.len(), 3);
+    assert_eq!(
+        install_app(&ctx, &id, &request).await.unwrap_err().code,
+        "stack.already_exists"
+    );
     request.stack_name = Some("custom-name".into());
     assert_eq!(install_app(&ctx, &id, &request).await?.name, "custom-name");
+    Ok(())
+}
+
+#[tokio::test]
+async fn discovers_and_adopts_unregistered_files_without_containers() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, _) = recording(temp.path(), 2).await?;
+    let root = temp.path().join("clover/stacks");
+    let orphan = root.join("dotnet");
+    fs::create_dir_all(&orphan).await?;
+    fs::write(orphan.join(DEFAULT_FILE), YAML).await?;
+    fs::write(orphan.join(".env"), "# preserve comment\nPORT=8000").await?;
+    fs::create_dir_all(root.join("env-only")).await?;
+    fs::write(root.join("env-only/.env"), "PORT=8001").await?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&orphan, root.join("link"))?;
+
+    let mut create = input(&root.join("managed"));
+    create.compose_file = None;
+    create_stack(&ctx, &id, create.clone()).await?;
+    create.name = "dotnet".into();
+    create.working_dir = None;
+    let conflict = create_stack(&ctx, &id, create.clone()).await.unwrap_err();
+    assert_eq!(conflict.code, "stack.files_exist");
+    assert_eq!(
+        conflict.params["working_dir"],
+        orphan.to_string_lossy().replace('\\', "/")
+    );
+    assert_eq!(conflict.params["compose_file"], DEFAULT_FILE);
+    create.name = "env-only".into();
+    assert_eq!(
+        create_stack(&ctx, &id, create).await.unwrap_err().code,
+        "stack.env_file_exists"
+    );
+    let mut candidates = discover_external_stacks(&ctx, &id).await?;
+    assert_eq!(candidates.len(), 1);
+    let candidate = candidates.pop().unwrap();
+    assert_eq!(candidate.project_name, "dotnet");
+    assert_eq!(candidate.total_containers, 0);
+    assert_eq!(candidate.compose_file.as_deref(), Some(DEFAULT_FILE));
+    let detail = adopt_stack(
+        &ctx,
+        &id,
+        AdoptStackInput {
+            project_name: candidate.project_name,
+            working_dir: candidate.working_dir.unwrap(),
+            compose_file: candidate.compose_file,
+        },
+    )
+    .await?;
+    assert_eq!(detail.compose_yaml, YAML);
+    assert_eq!(detail.env_vars[0].value, "8000");
+    assert!(detail.env_vars[0].secret);
+    assert_eq!(
+        fs::read_to_string(orphan.join(".env")).await?,
+        "# preserve comment\nPORT=8000"
+    );
+    assert_eq!(list_stacks(&ctx, &id).await?.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn failed_template_registration_rolls_back_config_before_start() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let template = temp.path().join("appstore_cache/okxlin/apps/demo/1");
+    fs::create_dir_all(&template).await?;
+    fs::write(template.join(DEFAULT_FILE), YAML).await?;
+    let request: InstallApp = serde_json::from_value(json!({
+        "source_id":"okxlin", "app_key":"demo", "version":"1", "stack_name":"demo", "env_values":{}
+    }))?;
+    let dir = temp.path().join("clover/stacks/demo");
+    fs::create_dir_all(&dir).await?;
+    fs::write(dir.join("keep"), "original").await?;
+    sqlx::query("CREATE TRIGGER fail_insert BEFORE INSERT ON stacks BEGIN SELECT RAISE(ABORT,'test'); END")
+        .execute(&ctx.db)
+        .await?;
+    assert!(install_app(&ctx, &id, &request).await.is_err());
+    assert!(!dir.join(DEFAULT_FILE).exists());
+    assert!(!dir.join(".env").exists());
+    assert_eq!(fs::read_to_string(dir.join("keep")).await?, "original");
+    assert!(!host.calls.lock().unwrap().iter().any(|s| s.contains("'up'")));
+    sqlx::query("DROP TRIGGER fail_insert").execute(&ctx.db).await?;
+    assert_eq!(install_app(&ctx, &id, &request).await?.name, "demo");
     Ok(())
 }
 
@@ -626,5 +722,126 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
     delete_stack(&ctx, &env, &deployed.id, DeleteStackOptions::default()).await?;
     delete_stack(&ctx, &env, id, DeleteStackOptions::default()).await?;
     delete_git_repository(&ctx, &repo.id).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn runtime_template_install_and_adopted_stack_repair() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let app = temp.path().join("appstore_cache/1panel/apps/dotnet");
+    let version = app.join("10.0");
+    fs::create_dir_all(&version).await?;
+    fs::write(
+        app.join("data.yml"),
+        r#"name: dotnet
+tags: []
+title: dotnet
+additionalProperties:
+  key: dotnet
+  name: dotnet
+  tags: []
+  shortDescZh: dotnet
+  shortDescEn: dotnet
+  type: dotnet
+  crossVersionUpdate: false
+  limit: 0
+  description: {}
+"#,
+    )
+    .await?;
+    let yaml = r#"services:
+  web:
+    image: mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}
+    container_name: ${CONTAINER_NAME}
+    volumes:
+      - ${CODE_DIR}:/app
+      - ./run.sh:/run.sh
+      - ./.env:/.env
+    ports:
+      - ${HOST_IP}:${PANEL_APP_PORT_HTTP}:${APP_PORT}
+    command: bash /run.sh
+    networks: [1panel-network]
+networks:
+  1panel-network:
+    external: true
+"#;
+    fs::write(version.join(DEFAULT_FILE), yaml).await?;
+    fs::write(version.join("data.yml"), "additionalProperties:").await?;
+    fs::write(version.join("run.sh"), "# fixture").await?;
+    let detail = crate::features::appstore::get_app_detail(&ctx, "1panel", "dotnet").await?;
+    let fields = &detail.versions[0].form_fields;
+    assert_eq!(fields.len(), 6);
+    assert!(fields.iter().all(|field| field.required));
+    let mut req: InstallApp = serde_json::from_value(json!({
+        "source_id":"1panel", "app_key":"dotnet", "version":"10.0", "stack_name":"demo",
+        "env_values":{"CONTAINER_NAME":"runtime"}
+    }))?;
+    let dir = temp.path().join("clover/stacks/demo");
+    assert_eq!(
+        install_app(&ctx, &id, &req).await.unwrap_err().code,
+        "appstore.runtime_missing"
+    );
+    assert!(!dir.exists());
+    for field in fields {
+        req.env_values
+            .insert(field.env_key.clone(), field.default.clone().unwrap());
+    }
+    assert_eq!(req.env_values["DOTNET_VERSION"], "10.0");
+    req.env_values.insert("CODE_DIR".into(), "/srv/web".into());
+    req.env_values.insert("EXEC_SCRIPT".into(), "dotnet Web.dll".into());
+    req.env_values.insert("APP_PORT".into(), "65536".into());
+    assert_eq!(
+        install_app(&ctx, &id, &req).await.unwrap_err().code,
+        "appstore.runtime_port_invalid"
+    );
+    req.env_values.insert("APP_PORT".into(), "8080".into());
+    let installed = install_app(&ctx, &id, &req).await?;
+    assert_eq!(fs::read_to_string(dir.join("run.sh")).await?, "# fixture");
+    let installed = get_stack_detail(&ctx, &id, &installed.id).await?;
+    assert!(installed.missing_env_vars.is_empty());
+    assert_eq!(installed.compose_yaml, yaml);
+
+    let orphan = temp.path().join("clover/stacks/dotnet");
+    fs::create_dir_all(&orphan).await?;
+    fs::write(orphan.join(DEFAULT_FILE), yaml).await?;
+    fs::write(orphan.join(".env"), "CONTAINER_NAME=original").await?;
+    let old = adopt_stack(
+        &ctx,
+        &id,
+        AdoptStackInput {
+            project_name: "dotnet".into(),
+            working_dir: orphan.display().to_string(),
+            compose_file: None,
+        },
+    )
+    .await?;
+    assert_eq!(old.missing_env_vars.len(), 6);
+    assert!(old.missing_env_vars.iter().all(|v| v.key != "CONTAINER_NAME"));
+    assert!(!orphan.join("run.sh").exists());
+    let mut vars = old.env_vars;
+    vars.extend(old.missing_env_vars.into_iter().map(|mut v| {
+        v.value = req.env_values[&v.key].clone();
+        v
+    }));
+    let input = UpdateStackInput {
+        compose_yaml: yaml.into(),
+        env_vars: vars,
+        redeploy: true,
+    };
+    let repaired = update_stack(&ctx, &id, &old.summary.id, input.clone()).await?;
+    assert!(repaired.missing_env_vars.is_empty());
+    assert_eq!(repaired.env_vars[0].value, "original");
+    assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# fixture");
+    assert!(
+        host.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.contains("'network' 'create' '1panel-network'"))
+    );
+    fs::write(orphan.join("run.sh"), "# user file").await?;
+    update_stack(&ctx, &id, &old.summary.id, input).await?;
+    assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# user file");
     Ok(())
 }

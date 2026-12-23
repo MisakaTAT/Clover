@@ -49,8 +49,11 @@
         "env_invalid": {
           "message": ".env の形式とキーの重複を確認してください"
         },
+        "env_file_exists": {
+          "message": "{{working_dir}} に .env が存在します。内容を確認するか、別のディレクトリを選択してください。"
+        },
         "files_exist": {
-          "message": "Compose ファイルまたは .env が存在します。既存のスタックを取り込むか、別のディレクトリを選択してください。"
+          "message": "{{working_dir}} に Compose ファイルがあります。既存の Stack を取り込むか、別のディレクトリを選択してください。"
         },
         "name_invalid": {
           "message": "名前の先頭は英小文字または数字にし、英小文字、数字、-、_ のみを使用してください"
@@ -150,6 +153,15 @@
         "env_value_invalid": {
           "action": "値から改行や制御文字を取り除いてください",
           "message": "{{key}} の値に使用できない文字が含まれています"
+        },
+        "runtime_missing": {
+          "message": ".env に不足している実行環境変数を設定してください（{{keys}}）"
+        },
+        "runtime_port_invalid": {
+          "message": "{{key}} は 1～65535 のポート番号を指定してください"
+        },
+        "runtime_script_missing": {
+          "message": "run.sh がありません。該当バージョンのテンプレートを同期するか、元の run.sh を Stack の作業ディレクトリに配置してください。"
         },
         "manifest_not_found": {
           "message": "アプリ {{app}} の data.yml が見つかりません"
@@ -993,6 +1005,13 @@
       "sshTitle": "サーバーに接続できません"
     },
     "appstore": {
+      "runtimeVersion": "ランタイムのバージョン",
+      "runtimeHost": "バインドアドレス",
+      "runtimeHostPort": "ホストポート",
+      "runtimeAppPort": "コンテナポート",
+      "runtimeDir": "ホスト上のアプリディレクトリ（/app にマウント）",
+      "runtimeCommand": "起動コマンド（/app で実行）",
+      "runtimeCustomScript": "カスタム起動コマンド（1 有効、0 無効）",
       "containerNamePlaceholder": "コンテナ名を入力してください",
       "defaultSourceName": "アプリストア {{index}}",
       "fieldRequired": "{{label}} を入力してください",
@@ -1976,6 +1995,10 @@
       "deploy": "今すぐデプロイ",
       "adopt": "取り込む",
       "adoptHint": "パスを確認して Compose ファイルと .env を取り込みます。実行中のコンテナには影響しません。",
+      "missingRuntimeVars": "実行環境変数が {{count}} 個不足しています",
+      "addRuntimeVars": "不足した変数を追加",
+      "runtimeHint": "ランタイムのバージョン、ホスト上のアプリディレクトリ、起動コマンドを入力してください。デプロイ時に一致するテンプレートから不足した run.sh を復元します。",
+      "configOnly": "設定ファイルのみ",
       "noExternal": "未管理の Compose プロジェクトはありません。",
       "autoFile": "自動検出",
       "servicesCount": "サービス数 · {{count}}",

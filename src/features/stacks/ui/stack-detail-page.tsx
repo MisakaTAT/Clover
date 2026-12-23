@@ -118,6 +118,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const path = file ? `${directory}/${file}` : directory
   const draft = env ?? { vars: detail.data?.env_vars ?? [] }
   const { vars } = resolveEnv(draft)
+  const missing = detail.data?.missing_env_vars.filter((entry) => !vars?.some((v) => v.key === entry.key)) ?? []
   const yaml = compose ?? detail.data?.compose_yaml ?? ''
   const dirty = {
     compose: compose !== undefined && yaml !== detail.data?.compose_yaml,
@@ -231,6 +232,25 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                 </Button>
               </p>
             )
+        )}
+        {editing && missing.length > 0 && vars && (
+          <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+            <div>
+              <p className="font-medium">{t('ui.stacks.missingRuntimeVars', { count: missing.length })}</p>
+              <p className="text-xs text-muted-foreground">{t('ui.stacks.runtimeHint')}</p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={update.isPending}
+              onClick={() => {
+                setEnv({ vars: [...vars, ...missing] })
+                setSelectedTab('env')
+              }}
+            >
+              {t('ui.stacks.addRuntimeVars')}
+            </Button>
+          </div>
         )}
         <PageContent bleed loading={detail.isPending}>
           {detail.data && stack && (

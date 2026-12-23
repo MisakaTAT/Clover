@@ -81,19 +81,24 @@ export function useAppIcon(sourceId: string, appKey: string, enabled: boolean) {
 }
 
 export function useInstallApp(envId: string) {
+  const qc = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: (req: InstallApp) => commands.installApp(envId, req),
     gcTime: 0,
-    invalidate: ({ data: { environment_id: id } }) => [
-      qk.stacks(id),
-      qk.externalStacks(id),
-      qk.dockerAccess(id),
-      qk.dashboard(id),
-      qk.containers(id),
-      qk.networks(id),
-      qk.volumes(id),
-      qk.images(id),
-    ],
+    // Compose may fail after registration or after starting some services.
+    onSettled: () =>
+      Promise.all(
+        [
+          qk.stacks(envId),
+          qk.externalStacks(envId),
+          qk.dockerAccess(envId),
+          qk.dashboard(envId),
+          qk.containers(envId),
+          qk.networks(envId),
+          qk.volumes(envId),
+          qk.images(envId),
+        ].map((queryKey) => qc.invalidateQueries({ queryKey }))
+      ),
   })
 }
 

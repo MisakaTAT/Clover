@@ -1,5 +1,6 @@
 mod catalog;
 pub(crate) mod commands;
+pub(crate) mod runtime;
 pub(crate) mod types;
 use crate::{AppState, transport::HostExecutor};
 use log::{debug, info};
@@ -136,14 +137,31 @@ fn default_name(app_key: &str) -> String {
     if name.is_empty() { "app".into() } else { name.into() }
 }
 
-async fn ensure_network(env: &EnvironmentContext, dir: &str) -> AppResult<()> {
+async fn ensure_network(env: &EnvironmentContext, dir: &str, yaml: &str) -> AppResult<()> {
+    let compose: serde_yaml::Value = serde_yaml::from_str(yaml)?;
+    let Some(networks) = compose.get("networks").and_then(|v| v.as_mapping()) else {
+        return Ok(());
+    };
+    for (key, config) in networks {
+        if config.get("external").and_then(|v| v.as_bool()) != Some(true) {
+            continue;
+        }
+        // Only provision known template networks. Other external networks belong to the operator.
+        if let Some(name @ ("1panel-network" | "clover-network")) = config.get("name").unwrap_or(key).as_str() {
+            ensure_named_network(env, dir, name).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn ensure_named_network(env: &EnvironmentContext, dir: &str, name: &str) -> AppResult<()> {
     for action in ["inspect", "create"] {
         let result = env
             .executor
             .exec_docker(
                 dir,
                 env.docker_host.as_deref(),
-                &["docker", "network", action, "clover-network"],
+                &["docker", "network", action, name],
                 Box::new(|_| {}),
             )
             .await?;
@@ -188,6 +206,8 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
             secret: true,
         })
         .collect();
+    runtime::validate_install(&compose_yaml, &env_vars)
+        .inspect_err(|_| emit_step(ctx, "prepare", "error", "install.env_validate_failed"))?;
     env_vars.sort_by(|a, b| a.key.cmp(&b.key));
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
@@ -209,9 +229,12 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     emit_step(ctx, "deploy", "running", "install.deploy_running");
     let mut prepared = stacks::prepare(ctx, env_id, host, &input, StackSourceType::Appstore).await;
     if req.stack_name.is_none()
-        && prepared
-            .as_ref()
-            .is_err_and(|e| matches!(e.code.as_str(), "stack.files_exist" | "stack.already_exists"))
+        && prepared.as_ref().is_err_and(|e| {
+            matches!(
+                e.code.as_str(),
+                "stack.files_exist" | "stack.env_file_exists" | "stack.already_exists"
+            )
+        })
     {
         // A previous failed install may have left files behind. Never overwrite them.
         input.name = format!(
@@ -221,23 +244,36 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
         );
         prepared = stacks::prepare(ctx, env_id, host, &input, StackSourceType::Appstore).await;
     }
-    let (mut row, _) = prepared.inspect_err(|_| emit_step(ctx, "deploy", "error", "install.compose_upload_failed"))?;
+    let (mut row, backup) =
+        prepared.inspect_err(|_| emit_step(ctx, "deploy", "error", "install.compose_upload_failed"))?;
     row.source_meta_json =
         Some(serde_json::json!({"source_id":source_id,"app_key":req.app_key,"version":req.version}).to_string());
-    let data = version_dir.join("data");
-    if fs::try_exists(&data).await? && fs::symlink_metadata(&data).await?.is_dir() {
-        emit_step(ctx, "deploy", "running", "install.data_copy_running");
-        copy_data_dir_to_remote(ctx, host, &data, &format!("{}/data", row.working_dir))
-            .await
-            .inspect_err(|_| emit_step(ctx, "deploy", "error", "install.data_copy_failed"))?;
-    }
-    emit_step(ctx, "deploy", "done", "install.deploy_done");
+    // A prepared stack must remain manageable even if Compose fails before creating a container.
+    let register: AppResult<()> = async {
+        let data = version_dir.join("data");
+        if fs::try_exists(&data).await? && fs::symlink_metadata(&data).await?.is_dir() {
+            emit_step(ctx, "deploy", "running", "install.data_copy_running");
+            copy_data_dir_to_remote(ctx, host, &data, &format!("{}/data", row.working_dir))
+                .await
+                .inspect_err(|_| emit_step(ctx, "deploy", "error", "install.data_copy_failed"))?;
+        }
+        emit_step(ctx, "deploy", "done", "install.deploy_done");
 
-    emit_step(ctx, "network", "running", "install.network_running");
-    ensure_network(&env, &row.working_dir)
-        .await
-        .inspect_err(|_| emit_step(ctx, "network", "error", "install.network_failed"))?;
-    emit_step(ctx, "network", "done", "install.network_done");
+        emit_step(ctx, "network", "running", "install.network_running");
+        ensure_network(&env, &row.working_dir, &row.compose_yaml)
+            .await
+            .inspect_err(|_| emit_step(ctx, "network", "error", "install.network_failed"))?;
+        emit_step(ctx, "network", "done", "install.network_done");
+
+        db::stacks::insert(&ctx.db, &row)
+            .await
+            .inspect_err(|_| emit_step(ctx, "start", "error", "install.start_failed"))
+    }
+    .await;
+    if let Err(error) = register {
+        backup.restore(host).await;
+        return Err(error);
+    }
 
     emit_step(ctx, "start", "running", "install.start_running");
     let mut buffer = TextOutputBuffer::new(INSTALL_OUTPUT_CHUNK_BYTES, None, "");
@@ -250,10 +286,9 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     )
     .await;
     flush_buffered_output(ctx, "start", &mut buffer);
-    result.inspect_err(|_| emit_step(ctx, "start", "error", "install.start_failed"))?;
-    db::stacks::insert(&ctx.db, &row)
-        .await
-        .inspect_err(|_| emit_step(ctx, "start", "error", "install.start_failed"))?;
+    result
+        .inspect_err(|_| emit_step(ctx, "start", "error", "install.start_failed"))
+        .map_err(|error| error.param("stack_id", &row.id))?;
     emit_step(ctx, "start", "done", "install.start_done");
     stacks::current_summary(ctx, &row).await
 }

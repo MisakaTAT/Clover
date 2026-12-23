@@ -70,6 +70,26 @@ impl SshSftpSession {
         &self.home
     }
 
+    pub async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        let path = resolve(&self.home, path)?;
+        match self.session.symlink_metadata(&path).await {
+            Ok(meta) if meta.is_dir() && !meta.is_symlink() => {}
+            Ok(_) => return Err(invalid()),
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => return Ok(vec![]),
+            Err(e) => return Err(map_sftp_error("sftp.stat_failed")(e)),
+        }
+        let entries = self
+            .session
+            .read_dir(path)
+            .await
+            .map_err(map_sftp_error("sftp.read_failed"))?;
+        Ok(entries
+            .filter(|entry| entry.metadata().is_dir() && !entry.metadata().is_symlink())
+            .map(|entry| entry.file_name())
+            .filter(|name| !matches!(name.as_str(), "" | "." | "..") && !name.contains(['/', '\0']))
+            .collect())
+    }
+
     pub async fn file_exists(&self, path: &str) -> AppResult<bool> {
         match self.session.symlink_metadata(resolve(&self.home, path)?).await {
             Ok(meta) if meta.is_regular() && !meta.is_symlink() => Ok(true),
@@ -311,6 +331,9 @@ mod tests {
         assert_eq!(session.read_file("~/dir/sub/data").await?, b"x\0y");
         session.mkdir_all("keep").await?;
         symlink(dir.path().join("keep"), dir.path().join("dir/link"))?;
+        assert_eq!(session.list_dirs("~/dir").await?, ["sub"]);
+        assert!(session.list_dirs("~/missing").await?.is_empty());
+        assert!(session.list_dirs("~/dir/link").await.is_err());
         assert!(session.remove_dir_all("dir/link/sub").await.is_err());
         session.remove_dir_all("~/dir").await?;
         assert!(!dir.path().join("dir").exists());

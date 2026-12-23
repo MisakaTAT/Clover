@@ -1316,6 +1316,7 @@ export type StackDetail = {
 	summary: StackSummary,
 	compose_yaml: string,
 	env_vars: StackEnvVar[],
+	missing_env_vars: StackEnvVar[],
 	containers: Container[],
 	services: string[],
 };

@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'wouter'
 import { environmentPath } from '@/shared/lib/app-router'
 import { defaultStackName, validStackName } from '@/features/stacks/model/env-vars'
+import { useAdoptStack } from '@/features/stacks/api/use-stacks'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { getErrorMessage, normalizeAppError } from '@/shared/lib/errors'
 import { Controller, useForm } from 'react-hook-form'
 import { CheckCircle2, Circle, Globe, Loader2, Stone, XCircle } from 'lucide-react'
 import { useAppDetail, useInstallApp } from '@/features/appstore/api/use-appstore'
@@ -21,6 +22,7 @@ import {
   type FormField_Serialize,
   type InstallStepEvent,
 } from '@/types/app-bindings'
+import type { ParseKeys } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { HighlightLog } from '@/features/appstore/ui/highlight-log'
@@ -74,6 +76,11 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
   const { t, i18n } = useTranslation()
   const { data: detail, error } = useAppDetail(sourceId, appKey)
   const install = useInstallApp(environment.id)
+  const adopt = useAdoptStack(environment.id)
+  const installError = install.isError ? normalizeAppError(install.error) : null
+  const stackId = install.data?.id ?? installError?.params.stack_id
+  const conflict = installError?.code === 'stack.files_exist' ? installError.params : null
+  const busy = install.isPending || adopt.isPending
   const [, navigate] = useLocation()
   const canInstall = environment.capabilities.host_shell
   const [stackName, setStackName] = useState(() => defaultStackName(appKey))
@@ -127,8 +134,10 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
   }, [])
 
   const handleOpenChange = (open: boolean) => {
-    if (!open && !install.isPending) onClose()
+    if (!open && !busy) onClose()
   }
+
+  const openStack = (id: string) => navigate(environmentPath(environment.id, 'stacks', id))
 
   const handleInstall = (values: Record<string, string>) => {
     if (!detail || !selectedVersion || !canInstall || !validStackName(stackName) || install.isPending) return
@@ -155,16 +164,25 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
       title={detail?.name ?? appKey}
       icon={Stone}
       widthClassName="w-[640px]"
-      disableClose={install.isPending}
+      disableClose={busy}
       footer={
         !detail || mode === 'readme' ? null : install.isSuccess || install.isError ? (
           <div className="flex items-center justify-end gap-2">
-            {install.isSuccess && (
-              <Button onClick={() => navigate(environmentPath(install.data.environment_id, 'stacks', install.data.id))}>
-                {t('ui.stacks.go')}
+            {stackId && <Button onClick={() => openStack(stackId)}>{t('ui.stacks.go')}</Button>}
+            {conflict && (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  adopt.mutate(
+                    { project_name: stackName, working_dir: conflict.working_dir, compose_file: conflict.compose_file },
+                    { onSuccess: ({ summary }) => openStack(summary.id) }
+                  )
+                }
+              >
+                {t('ui.stacks.adopt')}
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={() => handleOpenChange(false)}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => handleOpenChange(false)}>
               {t('ui.common.close')}
             </Button>
           </div>
@@ -236,11 +254,12 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
       ) : install.isPending || install.isSuccess || install.isError ? (
         /* 安装进度 / 结果 */
         <div>
-          {install.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {getErrorMessage(install.error)}
+          {installError && (
+            <p role="alert" className="text-sm wrap-anywhere text-destructive">
+              {getErrorMessage(installError)}
             </p>
           )}
+          {conflict && <p className="mt-2 text-sm text-muted-foreground">{t('ui.stacks.adoptHint')}</p>}
           {install.isSuccess && (
             <p className="mb-3 text-sm font-medium">
               {install.data.name} · {t('ui.stacks.success')}
@@ -310,8 +329,8 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
                       CONTAINER_NAME: buildDefaultContainerName(detail.key),
                     }
                     for (const field of v.form_fields) {
-                      if (field.default) {
-                        defaults[field.envKey] = field.default
+                      if (field.default || field.envKey !== 'CONTAINER_NAME') {
+                        defaults[field.envKey] = field.default ?? ''
                       }
                     }
                     reset(defaults)
@@ -376,6 +395,15 @@ function pickFieldLabel(field: FormField_Serialize, language: string) {
   return localized || field.label?.en || field.label?.zh || field.envKey
 }
 
+const runtimeLabels: Record<string, ParseKeys> = {
+  HOST_IP: 'ui.appstore.runtimeHost',
+  PANEL_APP_PORT_HTTP: 'ui.appstore.runtimeHostPort',
+  APP_PORT: 'ui.appstore.runtimeAppPort',
+  CODE_DIR: 'ui.appstore.runtimeDir',
+  EXEC_SCRIPT: 'ui.appstore.runtimeCommand',
+  CUSTOM_SCRIPT: 'ui.appstore.runtimeCustomScript',
+}
+
 function FormFieldInput({
   field,
   control,
@@ -386,7 +414,10 @@ function FormFieldInput({
   error: { message?: string } | undefined
 }) {
   const { t, i18n } = useTranslation()
-  const label = pickFieldLabel(field, i18n.language)
+  const label =
+    field.rule === 'runtime'
+      ? t(runtimeLabels[field.envKey] ?? 'ui.appstore.runtimeVersion')
+      : pickFieldLabel(field, i18n.language)
   const isPassword = field.type === 'password'
   const fieldType = isPassword ? 'password' : 'text'
   const placeholder =
@@ -423,7 +454,9 @@ function FormFieldInput({
         control={control}
         name={field.envKey}
         rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
-        render={({ field: formField }) => <Input type={fieldType} {...formField} placeholder={placeholder} />}
+        render={({ field: formField }) => (
+          <Input type={fieldType} {...formField} aria-label={label} placeholder={placeholder} />
+        )}
       />
     </FormFieldRow>
   )

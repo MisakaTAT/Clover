@@ -49,8 +49,11 @@
         "env_invalid": {
           "message": "请检查 .env 的键值格式和重复键"
         },
+        "env_file_exists": {
+          "message": "{{working_dir}} 中已有 .env，请检查该文件或选择其他目录。"
+        },
         "files_exist": {
-          "message": "目录中已有 Compose 文件或 .env，请接管现有 Stack 或选择其他目录"
+          "message": "{{working_dir}} 中已有 Compose 文件，请接管现有 Stack 或选择其他目录。"
         },
         "name_invalid": {
           "message": "名称须以小写字母或数字开头，只能包含小写字母、数字、- 和 _"
@@ -150,6 +153,15 @@
         "env_value_invalid": {
           "action": "请去掉值中的换行和控制字符",
           "message": "环境变量 {{key}} 的值包含非法字符"
+        },
+        "runtime_missing": {
+          "message": "请在 .env 中补全运行环境变量 {{keys}}"
+        },
+        "runtime_port_invalid": {
+          "message": "{{key}} 必须是 1 到 65535 之间的端口号"
+        },
+        "runtime_script_missing": {
+          "message": "缺少 run.sh。请同步对应版本的应用模板，或将原始 run.sh 放入 Stack 工作目录。"
         },
         "manifest_not_found": {
           "message": "应用 {{app}} 的 data.yml 不存在"
@@ -993,6 +1005,13 @@
       "sshTitle": "无法连接服务器"
     },
     "appstore": {
+      "runtimeVersion": "运行时版本",
+      "runtimeHost": "监听地址",
+      "runtimeHostPort": "主机端口",
+      "runtimeAppPort": "容器端口",
+      "runtimeDir": "主机上的应用目录（挂载到 /app）",
+      "runtimeCommand": "启动命令（在 /app 中执行）",
+      "runtimeCustomScript": "使用自定义启动命令（1 开启，0 关闭）",
       "containerNamePlaceholder": "请填写容器名称",
       "defaultSourceName": "应用商店 {{index}}",
       "fieldRequired": "请填写 {{label}}",
@@ -1976,6 +1995,10 @@
       "deploy": "立即部署",
       "adopt": "接管",
       "adoptHint": "请核对目录和文件名。接管会读取 Compose 文件与 .env，不影响正在运行的容器。",
+      "missingRuntimeVars": "运行环境缺少 {{count}} 个变量",
+      "addRuntimeVars": "补全环境变量",
+      "runtimeHint": "填写运行时版本、主机上的应用目录和容器启动命令。部署时会从匹配的模板补齐缺失的 run.sh。",
+      "configOnly": "仅配置文件",
       "noExternal": "未发现待接管的 Compose 项目。",
       "autoFile": "自动探测",
       "servicesCount": "服务数 · {{count}}",

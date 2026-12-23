@@ -84,7 +84,7 @@ pub struct VersionAdditional {
     pub form_fields: Vec<FormField>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Type)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Type)]
 pub struct FormField {
     #[serde(rename = "envKey")]
     pub env_key: String,
@@ -112,7 +112,7 @@ pub struct FormField {
     pub rule: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Type)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Type)]
 pub struct FormFieldLabel {
     #[serde(default)]
     pub en: String,

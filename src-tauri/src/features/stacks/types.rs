@@ -51,6 +51,7 @@ pub struct StackDetail {
     pub summary: StackSummary,
     pub compose_yaml: String,
     pub env_vars: Vec<StackEnvVar>,
+    pub missing_env_vars: Vec<StackEnvVar>,
     pub containers: Vec<Container>,
     pub services: Vec<String>,
 }

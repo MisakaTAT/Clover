@@ -72,8 +72,60 @@ fn external(projects: &Projects, managed: &[Stack]) -> Vec<DiscoveredExternalSta
 }
 
 pub async fn discover_external_stacks(ctx: &AppState, env_id: &str) -> AppResult<Vec<DiscoveredExternalStack>> {
-    let projects = group(container_summaries(ctx, env_id).await?);
-    Ok(external(&projects, &stacks::list(&ctx.db, env_id).await?))
+    let managed = stacks::list(&ctx.db, env_id).await?;
+    let docker = container_summaries(ctx, env_id).await.map(group);
+    let mut found = docker.as_ref().map(|p| external(p, &managed)).unwrap_or_default();
+    // A failed first deployment may have configuration files but no container labels.
+    let scan = discover_directories(ctx, env_id, &managed, &mut found).await;
+    if found.is_empty() {
+        docker?;
+        scan?;
+    }
+    Ok(found)
+}
+
+async fn discover_directories(
+    ctx: &AppState,
+    env_id: &str,
+    managed: &[Stack],
+    found: &mut Vec<DiscoveredExternalStack>,
+) -> AppResult<()> {
+    let env = ctx.environment_context(env_id).await?;
+    let host = env.executor.as_ref();
+    let root = config::default_root(&host.home_dir().await?);
+    let mut names = host.list_dirs(&root).await?;
+    names.sort_unstable();
+    for name in names {
+        if config::validate_name(&name).is_err() {
+            continue;
+        }
+        let dir = format!("{root}/{name}");
+        if managed.iter().any(|s| s.name == name || s.working_dir == dir)
+            || found
+                .iter()
+                .any(|p| p.project_name == name || p.working_dir.as_ref() == Some(&dir))
+        {
+            continue;
+        }
+        // Only check filenames here. Read and validate the YAML and .env on explicit adoption.
+        let file = match super::find_compose_file(host, &dir).await {
+            Ok(Some(file)) => file,
+            Ok(None) => continue,
+            Err(error) => {
+                log::debug!("skipping unreadable stack directory: {}", error.code);
+                continue;
+            }
+        };
+        found.push(DiscoveredExternalStack {
+            project_name: name,
+            working_dir: Some(dir),
+            compose_file: Some(file),
+            running_containers: 0,
+            total_containers: 0,
+            services: Vec::new(),
+        });
+    }
+    Ok(())
 }
 
 // Offline hosts still allow reading the last saved configuration. Only a
@@ -142,10 +194,12 @@ pub async fn get_stack_detail(ctx: &AppState, env_id: &str, stack_id: &str) -> A
 
 pub(super) async fn detail(ctx: &AppState, row: Stack) -> AppResult<StackDetail> {
     let mut projects = snapshot(ctx, &row.environment_id).await;
+    let env_vars = config::decode(ctx, row.env_enc.as_deref())?;
     Ok(StackDetail {
         summary: summary(&row, projects.as_ref())?,
         services: config::services(&row.compose_yaml)?,
-        env_vars: config::decode(ctx, row.env_enc.as_deref())?,
+        missing_env_vars: crate::features::appstore::runtime::missing_vars(&row, &env_vars),
+        env_vars,
         containers: projects
             .as_mut()
             .and_then(|p| p.remove(&row.name))

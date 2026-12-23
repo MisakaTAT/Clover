@@ -49,8 +49,11 @@
         "env_invalid": {
           "message": "Check .env for invalid assignments or duplicate keys"
         },
+        "env_file_exists": {
+          "message": "An .env file already exists in {{working_dir}}. Check it or choose another directory."
+        },
         "files_exist": {
-          "message": "Compose or .env files already exist here. Adopt the stack or choose another directory."
+          "message": "A Compose file already exists in {{working_dir}}. Adopt the existing stack or choose another directory."
         },
         "name_invalid": {
           "message": "Start with a lowercase letter or digit and use only a–z, 0–9, - and _"
@@ -150,6 +153,15 @@
         "env_value_invalid": {
           "action": "Remove line breaks and control characters from the value",
           "message": "The value of {{key}} contains invalid characters"
+        },
+        "runtime_missing": {
+          "message": "Set the missing runtime variables in .env — {{keys}}"
+        },
+        "runtime_port_invalid": {
+          "message": "{{key}} must be a port between 1 and 65535"
+        },
+        "runtime_script_missing": {
+          "message": "Missing run.sh. Sync the matching template version or place its original run.sh in the stack directory."
         },
         "manifest_not_found": {
           "message": "No data.yml for app {{app}}"
@@ -993,6 +1005,13 @@
       "sshTitle": "Can't reach the server"
     },
     "appstore": {
+      "runtimeVersion": "Runtime version",
+      "runtimeHost": "Bind address",
+      "runtimeHostPort": "Host port",
+      "runtimeAppPort": "Container port",
+      "runtimeDir": "Host application directory (mounted at /app)",
+      "runtimeCommand": "Startup command (runs in /app)",
+      "runtimeCustomScript": "Custom startup command (1 on, 0 off)",
       "containerNamePlaceholder": "Enter a container name",
       "defaultSourceName": "App store {{index}}",
       "fieldRequired": "Enter {{label}}",
@@ -1976,6 +1995,10 @@
       "deploy": "Deploy now",
       "adopt": "Adopt",
       "adoptHint": "Check the paths before importing the Compose file and .env. Running containers will be left untouched.",
+      "missingRuntimeVars": "Missing runtime variables ({{count}})",
+      "addRuntimeVars": "Add missing variables",
+      "runtimeHint": "Enter the runtime version, application directory on the host, and startup command. Deployment restores a missing run.sh from the matching template.",
+      "configOnly": "Configuration only",
       "noExternal": "No unmanaged Compose projects found.",
       "autoFile": "Auto-detect",
       "servicesCount": "Services · {{count}}",

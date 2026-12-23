@@ -110,6 +110,9 @@ async fn execute(
     config::validate_name(&row.name)?;
     config::validate_file(&row.compose_file)?;
     let binary = &cli(env).await?.binary;
+    if matches!(action, Action::Up | Action::ForceUp | Action::PullRedeploy) {
+        crate::features::appstore::runtime::prepare_launch(ctx, env, row).await?;
+    }
     let mut output = String::new();
     for command in action.commands() {
         let mut argv: Vec<_> = binary.split_ascii_whitespace().collect();

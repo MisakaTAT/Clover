@@ -26,12 +26,16 @@ pub(super) fn validate_file(file: &str) -> AppResult<()> {
     Ok(())
 }
 
+pub(crate) fn default_root(home: &str) -> String {
+    format!("{}/clover/stacks", home.replace('\\', "/").trim_end_matches('/'))
+}
+
 pub(super) fn working_dir(home: &str, custom: Option<&str>, name: &str) -> AppResult<String> {
     let invalid = || AppError::validation("stack.working_dir_invalid");
     let home = home.replace('\\', "/");
     let home = home.trim_end_matches('/');
     let dir = match custom {
-        None => format!("{home}/clover/stacks/{name}"),
+        None => format!("{}/{name}", default_root(home)),
         Some(path) if path.starts_with("~/") => format!("{home}/{}", &path[2..]),
         Some(path) => path.replace('\\', "/"),
     };

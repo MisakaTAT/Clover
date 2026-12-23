@@ -73,7 +73,7 @@ const NOT_A_CODE = [
   /^cmd\.exe$/,
   /^app\.db$/,
   /^example\.(com|org)$/,
-  /\.(yml|yaml|json|toml|sock|service|html|log|txt|md|rs|env|png|tar|gz|conf)$/,
+  /\.(yml|yaml|json|toml|sock|service|html|log|txt|md|rs|env|png|tar|gz|conf|sh)$/,
   /^com\./,
   /^desktop\.docker\./,
 ]

@@ -67,6 +67,10 @@ pub trait HostExecutor: Send + Sync {
         self.exec_streaming(&format!("cd {} && {host}{args}", shell_quote(dir)), on_chunk)
             .await
     }
+    /// Direct child directories only. A missing root is empty. Skip symlinks.
+    async fn list_dirs(&self, _path: &str) -> AppResult<Vec<String>> {
+        Err(unsupported())
+    }
     /// Only a missing path returns false. Refuse symlinks and special files.
     async fn file_exists(&self, _path: &str) -> AppResult<bool> {
         Err(unsupported())
@@ -218,6 +222,26 @@ impl HostExecutor for LocalHostExecutor {
             command.env_remove("DOCKER_CONTEXT").env("DOCKER_HOST", host);
         }
         run_streaming(command, on_chunk).await
+    }
+
+    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        let path = local_path(path)?;
+        match fs::symlink_metadata(&path).await {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(invalid()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) => return Err(e.into()),
+        }
+        let mut entries = fs::read_dir(path).await?;
+        let mut names = vec![];
+        while let Some(entry) = entries.next_entry().await? {
+            if entry.file_type().await?.is_dir()
+                && let Ok(name) = entry.file_name().into_string()
+            {
+                names.push(name);
+            }
+        }
+        Ok(names)
     }
 
     async fn file_exists(&self, path: &str) -> AppResult<bool> {

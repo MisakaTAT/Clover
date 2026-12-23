@@ -75,7 +75,9 @@ function Project({
       <div className="flex items-center gap-3">
         <h3 className="truncate font-semibold">{project.project_name}</h3>
         <span className="text-xs text-muted-foreground">
-          {t('ui.containers.runningStats', { running: project.running_containers, total: project.total_containers })}
+          {project.total_containers
+            ? t('ui.containers.runningStats', { running: project.running_containers, total: project.total_containers })
+            : t('ui.stacks.configOnly')}
         </span>
         <Button
           size="sm"
@@ -86,9 +88,11 @@ function Project({
           {t('ui.stacks.adopt')}
         </Button>
       </div>
-      <p className="text-xs break-all text-muted-foreground">
-        {t('ui.stacks.servicesCount', { count: project.services.length })} {project.services.join(', ')}
-      </p>
+      {project.services.length > 0 && (
+        <p className="text-xs break-all text-muted-foreground">
+          {t('ui.stacks.servicesCount', { count: project.services.length })} {project.services.join(', ')}
+        </p>
+      )}
       <StackPaths adopting {...{ directory, file, setDirectory, setFile }} />
     </fieldset>
   )

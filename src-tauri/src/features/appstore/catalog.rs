@@ -376,7 +376,7 @@ impl AppstoreRepo {
 
                 let compose_preview = fs::read_to_string(&compose_path).await.unwrap_or_default();
                 let ver_data = ver_dir.join("data.yml");
-                let form_fields = if fs::try_exists(&ver_data).await.unwrap_or(false) {
+                let mut form_fields = if fs::try_exists(&ver_data).await.unwrap_or(false) {
                     let ver_yaml = fs::read_to_string(&ver_data).await.unwrap_or_default();
                     match serde_yaml::from_str::<VersionManifest>(&ver_yaml) {
                         Ok(vm) => vm.additional.form_fields,
@@ -386,6 +386,9 @@ impl AppstoreRepo {
                     vec![]
                 };
 
+                if let Some(runtime) = super::runtime::detect(&compose_preview) {
+                    runtime.extend_form(&mut form_fields, &ver_name);
+                }
                 version_infos.push(AppVersionInfo {
                     version: ver_name,
                     form_fields,

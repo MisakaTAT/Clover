@@ -33,12 +33,12 @@ pub(crate) async fn load(ctx: &AppState, env_id: &str, stack_id: &str) -> AppRes
 }
 
 async fn check_available(ctx: &AppState, env_id: &str, name: &str, dir: &str) -> AppResult<()> {
-    if stacks::list(&ctx.db, env_id)
+    if let Some(row) = stacks::list(&ctx.db, env_id)
         .await?
-        .iter()
-        .any(|row| row.name == name || row.working_dir == dir)
+        .into_iter()
+        .find(|row| row.name == name || row.working_dir == dir)
     {
-        return Err(AppError::conflict("stack.already_exists"));
+        return Err(AppError::conflict("stack.already_exists").param("stack_id", row.id));
     }
     Ok(())
 }
@@ -108,7 +108,12 @@ async fn write_config(
     for path in paths {
         let original = if host.file_exists(&path).await? {
             if create {
-                return Err(AppError::conflict("stack.files_exist"));
+                if path.ends_with("/.env") {
+                    return Err(AppError::conflict("stack.env_file_exists").param("working_dir", &row.working_dir));
+                }
+                return Err(AppError::conflict("stack.files_exist")
+                    .param("working_dir", &row.working_dir)
+                    .param("compose_file", &row.compose_file));
             }
             Some(host.read_file(&path).await?)
         } else {
@@ -285,6 +290,15 @@ pub async fn adopt_stack(ctx: &AppState, env_id: &str, input: AdoptStackInput) -
     result
 }
 
+async fn find_compose_file(host: &dyn HostExecutor, dir: &str) -> AppResult<Option<String>> {
+    for candidate in ["compose.yaml", "compose.yml", "docker-compose.yaml", DEFAULT_FILE] {
+        if host.file_exists(&format!("{dir}/{candidate}")).await? {
+            return Ok(Some(candidate.to_owned()));
+        }
+    }
+    Ok(None)
+}
+
 async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput) -> AppResult<StackDetail> {
     config::validate_name(&input.project_name)?;
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
@@ -294,16 +308,9 @@ async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput)
     check_available(ctx, env_id, &input.project_name, &dir).await?;
     let file = match input.compose_file {
         Some(file) => file,
-        None => {
-            let mut found = None;
-            for candidate in ["compose.yaml", "compose.yml", "docker-compose.yaml", DEFAULT_FILE] {
-                if host.file_exists(&format!("{dir}/{candidate}")).await? {
-                    found = Some(candidate.to_owned());
-                    break;
-                }
-            }
-            found.ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?
-        }
+        None => find_compose_file(host, &dir)
+            .await?
+            .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?,
     };
     config::validate_file(&file)?;
     let path = format!("{dir}/{file}");

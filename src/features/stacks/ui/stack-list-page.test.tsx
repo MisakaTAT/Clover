@@ -54,6 +54,7 @@ const detail: StackDetail = {
   summary: stack,
   containers: [],
   services: ['web'],
+  missing_env_vars: [],
   compose_yaml: 'services: {}',
   env_vars: [{ key: 'TOKEN', value: 'abc', secret: true }],
 }
@@ -125,6 +126,18 @@ it('groups all first-stack actions below the illustration without duplicating to
   }
   await click(i18n.t('ui.stacks.discover'))
   expect(document.querySelector('[role=dialog]')?.textContent).toContain('legacy')
+})
+
+it('offers configuration-only stacks for adoption without invented service counts', async () => {
+  const project = { ...external, services: [], running_containers: 0, total_containers: 0 }
+  client.setQueryData(qk.externalStacks(env.id), [project])
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.stacks.discover'))
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain(i18n.t('ui.stacks.configOnly'))
+  expect(dialog.textContent).not.toContain(i18n.t('ui.stacks.servicesCount', { count: 0 }))
+  expect(dialog.querySelector('input')?.value).toBe(project.working_dir)
+  expect(button(i18n.t('ui.stacks.adopt')).disabled).toBe(false)
 })
 
 it('renders managed stacks, lets the operator correct a discovered path and opens the adopted stack', async () => {
@@ -262,12 +275,21 @@ it('keeps secret metadata on a raw edit and submits both fields when redeploying
   })
 })
 
-function renderTemplate(environment: Environment) {
+function renderTemplate(environment: Environment, defaults: Record<string, string> = {}) {
+  const fields = Object.entries(defaults).map(([envKey, value]) => ({
+    envKey,
+    default: value,
+    required: true,
+    type: 'text',
+    rule: 'runtime',
+    label: {},
+    values: [],
+  }))
   client.setQueryData(qk.appDetail('custom', '_My.App'), {
     source_id: 'custom',
     key: '_My.App',
     name: 'My App',
-    versions: [{ version: '1.2', form_fields: [], compose_preview: '' }],
+    versions: [{ version: '1.2', form_fields: fields, compose_preview: '' }],
     readme_en: '',
     readme_zh: '',
   })
@@ -276,6 +298,57 @@ function renderTemplate(environment: Environment) {
     <AppDetailDialog environment={environment} appKey="_My.App" sourceId="custom" mode="install" onClose={vi.fn()} />
   )
 }
+
+it('requires the host directory and startup command before installing a runtime template', async () => {
+  const install = vi.spyOn(commands, 'installApp').mockResolvedValue(stack)
+  const defaults = {
+    DOTNET_VERSION: '10.0',
+    HOST_IP: '127.0.0.1',
+    PANEL_APP_PORT_HTTP: '8080',
+    APP_PORT: '8080',
+    CODE_DIR: '',
+    EXEC_SCRIPT: '',
+  }
+  renderTemplate(env, defaults)
+  await click('1.2')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).not.toHaveBeenCalled()
+  input(document.querySelector<HTMLInputElement>('input[name="CODE_DIR"]')!, '/srv/web')
+  input(document.querySelector<HTMLInputElement>('input[name="EXEC_SCRIPT"]')!, 'dotnet Web.dll')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).toHaveBeenCalledWith(
+    env.id,
+    expect.objectContaining({
+      env_values: {
+        ...defaults,
+        CONTAINER_NAME: expect.any(String),
+        CODE_DIR: '/srv/web',
+        EXEC_SCRIPT: 'dotnet Web.dll',
+      },
+    })
+  )
+})
+
+it('adds missing runtime variables to the draft without overwriting or submitting existing values', async () => {
+  const data = {
+    ...detail,
+    missing_env_vars: [
+      { key: 'HOST_IP', value: '127.0.0.1', secret: false },
+      { key: 'CODE_DIR', value: '', secret: false },
+    ],
+  }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), data)
+  client.setQueryData(qk.composeCli(env.id), { binary: 'docker compose', version: '2.20' })
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(data)
+  const save = vi.spyOn(commands, 'updateStack')
+  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  await click(i18n.t('ui.stacks.addRuntimeVars'))
+  await click(i18n.t('ui.stacks.raw'))
+  expect(document.querySelector('textarea')?.value).toBe('TOKEN=abc\nHOST_IP=127.0.0.1\nCODE_DIR=""')
+  expect(save).not.toHaveBeenCalled()
+})
 
 it('does not offer installation without shell access in the current environment', () => {
   renderTemplate({ ...env, capabilities: { ...env.capabilities, host_shell: false } })
@@ -309,6 +382,39 @@ it('installs on the current environment without listing environments and follows
   expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stacks('remote') })
   await click(i18n.t('ui.stacks.go'))
   expect(location.pathname).toBe('/env/remote/stacks/s3')
+})
+
+it('opens the registered stack when the first template deployment fails', async () => {
+  vi.spyOn(commands, 'installApp').mockRejectedValue({
+    kind: 'unavailable',
+    code: 'environment.command_failed',
+    params: { stack_id: 'partial', status: '1' },
+  })
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  renderTemplate(env)
+  await click('1.2')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stacks(env.id) })
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.externalStacks(env.id) })
+  await click(i18n.t('ui.stacks.go'))
+  expect(location.pathname).toBe('/env/dev/stacks/partial')
+})
+
+it('only adopts conflicting template files on explicit request and uses the reported directory', async () => {
+  const params = { working_dir: '/home/user/clover/stacks/my-app', compose_file: 'docker-compose.yml' }
+  vi.spyOn(commands, 'installApp').mockRejectedValue({ kind: 'conflict', code: 'stack.files_exist', params })
+  const adopt = vi.spyOn(commands, 'adoptStack').mockResolvedValue(detail)
+  renderTemplate(env)
+  await click('1.2')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(document.querySelector('[role=alert]')?.textContent).toContain(params.working_dir)
+  expect(adopt).not.toHaveBeenCalled()
+  await click(i18n.t('ui.stacks.adopt'))
+  await settle()
+  expect(adopt).toHaveBeenCalledWith(env.id, { project_name: 'my-app', ...params })
+  expect(location.pathname).toBe('/env/dev/stacks/s1')
 })
 
 it('filters aggregate logs by service, highlights literal matches and exports the original text', async () => {

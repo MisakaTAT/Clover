@@ -2271,6 +2271,7 @@
       "reclaimed": "{{size}} を回収しました"
     },
     "topology": {
+      "searchStacks": "スタックを検索",
       "all": "すべてのスタック",
       "isolated": "孤立ノード",
       "empty": "該当するリソースはありません",

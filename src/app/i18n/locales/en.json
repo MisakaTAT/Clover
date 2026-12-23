@@ -2271,6 +2271,7 @@
       "reclaimed": "Reclaimed {{size}}"
     },
     "topology": {
+      "searchStacks": "Search stacks",
       "all": "All stacks",
       "isolated": "Isolated nodes",
       "empty": "No matching resources",

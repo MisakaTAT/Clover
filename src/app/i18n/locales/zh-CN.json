@@ -2271,6 +2271,7 @@
       "reclaimed": "已回收 {{size}}"
     },
     "topology": {
+      "searchStacks": "搜索应用栈",
       "all": "全部应用栈",
       "isolated": "孤立节点",
       "empty": "没有匹配的资源",

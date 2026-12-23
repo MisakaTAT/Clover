@@ -83,14 +83,14 @@ export function NodeDetails({ node, graph, focused, onFocus, onOpen, onSelect, o
           })}
         </div>
       </div>
-      <div className="mt-auto flex shrink-0 flex-wrap gap-2 border-t p-3">
+      <div className="mt-auto flex h-9 shrink-0 items-center gap-2 border-t px-3">
         {connected.length > 0 && (
-          <Button className="flex-1" variant="outline" size="sm" aria-pressed={focused} onClick={onFocus}>
+          <Button className="flex-1" variant="outline" size="xs" aria-pressed={focused} onClick={onFocus}>
             <Focus />
             {t(focused ? 'ui.topology.unfocus' : 'ui.topology.focus')}
           </Button>
         )}
-        <Button size="sm" className="flex-1" onClick={onOpen}>
+        <Button size="xs" className="flex-1" onClick={onOpen}>
           {t('ui.common.details')}
           <ArrowUpRight />
         </Button>

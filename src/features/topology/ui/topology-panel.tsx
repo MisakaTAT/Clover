@@ -10,6 +10,7 @@ import { commands, type TopologyGraph } from '@/types/app-bindings'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { SearchInput } from '@/shared/components/search-input'
+import { StackPicker } from '@/features/topology/ui/stack-picker'
 import { NodeDetails } from '@/features/topology/ui/node-details'
 import { resources } from '@/features/topology/ui/resources'
 import { TopologyGraphView } from '@/features/topology/ui/topology-graph'
@@ -25,7 +26,6 @@ import {
   PageContent,
   PageToolbar,
   ToolbarButton,
-  FilterSelect,
   EmptyState,
 } from '@/shared/components'
 import {
@@ -239,23 +239,16 @@ export default function TopologyPanel({ envId }: { envId: string }) {
             </Button>
           </div>
         )}
-        <FilterSelect
-          size="default"
-          className="max-w-40"
-          label={t('ui.nav.stacks')}
+        <StackPicker
+          stacks={stacks}
           value={selectedStack}
-          onValueChange={(value) => {
+          onSelect={(id) => {
             resetSelection()
-            setStack(value)
+            setStack(id)
           }}
-          options={[
-            { value: '', label: t('ui.topology.all') },
-            ...stacks.map((n) => ({ value: n.id, label: n.label })),
-          ]}
         />
         <label className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
           <Switch
-            size="sm"
             checked={volumes}
             onCheckedChange={(value) => {
               resetSelection()
@@ -266,7 +259,6 @@ export default function TopologyPanel({ envId }: { envId: string }) {
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
           <Switch
-            size="sm"
             checked={isolated}
             onCheckedChange={(value) => {
               resetSelection()
@@ -338,11 +330,11 @@ export default function TopologyPanel({ envId }: { envId: string }) {
               </div>
 
               {visible.nodes.length > 0 && (
-                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t bg-background px-4 py-2 text-[11px] text-muted-foreground tabular-nums">
+                <div className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto border-t bg-background px-4 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
                   {legendKinds.map((kind) => {
                     const [, title, Icon, color] = resources[kind]
                     return (
-                      <span key={kind} className="inline-flex items-center gap-1.5">
+                      <span key={kind} className="inline-flex shrink-0 items-center gap-1.5">
                         <Icon size={14} color={color} aria-hidden />
                         <span>{t(title)}</span>
                         <span className="font-medium text-foreground">{layout.counts[kind]}</span>

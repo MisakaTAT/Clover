@@ -4,7 +4,6 @@ import {
   conflicts,
   duplicateDraft,
   endpoint,
-  formatSpeed,
   groupForwards,
   localAddress,
   matchesStatus,
@@ -86,11 +85,3 @@ it.each([
   expect(webUrl(rule({ container_port: port }))).toBe(scheme + '://127.0.0.1:5001')
   expect(webUrl(rule({ container_port: port, bound_port: null, local_port: 8888 }))).toBeNull()
 })
-it.each([
-  [null, '0 B/s'],
-  [NaN, '0 B/s'],
-  [-20, '0 B/s'],
-  [123, '123 B/s'],
-  [1500, '1.5 KB/s'],
-  [2300000, '2.3 MB/s'],
-] as const)('formats %s B/s', (input, expected) => expect(formatSpeed(input)).toBe(expected))

@@ -9,6 +9,7 @@ import { ToneBadge, type ColumnDef } from '@/shared/components'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
 import { HeartCrack, HeartPulse } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
+import { formatMetric } from '@/shared/lib/format'
 import { environmentPath } from '@/shared/lib/app-router'
 import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
@@ -145,7 +146,7 @@ export function useContainerTable(envId: string) {
         cell: function Cpu({ row }) {
           const { stats } = useContext(TableState)!
           const value = stats?.get(row.original.id)?.cpu_percent
-          return <span>{value == null ? '—' : value.toFixed(1) + '%'}</span>
+          return <span>{formatMetric(value, '%')}</span>
         },
       },
       {

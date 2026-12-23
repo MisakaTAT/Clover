@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/shared/ui/chart'
 import { formatNowTime } from '@/shared/lib/datetime'
-import { formatSpeed } from '@/features/port-forward/model/forward-state'
+import { formatSpeed } from '@/shared/lib/format'
 import { TRAFFIC_CAPACITY, type TrafficSample } from '@/features/port-forward/lib/use-traffic-history'
 
 interface PortForwardTrafficChartProps {

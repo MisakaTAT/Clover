@@ -1,28 +1,6 @@
 import type { ForwardInput, PortForward } from '@/types/app-bindings'
 import type { SshHost } from '@/features/environments/api/use-environments'
 
-function splitSpeed(bytesPerSecond: number | null): { value: string; unit: string } {
-  if (bytesPerSecond == null || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
-    return { value: '0', unit: 'B/s' }
-  }
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = bytesPerSecond
-  let unit = 0
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000
-    unit += 1
-  }
-  return {
-    value: `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)}`,
-    unit: `${units[unit]}/s`,
-  }
-}
-
-export function formatSpeed(bytesPerSecond: number | null): string {
-  const { value, unit } = splitSpeed(bytesPerSecond)
-  return `${value} ${unit}`
-}
-
 export const filters = ['all', 'listening', 'stopped', 'issues'] as const
 export type ForwardFilter = (typeof filters)[number]
 export const statusLabels = {

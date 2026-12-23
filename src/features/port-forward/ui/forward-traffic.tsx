@@ -2,7 +2,7 @@ import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Activity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { formatSpeed } from '@/features/port-forward/model/forward-state'
+import { formatSpeed } from '@/shared/lib/format'
 import { useTrafficHistory } from '@/features/port-forward/lib/use-traffic-history'
 import { PortForwardTrafficChart } from '@/features/port-forward/ui/port-forward-traffic-chart'
 

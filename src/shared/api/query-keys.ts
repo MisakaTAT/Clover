@@ -27,8 +27,6 @@ export const qk = {
   containers: (envId: string) => [...environment(envId), 'containers'] as const,
   containerInspect: (envId: string, containerId: string) =>
     [...environment(envId), 'containers', containerId, 'inspect'] as const,
-  containerStats: (envId: string, containerId: string) =>
-    [...environment(envId), 'containers', containerId, 'stats'] as const,
 
   gitRepositories: () => ['git-repositories'] as const,
   gitBindings: (envId: string) => [...environment(envId), 'stacks', 'git-bindings'] as const,

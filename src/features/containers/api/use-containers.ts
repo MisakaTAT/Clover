@@ -20,15 +20,6 @@ export function useContainers(envId: string, enabled = true) {
   })
 }
 
-export function useContainerStats(envId: string, containerId: string, enabled = true) {
-  return useQuery({
-    queryKey: qk.containerStats(envId, containerId),
-    queryFn: () => commands.getContainerStats(envId, containerId),
-    enabled: enabled && Boolean(envId) && Boolean(containerId),
-    refetchInterval: 5000,
-  })
-}
-
 export type ContainerAction = 'start' | 'stop' | 'restart' | 'remove'
 
 interface ContainerActionVars {

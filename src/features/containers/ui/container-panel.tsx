@@ -15,7 +15,6 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Eraser, Activity } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
 import LogDialog from '@/features/containers/ui/log-dialog'
-import StatsDialog from '@/features/containers/ui/stats-dialog'
 import ContainerExecDialog from '@/features/containers/ui/container-exec-dialog'
 import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
 import { Button } from '@/shared/ui/button'
@@ -64,7 +63,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const [runDialogOpen, setRunDialogOpen] = useState(false)
   useCreateIntent(() => setRunDialogOpen(true))
   const [logTarget, setLogTarget] = useState<Container | null>(null)
-  const [statsTarget, setStatsTarget] = useState<Container | null>(null)
   const [execTarget, setExecTarget] = useState<Container | null>(null)
   const [inspectTarget, setInspectTarget] = useState<Container | null>(null)
   const [removeTarget, setRemoveTarget] = useState<Container | null>(null)
@@ -176,7 +174,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
               onAction={(a) => runAction(c.id, a)}
               onRemove={() => setRemoveTarget(c)}
               onExec={() => setExecTarget(c)}
-              onStats={() => setStatsTarget(c)}
+              onStats={() => navigate(environmentPath(envId, 'containers', c.id) + '?tab=stats')}
               onLog={() => setLogTarget(c)}
               onInspect={() => setInspectTarget(c)}
             />
@@ -206,17 +204,6 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
             containerId={logTarget.id}
             containerName={logTarget.name}
             onClose={() => setLogTarget(null)}
-          />
-        ) : null}
-      </DialogPresence>
-
-      <DialogPresence>
-        {statsTarget ? (
-          <StatsDialog
-            envId={envId}
-            containerId={statsTarget.id}
-            containerName={statsTarget.name}
-            onClose={() => setStatsTarget(null)}
           />
         ) : null}
       </DialogPresence>

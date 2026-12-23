@@ -7,7 +7,7 @@ import { hasUpdate, useImageUpdates } from '@/features/images/api/use-image-upda
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ChartNoAxesCombined,
+  BarChart2,
   Check,
   Copy,
   FileText,
@@ -118,7 +118,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     ['overview', t('ui.workbench.overview'), LayoutGrid],
     ['logs', t('ui.containers.logs'), FileText],
     ['terminal', t('ui.containers.terminal'), Terminal],
-    ['stats', t('ui.containers.stats'), ChartNoAxesCombined],
+    ['stats', t('ui.containers.stats'), BarChart2],
     ['files', t('ui.workbench.files'), Folder],
     ['inspect', t('ui.workbench.inspect'), ScanSearch],
   ] as const
@@ -244,7 +244,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           <TabsContent value="files" className="min-h-0 min-w-0" keepMounted={filesDirty}>
             <ContainerFileBrowser envId={envId} containerId={containerId} onDirtyChange={setFilesDirty} />
           </TabsContent>
-        </PageContent>{' '}
+        </PageContent>
       </Tabs>
       <DialogPresence>
         {edit && <SpecDialog envId={envId} target={edit} onClose={() => setEdit(null)} />}

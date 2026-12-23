@@ -9,7 +9,7 @@ import { qk } from '@/shared/api/query-keys'
 import { commands } from '@/types/app-bindings'
 import ContainerPanel from '@/features/containers/ui/container-panel'
 
-it('keeps batch actions scoped to selected rows matching the active state and search', async () => {
+async function mountPanel() {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   const node = document.createElement('div')
@@ -25,9 +25,6 @@ it('keeps batch actions scoped to selected rows matching the active state and se
   client.setQueryData(qk.containers('dev'), rows)
   client.setQueryData(qk.imageUpdates('dev'), [])
   vi.spyOn(commands, 'listContainers').mockResolvedValue(rows)
-  const batch = vi
-    .spyOn(commands, 'batchContainerAction')
-    .mockResolvedValue({ items: [{ container_id: 'b', success: true, error: null }] })
   const click = async (label: string) =>
     act(async () =>
       Array.from(node.querySelectorAll('button'))
@@ -35,16 +32,48 @@ it('keeps batch actions scoped to selected rows matching the active state and se
         .click()
     )
   const count = () => node.querySelectorAll('tbody tr').length
-  try {
-    await act(async () =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <AppSettingsProvider>
-            <ContainerPanel envId="dev" />
-          </AppSettingsProvider>
-        </QueryClientProvider>
-      )
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <AppSettingsProvider>
+          <ContainerPanel envId="dev" />
+        </AppSettingsProvider>
+      </QueryClientProvider>
     )
+  )
+  function close() {
+    act(() => root.unmount())
+    node.remove()
+    client.clear()
+    history.replaceState(null, '', '/')
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+  return { node, click, count, close }
+}
+
+it('opens resource monitoring on the selected container detail tab', async () => {
+  const { node, close } = await mountPanel()
+  try {
+    const row = [...node.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes('api'))!
+    await act(async () => row.querySelector<HTMLButtonElement>('[data-slot="dropdown-menu-trigger"]')!.click())
+    const stats = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
+      (item) => item.textContent === i18n.t('ui.containers.stats')
+    )
+    await act(async () => stats!.click())
+    expect(location.pathname + location.search).toBe('/env/dev/containers/a?tab=stats')
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+  } finally {
+    close()
+  }
+})
+
+it('keeps batch actions scoped to selected rows matching the active state and search', async () => {
+  const { node, click, count, close } = await mountPanel()
+  const batch = vi
+    .spyOn(commands, 'batchContainerAction')
+    .mockResolvedValue({ items: [{ container_id: 'b', success: true, error: null }] })
+  try {
     expect(count()).toBe(3)
     await click(i18n.t('ui.containers.stateExited'))
     expect(count()).toBe(1)
@@ -72,10 +101,6 @@ it('keeps batch actions scoped to selected rows matching the active state and se
     await click(i18n.t('ui.containers.restart'))
     expect(batch).toHaveBeenCalledWith('dev', ['b'], { kind: 'restart' })
   } finally {
-    act(() => root.unmount())
-    node.remove()
-    client.clear()
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
+    close()
   }
 })

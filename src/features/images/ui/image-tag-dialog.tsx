@@ -10,7 +10,14 @@ import { Input } from '@/shared/ui/input'
 import { imageRefLabel } from '@/shared/lib/docker-image-ref'
 import { useRegistries } from '@/features/registries/api/use-registries'
 
-export function ImageTagDialog({ envId, image, close }: { envId: string; image: Image; close: () => void }) {
+interface Props {
+  envId: string
+  image: Image
+  isBusy: (ref: string) => boolean
+  close: () => void
+}
+
+export function ImageTagDialog({ envId, image, isBusy, close }: Props) {
   const { t } = useTranslation()
   const [customRepo, setRepo] = useState<string>()
   const [tag, setTag] = useState('')
@@ -24,6 +31,7 @@ export function ImageTagDialog({ envId, image, close }: { envId: string; image: 
     return { ...row, repo: host + '/' + path }
   })
   const repo = customRepo ?? suggestions?.find((row) => row.is_default)?.repo ?? original
+  const conflict = Boolean(repo.trim() && tag.trim() && isBusy(repo.trim() + ':' + tag.trim()))
   const save = useInvalidatingMutation({
     mutationFn: () => commands.tagImage(envId, { source_image: image.id, repo: repo.trim(), tag: tag.trim() }),
     invalidate: [qk.images(envId)],
@@ -35,7 +43,7 @@ export function ImageTagDialog({ envId, image, close }: { envId: string; image: 
         className="space-y-4 text-sm"
         onSubmit={(e) => {
           e.preventDefault()
-          save.mutate()
+          if (!conflict) save.mutate()
         }}
       >
         <p className="truncate font-mono text-xs text-muted-foreground">{imageRefLabel(image)}</p>
@@ -65,7 +73,11 @@ export function ImageTagDialog({ envId, image, close }: { envId: string; image: 
           <Button type="button" variant="ghost" disabled={save.isPending} onClick={close}>
             {t('ui.common.cancel')}
           </Button>
-          <Button type="submit" disabled={save.isPending || !repo.trim() || !tag.trim()}>
+          <Button
+            type="submit"
+            title={conflict ? t('ui.images.busy') : undefined}
+            disabled={conflict || save.isPending || !repo.trim() || !tag.trim()}
+          >
             {t('ui.images.tag')}
           </Button>
         </div>

@@ -425,23 +425,23 @@
         "import_stat_failed": {
           "message": "イメージファイルの情報を読み取れませんでした"
         },
-        "pull_cancelled": {
-          "message": "イメージの取得を中止しました"
-        },
-        "pull_event_parse_failed": {
-          "message": "イメージ取得の進捗を解析できませんでした"
-        },
         "pull_failed": {
           "message": "イメージの取得に失敗しました"
-        },
-        "pull_streams_lock_failed": {
-          "message": "イメージ取得の状態を記録できませんでした"
         },
         "invalid_reference": {
           "message": "イメージのリポジトリ、タグ、またはダイジェストが無効です。"
         },
         "push_failed": {
           "message": "イメージをプッシュできませんでした。"
+        },
+        "task_cancelled": {
+          "message": "イメージタスクをキャンセルしました"
+        },
+        "task_streams_lock_failed": {
+          "message": "イメージタスクの状態を記録できませんでした"
+        },
+        "import_failed": {
+          "message": "イメージのインポートに失敗しました"
         }
       },
       "io": {
@@ -884,12 +884,8 @@
       }
     },
     "image_pull": {
-      "cancelled": "取得を中止しました",
-      "cancelled_detail": "このイメージの取得を中止しました",
-      "docker_connect_failed": "Docker API に接続できませんでした",
       "done": "取得が完了しました",
       "done_detail": "イメージの準備ができました",
-      "failed": "取得に失敗しました",
       "preparing": "取得の準備中"
     },
     "install": {
@@ -1258,8 +1254,6 @@
       "empty": "イメージがありません",
       "emptyBody": "レジストリからイメージを取得するか、ローカルのイメージファイルを読み込めます。",
       "exported": "イメージを書き出しました",
-      "exporting": "書き出し中",
-      "exportProgress": "エクスポートの進捗",
       "exportTitle": "イメージをエクスポート",
       "exportToLocal": "ローカルに書き出す",
       "fileName": "ファイル名",
@@ -1269,10 +1263,7 @@
       "imageFileHint": "Docker イメージのアーカイブをアップロードすると、サーバー側で自動的に読み込まれます。",
       "imageRef": "イメージ参照",
       "imported": "イメージを読み込みました",
-      "importing": "読み込み中",
-      "importProgress": "インポートの進捗",
       "importTitle": "イメージをインポート",
-      "importToServer": "サーバーに読み込む",
       "noLayers": "レイヤー情報がありません",
       "noMatch": "「{{query}}」に一致するイメージはありません",
       "noTags": "タグなし",
@@ -1288,7 +1279,6 @@
       "pruneUnusedTitle": "未使用イメージを整理",
       "pull": "イメージを取得",
       "pullAction": "取得",
-      "pulling": "取得中",
       "saveDirectory": "保存先フォルダー",
       "saveDirectoryHint": "イメージは tar アーカイブとしてこのフォルダーに保存されます。",
       "selectDirectoryPlaceholder": "ローカルフォルダーを選択",
@@ -1306,9 +1296,18 @@
       "pushed": "{{image}} をプッシュしました",
       "pulled": "{{image}} をプルしました",
       "updates": "更新状況",
-      "pushing": "プッシュ中…",
       "check": "更新を確認",
-      "pushConfirm": "{{image}} をレジストリにプッシュしますか？リモートの同名タグが置き換わる場合があります。"
+      "pushConfirm": "{{image}} をレジストリにプッシュしますか？リモートの同名タグが置き換わる場合があります。",
+      "tasks": "イメージタスク",
+      "allTasks": "すべてのタスク",
+      "clearFinished": "終了したタスクを消去",
+      "background": "バックグラウンドで続行",
+      "running": "実行中",
+      "cancelling": "キャンセル中",
+      "cancelled": "キャンセル済み",
+      "failed": "失敗",
+      "completed": "完了",
+      "busy": "現在の操作が完了してから再試行してください"
     },
     "logs": {
       "connecting": "ログストリームに接続中…",

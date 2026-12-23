@@ -6,9 +6,3 @@ export const imageImportFormSchema = z.object({
 })
 
 export type ImageImportFormValues = z.infer<typeof imageImportFormSchema>
-
-export function imageImportDefaultValues(): ImageImportFormValues {
-  return {
-    filePath: '',
-  }
-}

@@ -67,7 +67,6 @@ export const commands = {
 	deleteRegistry: (id: string) => __TAURI_INVOKE<null>("delete_registry", { id }),
 	testRegistryConnection: (id: string) => __TAURI_INVOKE<RegistryTestResult>("test_registry_connection", { id }),
 	tagImage: (envId: string, input: ImageTagInput) => __TAURI_INVOKE<null>("tag_image", { envId, input }),
-	pushImage: (envId: string, image: string) => __TAURI_INVOKE<null>("push_image", { envId, image }),
 	checkImageUpdates: (envId: string, images: string[]) => __TAURI_INVOKE<ImageUpdateCheckResult[]>("check_image_updates", { envId, images }),
 	getCachedImageUpdates: (envId: string) => __TAURI_INVOKE<ImageUpdateCheckResult[]>("get_cached_image_updates", { envId }),
 	listImages: (envId: string) => __TAURI_INVOKE<Image[]>("list_images", { envId }),
@@ -77,10 +76,8 @@ export const commands = {
 	pruneDanglingImages: (envId: string) => __TAURI_INVOKE<CleanupResult>("prune_dangling_images", { envId }),
 	pruneUnusedImages: (envId: string) => __TAURI_INVOKE<CleanupResult>("prune_unused_images", { envId }),
 	pruneBuilderCache: (envId: string) => __TAURI_INVOKE<CleanupResult>("prune_builder_cache", { envId }),
-	exportImage: (exportId: string, envId: string, imageId: string, directory: string, fileName: string) => __TAURI_INVOKE<null>("export_image", { exportId, envId, imageId, directory, fileName }),
-	importImage: (importId: string, envId: string, filePath: string) => __TAURI_INVOKE<null>("import_image", { importId, envId, filePath }),
-	startImagePull: (envId: string, image: string, output: Channel<PullFrame>, platform: string | null) => __TAURI_INVOKE<string>("start_image_pull", { envId, image, output, platform }),
-	cancelImagePull: (streamId: string) => __TAURI_INVOKE<null>("cancel_image_pull", { streamId }),
+	startImageTask: (envId: string, operation: ImageOperation, output: Channel<ImageTaskFrame>) => __TAURI_INVOKE<string>("start_image_task", { envId, operation, output }),
+	cancelImageTask: (streamId: string) => __TAURI_INVOKE<null>("cancel_image_task", { streamId }),
 	listNetworks: (envId: string) => __TAURI_INVOKE<Network[]>("list_networks", { envId }),
 	createNetwork: (envId: string, params: NetworkCreate) => __TAURI_INVOKE<null>("create_network", { envId, params }),
 	getNetworkDetail: (envId: string, networkId: string) => __TAURI_INVOKE<NetworkDetail>("get_network_detail", { envId, networkId }),
@@ -198,8 +195,6 @@ export const events = {
 	forwardStatusChanged: makeEvent<ForwardStatusChanged>("forward-status-changed"),
 	forwardTraffic: makeEvent<ForwardTraffic>("forward-traffic"),
 	hostKeyPromptRequired: makeEvent<HostKeyPromptRequired>("host-key-prompt-required"),
-	imageExportProgress: makeEvent<ImageExportProgress>("image-export-progress"),
-	imageImportProgress: makeEvent<ImageImportProgress>("image-import-progress"),
 	installStepEvent: makeEvent<InstallStepEvent>("install-step-event"),
 	stackOpDone: makeEvent<StackOpDone>("stack-op-done"),
 	stackOpOutput: makeEvent<StackOpOutput>("stack-op-output"),
@@ -996,22 +991,6 @@ export type Image = {
 	used_by_count: number,
 };
 
-export type ImageExportProgress = {
-	export_id: string,
-	image_id: string,
-	transferred: string,
-	total: string | null,
-	percent: number | null,
-};
-
-export type ImageImportProgress = {
-	import_id: string,
-	file_name: string,
-	transferred: string,
-	total: string | null,
-	percent: number | null,
-};
-
 export type ImageLayer = {
 	id: string,
 	created_at: string,
@@ -1020,11 +999,7 @@ export type ImageLayer = {
 	comment: string,
 };
 
-export type ImagePullDone = {
-	success: boolean,
-	error: AppError | null,
-	final_status: string | null,
-};
+export type ImageOperation = { kind: "pull"; image: string; platform: string | null } | { kind: "push"; image: string } | { kind: "import"; path: string } | { kind: "export"; image: string; image_id: string; directory: string; file_name: string };
 
 export type ImagePullLayerProgress = {
 	id: string,
@@ -1047,6 +1022,14 @@ export type ImageTagInput = {
 	source_image: string,
 	repo: string,
 	tag: string,
+};
+
+export type ImageTaskFrame = { type: "progress"; payload: ImagePullProgress } | { type: "transfer"; payload: ImageTransferProgress } | { type: "output"; payload: string } | { type: "done"; payload: AppError | null };
+
+export type ImageTransferProgress = {
+	transferred: string,
+	total: string | null,
+	percent: number | null,
 };
 
 export type ImageUpdateCheckResult = {
@@ -1196,8 +1179,6 @@ export type ProblemContainer = {
 	health_status: string | null,
 	restart_count: number,
 };
-
-export type PullFrame = { type: "progress"; payload: ImagePullProgress } | { type: "done"; payload: ImagePullDone };
 
 export type RegistrySummary = {
 	id: string,

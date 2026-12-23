@@ -59,56 +59,25 @@ pub async fn prune_builder_cache(env_id: String, ctx: State<'_, Arc<AppState>>) 
 
 #[tauri::command]
 #[specta::specta]
-pub async fn export_image(
-    export_id: String,
+pub async fn start_image_task(
     env_id: String,
-    image_id: String,
-    directory: String,
-    file_name: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    super::export_image(ctx.inner(), export_id, env_id, image_id, directory, file_name).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn import_image(
-    import_id: String,
-    env_id: String,
-    file_path: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    super::import_image(ctx.inner(), import_id, env_id, file_path).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn start_image_pull(
-    env_id: String,
-    image: String,
-    output: tauri::ipc::Channel<crate::events::PullFrame>,
-    platform: Option<String>,
+    operation: super::types::ImageOperation,
+    output: tauri::ipc::Channel<crate::events::ImageTaskFrame>,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<String> {
-    super::start_image_pull(ctx.inner(), env_id, image, output, platform).await
+    super::task::start(ctx.inner(), env_id, operation, output).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn cancel_image_pull(stream_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::cancel_image_pull(ctx.inner(), stream_id).await
+pub async fn cancel_image_task(stream_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
+    super::task::cancel(ctx.inner(), &stream_id)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn tag_image(env_id: String, input: ImageTagInput, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::tag_image(ctx.inner(), env_id, input).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn push_image(env_id: String, image: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::push_image(ctx.inner(), env_id, image).await
 }
 
 #[tauri::command]

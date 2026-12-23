@@ -1,8 +1,7 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { useIsMutating, useMutationState, queryOptions, useQuery } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
-import { toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
@@ -33,18 +32,6 @@ interface RemoveImageVars {
   force: boolean
 }
 
-interface ExportImageVars {
-  exportId: string
-  imageId: string
-  directory: string
-  fileName: string
-}
-
-interface ImportImageVars {
-  importId: string
-  source: string
-}
-
 function notifyCleanupSuccess(
   title: string,
   result: {
@@ -57,30 +44,27 @@ function notifyCleanupSuccess(
   })
 }
 
+export function useImageMutations(envId: string) {
+  const removing = useMutationState({
+    filters: { mutationKey: [...qk.images(envId), 'remove'], status: 'pending' },
+    select: ({ state }) => (state.variables as RemoveImageVars).imageId,
+  })
+  const pruning = useIsMutating({ mutationKey: [...qk.images(envId), 'prune'] }) > 0
+  const checking = useIsMutating({ mutationKey: [...qk.images(envId), 'check'] }) > 0
+  return { removing, pruning, checking }
+}
+
 export function useRemoveImage(envId: string) {
   return useInvalidatingMutation({
+    mutationKey: [...qk.images(envId), 'remove'],
     mutationFn: ({ imageId, force }: RemoveImageVars) => commands.removeImage(envId, imageId, force),
-    invalidate: [qk.images(envId)],
-  })
-}
-
-export function useExportImage(envId: string) {
-  return useInvalidatingMutation({
-    mutationFn: ({ exportId, imageId, directory, fileName }: ExportImageVars) =>
-      commands.exportImage(exportId, envId, imageId, directory, fileName),
-    onError: (err) => toastAppError(err),
-  })
-}
-
-export function useImportImage(envId: string) {
-  return useInvalidatingMutation({
-    mutationFn: ({ importId, source }: ImportImageVars) => commands.importImage(importId, envId, source),
     invalidate: [qk.images(envId)],
   })
 }
 
 export function usePruneDanglingImages(envId: string) {
   return useInvalidatingMutation({
+    mutationKey: [...qk.images(envId), 'prune'],
     mutationFn: () => commands.pruneDanglingImages(envId),
     invalidate: [qk.images(envId)],
     onSuccess: (result) => {
@@ -91,6 +75,7 @@ export function usePruneDanglingImages(envId: string) {
 
 export function usePruneUnusedImages(envId: string) {
   return useInvalidatingMutation({
+    mutationKey: [...qk.images(envId), 'prune'],
     mutationFn: () => commands.pruneUnusedImages(envId),
     invalidate: [qk.images(envId)],
     onSuccess: (result) => {
@@ -101,6 +86,7 @@ export function usePruneUnusedImages(envId: string) {
 
 export function usePruneBuilderCache(envId: string) {
   return useInvalidatingMutation({
+    mutationKey: [...qk.images(envId), 'prune'],
     mutationFn: () => commands.pruneBuilderCache(envId),
     invalidate: [qk.images(envId)],
     onSuccess: (result) => {

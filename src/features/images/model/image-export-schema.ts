@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { Image } from '@/types/app-bindings'
+import { imageRefLabel } from '@/shared/lib/docker-image-ref'
+import type { Image, ImageOperation } from '@/types/app-bindings'
 import { safeFileNameSchema, trimmedRequiredString } from '@/shared/lib/form-zod'
 
 export const imageExportFormSchema = z.object({
@@ -9,9 +10,12 @@ export const imageExportFormSchema = z.object({
 
 export type ImageExportFormValues = z.infer<typeof imageExportFormSchema>
 
-export function imageExportDefaultValues(image: Image | null): ImageExportFormValues {
+export function exportRequest(image: Image): Extract<ImageOperation, { kind: 'export' }> {
   return {
-    fileName: image ? buildDefaultExportFileName(image) : 'image.tar',
+    kind: 'export',
+    image: imageRefLabel(image),
+    image_id: image.id,
+    file_name: buildDefaultExportFileName(image),
     directory: '',
   }
 }

@@ -46,3 +46,24 @@ pub struct ImageUpdateCheckResult {
     pub checked_at: String,
     pub error: Option<String>,
 }
+
+#[derive(Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ImageOperation {
+    Pull {
+        image: String,
+        platform: Option<String>,
+    },
+    Push {
+        image: String,
+    },
+    Import {
+        path: String,
+    },
+    Export {
+        image: String,
+        image_id: String,
+        directory: String,
+        file_name: String,
+    },
+}

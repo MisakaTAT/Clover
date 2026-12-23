@@ -100,25 +100,7 @@ pub struct ImagePullProgress {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct ImagePullDone {
-    pub success: bool,
-    pub error: Option<AppError>,
-    pub final_status: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct ImageExportProgress {
-    pub export_id: String,
-    pub image_id: String,
-    pub transferred: String,
-    pub total: Option<String>,
-    pub percent: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct ImageImportProgress {
-    pub import_id: String,
-    pub file_name: String,
+pub struct ImageTransferProgress {
     pub transferred: String,
     pub total: Option<String>,
     pub percent: Option<f64>,
@@ -167,7 +149,9 @@ pub enum LogFrame {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
-pub enum PullFrame {
+pub enum ImageTaskFrame {
     Progress(ImagePullProgress),
-    Done(ImagePullDone),
+    Transfer(ImageTransferProgress),
+    Output(String),
+    Done(Option<AppError>),
 }

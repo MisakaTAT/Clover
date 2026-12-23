@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { commands, type RunContainer } from '@/types/app-bindings'
 import { imagesOptions } from '@/features/images/api/use-images'
-import { pullImage } from '@/features/images/lib/pull-image-stream'
+import { streamImageTask } from '@/features/images/lib/image-task-stream'
 import { toImagePullViewModel, type ImagePullViewModel } from '@/features/images/lib/image-pull-view'
 import { imageRefExistsOnHost } from '@/shared/lib/docker-image-ref'
 import { qk } from '@/shared/api/query-keys'
@@ -22,7 +22,7 @@ type Progress = {
 }
 
 function cancelStream(id: string) {
-  void commands.cancelImagePull(id).catch(() => {})
+  void commands.cancelImageTask(id).catch(() => {})
 }
 
 export function useRunContainerFlow(envId: string, recreateId?: string) {
@@ -60,19 +60,16 @@ export function useRunContainerFlow(envId: string, recreateId?: string) {
       }
       if (!recreateId && pull) {
         setProgress({ stage: 'pull', request })
-        await pullImage(
+        await streamImageTask(
           envId,
-          image,
+          { kind: 'pull', image, platform: params.platform || null },
           {
             onProgress: (update) => {
               if (current.current === attempt)
                 setProgress({ stage: 'pull', request, pull: toImagePullViewModel(update) })
             },
-          },
-          {
-            platform: params.platform,
             onStreamId: (id) => {
-              // The user may leave before startImagePull resolves.
+              // The user may leave before startImageTask resolves.
               if (current.current === attempt) attempt.streamId = id
               else cancelStream(id)
             },

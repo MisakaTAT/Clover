@@ -1,3 +1,5 @@
+import type { ImageTask } from '@/features/images/model/image-tasks'
+import { ImageTaskButton } from '@/features/images/ui/image-task-dialog'
 import { RowMenuTrigger } from '@/features/resources/ui/row-actions'
 import { actions, compact, flex, TableText, type TableControls } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
@@ -23,6 +25,8 @@ export interface ImageTableProps {
   renderActions: (row: Image) => ReactNode
   latest: Map<string, VulnerabilityScanSummary>
   view: (id: string) => void
+  active: Map<string, ImageTask>
+  openTask: (id: string) => void
   updates: ReturnType<typeof useImageUpdates>
 }
 
@@ -57,8 +61,11 @@ export function useImageTable(envId: string) {
         ...compact('updates'),
         header: t('ui.images.updates'),
         cell: function Updates({ row }) {
-          const { updates } = useContext(TableState)!
-          const result = updates?.get(imageUpdateKey(imageRefLabel(row.original)))
+          const { updates, active, openTask } = useContext(TableState)!
+          const key = imageUpdateKey(imageRefLabel(row.original))
+          const task = active.get(key)
+          if (task) return <ImageTaskButton task={task} open={openTask} />
+          const result = updates?.get(key)
           if (!result) return '—'
           const badge = updateBadges[result.status]
           return (

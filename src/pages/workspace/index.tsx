@@ -158,7 +158,7 @@ function WorkspaceContent({
         ) : (
           <ContainerPanel envId={id} />
         ))}
-      {section === 'images' && <ImagePanel envId={id} />}
+      {section === 'images' && <ImagePanel key={id} envId={id} />}
       {section === 'security' && <SecurityPage key={id} envId={id} />}
       {section === 'topology' && <TopologyPanel envId={id} />}
       {section === 'networks' && <NetworkPanel envId={id} detailId={detailId} />}

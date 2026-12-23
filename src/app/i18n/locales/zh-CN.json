@@ -425,23 +425,23 @@
         "import_stat_failed": {
           "message": "读取镜像文件信息失败"
         },
-        "pull_cancelled": {
-          "message": "镜像拉取已取消"
-        },
-        "pull_event_parse_failed": {
-          "message": "解析镜像拉取进度失败"
-        },
         "pull_failed": {
           "message": "镜像拉取失败"
-        },
-        "pull_streams_lock_failed": {
-          "message": "记录镜像拉取状态失败"
         },
         "invalid_reference": {
           "message": "镜像仓库名、标签或摘要无效。"
         },
         "push_failed": {
           "message": "镜像推送失败。"
+        },
+        "task_cancelled": {
+          "message": "镜像任务已取消"
+        },
+        "task_streams_lock_failed": {
+          "message": "记录镜像任务状态失败"
+        },
+        "import_failed": {
+          "message": "镜像导入失败"
         }
       },
       "io": {
@@ -884,12 +884,8 @@
       }
     },
     "image_pull": {
-      "cancelled": "已取消拉取",
-      "cancelled_detail": "用户取消了当前镜像拉取",
-      "docker_connect_failed": "连接 Docker API 失败",
       "done": "拉取完成",
       "done_detail": "镜像已就绪",
-      "failed": "拉取失败",
       "preparing": "准备拉取镜像"
     },
     "install": {
@@ -1258,8 +1254,6 @@
       "empty": "没有镜像",
       "emptyBody": "从镜像仓库拉取镜像，或导入本地镜像文件。",
       "exported": "镜像已导出到本地",
-      "exporting": "导出中",
-      "exportProgress": "导出进度",
       "exportTitle": "导出镜像",
       "exportToLocal": "导出到本地",
       "fileName": "文件名",
@@ -1269,10 +1263,7 @@
       "imageFileHint": "支持上传 Docker 镜像包，系统会自动完成远程导入。",
       "imageRef": "镜像引用",
       "imported": "镜像已导入",
-      "importing": "导入中",
-      "importProgress": "导入进度",
       "importTitle": "导入镜像",
-      "importToServer": "导入到服务器",
       "noLayers": "无 Layers 信息",
       "noMatch": "无匹配的镜像 \"{{query}}\"",
       "noTags": "无标签",
@@ -1288,7 +1279,6 @@
       "pruneUnusedTitle": "清理未使用镜像",
       "pull": "拉取镜像",
       "pullAction": "拉取",
-      "pulling": "拉取中",
       "saveDirectory": "保存目录",
       "saveDirectoryHint": "镜像会以 tar 包形式保存到该目录。",
       "selectDirectoryPlaceholder": "请选择本地目录",
@@ -1306,9 +1296,18 @@
       "pushed": "已推送 {{image}}",
       "pulled": "已拉取 {{image}}",
       "updates": "更新状态",
-      "pushing": "正在推送…",
       "check": "检查更新",
-      "pushConfirm": "将 {{image}} 推送到远端仓库？这可能会覆盖远端的同名标签。"
+      "pushConfirm": "将 {{image}} 推送到远端仓库？这可能会覆盖远端的同名标签。",
+      "tasks": "镜像任务",
+      "allTasks": "全部任务",
+      "clearFinished": "清除已结束任务",
+      "background": "后台运行",
+      "running": "进行中",
+      "cancelling": "正在取消",
+      "cancelled": "已取消",
+      "failed": "失败",
+      "completed": "已完成",
+      "busy": "请等待当前操作结束后再试"
     },
     "logs": {
       "connecting": "正在连接日志流...",

@@ -5,7 +5,7 @@ import type { Image } from '@/types/app-bindings'
 
 interface ImageActionsMenuProps {
   image: Image
-  busy?: boolean
+  busy: boolean
   onScan?: () => void
   onReport?: () => void
   onRun: () => void
@@ -33,53 +33,52 @@ export function ImageActionsMenu({
   onRemove,
 }: ImageActionsMenuProps) {
   const { t } = useTranslation()
-  const disabled = Boolean(busy)
 
   return (
     <DropdownMenuContent align="end" className="w-auto min-w-40">
       {onPull && (
-        <DropdownMenuItem onClick={onPull} disabled={disabled}>
+        <DropdownMenuItem onClick={onPull} disabled={busy}>
           <Download />
           {t('ui.images.pullUpdate')}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={onRun} disabled={disabled}>
+      <DropdownMenuItem onClick={onRun} disabled={busy}>
         <Play />
         {t('ui.images.run')}
       </DropdownMenuItem>
       {onScan && (
-        <DropdownMenuItem onClick={onScan} disabled={disabled}>
+        <DropdownMenuItem onClick={onScan} disabled={busy}>
           <ShieldCheck />
           {t('ui.security.scan')}
         </DropdownMenuItem>
       )}
       {onReport && (
-        <DropdownMenuItem onClick={onReport} disabled={disabled}>
+        <DropdownMenuItem onClick={onReport} disabled={busy}>
           <ShieldCheck />
           {t('ui.security.import')}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={onTag} disabled={disabled}>
+      <DropdownMenuItem onClick={onTag} disabled={busy}>
         <Tag />
         {t('ui.images.tag')}
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onPush} disabled={disabled || image.tag === '<none>'}>
+      <DropdownMenuItem onClick={onPush} disabled={busy || image.tag === '<none>'}>
         <Upload />
         {t('ui.images.push')}
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onExport} disabled={disabled}>
+      <DropdownMenuItem onClick={onExport} disabled={busy}>
         <Download className="size-3.5" />
         {t('ui.common.export')}
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onLayers} disabled={disabled}>
+      <DropdownMenuItem onClick={onLayers}>
         <Layers className="size-3.5" />
         Layers
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onInspect} disabled={disabled}>
+      <DropdownMenuItem onClick={onInspect}>
         <ScanSearch className="size-3.5" />
         Inspect
       </DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onClick={onRemove} disabled={disabled}>
+      <DropdownMenuItem variant="destructive" onClick={onRemove} disabled={busy}>
         <Trash2 className="size-3.5" />
         {t('ui.common.delete')}
       </DropdownMenuItem>

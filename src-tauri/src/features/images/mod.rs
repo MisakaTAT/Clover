@@ -3,10 +3,9 @@ mod pull;
 mod transfer;
 pub(crate) mod types;
 pub(super) use pull::pull_options;
-pub use pull::{cancel_image_pull, start_image_pull};
-pub use transfer::{export_image, import_image};
+mod task;
 mod updates;
-use super::registries::{ImageReference, resolve_credentials_for_image};
+use super::registries::ImageReference;
 use crate::AppState;
 use crate::features::images::types::ImageTagInput;
 use std::sync::Arc;
@@ -15,10 +14,9 @@ pub use updates::{check_image_updates, get_cached_image_updates};
 
 use bollard::models::{BuildPruneResponse, ImageHistoryResponseItem, ImageInspect, ImagePruneResponse};
 use bollard::query_parameters::{
-    ListImagesOptions, PruneBuildOptionsBuilder, PruneImagesOptionsBuilder, PushImageOptionsBuilder,
-    RemoveImageOptionsBuilder, TagImageOptionsBuilder,
+    ListImagesOptions, PruneBuildOptionsBuilder, PruneImagesOptionsBuilder, RemoveImageOptionsBuilder,
+    TagImageOptionsBuilder,
 };
-use futures_util::StreamExt;
 use log::{debug, info};
 
 use crate::docker::client::{map_bollard_error, pretty_json};
@@ -234,38 +232,5 @@ pub async fn tag_image(ctx: &AppState, env_id: String, input: ImageTagInput) -> 
     .await;
 
     super::activity::audit(ctx, Some(&env_id), "image", Some(&target), "tag", &result).await;
-    result
-}
-
-pub async fn push_image(ctx: &AppState, env_id: String, image: String) -> AppResult<()> {
-    let result = async {
-        let reference = ImageReference::parse(&image)?;
-        if image.contains('@') {
-            return Err(AppError::validation("image.invalid_reference"));
-        }
-        let credentials = resolve_credentials_for_image(ctx, &image).await?;
-        let docker = super::support::streaming_client(ctx, &env_id).await?;
-        let opts = PushImageOptionsBuilder::default().tag(&reference.tag).build();
-        let mut stream = docker.push_image(&reference.name, Some(opts), credentials);
-        let result = async {
-            while let Some(event) = stream.next().await {
-                if let Some(error) = event.map_err(map_bollard_error)?.error_detail {
-                    return Err(
-                        AppError::unavailable("image.push_failed").with_detail(error.message.unwrap_or_default())
-                    );
-                }
-            }
-            Ok(())
-        }
-        .await;
-        if result.is_ok() {
-            forget_update(ctx, &env_id, &image).await;
-        }
-
-        result
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "image", Some(&image), "push", &result).await;
     result
 }

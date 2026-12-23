@@ -1,5 +1,5 @@
 import { DialogPresence } from '@/shared/components/dialog-presence'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
@@ -12,6 +12,14 @@ async function readReport(file: File, imageRef: string, envId: string) {
 }
 
 const HISTORY_PAGE_SIZE = 50
+
+export function usePendingReports(envId: string) {
+  return useMutationState({
+    filters: { mutationKey: [...qk.securityScans(envId), 'report'], status: 'pending' },
+    select: ({ state }) =>
+      typeof state.variables === 'string' ? state.variables : (state.variables as { imageRef: string }).imageRef,
+  })
+}
 
 export function useReports(envId: string, offset = 0, severity = 'all', includeLatest = true) {
   const client = useQueryClient()
@@ -45,6 +53,7 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
   const file = useRef<HTMLInputElement>(null)
   const image = useRef('')
   const upload = useInvalidatingMutation({
+    mutationKey: [...qk.securityScans(envId), 'report'],
     mutationFn: ({ imageRef, source }: { imageRef: string; source: File }) => readReport(source, imageRef, envId),
     invalidate: [qk.securityScans(envId), qk.securityOverview(envId)],
     onSuccess: (doc) => {
@@ -53,6 +62,7 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
     },
   })
   const scan = useInvalidatingMutation({
+    mutationKey: [...qk.securityScans(envId), 'report'],
     mutationFn: (imageRef: string) => commands.scanImage(envId, imageRef),
     // Failed scans can also create a history entry.
     onSettled: () => {

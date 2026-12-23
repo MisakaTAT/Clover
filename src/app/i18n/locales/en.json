@@ -425,23 +425,23 @@
         "import_stat_failed": {
           "message": "Couldn't read the image file info"
         },
-        "pull_cancelled": {
-          "message": "Image pull cancelled"
-        },
-        "pull_event_parse_failed": {
-          "message": "Couldn't parse the image pull progress"
-        },
         "pull_failed": {
           "message": "Image pull failed"
-        },
-        "pull_streams_lock_failed": {
-          "message": "Couldn't record the image pull state"
         },
         "invalid_reference": {
           "message": "Invalid image repository, tag or digest."
         },
         "push_failed": {
           "message": "Image push failed."
+        },
+        "task_cancelled": {
+          "message": "Image task cancelled"
+        },
+        "task_streams_lock_failed": {
+          "message": "Could not track the image task"
+        },
+        "import_failed": {
+          "message": "Image import failed"
         }
       },
       "io": {
@@ -884,12 +884,8 @@
       }
     },
     "image_pull": {
-      "cancelled": "Pull cancelled",
-      "cancelled_detail": "You cancelled this image pull",
-      "docker_connect_failed": "Couldn't connect to the Docker API",
       "done": "Pull complete",
       "done_detail": "The image is ready",
-      "failed": "Pull failed",
       "preparing": "Preparing to pull"
     },
     "install": {
@@ -1258,8 +1254,6 @@
       "empty": "No images",
       "emptyBody": "Pull an image from a registry or import a local image file.",
       "exported": "Image exported",
-      "exporting": "Exporting",
-      "exportProgress": "Export progress",
       "exportTitle": "Export image",
       "exportToLocal": "Export to disk",
       "fileName": "File name",
@@ -1269,10 +1263,7 @@
       "imageFileHint": "Upload a Docker image archive and it's imported on the server automatically.",
       "imageRef": "Image reference",
       "imported": "Image imported",
-      "importing": "Importing",
-      "importProgress": "Import progress",
       "importTitle": "Import image",
-      "importToServer": "Import to server",
       "noLayers": "No layer info",
       "noMatch": "No images match \"{{query}}\"",
       "noTags": "Untagged",
@@ -1288,7 +1279,6 @@
       "pruneUnusedTitle": "Prune unused images",
       "pull": "Pull image",
       "pullAction": "Pull",
-      "pulling": "Pulling",
       "saveDirectory": "Destination folder",
       "saveDirectoryHint": "The image is written to this folder as a tar archive.",
       "selectDirectoryPlaceholder": "Choose a local folder",
@@ -1306,9 +1296,18 @@
       "pushed": "Pushed {{image}}",
       "pulled": "Pulled {{image}}",
       "updates": "Updates",
-      "pushing": "Pushing…",
       "check": "Check for updates",
-      "pushConfirm": "Push {{image}} to its registry? This can replace an existing remote tag."
+      "pushConfirm": "Push {{image}} to its registry? This can replace an existing remote tag.",
+      "tasks": "Image tasks",
+      "allTasks": "All tasks",
+      "clearFinished": "Clear finished tasks",
+      "background": "Run in background",
+      "running": "Running",
+      "cancelling": "Cancelling",
+      "cancelled": "Cancelled",
+      "failed": "Failed",
+      "completed": "Completed",
+      "busy": "Wait for the current operation to finish and try again"
     },
     "logs": {
       "connecting": "Connecting to the log stream…",

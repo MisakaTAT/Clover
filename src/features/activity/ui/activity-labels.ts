@@ -44,6 +44,7 @@ export const actionLabels = new Map<string, ParseKeys>([
   ['recreate', 'ui.activity.actions.recreate'],
   ['batch', 'ui.activity.actions.batch'],
   ['prune', 'ui.activity.actions.prune'],
+  ['export', 'ui.common.export'],
   ['import', 'ui.activity.actions.import'],
   ['tag', 'ui.activity.actions.tag'],
   ['push', 'ui.activity.actions.push'],

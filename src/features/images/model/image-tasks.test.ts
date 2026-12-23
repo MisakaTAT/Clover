@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import { commands, type AppError, type ImageTaskFrame } from '@/types/app-bindings'
+import { clearFinished, imageTasks, startImageTask } from '@/features/images/model/image-tasks'
+import { qk } from '@/shared/api/query-keys'
+import { toast } from '@/shared/components/toast'
+
+const client = new QueryClient()
+const pull = { kind: 'pull', image: 'nginx', platform: null } as const
+const cancelled: AppError = {
+  code: 'image.task_cancelled',
+  kind: 'conflict',
+  params: {},
+  detail: null,
+  retryable: false,
+}
+const channels: ((frame: ImageTaskFrame) => void)[] = []
+
+beforeEach(() => {
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  vi.spyOn(toast, 'success').mockReturnValue(1)
+  vi.spyOn(toast, 'error').mockReturnValue(1)
+  vi.spyOn(commands, 'startImageTask').mockImplementation(async (_env, _op, channel) => {
+    channels.push((frame) => channel.onmessage(frame))
+    return 'stream-' + channels.length
+  })
+})
+afterEach(() => {
+  channels.length = 0
+  clearFinished('a')
+  clearFinished('b')
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('deduplicates canonical tags, keeping other images and environments independent', async () => {
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  const id = startImageTask(client, 'a', pull)
+  expect(startImageTask(client, 'a', { ...pull, image: 'docker.io/library/nginx:latest' })).toBe(id)
+  startImageTask(client, 'b', pull)
+  startImageTask(client, 'a', { kind: 'push', image: 'demo:v1' })
+  expect(channels).toHaveLength(3)
+  const snapshot = imageTasks('a')
+  channels[2]({ type: 'output', payload: 'Pushed' })
+  expect(imageTasks('a')).toBe(snapshot)
+  expect(snapshot[0].progress.read().log).toBe('Pushed')
+  expect(snapshot[1].progress.read().log).toBeUndefined()
+  channels[2]({ type: 'done', payload: null })
+  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.images('a') }))
+  clearFinished('a')
+  expect(imageTasks('a').map((t) => t.id)).toEqual([id])
+  expect(imageTasks('b')[0].state).toBe('running')
+  channels[0]({ type: 'done', payload: null })
+  channels[1]({ type: 'done', payload: null })
+  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledTimes(3))
+})
+
+it('queues one early cancellation and waits for its terminal frame', async () => {
+  const cancel = vi.spyOn(commands, 'cancelImageTask').mockResolvedValue(null)
+  startImageTask(client, 'a', pull)
+  const task = imageTasks('a')[0]
+  task.cancel()
+  task.cancel()
+  await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith('stream-1'))
+  expect(cancel).toHaveBeenCalledTimes(1)
+  expect(imageTasks('a')[0].state).toBe('cancelling')
+  channels[0]({ type: 'done', payload: cancelled })
+  channels[0]({ type: 'output', payload: 'late' })
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('cancelled'))
+  expect(task.progress.read().log).toBeUndefined()
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('restores the running task when cancellation fails and allows retry after failure', async () => {
+  vi.spyOn(commands, 'cancelImageTask').mockRejectedValue(new Error('offline'))
+  const id = startImageTask(client, 'a', { kind: 'import', path: 'app.tar' })
+  const first = imageTasks('a')[0]
+  first.cancel()
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('running'))
+  channels[0]({ type: 'transfer', payload: { transferred: '5 B', total: '10 B', percent: 50 } })
+  channels[0]({ type: 'output', payload: 'Loading' })
+  channels[0]({ type: 'done', payload: { ...cancelled, code: 'image.import_failed' } })
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('failed'))
+  expect(first.progress.read().transfer?.percent).toBe(50)
+  expect(startImageTask(client, 'a', first.request)).not.toBe(id)
+  channels[1]({ type: 'done', payload: null })
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('completed'))
+})

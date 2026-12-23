@@ -5,18 +5,22 @@ import { ImageTable } from '@/features/images/ui/image-table'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
-import { commands, type Image, type VulnerabilityScanSummary } from '@/types/app-bindings'
+import { useQueryClient } from '@tanstack/react-query'
+import { commands, type Image, type ImageOperation, type VulnerabilityScanSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
 import { imageRefLabel, listSelectableImageRefs } from '@/shared/lib/docker-image-ref'
 import { ImageTagDialog } from '@/features/images/ui/image-tag-dialog'
 import { useImageUpdates, hasUpdate } from '@/features/images/api/use-image-updates'
-import { pullImage } from '@/features/images/lib/pull-image-stream'
+import { imageUpdateKey } from '@/features/images/lib/image-updates'
+import { clearFinished, isActive, startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
+import { exportRequest } from '@/features/images/model/image-export-schema'
+import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
-import { useReports } from '@/features/security/ui/use-reports'
+import { ListTodo, Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
+import { usePendingReports, useReports } from '@/features/security/ui/use-reports'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
 import ImageExportDialog from '@/features/images/ui/image-export-dialog'
 import ImageImportDialog from '@/features/images/ui/image-import-dialog'
@@ -36,7 +40,7 @@ import {
   RefreshButton,
 } from '@/shared/components'
 import {
-  useExportImage,
+  useImageMutations,
   useImages,
   usePruneBuilderCache,
   usePruneDanglingImages,
@@ -44,6 +48,8 @@ import {
   useRemoveImage,
 } from '@/features/images/api/use-images'
 import { ImageActionsMenu } from '@/features/images/ui/image-actions-menu'
+
+type TaskForm = Exclude<ImageOperation, { kind: 'pull' }> | { kind: 'pull' }
 
 interface ImagePanelProps {
   envId: string
@@ -53,7 +59,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const controls = useImageTable(envId)
   const { t } = useTranslation()
   const { data: images = [], isPending, isFetching, error, refetch } = useImages(envId)
-  const { latest: latestQuery, view, choose, runScan, dialogs, uploading, scanning } = useReports(envId)
+  const { latest: latestQuery, view, choose, runScan, dialogs } = useReports(envId)
   const latest = useMemo(() => {
     const map = new Map<string, VulnerabilityScanSummary>()
     for (const scan of latestQuery.data?.items ?? []) {
@@ -61,40 +67,52 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     }
     return map
   }, [latestQuery.data?.items])
+  const qc = useQueryClient()
   const updates = useImageUpdates(envId)
   const [tagTarget, setTagTarget] = useState<Image | null>(null)
   const openEditor = useOpenContainerEditor(envId)
-  const [pushTarget, setPushTarget] = useState<string | null>(null)
   const refs = useMemo(() => listSelectableImageRefs(images), [images])
   const check = useInvalidatingMutation({
+    mutationKey: [...qk.images(envId), 'check'],
     mutationFn: () => commands.checkImageUpdates(envId, refs),
     invalidate: [qk.imageUpdates(envId)],
   })
-  const push = useInvalidatingMutation({
-    mutationFn: (image: string) => commands.pushImage(envId, image),
-    invalidate: [qk.images(envId)],
-    onSuccess: (_, image) => {
-      toast.success(t('ui.images.pushed', { image }))
-    },
-  })
-  const { mutate: pull, isPending: pulling } = useInvalidatingMutation({
-    mutationFn: (image: string) => pullImage(envId, image, { onProgress: () => {} }),
-    invalidate: [qk.images(envId)],
-    onSuccess: (_, image) => {
-      toast.success(t('ui.images.pulled', { image }))
-    },
-  })
   const removeImage = useRemoveImage(envId)
-  const exportImage = useExportImage(envId)
   const pruneDanglingImages = usePruneDanglingImages(envId)
   const pruneUnusedImages = usePruneUnusedImages(envId)
   const pruneBuilderCache = usePruneBuilderCache(envId)
 
   const [search, setSearch] = usePageSearch()
-  const [showPull, setShowPull] = useState(false)
-  useCreateIntent(() => setShowPull(true))
-  const [showImport, setShowImport] = useState(false)
-  const [exportTarget, setExportTarget] = useState<Image | null>(null)
+  const tasks = useImageTasks(envId)
+  const active = useMemo(() => new Map(tasks.filter(isActive).map((task) => [task.key, task])), [tasks])
+  const { removing, pruning, checking } = useImageMutations(envId)
+  const pendingReports = usePendingReports(envId)
+  const locked = new Set([...removing, ...pendingReports].map(imageUpdateKey))
+  function isBusy(image: string) {
+    const key = imageUpdateKey(image)
+    return pruning || active.has(key) || locked.has(key)
+  }
+  const [form, setForm] = useState<TaskForm | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  useCreateIntent(() => setForm({ kind: 'pull' }))
+  function closeForm() {
+    setForm(null)
+  }
+  function start(request: ImageOperation) {
+    const duplicatePull = request.kind === 'pull' && active.get(imageUpdateKey(request.image))?.request.kind === 'pull'
+    if (pruning || (request.kind !== 'import' && !duplicatePull && isBusy(request.image))) {
+      toast.warning(t('ui.images.busy'))
+      return
+    }
+    const id = startImageTask(qc, envId, request)
+    closeForm()
+    setSelected(id)
+  }
+  function retry(request: ImageOperation) {
+    if (request.kind === 'pull') return start(request)
+    setSelected(null)
+    setForm(request)
+  }
   const [removeTarget, setRemoveTarget] = useState<Image | null>(null)
   const [inspectTarget, setInspectTarget] = useState<Image | null>(null)
   const [layersTarget, setLayersTarget] = useState<Image | null>(null)
@@ -142,11 +160,16 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
       label={t('ui.images.importTitle')}
       variant={showEmptyAction ? 'ghost' : 'outline'}
       size={showEmptyAction ? 'sm' : 'default'}
-      onClick={() => setShowImport(true)}
+      disabled={pruning}
+      onClick={() => setForm({ kind: 'import', path: '' })}
     />
   )
   const createButton = (
-    <Button variant={showEmptyAction ? 'default' : 'outline'} onClick={() => setShowPull(true)}>
+    <Button
+      disabled={pruning}
+      variant={showEmptyAction ? 'default' : 'outline'}
+      onClick={() => setForm({ kind: 'pull' })}
+    >
       <Download />
       {t('ui.images.pull')}
     </Button>
@@ -161,17 +184,31 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
             {!showEmptyAction && importButton}
             <ToolbarButton
               icon={ListChecks}
-              label={pulling ? t('ui.images.pulling') : push.isPending ? t('ui.images.pushing') : t('ui.images.check')}
-              busy={check.isPending || pulling || push.isPending}
-              disabled={refs.length === 0 || check.isPending || pulling || push.isPending}
+              label={t('ui.images.check')}
+              busy={checking}
+              disabled={refs.length === 0 || checking}
               onClick={() => check.mutate()}
             />
           </ButtonGroup>
         }
         tools={
           <>
+            {tasks.length > 0 && (
+              <ToolbarButton
+                icon={ListTodo}
+                iconOnly
+                label={t('ui.images.tasks')}
+                onClick={() => setSelected('')}
+                className={active.size ? 'w-auto gap-1 px-2' : undefined}
+              >
+                {active.size > 0 && (
+                  <span className="text-xs font-medium text-primary tabular-nums">{active.size}</span>
+                )}
+              </ToolbarButton>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger
+                disabled={pruning || active.size > 0 || locked.size > 0}
                 data-slot="button"
                 render={
                   <Button
@@ -216,36 +253,30 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
           latest={latest}
           view={view}
           updates={updates}
-          renderActions={(img) => (
-            <ImageActionsMenu
-              image={img}
-              onScan={() => runScan(imageRefLabel(img))}
-              onReport={() => choose(imageRefLabel(img))}
-              onRun={() => openEditor({ mode: 'create' }, imageRefLabel(img))}
-              onTag={() => setTagTarget(img)}
-              onPush={() => setPushTarget(imageRefLabel(img))}
-              onPull={hasUpdate(updates, imageRefLabel(img)) ? () => pull(imageRefLabel(img)) : undefined}
-              busy={
-                uploading ||
-                scanning ||
-                check.isPending ||
-                push.isPending ||
-                pulling ||
-                removeImage.isPending ||
-                exportImage.isPending ||
-                pruneDanglingImages.isPending ||
-                pruneUnusedImages.isPending ||
-                pruneBuilderCache.isPending
-              }
-              onExport={() => setExportTarget(img)}
-              onLayers={() => setLayersTarget(img)}
-              onInspect={() => setInspectTarget(img)}
-              onRemove={() => {
-                setRemoveForce(false)
-                setRemoveTarget(img)
-              }}
-            />
-          )}
+          active={active}
+          openTask={setSelected}
+          renderActions={(img) => {
+            const ref = imageRefLabel(img)
+            return (
+              <ImageActionsMenu
+                image={img}
+                onScan={() => runScan(ref)}
+                onReport={() => choose(ref)}
+                onRun={() => openEditor({ mode: 'create' }, ref)}
+                onTag={() => setTagTarget(img)}
+                onPush={() => setForm({ kind: 'push', image: ref })}
+                onPull={hasUpdate(updates, ref) ? () => start({ kind: 'pull', image: ref, platform: null }) : undefined}
+                busy={isBusy(ref)}
+                onExport={() => setForm(exportRequest(img))}
+                onLayers={() => setLayersTarget(img)}
+                onInspect={() => setInspectTarget(img)}
+                onRemove={() => {
+                  setRemoveForce(false)
+                  setRemoveTarget(img)
+                }}
+              />
+            )
+          }}
           empty={
             filtering
               ? { illustration: 'search', title: t('ui.images.noMatch', { query: search }) }
@@ -262,30 +293,40 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
 
       {dialogs}
       <DialogPresence>
-        {tagTarget && <ImageTagDialog envId={envId} image={tagTarget} close={() => setTagTarget(null)} />}
+        {tagTarget && (
+          <ImageTagDialog envId={envId} image={tagTarget} isBusy={isBusy} close={() => setTagTarget(null)} />
+        )}
       </DialogPresence>
       <ConfirmDialog
-        open={!!pushTarget}
-        onOpenChange={() => setPushTarget(null)}
+        open={form?.kind === 'push'}
+        onOpenChange={closeForm}
         title={t('ui.images.push')}
-        description={t('ui.images.pushConfirm', { image: pushTarget })}
+        description={t('ui.images.pushConfirm', { image: form?.kind === 'push' ? form.image : '' })}
         confirmText={t('ui.images.push')}
         onConfirm={() => {
-          if (pushTarget) push.mutate(pushTarget)
+          if (form?.kind === 'push') start(form)
         }}
       />
-      <DialogPresence>{showPull && <ImagePullDialog envId={envId} open onOpenChange={setShowPull} />}</DialogPresence>
       <DialogPresence>
-        {showImport && <ImageImportDialog envId={envId} open onOpenChange={setShowImport} />}
+        {form?.kind === 'pull' && <ImagePullDialog start={start} onOpenChange={closeForm} />}
       </DialogPresence>
       <DialogPresence>
-        {exportTarget && (
-          <ImageExportDialog
-            envId={envId}
-            image={exportTarget}
-            open
-            onOpenChange={(open) => {
-              if (!open) setExportTarget(null)
+        {form?.kind === 'import' && <ImageImportDialog path={form.path} start={start} onOpenChange={closeForm} />}
+      </DialogPresence>
+      <DialogPresence>
+        {form?.kind === 'export' && <ImageExportDialog initial={form} start={start} onOpenChange={closeForm} />}
+      </DialogPresence>
+      <DialogPresence>
+        {selected !== null && tasks.length > 0 && (
+          <ImageTaskDialog
+            tasks={tasks}
+            selected={selected}
+            select={setSelected}
+            close={() => setSelected(null)}
+            retry={retry}
+            clear={() => {
+              clearFinished(envId)
+              if (!active.size) setSelected(null)
             }}
           />
         )}

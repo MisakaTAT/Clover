@@ -1885,6 +1885,8 @@
       "all": "全部",
       "status": "连接状态",
       "current": "当前",
+      "makeDefault": "设为启动时的默认环境",
+      "clearDefault": "取消默认，下次启动时打开上次使用的环境",
       "containerCounts": "运行中容器 / 容器总数",
       "allTypes": "全部连接类型",
       "type": "连接类型",

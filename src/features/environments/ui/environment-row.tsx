@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Box, Loader2, Monitor, Network, Pencil, Server, Terminal, Trash2, Zap } from 'lucide-react'
+import { ArrowUpRight, Box, Loader2, Monitor, Network, Pencil, Server, Star, Terminal, Trash2, Zap } from 'lucide-react'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { useTestEnvironmentConnection } from '@/features/environments/api/use-environments'
 import { environmentAddress, type Environment } from '@/features/environments/model/environment-schema'
@@ -12,6 +12,8 @@ const icons = { local: Monitor, ssh: Server, tcp_tls: Network }
 
 export function EnvironmentRow({
   env,
+  isDefault,
+  onToggleDefault,
   deleting,
   onOpen,
   onOpenTerminal,
@@ -19,6 +21,8 @@ export function EnvironmentRow({
   onDelete,
 }: {
   env: Environment
+  isDefault: boolean
+  onToggleDefault: () => void
   deleting: boolean
   onOpen: () => void
   onOpenTerminal: () => void
@@ -44,7 +48,7 @@ export function EnvironmentRow({
         onOpen()
       }}
       className={cn(
-        'group grid min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3.5 transition-colors hover:bg-muted/40 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_9rem_6rem_13.5rem] @4xl:gap-x-5',
+        'group grid min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3.5 transition-colors hover:bg-muted/40 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_9rem_6rem_15.5rem] @4xl:gap-x-5',
         current && 'bg-primary/[0.035] hover:bg-primary/[0.06]'
       )}
     >
@@ -113,6 +117,18 @@ export function EnvironmentRow({
             <Terminal className="size-3.5" />
           </Button>
         )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-yellow-500 aria-pressed:text-yellow-500"
+          aria-label={t('ui.env.makeDefault')}
+          aria-pressed={isDefault}
+          title={t(isDefault ? 'ui.env.clearDefault' : 'ui.env.makeDefault')}
+          onClick={onToggleDefault}
+        >
+          <Star className="size-3.5 group-aria-pressed/button:fill-current motion-safe:transition-[fill]" />
+        </Button>
         <Button
           type="button"
           variant="ghost"

@@ -148,6 +148,45 @@ it('restores the last environment and gates direct routes by capabilities', () =
   expect(currentPath().pathname).toBe('/env/remote/dashboard')
 })
 
+it('opens the default environment on startup and keeps manual switches for the current session', async () => {
+  localStorage.setItem('clover.activeEnvironmentId', tls.id)
+  localStorage.setItem('clover.defaultEnvironmentId', ssh.id)
+  const node = mount('/', [local, ssh, tls])
+  expect(currentPath().pathname).toBe('/env/ssh/dashboard')
+  expect(node.querySelector('[data-dashboard="ssh"]')).toBeTruthy()
+  act(() => appLocation.navigate('/env/remote/containers'))
+  act(() => appLocation.navigate('/environments'))
+  expect(node.querySelector('article[aria-current=true] h2')?.textContent).toBe(tls.name)
+  await click(rail, i18n.t('ui.nav.workspace'))
+  expect(currentPath().pathname).toBe('/env/remote/dashboard')
+  expect(localStorage.getItem('clover.defaultEnvironmentId')).toBe(ssh.id)
+})
+
+it('sets, moves and clears the startup star without switching environments', async () => {
+  const node = mount('/environments', [local, ssh, tls])
+  const star = (env: Environment) => labeled(`article[aria-label="${env.name}"]`, i18n.t('ui.env.makeDefault'))!
+  await act(async () => star(ssh).click())
+  expect(star(ssh).getAttribute('aria-pressed')).toBe('true')
+  expect(localStorage.getItem('clover.defaultEnvironmentId')).toBe(ssh.id)
+  await act(async () => star(tls).click())
+  expect(star(ssh).getAttribute('aria-pressed')).toBe('false')
+  expect(star(tls).getAttribute('aria-pressed')).toBe('true')
+  expect(localStorage.getItem('clover.defaultEnvironmentId')).toBe(tls.id)
+  expect(node.querySelector('article[aria-current=true] h2')?.textContent).toBe(local.name)
+  await act(async () => star(tls).click())
+  expect(star(tls).getAttribute('aria-pressed')).toBe('false')
+  expect(localStorage.getItem('clover.defaultEnvironmentId')).toBe('')
+  expect(currentPath().pathname).toBe('/environments')
+})
+
+it('clears a deleted default and falls back to the last available environment', () => {
+  localStorage.setItem('clover.defaultEnvironmentId', 'gone')
+  localStorage.setItem('clover.activeEnvironmentId', tls.id)
+  mount('/', [local, tls])
+  expect(currentPath().pathname).toBe('/env/remote/dashboard')
+  expect(localStorage.getItem('clover.defaultEnvironmentId')).toBe('')
+})
+
 it('keeps host terminal navigation out of local Docker environments', () => {
   const node = mount('/env/local/terminal', [local])
   expect(currentPath().pathname).toBe('/env/local/dashboard')
@@ -170,6 +209,7 @@ it('prefetches host metrics once for the current supported environment only', as
 })
 
 it('respects deep links and keeps the terminal mounted across environment changes', () => {
+  localStorage.setItem('clover.defaultEnvironmentId', tls.id)
   localStorage.setItem('clover.activeEnvironmentId', tls.id)
   const node = mount('/env/ssh/terminal', [ssh, tls])
   const terminal = node.querySelector('[data-terminal="ssh"]')

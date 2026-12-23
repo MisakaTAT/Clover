@@ -81,6 +81,7 @@ function GlobalShell() {
   useForwardEvents()
   const [location, navigate] = useLocation()
   const [lastId, setLastId] = useStoredPreference('clover.activeEnvironmentId')
+  const [defaultId, setDefaultId] = useStoredPreference('clover.defaultEnvironmentId')
   const [mode, setMode] = useStoredPreference('clover.sidebarCollapsed', '0')
   const [terminalHistory, setTerminalHistory] = useState<string[]>([])
   const collapsed = mode === '1'
@@ -88,16 +89,19 @@ function GlobalShell() {
   const environments = list.data ?? []
   const health = useEnvironmentHealth(environments, location === APP_PATHS.environments)
   const route = parseEnvironmentPath(location)
+  const requestedId = location === '/' ? defaultId : route?.envId
   const active =
-    environments.find((e) => e.id === route?.envId) ?? environments.find((e) => e.id === lastId) ?? environments[0]
+    environments.find((e) => e.id === requestedId) ?? environments.find((e) => e.id === lastId) ?? environments[0]
   const validRoute = route && active && route.envId === active.id && canOpenSection(route.section, active)
   const platform = PLATFORM_NAV.find(({ path }) => location === path)
   const globalPage = location === APP_PATHS.settings || !!platform
   const fallback = active ? environmentPath(active.id) : APP_PATHS.environments
 
   useEffect(() => {
-    if (list.data) setLastId(active?.id ?? '')
-  }, [list.data, active?.id, setLastId])
+    if (!list.data) return
+    setLastId(active?.id ?? '')
+    if (defaultId && !list.data.some((env) => env.id === defaultId)) setDefaultId('')
+  }, [list.data, active?.id, setLastId, defaultId, setDefaultId])
 
   useEffect(() => {
     if (route?.section !== 'terminal') return
@@ -157,7 +161,7 @@ function GlobalShell() {
             ) : !list.data ? (
               <LoadingState />
             ) : location === APP_PATHS.environments ? (
-              <Environments forwardStatus={<ForwardStatus />} />
+              <Environments defaultId={defaultId} onDefaultChange={setDefaultId} forwardStatus={<ForwardStatus />} />
             ) : null}
             {environments
               .filter((e) => canOpenSection('terminal', e) && (terminalHistory.includes(e.id) || route?.envId === e.id))

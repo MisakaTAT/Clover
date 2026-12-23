@@ -1885,6 +1885,8 @@
       "all": "すべて",
       "status": "接続状態",
       "current": "現在",
+      "makeDefault": "起動時のデフォルト環境に設定",
+      "clearDefault": "デフォルトを解除し、次回起動時に前回の環境を開く",
       "containerCounts": "稼働中のコンテナ / コンテナ総数",
       "allTypes": "すべての接続タイプ",
       "type": "接続タイプ",

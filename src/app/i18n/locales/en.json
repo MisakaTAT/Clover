@@ -1885,6 +1885,8 @@
       "all": "All",
       "status": "Connection status",
       "current": "Current",
+      "makeDefault": "Set as default environment on startup",
+      "clearDefault": "Clear default and open the last used environment on startup",
       "containerCounts": "Running containers / total containers",
       "allTypes": "All connections",
       "type": "Connection type",

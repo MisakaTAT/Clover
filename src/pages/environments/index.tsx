@@ -25,7 +25,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 type Status = 'all' | EnvironmentHealth['status']
 
-export default function Environments({ forwardStatus }: { forwardStatus: ReactNode }) {
+interface EnvironmentsProps {
+  defaultId: string
+  onDefaultChange: (id: string) => void
+  forwardStatus: ReactNode
+}
+
+export default function Environments({ defaultId, onDefaultChange, forwardStatus }: EnvironmentsProps) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const { environments, health } = useEnvironmentContext()
@@ -209,6 +215,8 @@ export default function Environments({ forwardStatus }: { forwardStatus: ReactNo
                   <EnvironmentRow
                     key={env.id + ':' + env.updated_at}
                     env={env}
+                    isDefault={defaultId === env.id}
+                    onToggleDefault={() => onDefaultChange(defaultId === env.id ? '' : env.id)}
                     deleting={remove.isPending}
                     onOpen={() => navigate(environmentPath(env.id))}
                     onOpenTerminal={() => navigate(environmentPath(env.id, 'terminal'))}

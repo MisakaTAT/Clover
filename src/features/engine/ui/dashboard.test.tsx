@@ -405,10 +405,55 @@ it('shows the dashboard grid directly below the header even when there are probl
     expect(engine.textContent).toContain('runc')
     expect(engine.textContent).toContain('systemd · v2')
     expect(engine.textContent).not.toContain('Engine notice')
-    const settings = engine.querySelector('button')!
+    const [details, settings] = engine.querySelectorAll('button')
+    expect(details.textContent).toBe(i18n.t('ui.engineDetails.details'))
     expect(settings.textContent).toBe(i18n.t('ui.nav.engine'))
     act(() => settings.click())
     expect(location.pathname).toBe('/env/lab%2F1/engine')
+  } finally {
+    close()
+  }
+})
+
+it('shows searchable engine details and copies the complete JSON on a read-only environment', async () => {
+  stubChartSize()
+  const info = {
+    ...summary.info,
+    debug: false,
+    containers_running_percent: 75,
+    network_plugins: ['bridge', 'overlay'],
+    firewall_info: [],
+    http_proxy: '',
+  }
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  vi.spyOn(toast, 'success').mockReturnValue('copied')
+  const { node, close } = mountDashboard({ ...summary, info }, false, false)
+  try {
+    const details = [...node.querySelectorAll('button')].find(
+      (b) => b.textContent === i18n.t('ui.engineDetails.details')
+    )!
+    await act(async () => details.click())
+    const dialog = document.querySelector('[role=dialog]')!
+    const getValue = (key: string) => dialog.querySelector('dt[title="' + key + '"]')?.nextElementSibling?.textContent
+    for (const key of Object.keys(info)) expect(getValue(key), key).toBeDefined()
+    expect(getValue('network_plugins')).toBe('bridge\noverlay')
+    expect(getValue('firewall_info')).toBe('—')
+    expect(getValue('containers_running_percent')).toBe('75.00%')
+    expect(getValue('debug')).toBe('false')
+    expect(getValue('warning_details')).toBe('Engine notice')
+    const input = dialog.querySelector('input')!
+    for (const query of ['network_plugins', 'overlay']) {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, query)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(getValue('network_plugins')).toContain('overlay')
+      expect(getValue('server_version')).toBeUndefined()
+    }
+    const copy = [...dialog.querySelectorAll('button')].find((b) => b.textContent === i18n.t('ui.common.copyJson'))!
+    await act(async () => copy.click())
+    expect(JSON.parse(writeText.mock.calls[0][0])).toEqual(info)
   } finally {
     close()
   }
@@ -468,7 +513,9 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
     expect(workload.textContent).not.toContain(i18n.t('ui.nav.stacks'))
     expect(workload.textContent).toContain('0 Running · 0 Paused · 0 Stopped')
     expect(engine.textContent).toContain('8 · 16 GiB')
-    expect(engine.querySelector('button, details')).toBeNull()
+    expect([...engine.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      i18n.t('ui.engineDetails.details'),
+    ])
     expect(engine.textContent).toContain('systemd')
     expect(engine.textContent).not.toContain('systemd ·')
     expect(disk.querySelectorAll('tbody tr')).toHaveLength(4)

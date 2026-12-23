@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense } from 'react'
+import { lazy, memo, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDashboard } from '@/features/engine/api/use-dashboard'
 import { ArrowUpRight, ChevronRight, Copy, Database, Layers3, Package } from 'lucide-react'
@@ -11,6 +11,8 @@ import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
+import { DialogPresence } from '@/shared/components/dialog-presence'
+import { EngineDetailsDialog } from '@/features/engine/ui/engine-details-dialog'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
 
 const HostResources = lazy(() => import('@/features/engine/ui/host-resources'))
@@ -319,6 +321,7 @@ function EngineInfo({
 }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
+  const [detailsOpen, setDetailsOpen] = useState(false)
   return (
     <section
       className={cn(
@@ -328,17 +331,27 @@ function EngineInfo({
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">{t('ui.overview.engine')}</h2>
-        {canConfigureEngine && (
-          <button
-            type="button"
-            className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
-            onClick={() => navigate(environmentPath(envId, 'engine'))}
-          >
-            {t('ui.nav.engine')}
-            <ArrowUpRight className="size-3.5" />
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+          {info && (
+            <button type="button" className="transition-colors hover:text-primary" onClick={() => setDetailsOpen(true)}>
+              {t('ui.engineDetails.details')}
+            </button>
+          )}
+          {canConfigureEngine && (
+            <button
+              type="button"
+              className="flex items-center gap-1 transition-colors hover:text-primary"
+              onClick={() => navigate(environmentPath(envId, 'engine'))}
+            >
+              {t('ui.nav.engine')}
+              <ArrowUpRight className="size-3.5" />
+            </button>
+          )}
+        </div>
       </div>
+      <DialogPresence>
+        {detailsOpen && info && <EngineDetailsDialog key={envId} info={info} onClose={() => setDetailsOpen(false)} />}
+      </DialogPresence>
       {info ? <EngineSpecs info={info} showCapacity={showCapacity} /> : <LoadingState className="min-h-56" />}
     </section>
   )

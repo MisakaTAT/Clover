@@ -24,3 +24,13 @@ it('keeps only one return path and preserves the container filters', () => {
   expect(detailSource('dev', params, 'resource')?.path).toBe('/env/dev/containers/abc?q=test&state=running')
   expect(detailSource('dev', params, 'container')).toBeUndefined()
 })
+
+it.each(['container', 'stack', 'resource'] as const)(
+  'accepts topology returns only within the same environment for %s',
+  (target) => {
+    const path = '/env/dev/topology?q=api&zoom=120&x=32&y=50&node=container%3Aabc'
+    const params = new URLSearchParams({ from: path })
+    expect(detailSource('dev', params, target)).toEqual({ path, section: 'topology' })
+    expect(detailSource('other', params, target)).toBeUndefined()
+  }
+)

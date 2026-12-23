@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useSearch } from 'wouter'
+import { useLocation } from 'wouter'
+import { usePageParams } from '@/shared/hooks/use-page-params'
+import { detailSource } from '@/shared/lib/workspace-nav'
 import { skipToken, useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Folder, Play, RotateCw, Save, Square } from 'lucide-react'
 import { useComposeCli, useStackDetail, useUpdateStack } from '@/features/stacks/api/use-stacks'
@@ -106,8 +108,10 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const cli = useComposeCli(envId)
   const operation = useStackOperation(envId)
   const stack = detail.data?.summary
-  const back = () => navigate(environmentPath(envId, 'stacks'))
-  const initial = new URLSearchParams(useSearch()).get('tab')
+  const params = usePageParams()
+  const source = detailSource(envId, params, 'stack')
+  const back = () => navigate(source?.path ?? environmentPath(envId, 'stacks'))
+  const initial = params.get('tab')
   const [compose, setCompose] = useState<string>()
   const [env, setEnv] = useState<EnvDraft>()
   const update = useUpdateStack(envId, stackId)
@@ -173,7 +177,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
       {changed && <UnsavedChanges busy={busy} onSave={(leave) => void save(false, leave)} />}
       <Tabs value={tab} onValueChange={setSelectedTab} className="@container min-h-0 flex-1 gap-0">
         <EntityHero
-          backLabel={t('ui.nav.stacks')}
+          backLabel={source ? t('ui.nav.topology') : t('ui.nav.stacks')}
           onBack={back}
           title={stack?.name ?? stackId}
           status={stack && <StackStatus stack={stack} />}

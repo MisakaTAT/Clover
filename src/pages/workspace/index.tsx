@@ -160,7 +160,7 @@ function WorkspaceContent({
         ))}
       {section === 'images' && <ImagePanel key={id} envId={id} />}
       {section === 'security' && <SecurityPage key={id} envId={id} />}
-      {section === 'topology' && <TopologyPanel envId={id} />}
+      {section === 'topology' && <TopologyPanel key={id} envId={id} />}
       {section === 'networks' && <NetworkPanel key={id} envId={id} detailId={detailId} />}
       {section === 'volumes' && <VolumePanel key={id} envId={id} detailId={detailId} />}
       {section === 'engine' && <DockerManagePanel envId={id} />}

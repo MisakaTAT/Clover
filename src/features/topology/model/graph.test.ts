@@ -38,7 +38,7 @@ const graph: TopologyGraph = {
   ],
 }
 const filter = (opts: Partial<Filters>) =>
-  filterGraph(graph, { stack: '', search: '', volumes: true, isolated: true, ...opts })
+  filterGraph(graph, { stack: '', search: '', volumes: true, isolated: true, ...opts }).visible
 
 it('keeps a stack and its descendants without siblings on a shared network', () => {
   const g = filter({ stack: 'shop' })
@@ -112,4 +112,27 @@ it('packs many independent stacks and containers into a wide 2D grid without ove
       expect(overlap, `${a.id} overlaps ${b.id}`).toBe(false)
     }
   }
+})
+
+it('routes a large shared network between columns without wrapping the containers', () => {
+  const containers = Array.from({ length: 80 }, (_, i) => node('container', 'worker-' + i))
+  const nodes = [node('stack', 'shop'), ...containers, node('network', 'shared')]
+  const edges = containers.flatMap((n) => [edge('shop', n.id), edge(n.id, 'shared')])
+  const layout = layoutGraph({ nodes, edges })
+  const positions = containers.map((n) => layout.positions.get(n.id)!).sort((a, b) => a.y - b.y)
+  expect(new Set(positions.map((p) => p.x)).size).toBe(1)
+  for (let i = 1; i < positions.length; i++) expect(positions[i].y - positions[i - 1].y).toBeGreaterThan(nodeHeight)
+  for (const e of edges) {
+    const a = layout.positions.get(e.source)!
+    const b = layout.positions.get(e.target)!
+    expect(layout.horizontal.has(e.source)).toBe(true)
+    expect(a.x + nodeWidth).toBeLessThan(b.x)
+    expect(edgePath(a, b, true)).toContain(' C')
+  }
+})
+
+it('keeps IP search hits distinct from their connected resources', () => {
+  const { results, visible } = filterGraph(graph, { search: '10.5.0.2', stack: '', volumes: true, isolated: true })
+  expect(results.map((n) => n.id)).toEqual(['api'])
+  expect(visible.nodes.map((n) => n.id)).toEqual(['shop', 'api', 'bridge', 'data'])
 })

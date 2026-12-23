@@ -2277,7 +2277,11 @@
       "emptyBody": "Create containers, networks or volumes to see how they connect.",
       "in": "Zoom in",
       "out": "Zoom out",
-      "reset": "Reset view"
+      "reset": "Reset view",
+      "focus": "Focus connections",
+      "unfocus": "Show all",
+      "connections": "Direct connections",
+      "fit": "Fit to view"
     },
     "activity": {
       "time": "Time",

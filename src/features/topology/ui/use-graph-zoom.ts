@@ -4,11 +4,11 @@ import { prefersReducedMotion } from '@/shared/lib/motion'
 export const MIN_ZOOM = 25
 export const MAX_ZOOM = 200
 
-export function useGraphZoom(width: number, height: number) {
+export function useGraphZoom(width: number, height: number, initialZoom: number) {
   const viewport = useRef<HTMLDivElement>(null)
   const graph = useRef<SVGSVGElement>(null)
-  const [zoom, setZoom] = useState(100)
-  const target = useRef(100)
+  const [zoom, setZoom] = useState(initialZoom)
+  const target = useRef(initialZoom)
   const frame = useRef<number | null>(null)
 
   function stopZoom() {
@@ -16,7 +16,7 @@ export function useGraphZoom(width: number, height: number) {
     cancelAnimationFrame(frame.current)
     frame.current = null
     if (graph.current && width) {
-      target.current = Math.round((graph.current.getBoundingClientRect().width / width) * 100)
+      target.current = Math.max(0.1, Math.round((graph.current.getBoundingClientRect().width / width) * 1000) / 10)
       setZoom(target.current)
     }
   }
@@ -26,7 +26,7 @@ export function useGraphZoom(width: number, height: number) {
     const el = viewport.current
     const svg = graph.current
     const reset = delta === 0
-    const next = reset ? 100 : Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, target.current + delta))
+    const next = reset ? 100 : Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(target.current) + delta))
     if (!reset && target.current === next) return
     target.current = next
     setZoom(next)
@@ -86,5 +86,19 @@ export function useGraphZoom(width: number, height: number) {
     }
   }, [width, height])
 
-  return { viewport, graph, zoom, zoomBy, stopZoom }
+  function fit() {
+    const el = viewport.current
+    if (!el || !width || !height) return
+    const percent = Math.min(el.clientWidth / width, el.clientHeight / height, 1) * 100
+    const next = Math.max(0.1, Math.floor(percent * 10) / 10)
+    stopZoom()
+    target.current = next
+    setZoom(next)
+    graph.current?.setAttribute('width', String((width * next) / 100))
+    graph.current?.setAttribute('height', String((height * next) / 100))
+    el.scrollLeft = 0
+    el.scrollTop = 0
+  }
+
+  return { viewport, graph, zoom, zoomBy, stopZoom, fit }
 }

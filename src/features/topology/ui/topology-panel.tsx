@@ -1,12 +1,18 @@
 import { MIN_ZOOM, MAX_ZOOM, useGraphZoom } from '@/features/topology/ui/use-graph-zoom'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQuery } from '@tanstack/react-query'
-import { Box, Database, Layers3, Network, Scan, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronDown, ChevronUp, Scan, ZoomIn, ZoomOut } from 'lucide-react'
 import { qk } from '@/shared/api/query-keys'
-import { commands, type TopologyEdge, type TopologyGraph, type TopologyNodeKind } from '@/types/app-bindings'
+import { commands, type TopologyGraph } from '@/types/app-bindings'
+import { usePageParams } from '@/shared/hooks/use-page-params'
+import { linkedDetailPath } from '@/shared/lib/workspace-nav'
+import { SearchInput } from '@/shared/components/search-input'
+import { NodeDetails } from '@/features/topology/ui/node-details'
+import { resources } from '@/features/topology/ui/resources'
+import { TopologyGraphView } from '@/features/topology/ui/topology-graph'
 import { environmentPath } from '@/shared/lib/app-router'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
@@ -19,13 +25,11 @@ import {
   PageContent,
   PageToolbar,
   ToolbarButton,
-  ToolbarSearch,
   FilterSelect,
   EmptyState,
 } from '@/shared/components'
 import {
-  edgeLabelPoint,
-  edgePath,
+  subset,
   filterGraph,
   kinds,
   layoutGraph,
@@ -35,23 +39,6 @@ import {
 } from '@/features/topology/model/graph'
 
 const empty: TopologyGraph = { nodes: [], edges: [] }
-const resources = {
-  stack: ['stacks', 'ui.nav.stacks', Layers3, 'var(--chart-2)'],
-  container: ['containers', 'ui.workspace.tabContainers', Box, 'var(--chart-3)'],
-  network: ['networks', 'ui.workspace.tabNetworks', Network, 'var(--chart-1)'],
-  volume: ['volumes', 'ui.workspace.tabVolumes', Database, 'var(--chart-4)'],
-} as const
-
-const clip = (s: string, limit: number) => (s.length > limit ? s.slice(0, limit - 1) + '…' : s)
-
-function containerStatusColor(status: string) {
-  const s = status.toLowerCase()
-  if (s === 'running') return 'var(--chart-3)'
-  if (s === 'restarting' || s === 'paused') return 'var(--chart-4)'
-  if (s === 'dead') return 'var(--destructive)'
-  return 'var(--muted-foreground)'
-}
-
 export default function TopologyPanel({ envId }: { envId: string }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
@@ -62,29 +49,96 @@ export default function TopologyPanel({ envId }: { envId: string }) {
   })
   const graph = query.data ?? empty
   const [search, setSearch] = usePageSearch()
-  const [stack, setStack] = useState('')
-  const [volumes, setVolumes] = useState(true)
-  const [isolated, setIsolated] = useState(true)
-  const [hover, setHover] = useState('')
+  const params = usePageParams()
+  const [initial] = useState(params)
+  const [stack, setStack] = useState(initial.get('stack') ?? '')
+  const [volumes, setVolumes] = useState(initial.get('volumes') !== '0')
+  const [isolated, setIsolated] = useState(initial.get('isolated') !== '0')
+  const [selection, setSelection] = useState(initial.get('node') ?? '')
+  const [focused, setFocused] = useState(initial.has('focus'))
+  const [matchId, setMatchId] = useState(initial.get('match') ?? '')
+  const [restore, setRestore] = useState(initial.has('zoom'))
+  const initialZoom = Math.max(0.1, Math.min(MAX_ZOOM, Number(initial.get('zoom')) || 100))
   const [panning, setPanning] = useState(false)
   const dragState = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number; moved: boolean } | null>(null)
 
-  const stacks = graph.nodes.filter((n) => n.kind === 'stack')
-  const selected = stacks.some((n) => n.id === stack) ? stack : ''
-  const visible = useMemo(
-    () => filterGraph(graph, { search, stack: selected, volumes, isolated }),
-    [graph, search, selected, volumes, isolated]
+  const stacks = useMemo(() => graph.nodes.filter((n) => n.kind === 'stack'), [graph.nodes])
+  const selectedStack = stacks.some((n) => n.id === stack) ? stack : ''
+  const { visible, results } = useMemo(
+    () => filterGraph(graph, { search, stack: selectedStack, volumes, isolated }),
+    [graph, search, selectedStack, volumes, isolated]
   )
-  const layout = useMemo(() => layoutGraph(visible), [visible])
-  const focus = hover && layout.positions.has(hover) ? related(visible.edges, [hover]) : null
-  const open = (kind: TopologyNodeKind, id: string) => navigate(environmentPath(envId, resources[kind][0], id))
-
-  const { viewport, graph: graphRef, zoom, zoomBy, stopZoom } = useGraphZoom(layout.width, layout.height)
+  const node = useMemo(() => visible.nodes.find((n) => n.id === selection), [visible.nodes, selection])
+  const selectedId = node?.id ?? ''
+  const displayed = useMemo(
+    () => (focused && selectedId ? subset(visible, related(visible.edges, [selectedId])) : visible),
+    [visible, focused, selectedId]
+  )
+  const layout = useMemo(() => layoutGraph(displayed), [displayed])
+  const index = Math.max(
+    0,
+    results.findIndex((n) => n.id === matchId)
+  )
+  const match = results[index]?.id ?? ''
+  const {
+    viewport,
+    graph: graphRef,
+    zoom,
+    zoomBy,
+    stopZoom,
+    fit,
+  } = useGraphZoom(layout.width, layout.height, initialZoom)
+  const { x, y } = layout.positions.get(selectedId || match) ?? {}
+  const select = useCallback((id: string) => {
+    setRestore(false)
+    setSelection(id)
+    if (!id) setFocused(false)
+  }, [])
+  function resetSelection() {
+    select('')
+    setMatchId('')
+  }
+  function step(delta: number) {
+    if (!results.length) return
+    select('')
+    setMatchId(results[(index + delta + results.length) % results.length].id)
+  }
+  function open() {
+    if (!node) return
+    const state = new URLSearchParams({
+      node: node.id,
+      zoom: String(zoom),
+      x: String(viewport.current?.scrollLeft ?? 0),
+      y: String(viewport.current?.scrollTop ?? 0),
+    })
+    if (search) state.set('q', search)
+    if (match) state.set('match', match)
+    if (selectedStack) state.set('stack', selectedStack)
+    if (focused) state.set('focus', '1')
+    if (!volumes) state.set('volumes', '0')
+    if (!isolated) state.set('isolated', '0')
+    navigate(
+      linkedDetailPath(envId, resources[node.kind][0], node.resource_id, environmentPath(envId, 'topology'), state)
+    )
+  }
+  useLayoutEffect(() => {
+    const el = viewport.current
+    if (!el || !layout.width) return
+    if (restore) {
+      el.scrollLeft = Number(initial.get('x')) || 0
+      el.scrollTop = Number(initial.get('y')) || 0
+      return
+    }
+    if (x === undefined || y === undefined) return
+    const scale = Number(graphRef.current?.getAttribute('width')) / layout.width
+    el.scrollLeft = Math.max(0, (x + nodeWidth / 2) * scale - el.clientWidth / 2)
+    el.scrollTop = Math.max(0, (y + nodeHeight / 2) * scale - el.clientHeight / 2)
+  }, [x, y, selectedId, match, focused, layout.width, initial, viewport, graphRef, restore])
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     stopZoom()
     if (e.button !== 0) return
-    if ((e.target as HTMLElement).closest('[role="link"]')) return
+    if ((e.target as HTMLElement).closest('[role="button"]')) return
     const el = viewport.current
     if (!el) return
     dragState.current = { x: e.clientX, y: e.clientY, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop, moved: false }
@@ -105,63 +159,10 @@ export default function TopologyPanel({ envId }: { envId: string }) {
 
   const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragState.current) return
+    if (!dragState.current.moved && e.type === 'pointerup') select('')
     dragState.current = null
     setPanning(false)
     viewport.current?.releasePointerCapture?.(e.pointerId)
-  }
-
-  const baseEdgeOpacity = visible.edges.length > 40 ? 0.28 : 0.48
-  const inactiveEdges: TopologyEdge[] = []
-  const activeEdges: TopologyEdge[] = []
-  for (const e of visible.edges) {
-    if (!layout.positions.has(e.source) || !layout.positions.has(e.target)) continue
-    const active = Boolean(focus?.has(e.source) && focus.has(e.target))
-    if (active) activeEdges.push(e)
-    else inactiveEdges.push(e)
-  }
-
-  const renderEdge = (e: TopologyEdge, active: boolean) => {
-    const a = layout.positions.get(e.source)!
-    const b = layout.positions.get(e.target)!
-    const path = edgePath(a, b)
-    const labelPoint = edgeLabelPoint(a, b)
-    return (
-      <g
-        key={e.source + '→' + e.target}
-        className="group motion-safe:transition-opacity"
-        opacity={focus && !active ? 0.08 : 1}
-      >
-        {e.label && <title>{e.label}</title>}
-        <path
-          d={path}
-          fill="none"
-          stroke={active ? 'var(--primary)' : 'var(--muted-foreground)'}
-          strokeOpacity={active ? 1 : baseEdgeOpacity}
-          strokeWidth={active ? 2 : 1.25}
-          markerEnd="url(#edge-arrow)"
-        />
-        {e.label && (
-          <>
-            <path d={path} fill="none" stroke="transparent" strokeWidth={12} />
-            <text
-              x={labelPoint.x}
-              y={labelPoint.y - 4}
-              textAnchor="middle"
-              stroke="var(--background)"
-              strokeWidth="4"
-              paintOrder="stroke"
-              className={
-                active
-                  ? 'pointer-events-none fill-foreground text-[11px] font-medium'
-                  : 'pointer-events-none fill-foreground text-[11px] opacity-0 group-hover:opacity-100 motion-safe:transition-opacity'
-              }
-            >
-              {e.label}
-            </text>
-          </>
-        )}
-      </g>
-    )
   }
 
   const legendKinds = volumes ? kinds : kinds.slice(0, 3)
@@ -181,12 +182,11 @@ export default function TopologyPanel({ envId }: { envId: string }) {
             />
             <Button
               variant="outline"
-              className="w-20 text-xs tabular-nums"
+              className="w-16 text-xs tabular-nums"
               onClick={() => zoomBy(0)}
               aria-label={t('ui.topology.reset')}
               title={t('ui.topology.reset')}
             >
-              <Scan />
               {zoom}%
             </Button>
             <ToolbarButton
@@ -196,202 +196,178 @@ export default function TopologyPanel({ envId }: { envId: string }) {
               disabled={zoom >= MAX_ZOOM}
               onClick={() => zoomBy(10)}
             />
+            <ToolbarButton iconOnly icon={Scan} label={t('ui.topology.fit')} disabled={!layout.width} onClick={fit} />
           </ButtonGroup>
         }
         tools={<RefreshButton busy={query.isFetching} onClick={() => void query.refetch()} />}
       >
-        <ToolbarSearch placeholder={t('ui.pageSearch.topology')} value={search} onChange={setSearch} />
+        <SearchInput
+          pageSearch
+          className="max-w-60 min-w-32 flex-1"
+          placeholder={t('ui.pageSearch.topology')}
+          value={search}
+          onChange={(value) => {
+            resetSelection()
+            setSearch(value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) step(event.shiftKey ? -1 : 1)
+          }}
+        />
+        {results.length > 0 && (
+          <div className="flex items-center gap-0.5 text-muted-foreground">
+            <span aria-live="polite" className="mr-1 tabular-nums">
+              {index + 1}/{results.length}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={results.length < 2}
+              aria-label={t('ui.workbench.previous')}
+              onClick={() => step(-1)}
+            >
+              <ChevronUp />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={results.length < 2}
+              aria-label={t('ui.workbench.next')}
+              onClick={() => step(1)}
+            >
+              <ChevronDown />
+            </Button>
+          </div>
+        )}
         <FilterSelect
           size="default"
-          className="max-w-52"
+          className="max-w-40"
           label={t('ui.nav.stacks')}
-          value={selected}
-          onValueChange={setStack}
+          value={selectedStack}
+          onValueChange={(value) => {
+            resetSelection()
+            setStack(value)
+          }}
           options={[
             { value: '', label: t('ui.topology.all') },
             ...stacks.map((n) => ({ value: n.id, label: n.label })),
           ]}
         />
         <label className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
-          <Switch size="sm" checked={volumes} onCheckedChange={setVolumes} />
+          <Switch
+            size="sm"
+            checked={volumes}
+            onCheckedChange={(value) => {
+              resetSelection()
+              setVolumes(value)
+            }}
+          />
           {t('ui.workspace.tabVolumes')}
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
-          <Switch size="sm" checked={isolated} onCheckedChange={setIsolated} />
+          <Switch
+            size="sm"
+            checked={isolated}
+            onCheckedChange={(value) => {
+              resetSelection()
+              setIsolated(value)
+            }}
+          />
           {t('ui.topology.isolated')}
         </label>
       </PageToolbar>
       <PageContent bleed>
         {query.error && <p className="p-4 text-destructive">{getErrorMessage(query.error)}</p>}
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            ref={viewport}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            style={
-              visible.nodes.length
-                ? {
-                    backgroundImage:
-                      'radial-gradient(color-mix(in oklch, var(--border) 90%, transparent) 1px, transparent 1px)',
-                    backgroundSize: '20px 20px',
-                  }
-                : undefined
-            }
-            className={
-              'min-h-0 flex-1 overflow-auto bg-background ' +
-              (visible.nodes.length ? (panning ? 'cursor-grabbing select-none' : 'cursor-grab') : '')
-            }
-          >
-            {query.isLoading ? (
-              <LoadingState />
-            ) : !visible.nodes.length ? (
-              !query.error &&
-              (graph.nodes.length ? (
-                <EmptyState illustration="search" title={t('ui.topology.empty')} />
-              ) : (
-                <EmptyState
-                  illustration="topology"
-                  title={t('ui.nav.topology')}
-                  description={t('ui.topology.emptyBody')}
-                />
-              ))
-            ) : (
-              <svg
-                className="motion-enter mx-auto block"
-                ref={graphRef}
-                viewBox={`0 0 ${layout.width} ${layout.height}`}
-                aria-label={t('ui.nav.topology')}
+        <div
+          className="@container flex min-h-0 flex-1"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') select('')
+          }}
+        >
+          <div className="flex min-h-0 min-w-0 flex-1 @max-xl:flex-col">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div
+                ref={viewport}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                style={
+                  visible.nodes.length
+                    ? {
+                        backgroundImage:
+                          'radial-gradient(color-mix(in oklch, var(--border) 90%, transparent) 1px, transparent 1px)',
+                        backgroundSize: '20px 20px',
+                      }
+                    : undefined
+                }
+                className={
+                  'min-h-0 flex-1 overflow-auto bg-background [overflow-anchor:none] ' +
+                  (visible.nodes.length ? (panning ? 'cursor-grabbing select-none' : 'cursor-grab') : '')
+                }
               >
-                <defs>
-                  <marker id="edge-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                    <path d="M0 0 L6 3 L0 6 Z" fill="context-stroke" />
-                  </marker>
-                </defs>
-
-                {layout.clusters.length > 1 &&
-                  layout.clusters.map((cluster) => (
-                    <rect
-                      key={cluster.id}
-                      x={cluster.x}
-                      y={cluster.y}
-                      width={cluster.width}
-                      height={cluster.height}
-                      rx={14}
-                      fill="var(--card)"
-                      fillOpacity={0.4}
-                      stroke="var(--border)"
-                      strokeWidth={1}
-                      strokeDasharray="4 4"
+                {query.isLoading ? (
+                  <LoadingState />
+                ) : !visible.nodes.length ? (
+                  !query.error &&
+                  (graph.nodes.length ? (
+                    <EmptyState illustration="search" title={t('ui.topology.empty')} />
+                  ) : (
+                    <EmptyState
+                      illustration="topology"
+                      title={t('ui.nav.topology')}
+                      description={t('ui.topology.emptyBody')}
                     />
-                  ))}
-
-                {layout.isolated && (
-                  <g>
-                    {layout.clusters.length > 0 && (
-                      <line
-                        x1={layout.isolated.x}
-                        y1={layout.isolated.y - 14}
-                        x2={layout.width - layout.isolated.x}
-                        y2={layout.isolated.y - 14}
-                        stroke="var(--border)"
-                        strokeWidth={1}
-                      />
-                    )}
-                    <text
-                      x={layout.isolated.x + 2}
-                      y={layout.isolated.y + 12}
-                      className="fill-muted-foreground text-xs font-medium"
-                    >
-                      {t('ui.topology.isolated')} · {layout.isolated.count}
-                    </text>
-                  </g>
+                  ))
+                ) : (
+                  <svg
+                    className="motion-enter mx-auto block max-w-none"
+                    ref={graphRef}
+                    viewBox={`0 0 ${layout.width} ${layout.height}`}
+                    aria-label={t('ui.nav.topology')}
+                  >
+                    <TopologyGraphView
+                      layout={layout}
+                      edges={displayed.edges}
+                      selected={selectedId}
+                      match={match}
+                      onSelect={select}
+                    />
+                  </svg>
                 )}
+              </div>
 
-                {inactiveEdges.map((e) => renderEdge(e, false))}
-                {activeEdges.map((e) => renderEdge(e, true))}
-
-                {layout.nodes.map((n) => {
-                  const pos = layout.positions.get(n.id)
-                  if (!pos) return null
-                  const [, title, Icon, color] = resources[n.kind]
-                  const active = focus?.has(n.id)
-                  const meta = [n.status, n.subtitle].filter(Boolean).join(' · ') || n.resource_id
-                  const ips =
-                    hover === n.id
-                      ? visible.edges
-                          .filter((e) => (e.source === n.id || e.target === n.id) && e.label)
-                          .map((e) => e.label)
-                          .join(', ')
-                      : ''
-                  return (
-                    <g
-                      key={n.id}
-                      transform={`translate(${pos.x} ${pos.y})`}
-                      role="link"
-                      tabIndex={0}
-                      aria-label={t(title) + ' · ' + n.label}
-                      className="cursor-pointer motion-safe:transition-opacity"
-                      opacity={focus && !active ? 0.35 : 1}
-                      onMouseEnter={() => setHover(n.id)}
-                      onMouseLeave={() => setHover('')}
-                      onFocus={() => setHover(n.id)}
-                      onBlur={() => setHover('')}
-                      onClick={() => open(n.kind, n.resource_id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') open(n.kind, n.resource_id)
-                      }}
-                    >
-                      <title>{[n.label, meta, ips].filter(Boolean).join('\n')}</title>
-                      <rect
-                        width={nodeWidth}
-                        height={nodeHeight}
-                        rx={10}
-                        fill="var(--card)"
-                        stroke={active ? color : 'var(--border)'}
-                        strokeWidth={active ? 2 : 1}
-                      />
-                      <rect x={10} y={13} width={28} height={28} rx={8} fill={color} opacity={0.12} />
-                      <Icon x={16} y={19} size={16} color={color} />
-                      {n.kind === 'container' && n.status && (
-                        <circle
-                          cx={nodeWidth - 12}
-                          cy={14}
-                          r={3.5}
-                          fill={containerStatusColor(n.status)}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <svg x={46} y={0} width={nodeWidth - 62} height={nodeHeight}>
-                        <text y={23} className="fill-foreground text-xs font-semibold">
-                          {clip(n.label || n.resource_id, 17)}
-                        </text>
-                        <text y={40} className="fill-muted-foreground text-[10px]">
-                          {clip(meta, 22)}
-                        </text>
-                      </svg>
-                    </g>
-                  )
-                })}
-              </svg>
+              {visible.nodes.length > 0 && (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t bg-background px-4 py-2 text-[11px] text-muted-foreground tabular-nums">
+                  {legendKinds.map((kind) => {
+                    const [, title, Icon, color] = resources[kind]
+                    return (
+                      <span key={kind} className="inline-flex items-center gap-1.5">
+                        <Icon size={14} color={color} aria-hidden />
+                        <span>{t(title)}</span>
+                        <span className="font-medium text-foreground">{layout.counts[kind]}</span>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            {node && (
+              <NodeDetails
+                key={node.id}
+                node={node}
+                graph={visible}
+                focused={focused}
+                onFocus={() => {
+                  setRestore(false)
+                  setFocused((v) => !v)
+                }}
+                onSelect={select}
+                onClose={() => select('')}
+                onOpen={open}
+              />
             )}
           </div>
-
-          {visible.nodes.length > 0 && (
-            <div className="pointer-events-none absolute bottom-3 left-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card/90 px-3 py-1.5 text-[11px] text-muted-foreground tabular-nums shadow-xs backdrop-blur-xs">
-              {legendKinds.map((kind) => {
-                const [, title, , color] = resources[kind]
-                return (
-                  <span key={kind} className="inline-flex items-center gap-1.5">
-                    <span className="size-2 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
-                    <span>{t(title)}</span>
-                    <span className="font-medium text-foreground">{layout.counts[kind]}</span>
-                  </span>
-                )
-              })}
-            </div>
-          )}
         </div>
       </PageContent>
     </PageShell>

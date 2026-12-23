@@ -17,7 +17,7 @@ export function switchEnvironmentPath(location: string, environment: Environment
   return environmentPath(environment.id, canOpenSection(section, environment) ? section : 'dashboard')
 }
 
-type LinkedSection = 'networks' | 'volumes' | 'containers'
+type LinkedSection = 'stacks' | 'networks' | 'volumes' | 'containers'
 
 export function resourcePath(envId: string, section: LinkedSection, query: string, id?: string) {
   const path = id ? environmentPath(envId, section, id) : environmentPath(envId, section)
@@ -38,12 +38,14 @@ export function linkedDetailPath(
   return environmentPath(envId, section, id) + '?' + new URLSearchParams({ from })
 }
 
-export function detailSource(envId: string, params: URLSearchParams, target: 'container' | 'resource') {
+export function detailSource(envId: string, params: URLSearchParams, target: 'stack' | 'container' | 'resource') {
   const path = params.get('from')
   if (!path) return
   const route = parseEnvironmentPath(path)
-  if (!route?.detailId || route.envId !== envId) return
+  if (!route || route.envId !== envId) return
   const { section } = route
+  if (section === 'topology') return { path, section }
+  if (!route.detailId || target === 'stack') return
   if (target === 'resource' ? section === 'containers' : section === 'volumes' || section === 'networks')
     return { path, section }
 }

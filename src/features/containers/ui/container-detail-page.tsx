@@ -90,11 +90,13 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   }, [tab, d, runningId, visited])
   const source = detailSource(envId, params, 'container')
   const backLabel =
-    source?.section === 'networks'
-      ? t('ui.workspace.tabNetworks')
-      : source?.section === 'volumes'
-        ? t('ui.workspace.tabVolumes')
-        : t('ui.containers.title')
+    source?.section === 'topology'
+      ? t('ui.nav.topology')
+      : source?.section === 'networks'
+        ? t('ui.workspace.tabNetworks')
+        : source?.section === 'volumes'
+          ? t('ui.workspace.tabVolumes')
+          : t('ui.containers.title')
   const back = () => {
     if (source) return navigate(source.path)
     const filters = new URLSearchParams(params)

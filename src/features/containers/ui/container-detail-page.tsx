@@ -98,7 +98,9 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           ? t('ui.workspace.tabNetworks')
           : source?.section === 'volumes'
             ? t('ui.workspace.tabVolumes')
-            : t('ui.containers.title')
+            : source?.section === 'stacks'
+              ? t('ui.nav.stacks')
+              : t('ui.containers.title')
   const back = () => {
     if (source) return navigate(source.path)
     const filters = new URLSearchParams(params)

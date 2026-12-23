@@ -60,6 +60,7 @@ const stack: StackSummary = {
 const detail: StackDetail = {
   summary: stack,
   containers: [],
+  container_services: {},
   services: ['web'],
   missing_env_vars: [],
   compose_yaml: 'services: {}',
@@ -655,6 +656,57 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
   await settle()
   expect(batch).toHaveBeenCalledWith('dev', [kind === 'start' ? 'inactive' : 'active'], { kind })
   expect(down).not.toHaveBeenCalled()
+})
+
+it('groups renamed replicas by Compose label and links to their logs with a return path', async () => {
+  editStack()
+  const common = {
+    stack: stack.name,
+    image: 'web:1',
+    ip: '',
+    ports: '',
+    volumes: [],
+    status: '',
+    created_at: '',
+    created_ago: '',
+    state: 'running',
+  }
+  client.setQueryData(qk.stackDetail('dev', 's1'), {
+    ...detail,
+    services: ['web', 'worker', 'db', 'scheduler'],
+    container_services: { a: 'web', b: 'web', c: 'worker', d: 'worker', e: 'db' },
+    containers: [
+      { ...common, id: 'a', name: 'blue' },
+      { ...common, id: 'b', name: 'green', state: 'exited' },
+      { ...common, id: 'c', name: 'worker-1', ports: '' },
+      { ...common, id: 'd', name: 'worker-2', ports: '' },
+      { ...common, id: 'e', name: 'postgres', ports: '' },
+    ],
+  })
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.workspace.tabContainers'))
+  const group = button('blue').closest('section')!
+  expect(group.querySelector('h3')?.textContent).toBe('web')
+  const running = '1/2 ' + i18n.t('ui.stacks.running')
+  expect(group.querySelector('header span')?.textContent).toBe(running)
+  expect(button('worker-1').closest('section')?.querySelector('header span')?.textContent).toBe(
+    i18n.t('ui.table.containers_other', { count: 2 })
+  )
+  expect(button('postgres').closest('section')?.querySelector('header span')).toBeNull()
+  expect(document.querySelector('h3[title="scheduler"] + span')?.textContent).toBe(i18n.t('ui.stacks.empty'))
+  expect(group.contains(button('green'))).toBe(true)
+  const search = document.querySelector<HTMLInputElement>(
+    'input[placeholder="' + i18n.t('ui.stacks.searchServices') + '"]'
+  )!
+  input(search, 'green')
+  expect(group.textContent).not.toContain('blue')
+  expect(group.querySelector('header span')?.textContent).toBe(running)
+  await act(async () =>
+    group.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.containers.logs') + '"]')!.click()
+  )
+  expect(location.pathname).toBe('/env/dev/containers/b')
+  expect(new URLSearchParams(location.search).get('from')).toBe('/env/dev/stacks/s1?tab=services&q=green')
+  expect(new URLSearchParams(location.search).get('tab')).toBe('logs')
 })
 
 it('keeps receiving output after navigation and retries an accepted operation without replaying drafts', async () => {

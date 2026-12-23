@@ -51,6 +51,7 @@ export function detailSource(envId: string, params: URLSearchParams, target: 'st
   const { section } = route
   if (section === 'topology' || section === 'events') return { path, section }
   if (!route.detailId || target === 'stack') return
+  if (target === 'container' && section === 'stacks') return { path, section }
   if (target === 'resource' ? section === 'containers' : section === 'volumes' || section === 'networks')
     return { path, section }
 }

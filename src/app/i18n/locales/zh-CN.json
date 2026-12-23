@@ -2154,6 +2154,7 @@
       "up": "部署",
       "down": "停止并移除容器",
       "pull": "拉取并重新部署",
+      "searchServices": "搜索服务、容器、镜像或端口",
       "noOutput": "命令未返回输出",
       "operation": "操作日志",
       "inProgress": "执行中",

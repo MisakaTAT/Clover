@@ -1,6 +1,7 @@
 use crate::features::containers::types::Container;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -54,6 +55,7 @@ pub struct StackDetail {
     pub missing_env_vars: Vec<StackEnvVar>,
     pub containers: Vec<Container>,
     pub services: Vec<String>,
+    pub container_services: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

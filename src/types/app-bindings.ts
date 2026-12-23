@@ -1378,6 +1378,7 @@ export type StackDetail = {
 	missing_env_vars: StackEnvVar[],
 	containers: Container[],
 	services: string[],
+	container_services: { [key in string]: string },
 };
 
 export type StackEnvVar = {

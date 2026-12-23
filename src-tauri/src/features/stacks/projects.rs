@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 struct Project {
     working_dir: Option<String>,
     compose_file: Option<String>,
-    services: BTreeSet<String>,
     containers: Vec<Container>,
+    container_services: BTreeMap<String, String>,
     running: u32,
 }
 
@@ -32,9 +32,6 @@ fn group(rows: Vec<ContainerSummary>) -> Projects {
             continue;
         };
         let p = projects.entry(name.clone()).or_default();
-        if let Some(service) = label("com.docker.compose.service") {
-            p.services.insert(service.clone());
-        }
         if p.working_dir.is_none() {
             p.working_dir = label("com.docker.compose.project.working_dir").cloned();
         }
@@ -48,7 +45,11 @@ fn group(rows: Vec<ContainerSummary>) -> Projects {
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned);
         }
+        let service = label("com.docker.compose.service").cloned();
         let container = api_container_to_dto(row);
+        if let Some(service) = service {
+            p.container_services.insert(container.id.clone(), service);
+        }
         p.running += u32::from(container.state == "running");
         p.containers.push(container);
     }
@@ -66,7 +67,13 @@ fn external(projects: &Projects, managed: &[Stack]) -> Vec<DiscoveredExternalSta
             compose_file: p.compose_file.clone(),
             running_containers: p.running,
             total_containers: p.containers.len() as u32,
-            services: p.services.iter().cloned().collect(),
+            services: p
+                .container_services
+                .values()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .cloned()
+                .collect(),
         })
         .collect()
 }
@@ -195,17 +202,16 @@ pub async fn get_stack_detail(ctx: &AppState, env_id: &str, stack_id: &str) -> A
 pub(super) async fn detail(ctx: &AppState, row: Stack) -> AppResult<StackDetail> {
     let mut projects = snapshot(ctx, &row.environment_id).await;
     let env_vars = config::decode(ctx, row.env_enc.as_deref())?;
+    let summary = summary(&row, projects.as_ref())?;
+    let project = projects.as_mut().and_then(|p| p.remove(&row.name)).unwrap_or_default();
     Ok(StackDetail {
-        summary: summary(&row, projects.as_ref())?,
+        summary,
         services: config::services(&row.compose_yaml)?,
         missing_env_vars: crate::features::appstore::runtime::missing_vars(&row, &env_vars),
         env_vars,
-        containers: projects
-            .as_mut()
-            .and_then(|p| p.remove(&row.name))
-            .unwrap_or_default()
-            .containers,
+        containers: project.containers,
         compose_yaml: row.compose_yaml,
+        container_services: project.container_services,
     })
 }
 
@@ -216,7 +222,7 @@ mod tests {
 
     fn container(name: &str, service: &str, state: &str) -> ContainerSummary {
         serde_json::from_value(json!({
-            "State":state,"Labels":{
+            "Id":format!("{service}-{state}"),"State":state,"Labels":{
                 "com.docker.compose.project":name,"com.docker.compose.service":service,
                 "com.docker.compose.project.working_dir":"/srv/demo",
                 "com.docker.compose.project.config_files":"/srv/demo/custom.yaml,/srv/demo/override.yml"
@@ -260,6 +266,8 @@ mod tests {
         assert_eq!(summary(&row, None)?.status, StackStatus::Unknown);
         assert_eq!(summary(&row, Some(&projects))?.status, StackStatus::Running);
         let mixed = projects.remove("legacy").unwrap();
+        assert_eq!(mixed.container_services["web-exited"], "web");
+        assert_eq!(mixed.container_services["web-running"], "web");
         projects.insert(row.name.clone(), mixed);
         let state = summary(&row, Some(&projects))?;
         assert_eq!(state.status, StackStatus::Partial);

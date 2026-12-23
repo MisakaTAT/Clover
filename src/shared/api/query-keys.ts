@@ -19,6 +19,7 @@ export const qk = {
   sshConfigHosts: () => ['ssh-config-hosts'] as const,
 
   stacks: (envId: string) => [...environment(envId), 'stacks'] as const,
+  stackOperation: (envId: string) => [...environment(envId), 'stack-operation'] as const,
   stackDetail: (envId: string, stackId: string) => [...environment(envId), 'stacks', stackId] as const,
   externalStacks: (envId: string) => [...environment(envId), 'external-stacks'] as const,
   composeCli: (envId: string) => [...environment(envId), 'compose-cli'] as const,

@@ -1,26 +1,26 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Terminal, X } from 'lucide-react'
-import type { OperationLog } from '@/features/stacks/api/use-stack-operation'
+import { RotateCcw, Terminal, X } from 'lucide-react'
+import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { Button } from '@/shared/ui/button'
 import { ToneBadge } from '@/shared/components/tone-badge'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { LoadingState } from '@/shared/components/loading-state'
+import { resolveAppError } from '@/shared/lib/errors'
 
-export function StackOpLogDrawer({
-  log,
-  open,
-  setOpen,
-}: {
-  log: OperationLog | null
-  open: boolean
-  setOpen: (value: boolean) => void
-}) {
+export function StackOpLogDrawer({ log, open, setOpen, retry, stream }: ReturnType<typeof useStackOperation>) {
   const { t } = useTranslation()
   const output = useRef<HTMLPreElement>(null)
+  const follow = useRef(true)
+  const text = useSyncExternalStore(stream.subscribe, () => (open ? stream.getOutput() : ''))
+  const running = log?.status === 'inProgress'
   useEffect(() => {
-    if (open && output.current) output.current.scrollTop = output.current.scrollHeight
-  }, [log, open])
+    if (running || !open) follow.current = true
+  }, [open, running])
+  useEffect(() => {
+    if (follow.current && output.current) output.current.scrollTop = output.current.scrollHeight
+  }, [text, open])
+  const error = log?.error != null ? resolveAppError(log.error) : null
   if (!log) return null
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -42,6 +42,12 @@ export function StackOpLogDrawer({
           >
             {t(`ui.stacks.${log.status}`)}
           </ToneBadge>
+          {log.status === 'failed' && retry && (
+            <Button size="sm" variant="outline" onClick={retry}>
+              <RotateCcw />
+              {t('ui.common.retry')}
+            </Button>
+          )}
           <Button
             size="icon-sm"
             variant="ghost"
@@ -52,17 +58,30 @@ export function StackOpLogDrawer({
             <X />
           </Button>
         </header>
-        <pre
-          ref={output}
-          role="log"
-          className="min-h-0 flex-1 overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-zinc-100"
-        >
-          {log.output}
-        </pre>
-        {log.error != null && (
-          <p className="text-destructive" role="alert">
-            {getErrorMessage(log.error)}
-          </p>
+        {text || error ? (
+          <pre
+            ref={output}
+            role="log"
+            onScroll={(event) => {
+              const el = event.currentTarget
+              follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24
+            }}
+            className="min-h-0 flex-1 overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-zinc-100"
+          >
+            {text}
+            {error && (
+              <span role="alert" className="block text-red-300">
+                {error.message}
+                {error.detail && error.detail !== error.message && !text.includes(error.detail.trim()) && (
+                  <span className="block">{error.detail}</span>
+                )}
+              </span>
+            )}
+          </pre>
+        ) : log.status === 'inProgress' ? (
+          <LoadingState />
+        ) : (
+          <div className="grid flex-1 place-items-center text-sm text-muted-foreground">{t('ui.stacks.noOutput')}</div>
         )}
       </DialogContent>
     </Dialog>

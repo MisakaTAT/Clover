@@ -2154,6 +2154,7 @@
       "up": "デプロイ",
       "down": "Compose down",
       "pull": "取得して再デプロイ",
+      "noOutput": "コマンドの出力はありません",
       "operation": "操作ログ",
       "inProgress": "実行中",
       "success": "成功",

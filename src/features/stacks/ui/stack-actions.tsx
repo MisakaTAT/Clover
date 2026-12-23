@@ -109,7 +109,10 @@ export function StackActions({
         <Button
           variant="ghost"
           size={compact ? 'icon-sm' : 'icon'}
-          title={t('ui.stacks.operation')}
+          title={t('ui.stacks.operation') + ' · ' + t(`ui.stacks.${log.status}`)}
+          className={
+            log.status === 'failed' ? 'text-destructive' : log.status === 'inProgress' ? 'text-primary' : undefined
+          }
           aria-label={t('ui.stacks.operation')}
           onClick={() => setOpen(true)}
         >

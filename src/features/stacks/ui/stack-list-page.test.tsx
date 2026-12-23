@@ -656,3 +656,59 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
   expect(batch).toHaveBeenCalledWith('dev', [kind === 'start' ? 'inactive' : 'active'], { kind })
   expect(down).not.toHaveBeenCalled()
 })
+
+it('keeps receiving output after navigation and retries an accepted operation without replaying drafts', async () => {
+  editStack()
+  const op = { stack_id: 's1', op_id: 'a' }
+  let output!: (chunk: string) => void
+  let done!: () => void
+  const release = vi.fn()
+  vi.spyOn(events.stackOpOutput, 'listen').mockImplementation(async (listener) => {
+    output = (chunk) => listener({ event: 'stack-op-output', id: 1, payload: { ...op, chunk } })
+    return release
+  })
+  vi.spyOn(events.stackOpDone, 'listen').mockImplementation(async (listener) => {
+    done = () => listener({ event: 'stack-op-done', id: 2, payload: { ...op, success: false, error: null } })
+    return release
+  })
+  const deploy = vi.spyOn(commands, 'stackUp').mockResolvedValue(op)
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  input(yamlField(), changedYaml)
+  await click(i18n.t('ui.stacks.redeploy'))
+  expect(document.querySelector('[role=dialog] [data-slot=loading-state]')).toBeTruthy()
+  render(null)
+  expect(release).not.toHaveBeenCalled()
+  output('background output')
+  done()
+  await settle()
+  expect(release).toHaveBeenCalledTimes(2)
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.stacks.operation'))
+  expect(document.querySelector('[role=log]')?.textContent).toContain('background output')
+  await click(i18n.t('ui.common.retry'))
+  expect(deploy).toHaveBeenLastCalledWith('dev', 's1', null)
+  expect(document.body.textContent).not.toContain('background output')
+  await act(async () => done())
+})
+
+it('keeps a rejected draft editable and retries with the latest changes', async () => {
+  editStack()
+  const release = vi.fn()
+  vi.spyOn(events.stackOpOutput, 'listen').mockResolvedValue(release)
+  vi.spyOn(events.stackOpDone, 'listen').mockResolvedValue(release)
+  const deploy = vi
+    .spyOn(commands, 'stackUp')
+    .mockRejectedValue({ kind: 'validation', code: 'stack.config_invalid', detail: 'web: invalid property' })
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  input(yamlField(), changedYaml)
+  await click(i18n.t('ui.stacks.redeploy'))
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('invalid property')
+  expect(release).toHaveBeenCalledTimes(2)
+  await click(i18n.t('ui.common.close'))
+  expect(yamlField().value).toBe(changedYaml)
+  const corrected = changedYaml.replace('nginx', 'httpd')
+  input(yamlField(), corrected)
+  await click(i18n.t('ui.stacks.operation'))
+  await click(i18n.t('ui.common.retry'))
+  expect(deploy).toHaveBeenLastCalledWith('dev', 's1', { compose_yaml: corrected, env_vars: detail.env_vars })
+})

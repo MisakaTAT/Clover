@@ -142,6 +142,11 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
     env: !!env && JSON.stringify(vars) !== JSON.stringify(detail.data?.env_vars),
   }
   const changed = dirty.compose || dirty.env
+  const retry = changed
+    ? operation.log?.draftRejected && operation.log.stack.id === stackId && vars && yaml.trim()
+      ? () => void save(true)
+      : undefined
+    : operation.retry
   async function save(deploy = false, leave?: () => void) {
     if (!stack || !changed || busy) return
     if (!yaml.trim()) {
@@ -322,7 +327,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           )}
         </PageContent>
       </Tabs>
-      <StackOpLogDrawer {...operation} />
+      <StackOpLogDrawer {...operation} retry={busy ? undefined : retry} />
     </PageShell>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEngineEvents } from '@/shared/api/events/use-engine-events'
 import { qk } from '@/shared/api/query-keys'
@@ -6,10 +6,10 @@ import { qk } from '@/shared/api/query-keys'
 import type { DockerResource } from '@/types/app-bindings'
 
 export function refreshKeys(envId: string, resources: DockerResource[]) {
-  const keys = new Set<(id: string) => readonly string[]>([qk.dashboard])
+  const keys = new Set<(id: string) => readonly string[]>()
   const affected = {
-    container: [qk.images, qk.volumes, qk.containers, qk.stacks, qk.externalStacks, qk.topology],
-    image: [qk.images],
+    container: [qk.dashboard, qk.images, qk.volumes, qk.containers, qk.stacks, qk.externalStacks, qk.topology],
+    image: [qk.dashboard, qk.images],
     network: [qk.networks, qk.topology],
     volume: [qk.volumes, qk.topology],
   }
@@ -28,14 +28,12 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
     onRefresh: (resources) => {
       if (!resources.length) return
       const affected = new Set(refreshKeys(envId, resources).map((key) => key[2]))
-      // Mark inactive lists stale, but refetch only mounted consumers. Skip sibling
-      // lookups (stats, Git bindings, image updates) under the same key prefix.
+      // Only refresh mounted resource views. Skip stats, Git bindings and image updates.
       void qc.invalidateQueries({
         queryKey: qk.environment(envId),
         predicate: (query) => {
           const key = query.queryKey
-          if (!affected.has(String(key[2]))) return false
-          if (qc.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount() === 0) return false
+          if (!affected.has(String(key[2])) || !query.getObserversCount()) return false
           return (
             key.length === 3 ||
             ['detail', 'inspect'].includes(String(key[4])) ||
@@ -47,14 +45,26 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
     },
   })
 
-  // 离开环境后事件不再更新资源，保留缓存并在下次进入时刷新。
+  // 离开工作区时丢弃本次会话的监控曲线，其余资源保留到下次进入时刷新。
+  const activeEnv = useRef<string | null>(null)
   useEffect(() => {
     if (!enabled) return
+    activeEnv.current = envId
     return () => {
-      void qc.invalidateQueries({
-        queryKey: qk.environment(envId),
-        predicate: (query) => query.queryKey[2] !== 'access',
-        refetchType: 'none',
+      activeEnv.current = null
+      // StrictMode remounts the same workspace before this runs. Prefetches have no observers.
+      queueMicrotask(() => {
+        if (activeEnv.current === envId) return
+        qc.removeQueries({
+          queryKey: qk.environment(envId),
+          type: 'inactive',
+          predicate: ({ queryKey }) => queryKey[2] === 'host-metrics' || queryKey[4] === 'stats-history',
+        })
+        void qc.invalidateQueries({
+          queryKey: qk.environment(envId),
+          predicate: (query) => query.queryKey[2] !== 'access',
+          refetchType: 'none',
+        })
       })
     }
   }, [qc, envId, enabled])

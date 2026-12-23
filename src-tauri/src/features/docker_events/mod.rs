@@ -441,7 +441,10 @@ pub(super) fn release(ctx: &AppState, id: &str, consumer: Consumer<'_>) -> AppRe
     if let Some(h) = streams.get_mut(id) {
         match consumer {
             Consumer::Subscription(token) => {
-                h.subscribers.remove(token);
+                // The last workspace left this environment. An alert watcher may still use the stream.
+                if h.subscribers.remove(token) && h.subscribers.is_empty() {
+                    ctx.runtime.clear_metric_history(id);
+                }
             }
             Consumer::Watcher => h.watcher = false,
             Consumer::All => {
@@ -508,11 +511,14 @@ mod tests {
         let b = start_event_stream(&ctx, id.clone()).await?;
         assert_eq!(a.stream_id, b.stream_id);
         assert_ne!(a.subscription_id, b.subscription_id);
+        let history = ctx.runtime.metrics_for(&id);
         for _ in 0..2 {
             stop_event_stream(&ctx, &id, &a.subscription_id)?;
         }
         assert_eq!(subscribe(&ctx, id.clone(), None).await?, b.stream_id);
+        assert!(Arc::ptr_eq(&history, &ctx.runtime.metrics_for(&id)));
         stop_event_stream(&ctx, &id, &b.subscription_id)?;
+        assert!(!Arc::ptr_eq(&history, &ctx.runtime.metrics_for(&id)));
         assert!(ctx.runtime.event_streams.read().unwrap().contains_key(&id));
         release(&ctx, &id, Consumer::Watcher)?;
         assert!(ctx.runtime.event_streams.read().unwrap().is_empty());

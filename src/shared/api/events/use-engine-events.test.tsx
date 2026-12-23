@@ -1,9 +1,11 @@
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { commands, events, type EventSubscription } from '@/types/app-bindings'
-import { refreshKeys } from '@/shared/api/events'
+import { refreshKeys, useDockerEventInvalidation } from '@/shared/api/events'
 import { useEngineEvents } from '@/shared/api/events/use-engine-events'
+import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 
 const refresh = vi.fn()
@@ -133,10 +135,59 @@ it('publishes event batches to history subscribers without rerendering the works
   }
 })
 
+it('drops the previous host and container metrics on environment switch but keeps resource lists for refresh', async () => {
+  const client = createQueryClient()
+  const root = createRoot(document.createElement('div'))
+  const off = vi.fn()
+  vi.spyOn(events.dockerStreamPayload, 'listen').mockResolvedValue(off)
+  vi.spyOn(events.dockerStreamRefresh, 'listen').mockResolvedValue(off)
+  vi.spyOn(events.dockerStreamError, 'listen').mockResolvedValue(off)
+  vi.spyOn(events.dockerStreamStatus, 'listen').mockResolvedValue(off)
+  vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 'stream', subscription_id: 'token' })
+  vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
+  function Workspace({ id }: { id: string }) {
+    useDockerEventInvalidation(id, true)
+    return null
+  }
+  const render = (id: string) =>
+    act(async () =>
+      root.render(
+        <StrictMode>
+          <QueryClientProvider client={client}>
+            <Workspace id={id} />
+          </QueryClientProvider>
+        </StrictMode>
+      )
+    )
+  try {
+    client.setQueryData(qk.statsHistory('a', 'app'), [])
+    client.setQueryData(qk.statsHistory('b', 'app'), [])
+    client.setQueryData(qk.hostMetrics('a'), { history: [{ sampled_at: 1 }] })
+    client.setQueryData(qk.hostMetrics('b'), { history: [{ sampled_at: 2 }] })
+    client.setQueryData(qk.images('a'), [])
+    await render('a')
+    expect(client.getQueryState(qk.hostMetrics('a'))?.isInvalidated).toBe(false)
+    expect(client.getQueryData(qk.statsHistory('a', 'app'))).toBeDefined()
+    await render('b')
+    expect(client.getQueryData(qk.statsHistory('a', 'app'))).toBeUndefined()
+    expect(client.getQueryData(qk.statsHistory('b', 'app'))).toBeDefined()
+    expect(client.getQueryData(qk.hostMetrics('a'))).toBeUndefined()
+    expect(client.getQueryData(qk.hostMetrics('b'))).toBeDefined()
+    expect(client.getQueryState(qk.images('a'))?.isInvalidated).toBe(true)
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+  }
+})
+
 it('invalidates each affected resource once under the current environment', () => {
   const keys = refreshKeys('e', ['network', 'volume', 'container', 'image'])
   expect(keys).toHaveLength(8)
   expect(keys).not.toContainEqual(qk.dockerAccess('e'))
+  expect(keys).not.toContainEqual(qk.hostMetrics('e'))
+  expect(keys).not.toContainEqual(qk.hostDiskUsage('e'))
+  expect(keys).not.toContainEqual(qk.dockerDiskUsage('e'))
+  expect(refreshKeys('e', ['network', 'volume'])).not.toContainEqual(qk.dashboard('e'))
   expect(keys).toEqual(
     expect.arrayContaining([
       qk.dashboard('e'),

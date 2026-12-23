@@ -240,15 +240,24 @@ pub async fn delete_stack(ctx: &AppState, env_id: &str, stack_id: &str, opts: De
 
 async fn delete_stack_inner(ctx: &AppState, env_id: &str, stack_id: &str, opts: DeleteStackOptions) -> AppResult<()> {
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
-    let env = ctx.environment_context(env_id).await?;
     let row = load(ctx, env_id, stack_id).await?;
+    if opts.down_first || opts.remove_files {
+        cleanup_stack(ctx, &row, opts).await?;
+    }
+    if !stacks::delete(&ctx.db, stack_id).await? {
+        return Err(missing());
+    }
+    Ok(())
+}
+
+async fn cleanup_stack(ctx: &AppState, row: &Stack, opts: DeleteStackOptions) -> AppResult<()> {
+    let env = ctx.environment_context(&row.environment_id).await?;
     let host = env.executor.as_ref();
+    config::validate_file(&row.compose_file)?;
     if opts.remove_files {
         let dir = config::working_dir(&host.home_dir().await?, Some(&row.working_dir), &row.name)?;
-        config::validate_file(&row.compose_file)?;
         if dir != row.working_dir
-            || !host.file_exists(&format!("{dir}/{}", row.compose_file)).await?
-            || stacks::list(&ctx.db, env_id)
+            || stacks::list(&ctx.db, &row.environment_id)
                 .await?
                 .iter()
                 .any(|other| other.id != row.id && other.working_dir.starts_with(&format!("{dir}/")))
@@ -256,14 +265,22 @@ async fn delete_stack_inner(ctx: &AppState, env_id: &str, stack_id: &str, opts: 
             return Err(AppError::validation("stack.working_dir_invalid"));
         }
     }
+    if !host
+        .file_exists(&format!("{}/{}", row.working_dir, row.compose_file))
+        .await?
+    {
+        // A partial removal can leave unrelated files behind. Only a missing directory
+        // satisfies file cleanup, and it cannot confirm that Compose down ran.
+        if !opts.down_first && !host.dir_exists(&row.working_dir).await? {
+            return Ok(());
+        }
+        return Err(AppError::not_found("stack.compose_file_missing"));
+    }
     if opts.down_first {
-        compose::run(ctx, &env, &row, compose::Action::Down(opts.remove_volumes), None).await?;
+        compose::run(ctx, &env, row, compose::Action::Down(opts.remove_volumes), None).await?;
     }
     if opts.remove_files {
         host.remove_dir_all(&row.working_dir).await?;
-    }
-    if !stacks::delete(&ctx.db, stack_id).await? {
-        return Err(missing());
     }
     Ok(())
 }

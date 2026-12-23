@@ -2211,6 +2211,8 @@
       "autoFile": "自動検出",
       "servicesCount": "サービス数 · {{count}}",
       "deleteTitle": "Stack「{{name}}」を削除しますか？",
+      "deleteRecordOnly": "記録のみ削除",
+      "cleanupHint": "リソースを手動で削除済みの場合は、すべてのチェックを外すと Clover の記録のみを削除できます。",
       "downFirst": "先に Compose down でコンテナとネットワークを削除",
       "volumes": "ボリュームとそのデータを完全に削除",
       "files": "このディレクトリ内の無関係なファイルも含め、すべてを完全に削除",

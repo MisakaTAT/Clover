@@ -21,6 +21,7 @@ export function DeleteStackDialog({
   const [volumes, setVolumes] = useState(false)
   const [files, setFiles] = useState(false)
   const remove = useDeleteStack(stack.environment_id, stack.id)
+  const recordOnly = !down && !files
   return (
     <StandardDialog
       open
@@ -43,7 +44,7 @@ export function DeleteStackDialog({
               )
             }
           >
-            {t('ui.common.delete')}
+            {t(recordOnly ? 'ui.stacks.deleteRecordOnly' : 'ui.common.delete')}
           </Button>
         </div>
       }
@@ -68,6 +69,7 @@ export function DeleteStackDialog({
           {t('ui.stacks.files')}
         </label>
         <code className="block rounded bg-muted p-2 text-xs break-all">{stack.working_dir}</code>
+        {remove.isError && !recordOnly && <p className="text-xs text-muted-foreground">{t('ui.stacks.cleanupHint')}</p>}
       </fieldset>
     </StandardDialog>
   )

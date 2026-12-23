@@ -2211,6 +2211,8 @@
       "autoFile": "Auto-detect",
       "servicesCount": "Services · {{count}}",
       "deleteTitle": "Delete stack “{{name}}”?",
+      "deleteRecordOnly": "Delete record only",
+      "cleanupHint": "If you already removed the resources manually, uncheck all options to delete only the record in Clover.",
       "downFirst": "Run Compose down first to remove containers and networks",
       "volumes": "Remove volumes and permanently delete their data",
       "files": "Permanently delete this directory and all its contents, including unrelated files",

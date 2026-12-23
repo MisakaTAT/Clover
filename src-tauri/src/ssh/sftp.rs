@@ -70,17 +70,22 @@ impl SshSftpSession {
         &self.home
     }
 
+    pub async fn dir_exists(&self, path: &str) -> AppResult<bool> {
+        match self.session.symlink_metadata(resolve(&self.home, path)?).await {
+            Ok(meta) if meta.is_dir() && !meta.is_symlink() => Ok(true),
+            Ok(_) => Err(invalid()),
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(false),
+            Err(e) => Err(map_sftp_error("sftp.stat_failed")(e)),
+        }
+    }
+
     pub async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
-        let path = resolve(&self.home, path)?;
-        match self.session.symlink_metadata(&path).await {
-            Ok(meta) if meta.is_dir() && !meta.is_symlink() => {}
-            Ok(_) => return Err(invalid()),
-            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => return Ok(vec![]),
-            Err(e) => return Err(map_sftp_error("sftp.stat_failed")(e)),
+        if !self.dir_exists(path).await? {
+            return Ok(vec![]);
         }
         let entries = self
             .session
-            .read_dir(path)
+            .read_dir(resolve(&self.home, path)?)
             .await
             .map_err(map_sftp_error("sftp.read_failed"))?;
         Ok(entries
@@ -312,10 +317,13 @@ mod tests {
         let session = SshSftpSession::from_session(SftpSession::new(stream).await.unwrap()).await?;
         assert_eq!(std::path::Path::new(session.home_dir()), dir.path().canonicalize()?);
         session.mkdir_all("~/dir/sub").await?;
+        assert!(session.dir_exists("~/dir/sub").await?);
+        assert!(!session.dir_exists("~/dir/missing").await?);
         session.mkdir_all("dir/sub").await?;
         assert!(!session.file_exists("dir/sub/data").await?);
         session.write_file("dir/sub/data", b"long string").await?;
         assert!(session.file_exists("dir/sub/data").await?);
+        assert!(session.dir_exists("dir/sub/data").await.is_err());
         assert_eq!(
             session
                 .session

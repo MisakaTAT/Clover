@@ -71,6 +71,10 @@ pub trait HostExecutor: Send + Sync {
     async fn list_dirs(&self, _path: &str) -> AppResult<Vec<String>> {
         Err(unsupported())
     }
+    /// Only a missing directory returns false. Refuse symlinks and non-directories.
+    async fn dir_exists(&self, _path: &str) -> AppResult<bool> {
+        Err(unsupported())
+    }
     /// Only a missing path returns false. Refuse symlinks and special files.
     async fn file_exists(&self, _path: &str) -> AppResult<bool> {
         Err(unsupported())
@@ -224,15 +228,20 @@ impl HostExecutor for LocalHostExecutor {
         run_streaming(command, on_chunk).await
     }
 
-    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
-        let path = local_path(path)?;
-        match fs::symlink_metadata(&path).await {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => return Err(invalid()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-            Err(e) => return Err(e.into()),
+    async fn dir_exists(&self, path: &str) -> AppResult<bool> {
+        match fs::symlink_metadata(local_path(path)?).await {
+            Ok(meta) if meta.is_dir() => Ok(true),
+            Ok(_) => Err(invalid()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e.into()),
         }
-        let mut entries = fs::read_dir(path).await?;
+    }
+
+    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        if !self.dir_exists(path).await? {
+            return Ok(vec![]);
+        }
+        let mut entries = fs::read_dir(local_path(path)?).await?;
         let mut names = vec![];
         while let Some(entry) = entries.next_entry().await? {
             if entry.file_type().await?.is_dir()

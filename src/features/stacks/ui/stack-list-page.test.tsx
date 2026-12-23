@@ -21,6 +21,7 @@ import {
 } from '@/types/app-bindings'
 import { StackListPage } from '@/features/stacks/ui/stack-list-page'
 import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
+import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
@@ -290,6 +291,34 @@ it('keeps stack removal in the actions menu and opens the confirmation before de
   expect(document.querySelector('[role=dialog]')?.textContent).toContain(stack.name)
   expect(remove).not.toHaveBeenCalled()
   expect(down).not.toHaveBeenCalled()
+})
+
+it('lets the user delete only the record after host cleanup fails', async () => {
+  const remove = vi
+    .spyOn(commands, 'deleteStack')
+    .mockRejectedValueOnce({ kind: 'permission', code: 'sftp.remove_failed' })
+    .mockResolvedValueOnce(null)
+  const deleted = vi.fn()
+  render(<DeleteStackDialog stack={stack} onClose={vi.fn()} onDeleted={deleted} />)
+  const [down, volumes, files] = document.querySelectorAll<HTMLElement>('[role=checkbox]')
+  await act(async () => down.click())
+  await act(async () => volumes.click())
+  await act(async () => files.click())
+  await click(i18n.t('ui.common.delete'))
+  await settle()
+  expect(remove).toHaveBeenCalledWith('dev', 's1', { down_first: true, remove_volumes: true, remove_files: true })
+  expect(deleted).not.toHaveBeenCalled()
+  expect(document.body.textContent).toContain(i18n.t('ui.stacks.cleanupHint'))
+  await act(async () => down.click())
+  await act(async () => files.click())
+  await click(i18n.t('ui.stacks.deleteRecordOnly'))
+  await settle()
+  expect(remove).toHaveBeenLastCalledWith('dev', 's1', {
+    down_first: false,
+    remove_volumes: false,
+    remove_files: false,
+  })
+  expect(deleted).toHaveBeenCalledOnce()
 })
 
 function editStack() {

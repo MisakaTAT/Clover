@@ -225,6 +225,7 @@ struct RecordingHost {
     home: String,
     version: u8,
     calls: Mutex<Vec<String>>,
+    remove_error: Mutex<Option<AppError>>,
 }
 #[async_trait::async_trait]
 impl HostExecutor for RecordingHost {
@@ -265,6 +266,9 @@ impl HostExecutor for RecordingHost {
     async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
         LocalHostExecutor.list_dirs(path).await
     }
+    async fn dir_exists(&self, path: &str) -> AppResult<bool> {
+        LocalHostExecutor.dir_exists(path).await
+    }
     async fn file_exists(&self, path: &str) -> AppResult<bool> {
         LocalHostExecutor.file_exists(path).await
     }
@@ -284,6 +288,9 @@ impl HostExecutor for RecordingHost {
         LocalHostExecutor.remove_file(path).await
     }
     async fn remove_dir_all(&self, path: &str) -> AppResult<()> {
+        if let Some(error) = self.remove_error.lock().unwrap().take() {
+            return Err(error);
+        }
         LocalHostExecutor.remove_dir_all(path).await
     }
     async fn home_dir(&self) -> AppResult<String> {
@@ -321,9 +328,58 @@ async fn recording(root: &Path, version: u8) -> AppResult<(AppState, String, Arc
         home: root.display().to_string(),
         version,
         calls: Default::default(),
+        remove_error: Default::default(),
     });
     ctx.transports = Arc::new(TransportRegistry::new(Factory(host.clone())));
     Ok((ctx, id, host))
+}
+
+#[tokio::test]
+async fn delete_retries_after_manual_directory_cleanup() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let dir = temp.path().join("project");
+    let stack = create_stack(&ctx, &id, input(&dir)).await?;
+    let opts = DeleteStackOptions {
+        remove_files: true,
+        ..Default::default()
+    };
+    *host.remove_error.lock().unwrap() = Some(AppError::permission("sftp.remove_failed"));
+    let err = delete_stack(&ctx, &id, &stack.id, opts.clone()).await.unwrap_err();
+    assert_eq!(err.kind, crate::AppErrorKind::Permission);
+    load(&ctx, &id, &stack.id).await?;
+
+    fs::remove_dir_all(&dir).await?;
+    let down = DeleteStackOptions {
+        down_first: true,
+        remove_volumes: true,
+        ..opts.clone()
+    };
+    let err = delete_stack(&ctx, &id, &stack.id, down).await.unwrap_err();
+    assert_eq!(err.code, "stack.compose_file_missing");
+    assert!(host.calls.lock().unwrap().is_empty());
+    delete_stack(&ctx, &id, &stack.id, opts).await?;
+    assert!(stacks::get(&ctx.db, &stack.id).await?.is_none());
+    assert!(!dir.exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn delete_protects_remaining_files_when_compose_is_missing() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, _) = recording(temp.path(), 2).await?;
+    let dir = temp.path().join("project");
+    let stack = create_stack(&ctx, &id, input(&dir)).await?;
+    fs::remove_file(dir.join("custom.yml")).await?;
+    let opts = DeleteStackOptions {
+        remove_files: true,
+        ..Default::default()
+    };
+    let err = delete_stack(&ctx, &id, &stack.id, opts).await.unwrap_err();
+    assert_eq!(err.code, "stack.compose_file_missing");
+    delete_stack(&ctx, &id, &stack.id, DeleteStackOptions::default()).await?;
+    assert!(dir.join(".env").exists());
+    Ok(())
 }
 
 #[tokio::test]

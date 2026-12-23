@@ -2211,6 +2211,8 @@
       "autoFile": "自动探测",
       "servicesCount": "服务数 · {{count}}",
       "deleteTitle": "删除 Stack「{{name}}」？",
+      "deleteRecordOnly": "仅删除记录",
+      "cleanupHint": "如果已手动清理资源，请取消所有勾选，仅删除 Clover 中的记录。",
       "downFirst": "先执行 Compose down，移除容器和网络",
       "volumes": "移除数据卷，卷内数据将永久丢失",
       "files": "永久删除整个工作目录，包括其中与 Stack 无关的文件",

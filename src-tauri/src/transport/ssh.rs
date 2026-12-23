@@ -132,6 +132,9 @@ impl HostExecutor for SshHostExecutor {
     async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
         self.pool.open_sftp(&self.env).await?.list_dirs(path).await
     }
+    async fn dir_exists(&self, path: &str) -> AppResult<bool> {
+        self.pool.open_sftp(&self.env).await?.dir_exists(path).await
+    }
     async fn file_exists(&self, path: &str) -> AppResult<bool> {
         self.pool.open_sftp(&self.env).await?.file_exists(path).await
     }

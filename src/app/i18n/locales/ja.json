@@ -1936,7 +1936,6 @@
       "online": "オンライン",
       "offline": "オフライン",
       "checking": "確認中…",
-      "choose": "環境を選択",
       "ungrouped": "グループなし",
       "search": "環境名を検索",
       "searchAll": "環境名、アドレス、グループ、タグを検索",
@@ -2009,7 +2008,6 @@
       "invalidLine": "{{line}} 行目の構文、キーの重複、使用できない文字を確認してください。",
       "allServices": "すべてのサービス",
       "noLogs": "ログはありません",
-      "target": "インストール先の環境",
       "go": "Stack の詳細を開く"
     },
     "workbench": {

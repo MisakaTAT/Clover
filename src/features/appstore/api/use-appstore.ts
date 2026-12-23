@@ -80,9 +80,9 @@ export function useAppIcon(sourceId: string, appKey: string, enabled: boolean) {
   })
 }
 
-export function useInstallApp() {
+export function useInstallApp(envId: string) {
   return useInvalidatingMutation({
-    mutationFn: (params: { envId: string; req: InstallApp }) => commands.installApp(params.envId, params.req),
+    mutationFn: (req: InstallApp) => commands.installApp(envId, req),
     gcTime: 0,
     invalidate: ({ data: { environment_id: id } }) => [
       qk.stacks(id),

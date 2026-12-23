@@ -1936,7 +1936,6 @@
       "online": "Online",
       "offline": "Offline",
       "checking": "Checking…",
-      "choose": "Choose an environment",
       "ungrouped": "Ungrouped",
       "search": "Search environments",
       "searchAll": "Search names, addresses, groups or tags",
@@ -2009,7 +2008,6 @@
       "invalidLine": "Check line {{line}} for invalid syntax, duplicate keys or unsupported characters.",
       "allServices": "All services",
       "noLogs": "No logs available",
-      "target": "Target environment",
       "go": "Go to Stack details"
     },
     "workbench": {

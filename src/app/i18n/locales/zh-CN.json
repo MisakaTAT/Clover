@@ -1936,7 +1936,6 @@
       "online": "在线",
       "offline": "离线",
       "checking": "检测中…",
-      "choose": "选择环境",
       "ungrouped": "未分组",
       "search": "搜索环境名称",
       "searchAll": "搜索名称、地址、分组或标签",
@@ -2009,7 +2008,6 @@
       "invalidLine": "请检查第 {{line}} 行是否有格式错误、重复变量名或不支持的字符。",
       "allServices": "全部服务",
       "noLogs": "暂无日志",
-      "target": "安装环境",
       "go": "前往 Stack 详情"
     },
     "workbench": {

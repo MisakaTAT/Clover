@@ -2,7 +2,6 @@ import { LoadingState, FilterSelect } from '@/shared/components'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'wouter'
 import { environmentPath } from '@/shared/lib/app-router'
-import { useEnvironments } from '@/features/environments/api/use-environments'
 import { defaultStackName, validStackName } from '@/features/stacks/model/env-vars'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -74,12 +73,9 @@ interface AppDetailDialogProps {
 export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }: AppDetailDialogProps) {
   const { t, i18n } = useTranslation()
   const { data: detail, error } = useAppDetail(sourceId, appKey)
-  const install = useInstallApp()
+  const install = useInstallApp(environment.id)
   const [, navigate] = useLocation()
-  const environments = useEnvironments()
-  const targets = (environments.data ?? [environment]).filter((item) => item.capabilities.host_shell)
-  const [targetId, setTargetId] = useState(environment.capabilities.host_shell ? environment.id : '')
-  const target = targets.find((item) => item.id === targetId)
+  const canInstall = environment.capabilities.host_shell
   const [stackName, setStackName] = useState(() => defaultStackName(appKey))
   const [selectedVersion, setSelectedVersion] = useState<AppVersionInfo_Serialize | null>(null)
   const [installSteps, setInstallSteps] = useState<Map<string, InstallStepEvent>>(new Map())
@@ -135,19 +131,16 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
   }
 
   const handleInstall = (values: Record<string, string>) => {
-    if (!detail || !selectedVersion || !target || !validStackName(stackName) || install.isPending) return
+    if (!detail || !selectedVersion || !canInstall || !validStackName(stackName) || install.isPending) return
 
     setInstallSteps(new Map())
     setStepOutputs(new Map())
     install.mutate({
-      envId: target.id,
-      req: {
-        source_id: sourceId,
-        stack_name: stackName,
-        app_key: detail.key,
-        version: selectedVersion.version,
-        env_values: values,
-      },
+      source_id: sourceId,
+      stack_name: stackName,
+      app_key: detail.key,
+      version: selectedVersion.version,
+      env_values: values,
     })
   }
 
@@ -175,12 +168,11 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
               {t('ui.common.close')}
             </Button>
           </div>
-        ) : selectedVersion ? (
-          <div className="flex items-center justify-end gap-2">
-            <span className="truncate text-xs text-muted-foreground">{target?.name}</span>
+        ) : canInstall && selectedVersion ? (
+          <div className="flex justify-end">
             <Button
               onClick={() => void submitInstallWithToast()}
-              disabled={install.isPending || !target || !validStackName(stackName)}
+              disabled={install.isPending || !validStackName(stackName)}
             >
               {install.isPending && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
               {t('ui.common.install')}
@@ -294,25 +286,11 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
             )
           })}
         </div>
+      ) : !canInstall ? (
+        <p className="text-sm text-muted-foreground">{t('ui.stacks.unsupported')}</p>
       ) : (
         <form className="space-y-4" onSubmit={submitInstallWithToast}>
-          <div className="grid grid-cols-2 items-start gap-3">
-            <label className="grid gap-1.5 text-sm">
-              {t('ui.stacks.target')}
-              <FilterSelect
-                size="default"
-                className="w-full min-w-0"
-                label={t('ui.stacks.target')}
-                value={target?.id ?? ''}
-                onValueChange={setTargetId}
-                placeholder={t('ui.env.choose')}
-                options={targets.map((item) => ({ value: item.id, label: item.name }))}
-              />
-            </label>
-            <StackNameField value={stackName} onChange={setStackName} />
-          </div>
-          {environments.error && <p role="alert">{getErrorMessage(environments.error)}</p>}
-          {!target && <p className="text-sm text-muted-foreground">{t('ui.stacks.unsupported')}</p>}
+          <StackNameField value={stackName} onChange={setStackName} />
           {/* Version selection */}
           <div>
             <FormFieldLabel className="mb-2">{t('ui.appstore.selectVersion')}</FormFieldLabel>

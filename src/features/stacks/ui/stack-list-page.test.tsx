@@ -245,13 +245,7 @@ it('keeps secret metadata on a raw edit and submits both fields when redeploying
   })
 })
 
-it('installs a third-party template on the chosen shell environment and follows the returned stack ID', async () => {
-  const remote = { ...env, id: 'remote', name: 'Remote' }
-  client.setQueryData(qk.environments(), [
-    env,
-    remote,
-    { ...env, id: 'tls', capabilities: { ...env.capabilities, host_shell: false } },
-  ])
+function renderTemplate(environment: Environment) {
   client.setQueryData(qk.appDetail('custom', '_My.App'), {
     source_id: 'custom',
     key: '_My.App',
@@ -261,17 +255,29 @@ it('installs a third-party template on the chosen shell environment and follows 
     readme_zh: '',
   })
   vi.spyOn(events.installStepEvent, 'listen').mockResolvedValue(vi.fn())
+  render(
+    <AppDetailDialog environment={environment} appKey="_My.App" sourceId="custom" mode="install" onClose={vi.fn()} />
+  )
+}
+
+it('does not offer installation without shell access in the current environment', () => {
+  renderTemplate({ ...env, capabilities: { ...env.capabilities, host_shell: false } })
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.stacks.unsupported'))
+  expect(document.querySelector('form')).toBeNull()
+})
+
+it('installs on the current environment without listing environments and follows the returned stack ID', async () => {
+  const list = vi.spyOn(commands, 'listEnvironments')
   const install = vi.spyOn(commands, 'installApp').mockResolvedValue({ ...stack, environment_id: 'remote', id: 's3' })
   const invalidate = vi.spyOn(client, 'invalidateQueries')
-  render(<AppDetailDialog environment={env} appKey="_My.App" sourceId="custom" mode="install" onClose={vi.fn()} />)
-  const target = await openFilter(i18n.t('ui.stacks.target'))
-  expect(target.trigger.querySelector('[data-slot=select-value]')?.textContent).toBe(env.name)
-  expect(target.options.map((item) => item.textContent)).toEqual([env.name, remote.name])
-  await target.choose(remote.name)
+  renderTemplate({ ...env, id: 'remote', name: 'Remote' })
+  expect(document.querySelector('[data-slot=select-trigger]')).toBeNull()
   const name = document.querySelector<HTMLInputElement>('input[required]')!
   expect(name.value).toBe('my-app')
   input(name, 'custom-name')
   await click('1.2')
+  expect(document.querySelector('[role=dialog]')?.textContent).not.toContain('Remote')
+  expect(list).not.toHaveBeenCalled()
   await click(i18n.t('ui.common.install'))
   await settle()
   expect(install).toHaveBeenCalledWith(

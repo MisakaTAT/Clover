@@ -11,6 +11,7 @@ import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
 const titles = {
   pull: 'ui.images.pull',
   push: 'ui.images.push',
+  build: 'ui.images.build',
   import: 'ui.images.importTitle',
   export: 'ui.images.exportTitle',
 } as const
@@ -119,10 +120,14 @@ function Detail({ task }: { task: ImageTask }) {
         <div className="space-y-1 font-mono text-xs wrap-anywhere select-text">
           <p>{label(request)}</p>
           {request.kind === 'export' && <p className="text-muted-foreground">{exportPath(request)}</p>}
+          {request.kind === 'build' && request.options.context.kind === 'archive' && (
+            <p className="text-muted-foreground">{request.options.context.path}</p>
+          )}
         </div>
       )}
       {transfer && (
         <div className="space-y-2 text-xs text-muted-foreground tabular-nums">
+          {request.kind === 'build' && <span className="mr-2">{t('ui.images.uploadContext')}</span>}
           {[transfer.transferred, transfer.total].filter(Boolean).join(' / ')}
           {transfer.percent != null && (
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">

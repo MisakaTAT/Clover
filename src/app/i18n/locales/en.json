@@ -440,6 +440,12 @@
         "task_streams_lock_failed": {
           "message": "Could not track the image task"
         },
+        "invalid_build_context": {
+          "message": "Check the Dockerfile contents or its relative path in the archive"
+        },
+        "build_failed": {
+          "message": "Image build failed"
+        },
         "import_failed": {
           "message": "Image import failed"
         }
@@ -1252,7 +1258,7 @@
       "deleteDesc": "Delete the image \"{{name}}\"?\n\nBy default the deletion fails while a container still uses it. Tick force delete to drop the reference anyway — this can affect running containers.",
       "deleteTitle": "Delete image",
       "empty": "No images",
-      "emptyBody": "Pull an image from a registry or import a local image file.",
+      "emptyBody": "Pull from a registry, build an image or import a local archive.",
       "exported": "Image exported",
       "exportTitle": "Export image",
       "exportToLocal": "Export to disk",
@@ -1298,6 +1304,17 @@
       "updates": "Updates",
       "check": "Check for updates",
       "pushConfirm": "Push {{image}} to its registry? This can replace an existing remote tag.",
+      "build": "Build image",
+      "buildAction": "Build",
+      "built": "Built {{image}}",
+      "archive": "Local archive",
+      "dockerfilePath": "Dockerfile path in archive",
+      "archiveHelp": "The entire tar archive goes to the current environment. Remove secrets before uploading.",
+      "inlineHelp": "Only the Dockerfile is sent. Use a local archive to include project files.",
+      "platform": "Platform",
+      "target": "Target stage",
+      "noCache": "Disable build cache",
+      "pullBase": "Pull latest base image",
       "tasks": "Image tasks",
       "allTasks": "All tasks",
       "clearFinished": "Clear finished tasks",
@@ -1307,7 +1324,8 @@
       "cancelled": "Cancelled",
       "failed": "Failed",
       "completed": "Completed",
-      "busy": "Wait for the current operation to finish and try again"
+      "busy": "Wait for the current operation to finish and try again",
+      "uploadContext": "Context upload"
     },
     "logs": {
       "connecting": "Connecting to the log stream…",
@@ -2330,7 +2348,8 @@
         "upload": "Upload",
         "restore": "Restore",
         "test": "Test",
-        "send": "Send"
+        "send": "Send",
+        "build": "Build"
       }
     },
     "gitops": {

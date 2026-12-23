@@ -3,6 +3,7 @@ mod pull;
 mod transfer;
 pub(crate) mod types;
 pub(super) use pull::pull_options;
+mod build;
 mod task;
 mod updates;
 use super::registries::ImageReference;

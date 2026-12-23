@@ -1,4 +1,4 @@
-use super::{pull, transfer, types::ImageOperation, updates::invalidate_updates};
+use super::{build, pull, transfer, types::ImageOperation, updates::invalidate_updates};
 use crate::{
     AppError, AppResult, AppState,
     docker::client::map_bollard_error,
@@ -27,6 +27,7 @@ pub(super) async fn start(
     let (action, image) = match &operation {
         ImageOperation::Pull { image, .. } => ("pull", Some(image.clone())),
         ImageOperation::Push { image } => ("push", Some(image.clone())),
+        ImageOperation::Build { image, .. } => ("build", Some(image.clone())),
         ImageOperation::Import { .. } => ("import", None),
         ImageOperation::Export { image, .. } => ("export", Some(image.clone())),
     };
@@ -85,6 +86,10 @@ async fn run(
             file_name,
             ..
         } => transfer::export_image(&docker, &image_id, &directory, &file_name, output).await,
+        ImageOperation::Build { image, options } => {
+            tagged_reference(&image)?;
+            build::run(&docker, &image, options, output).await
+        }
         ImageOperation::Push { image } => push(ctx, &docker, &image, output).await,
     }
 }

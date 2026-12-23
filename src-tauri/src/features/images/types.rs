@@ -57,6 +57,10 @@ pub enum ImageOperation {
     Push {
         image: String,
     },
+    Build {
+        image: String,
+        options: ImageBuildOptions,
+    },
     Import {
         path: String,
     },
@@ -66,4 +70,20 @@ pub enum ImageOperation {
         directory: String,
         file_name: String,
     },
+}
+
+#[derive(Deserialize, Type)]
+pub struct ImageBuildOptions {
+    pub context: BuildContext,
+    pub platform: String,
+    pub target: String,
+    pub no_cache: bool,
+    pub pull: bool,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BuildContext {
+    Inline { content: String },
+    Archive { path: String, dockerfile: String },
 }

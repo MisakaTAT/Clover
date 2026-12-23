@@ -48,6 +48,7 @@ export const actionLabels = new Map<string, ParseKeys>([
   ['import', 'ui.activity.actions.import'],
   ['tag', 'ui.activity.actions.tag'],
   ['push', 'ui.activity.actions.push'],
+  ['build', 'ui.activity.actions.build'],
   ['pull', 'ui.activity.actions.pull'],
   ['prune_builder_cache', 'ui.activity.actions.prune_builder_cache'],
   ['prune_dangling', 'ui.activity.actions.prune_dangling'],

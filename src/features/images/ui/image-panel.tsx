@@ -16,10 +16,11 @@ import { useImageUpdates, hasUpdate } from '@/features/images/api/use-image-upda
 import { imageUpdateKey } from '@/features/images/lib/image-updates'
 import { clearFinished, isActive, startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
 import { exportRequest } from '@/features/images/model/image-export-schema'
+import { ImageBuildDialog } from '@/features/images/ui/image-build-dialog'
 import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListTodo, Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
+import { Hammer, ListTodo, Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
 import { usePendingReports, useReports } from '@/features/security/ui/use-reports'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
 import ImageExportDialog from '@/features/images/ui/image-export-dialog'
@@ -49,7 +50,10 @@ import {
 } from '@/features/images/api/use-images'
 import { ImageActionsMenu } from '@/features/images/ui/image-actions-menu'
 
-type TaskForm = Exclude<ImageOperation, { kind: 'pull' }> | { kind: 'pull' }
+type TaskForm =
+  | Exclude<ImageOperation, { kind: 'pull' | 'build' }>
+  | { kind: 'pull' }
+  | { kind: 'build'; initial?: Extract<ImageOperation, { kind: 'build' }> }
 
 interface ImagePanelProps {
   envId: string
@@ -111,7 +115,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   function retry(request: ImageOperation) {
     if (request.kind === 'pull') return start(request)
     setSelected(null)
-    setForm(request)
+    setForm(request.kind === 'build' ? { kind: 'build', initial: request } : request)
   }
   const [removeTarget, setRemoveTarget] = useState<Image | null>(null)
   const [inspectTarget, setInspectTarget] = useState<Image | null>(null)
@@ -181,6 +185,12 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         right={
           <ButtonGroup aria-label={t('ui.workspace.tabImages')}>
             {!showEmptyAction && createButton}
+            <ToolbarButton
+              icon={Hammer}
+              label={t('ui.images.build')}
+              disabled={pruning}
+              onClick={() => setForm({ kind: 'build' })}
+            />
             {!showEmptyAction && importButton}
             <ToolbarButton
               icon={ListChecks}
@@ -315,6 +325,9 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
       </DialogPresence>
       <DialogPresence>
         {form?.kind === 'export' && <ImageExportDialog initial={form} start={start} onOpenChange={closeForm} />}
+      </DialogPresence>
+      <DialogPresence>
+        {form?.kind === 'build' && <ImageBuildDialog initial={form.initial} start={start} close={closeForm} />}
       </DialogPresence>
       <DialogPresence>
         {selected !== null && tasks.length > 0 && (

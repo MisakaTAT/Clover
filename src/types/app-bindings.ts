@@ -363,6 +363,8 @@ export type BatchActionResult = {
 
 export type BatchContainerAction = { kind: "start" } | { kind: "stop" } | { kind: "restart" } | { kind: "remove"; force: boolean };
 
+export type BuildContext = { kind: "inline"; content: string } | { kind: "archive"; path: string; dockerfile: string };
+
 export type CleanupResult = {
 	deleted_count: number,
 	reclaimed: string,
@@ -991,6 +993,14 @@ export type Image = {
 	used_by_count: number,
 };
 
+export type ImageBuildOptions = {
+	context: BuildContext,
+	platform: string,
+	target: string,
+	no_cache: boolean,
+	pull: boolean,
+};
+
 export type ImageLayer = {
 	id: string,
 	created_at: string,
@@ -999,7 +1009,7 @@ export type ImageLayer = {
 	comment: string,
 };
 
-export type ImageOperation = { kind: "pull"; image: string; platform: string | null } | { kind: "push"; image: string } | { kind: "import"; path: string } | { kind: "export"; image: string; image_id: string; directory: string; file_name: string };
+export type ImageOperation = { kind: "pull"; image: string; platform: string | null } | { kind: "push"; image: string } | { kind: "build"; image: string; options: ImageBuildOptions } | { kind: "import"; path: string } | { kind: "export"; image: string; image_id: string; directory: string; file_name: string };
 
 export type ImagePullLayerProgress = {
 	id: string,

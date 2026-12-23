@@ -88,6 +88,8 @@ function successMessage(request: ImageOperation) {
       return i18n.t('ui.images.pulled', { image: request.image })
     case 'push':
       return i18n.t('ui.images.pushed', { image: request.image })
+    case 'build':
+      return i18n.t('ui.images.built', { image: request.image })
   }
 }
 

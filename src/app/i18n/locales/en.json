@@ -1050,6 +1050,8 @@
       "website": "Website"
     },
     "appStore": {
+      "installed": "Installed",
+      "loadFailed": "Unable to load templates",
       "firstSyncBody": "Fetching the app store repository. The app list appears once it's done",
       "firstSyncHint": "The first sync may take a while",
       "firstSyncTitle": "First sync",

@@ -1050,6 +1050,8 @@
       "website": "官网"
     },
     "appStore": {
+      "installed": "已安装",
+      "loadFailed": "应用模板加载失败",
       "firstSyncBody": "正在拉取应用商店仓库，完成后将自动展示应用列表",
       "firstSyncHint": "首次同步可能需要一点时间",
       "firstSyncTitle": "首次同步中",

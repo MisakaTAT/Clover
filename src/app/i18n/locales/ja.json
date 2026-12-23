@@ -1050,6 +1050,8 @@
       "website": "公式サイト"
     },
     "appStore": {
+      "installed": "インストール済み",
+      "loadFailed": "テンプレートを読み込めませんでした",
       "firstSyncBody": "アプリストアのリポジトリを取得しています。完了すると一覧が表示されます",
       "firstSyncHint": "初回の同期には少し時間がかかります",
       "firstSyncTitle": "初回同期中",

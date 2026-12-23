@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
 import {
   events,
   commands,
-  type AppListItem,
   type AppstoreSettings,
   type AppstoreSyncProgress,
   type InstallApp,
@@ -14,50 +13,41 @@ import { toast } from '@/shared/components/toast'
 import i18n from '@/app/i18n'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
+const syncKey = ['appstore', 'sync'] as const
+export function useAppStoreSyncing() {
+  return useIsMutating({ mutationKey: syncKey }) > 0
+}
+
 export function useAppStoreSync() {
-  return useInvalidatingMutation({
-    mutationFn: commands.syncAppstore,
+  const client = useQueryClient()
+  const syncing = useAppStoreSyncing()
+  const progress = useQuery<AppstoreSyncProgress | null>({ queryKey: syncKey, queryFn: skipToken }).data ?? null
+  const sync = useInvalidatingMutation({
+    mutationKey: syncKey,
+    mutationFn: async () => {
+      const unlisten = await events.appstoreSyncProgress.listen(({ payload }) => client.setQueryData(syncKey, payload))
+      try {
+        return await commands.syncAppstore()
+      } finally {
+        unlisten()
+      }
+    },
+    onSettled: () => {
+      client.setQueryData(syncKey, null)
+    },
     invalidate: [['appstore']],
     onSuccess: () => {
       toast.success(i18n.t('ui.appstore.syncDone'))
     },
   })
-}
-
-export function useAppStoreSyncIndicator(active: boolean) {
-  const [progress, setProgress] = useState<AppstoreSyncProgress | null>(null)
-
-  useEffect(() => {
-    if (!active) {
-      setProgress(null)
-      return
-    }
-
-    const unlistenPromise = events.appstoreSyncProgress.listen(({ payload }) => {
-      setProgress((current) => {
-        if (!current) {
-          return {
-            ...payload,
-            percent: payload.total_objects > 0 ? Math.min(payload.percent ?? 0, 12) : 0,
-          }
-        }
-        return payload
-      })
-    })
-
-    return () => {
-      void unlistenPromise.then((unlisten) => unlisten())
-    }
-  }, [active])
-
-  return progress
+  return { syncing, progress, start: sync.mutate }
 }
 
 export function useApps(sourceId: string | null) {
   return useQuery({
     queryKey: qk.apps(sourceId),
     queryFn: () => commands.listApps(sourceId),
-    placeholderData: [] as AppListItem[],
+    enabled: !!sourceId,
     staleTime: 60_000,
     gcTime: 10 * 60_000,
   })
@@ -71,11 +61,10 @@ export function useAppDetail(sourceId: string, appKey: string) {
   })
 }
 
-export function useAppIcon(sourceId: string, appKey: string, enabled: boolean) {
+export function useAppIcon(sourceId: string, appKey: string) {
   return useQuery({
     queryKey: qk.appIcon(sourceId, appKey),
     queryFn: () => commands.getAppIcon(sourceId, appKey),
-    enabled,
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
   })

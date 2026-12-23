@@ -1,10 +1,14 @@
 import { DialogPresence } from '@/shared/components/dialog-presence'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
-import { RefreshCw, Loader2, PackagePlus, Settings2, Stone } from 'lucide-react'
+import { useStacks } from '@/features/stacks/api/use-stacks'
+import { AppGrid } from '@/features/appstore/ui/app-grid'
+import { getErrorMessage } from '@/shared/lib/errors'
+import { usePageParams } from '@/shared/hooks/use-page-params'
+import { linkedDetailPath } from '@/shared/lib/workspace-nav'
+import { RefreshCw, Loader2, Settings2 } from 'lucide-react'
 import { useLocation } from 'wouter'
-import { useAppIcon, useApps, useAppStoreSync, useAppStoreSyncIndicator } from '@/features/appstore/api/use-appstore'
+import { useApps, useAppStoreSync } from '@/features/appstore/api/use-appstore'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { useAppSettings } from '@/app/settings-store'
 import { Button } from '@/shared/ui/button'
@@ -13,7 +17,6 @@ import { PageShell, PageToolbar, PageContent, ToolbarSearch, EmptyState, FilterS
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import { TagFilterBar } from '@/features/appstore/ui/tag-filter-bar'
-import { qk } from '@/shared/api/query-keys'
 import type { AppListItem, AppstoreSyncProgress } from '@/types/app-bindings'
 import { APP_PATHS } from '@/shared/lib/app-router'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
@@ -23,11 +26,10 @@ import { cn } from '@/shared/lib/utils'
 
 export default function AppStorePage({ environment }: { environment: Environment }) {
   const { t, i18n } = useTranslation()
-  const [, navigate] = useLocation()
-  const qc = useQueryClient()
+  const [location, navigate] = useLocation()
+  const params = usePageParams()
   const { settings: appSettings } = useAppSettings()
-  const sync = useAppStoreSync()
-  const syncPercent = useAppStoreSyncIndicator(sync.isPending)
+  const { syncing, progress: syncPercent, start } = useAppStoreSync()
   const enabledSources = useMemo(
     () => appSettings.appstore.sources.filter((source) => source.enabled && source.repoUrl.trim()),
     [appSettings.appstore.sources]
@@ -35,12 +37,12 @@ export default function AppStorePage({ environment }: { environment: Environment
   const [selectedSourceId, setSelectedSourceId] = useStoredPreference('clover-appstore-source')
   const activeSourceId =
     enabledSources.find((source) => source.id === selectedSourceId)?.id ?? enabledSources[0]?.id ?? ''
-  const { data: apps = [], isLoading, isFetching } = useApps(activeSourceId || null)
-  const [switchingSource, setSwitchingSource] = useState(false)
+  const { data: apps = [], isLoading, isFetching, error, refetch } = useApps(activeSourceId || null)
+  const canInstall = environment.capabilities.host_shell
+  const stacks = useStacks(environment.id, canInstall && !!apps.length)
   const [search, setSearch] = usePageSearch()
-  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set())
-  const [selectedApp, setSelectedApp] = useState<Pick<AppListItem, 'source_id' | 'key'> | null>(null)
-  const [dialogMode, setDialogMode] = useState<'readme' | 'install'>('readme')
+  const [selectedTags, setSelectedTags] = useState(() => new Set(params.getAll('tag')))
+  const [selectedApp, setSelectedApp] = useState<{ app: AppListItem; mode: 'readme' | 'install' } | null>(null)
 
   const language = i18n.language
 
@@ -54,15 +56,20 @@ export default function AppStorePage({ environment }: { environment: Environment
     return Array.from(tags.entries()).sort((a, b) => b[1] - a[1])
   }, [apps, language])
 
-  // 中英文是两套分类，切语言后旧的选中项在新分类里不存在，会把列表筛成空
+  // A sync, a source change or a language switch can remove previously selected tags.
   useEffect(() => {
-    setSelectedTags(new Set())
-  }, [language])
+    if (isLoading || error) return
+    const available = new Set(allTags.map(([tag]) => tag))
+    setSelectedTags((old) => {
+      const next = new Set([...old].filter((tag) => available.has(tag)))
+      return next.size === old.size ? old : next
+    })
+  }, [allTags, isLoading, error])
 
   const filtered = useMemo(() => {
     let result = apps
     if (search.trim()) {
-      const q = search.toLowerCase()
+      const q = search.trim().toLowerCase()
       result = result.filter(
         (app) =>
           app.name.toLowerCase().includes(q) ||
@@ -86,14 +93,13 @@ export default function AppStorePage({ environment }: { environment: Environment
     })
   }
 
-  const handleSourceChange = async (sourceId: string) => {
-    if (!sourceId || sourceId === activeSourceId) return
-    setSwitchingSource(true)
-    setSelectedSourceId(sourceId)
-    await qc.invalidateQueries({ queryKey: qk.apps(sourceId) })
-    setSwitchingSource(false)
+  function openStack(id: string, offset: number) {
+    const filters = new URLSearchParams()
+    if (search) filters.set('q', search)
+    for (const tag of selectedTags) filters.append('tag', tag)
+    if (offset) filters.set('scroll', String(offset))
+    navigate(linkedDetailPath(environment.id, 'stacks', id, location, filters))
   }
-
   const isEmpty = apps.length === 0
   return (
     <PageShell>
@@ -107,21 +113,20 @@ export default function AppStorePage({ environment }: { environment: Environment
                 label={t('ui.appStore.selectSource')}
                 placeholder={t('ui.appStore.selectSource')}
                 value={activeSourceId}
-                onValueChange={handleSourceChange}
-                disabled={sync.isPending || switchingSource}
+                onValueChange={(id) => {
+                  setSelectedTags(new Set())
+                  setSelectedSourceId(id)
+                }}
+                disabled={syncing}
                 options={enabledSources.map((source) => ({ value: source.id, label: source.name }))}
               />
             )}
             <ButtonGroup aria-label={t('ui.appStore.selectSource')}>
-              {sync.isPending ? (
+              {syncing ? (
                 <SyncProgressPopover progress={syncPercent} initialSync={isEmpty} />
               ) : (
                 !isEmpty && (
-                  <Button
-                    variant="outline"
-                    onClick={() => sync.mutate()}
-                    disabled={switchingSource || enabledSources.length === 0}
-                  >
+                  <Button variant="outline" onClick={() => start()} disabled={enabledSources.length === 0}>
                     <RefreshCw />
                     {t('ui.appStore.sync')}
                   </Button>
@@ -133,7 +138,6 @@ export default function AppStorePage({ environment }: { environment: Environment
                 onClick={() => navigate(`${APP_PATHS.settings}?tab=appstore`)}
                 aria-label={t('ui.appStore.openSettings')}
                 title={t('ui.appStore.openSettings')}
-                disabled={switchingSource}
               >
                 <Settings2 />
               </Button>
@@ -144,17 +148,38 @@ export default function AppStorePage({ environment }: { environment: Environment
         <ToolbarSearch placeholder={t('ui.pageSearch.templates')} value={search} onChange={setSearch} />
         <TagFilterBar tags={allTags} selected={selectedTags} onToggle={toggleTag} />
       </PageToolbar>
-      <PageContent loading={isLoading || (isFetching && isEmpty)}>
-        {isEmpty ? (
+      <PageContent bleed={!error && filtered.length > 0} loading={isLoading || (isFetching && isEmpty)}>
+        {error ? (
           <EmptyState
             illustration="templates"
-            title={t(sync.isPending ? 'ui.appStore.syncingTitle' : 'ui.appStore.notSyncedTitle')}
-            description={t(sync.isPending ? 'ui.appStore.firstSyncHint' : 'ui.appStore.notSyncedBody')}
+            title={t('ui.appStore.loadFailed')}
+            description={<span role="alert">{getErrorMessage(error)}</span>}
             action={
-              sync.isPending ? (
+              <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+                {t('ui.common.retry')}
+              </Button>
+            }
+          />
+        ) : !activeSourceId ? (
+          <EmptyState
+            illustration="templates"
+            title={t('ui.appStore.selectSource')}
+            action={
+              <Button onClick={() => navigate(APP_PATHS.settings + '?tab=appstore')}>
+                {t('ui.appStore.openSettings')}
+              </Button>
+            }
+          />
+        ) : isEmpty ? (
+          <EmptyState
+            illustration="templates"
+            title={t(syncing ? 'ui.appStore.syncingTitle' : 'ui.appStore.notSyncedTitle')}
+            description={t(syncing ? 'ui.appStore.firstSyncHint' : 'ui.appStore.notSyncedBody')}
+            action={
+              syncing ? (
                 <SyncProgressBar progress={syncPercent} className="w-64 text-left" compact />
               ) : (
-                <Button onClick={() => sync.mutate()} disabled={switchingSource || !enabledSources.length}>
+                <Button onClick={() => start()} disabled={!enabledSources.length}>
                   {t('ui.appStore.syncNow')}
                 </Button>
               )
@@ -163,33 +188,23 @@ export default function AppStorePage({ environment }: { environment: Environment
         ) : filtered.length === 0 ? (
           <EmptyState illustration="search" title={t('ui.appStore.noMatch')} />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
-            {filtered.map((app) => (
-              <AppCard
-                key={`${app.source_id}:${app.key}`}
-                app={app}
-                onClick={() => {
-                  setSelectedApp(app)
-                  setDialogMode('readme')
-                }}
-                onInstall={(e) => {
-                  e.stopPropagation()
-                  setSelectedApp(app)
-                  setDialogMode('install')
-                }}
-              />
-            ))}
-          </div>
+          <AppGrid
+            key={activeSourceId}
+            apps={filtered}
+            stacks={canInstall ? stacks.data : undefined}
+            onOpen={(app, mode) => setSelectedApp({ app, mode })}
+            onStack={openStack}
+          />
         )}
       </PageContent>
       <DialogPresence>
         {selectedApp && (
           <AppDetailDialog
-            key={JSON.stringify([environment.id, selectedApp.source_id, selectedApp.key])}
-            sourceId={selectedApp.source_id}
-            appKey={selectedApp.key}
+            key={JSON.stringify([environment.id, selectedApp.app.source_id, selectedApp.app.key])}
+            sourceId={selectedApp.app.source_id}
+            appKey={selectedApp.app.key}
             environment={environment}
-            mode={dialogMode}
+            mode={selectedApp.mode}
             onClose={() => setSelectedApp(null)}
           />
         )}
@@ -271,71 +286,5 @@ function SyncProgressPopover({
         </div>
       </PopoverContent>
     </Popover>
-  )
-}
-
-function AppCard({
-  app,
-  onClick,
-  onInstall,
-}: {
-  app: AppListItem
-  onClick: () => void
-  onInstall: (event: React.MouseEvent<HTMLButtonElement>) => void
-}) {
-  const { t, i18n } = useTranslation()
-  const iconContainer = useRef<HTMLDivElement>(null)
-  const [iconVisible, setIconVisible] = useState(false)
-  useEffect(() => {
-    const node = iconContainer.current
-    if (!node || typeof IntersectionObserver === 'undefined') {
-      setIconVisible(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return
-        setIconVisible(true)
-        observer.disconnect()
-      },
-      { rootMargin: '160px' }
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-  const icon = useAppIcon(app.source_id, app.key, iconVisible)
-  return (
-    <div
-      className="group cursor-pointer rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/30"
-      onClick={onClick}
-    >
-      <div className="flex items-start gap-2.5">
-        <div
-          ref={iconContainer}
-          className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted"
-        >
-          {icon.data ? (
-            <img src={`data:image/png;base64,${icon.data}`} alt={app.name} className="size-full object-cover" />
-          ) : (
-            <Stone className="size-5 text-muted-foreground" />
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <h3 className="truncate text-sm font-medium text-foreground">{app.name}</h3>
-            <button
-              className="ml-auto shrink-0 rounded-md p-1 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-primary/10"
-              title={t('ui.appStore.install')}
-              onClick={onInstall}
-            >
-              <PackagePlus className="size-3.5 text-primary" />
-            </button>
-          </div>
-          <p className="mt-0.5 line-clamp-1 text-[11px] leading-relaxed text-muted-foreground">
-            {pickAppShortDesc(app, i18n.language) || t('ui.appStore.noDescription')}
-          </p>
-        </div>
-      </div>
-    </div>
   )
 }

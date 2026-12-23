@@ -10,8 +10,8 @@ import {
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
-export function useStacks(envId: string) {
-  return useQuery({ queryKey: qk.stacks(envId), queryFn: () => commands.listStacks(envId) })
+export function useStacks(envId: string, enabled = true) {
+  return useQuery({ queryKey: qk.stacks(envId), queryFn: () => commands.listStacks(envId), enabled })
 }
 
 export function useStackDetail(envId: string, stackId: string) {

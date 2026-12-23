@@ -405,7 +405,12 @@ it('cancels navigation, preserves drafts on save failure, then leaves after a su
   expect(document.querySelector('output')?.textContent).toBe('/env/prod/dashboard')
 })
 
-function renderTemplate(environment: Environment, defaults: Record<string, string> = {}, multiple = false) {
+function renderTemplate(
+  environment: Environment,
+  defaults: Record<string, string> = {},
+  multiple = false,
+  mode: 'readme' | 'install' = 'install'
+) {
   const fields = Object.entries(defaults).map(([envKey, value]) => ({
     envKey,
     default: value,
@@ -419,6 +424,9 @@ function renderTemplate(environment: Environment, defaults: Record<string, strin
     source_id: 'custom',
     key: '_My.App',
     name: 'My App',
+    tags: [],
+    tags_en: [],
+    description: {},
     versions: [
       { version: '1.2', form_fields: fields, compose_preview: '' },
       ...(multiple ? [{ version: '2.0', form_fields: [], compose_preview: 'services: {}' }] : []),
@@ -429,10 +437,16 @@ function renderTemplate(environment: Environment, defaults: Record<string, strin
   vi.spyOn(events.installStepEvent, 'listen').mockResolvedValue(vi.fn())
   render(
     <StrictMode>
-      <AppDetailDialog environment={environment} appKey="_My.App" sourceId="custom" mode="install" onClose={vi.fn()} />
+      <AppDetailDialog environment={environment} appKey="_My.App" sourceId="custom" mode={mode} onClose={vi.fn()} />
     </StrictMode>
   )
 }
+
+it('keeps the template readme separate from the installation form', () => {
+  renderTemplate(env, {}, false, 'readme')
+  expect(document.querySelector('#install-app')).toBeNull()
+  expect(document.querySelector('button[form="install-app"]')).toBeNull()
+})
 
 it('renders short Compose chunks during installation and retains the last one in StrictMode', async () => {
   let complete!: (summary: StackSummary) => void

@@ -1364,6 +1364,7 @@
       "timestamps": "Timestamps"
     },
     "topbar": {
+      "tasks": "Background tasks",
       "eventsReconnecting": "Reconnecting",
       "eventsOffline": "Offline",
       "engineWarnings": "Docker Engine warnings ({{count}})",

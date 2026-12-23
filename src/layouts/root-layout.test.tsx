@@ -1042,3 +1042,41 @@ it('finds an image from a task link containing a repository and tag', () => {
   ])
   expect(node.querySelector<HTMLElement>('[data-table-viewport]')?.scrollTop).toBe(240)
 })
+
+it('shows image tasks for the active environment and opens their existing progress dialog', async () => {
+  const { startImageTask, discardImageTasks } = await import('@/features/images/model/image-tasks')
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  vi.spyOn(commands, 'listImages').mockResolvedValue([])
+  vi.spyOn(commands, 'cancelImageTask').mockResolvedValue(null)
+  vi.spyOn(toast, 'success').mockReturnValue(1)
+  let finish!: () => void
+  vi.spyOn(commands, 'startImageTask').mockImplementation(async (_, __, channel) => {
+    finish = () => channel.onmessage({ type: 'done', payload: null })
+    return 'stream'
+  })
+  const label = i18n.t('ui.topbar.tasks')
+  mount('/env/local/dashboard', [local, tls])
+  try {
+    expect(labeled(bar, label)).toBeNull()
+    await act(async () => {
+      startImageTask(client, local.id, { kind: 'pull', image: 'demo:v1', platform: null })
+    })
+    expect(labeled(bar, label)?.textContent).toBe('1')
+    await act(async () => appLocation.navigate('/env/remote/dashboard'))
+    expect(labeled(bar, label)).toBeNull()
+    await act(async () => appLocation.navigate('/env/local/dashboard'))
+    await click(bar, label)
+    const task = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot=popover-content] button')).find(
+      (b) => b.textContent?.includes('demo:v1')
+    )
+    expect(task).toBeTruthy()
+    await act(async () => task!.click())
+    expect(currentPath().pathname).toBe('/env/local/images')
+    expect(currentPath().searchParams.has('task')).toBe(false)
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('demo:v1')
+    await act(async () => finish())
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.images.completed'))
+  } finally {
+    act(() => discardImageTasks(local.id))
+  }
+})

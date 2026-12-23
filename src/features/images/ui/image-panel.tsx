@@ -5,6 +5,7 @@ import { ImageTable } from '@/features/images/ui/image-table'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
+import { usePageIntent } from '@/shared/hooks/use-page-intent'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useQueryClient } from '@tanstack/react-query'
 import { commands, type Image, type ImageOperation, type VulnerabilityScanSummary } from '@/types/app-bindings'
@@ -22,7 +23,8 @@ import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hammer, ListTodo, Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
-import { usePendingReports, useReports } from '@/features/security/ui/use-reports'
+import { usePendingReports } from '@/features/security/model/use-pending-reports'
+import { useReports } from '@/features/security/ui/use-reports'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
 import ImageExportDialog from '@/features/images/ui/image-export-dialog'
 import ImageImportDialog from '@/features/images/ui/image-import-dialog'
@@ -100,6 +102,9 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   }
   const [form, setForm] = useState<TaskForm | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  usePageIntent('task', (id) => {
+    if (tasks.some((task) => task.id === id)) setSelected(id)
+  })
   useCreateIntent(() => setForm({ kind: 'pull' }))
   function closeForm() {
     setForm(null)

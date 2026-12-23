@@ -1364,6 +1364,7 @@
       "timestamps": "タイムスタンプ"
     },
     "topbar": {
+      "tasks": "バックグラウンドタスク",
       "eventsReconnecting": "再接続中",
       "eventsOffline": "オフライン",
       "engineWarnings": "Docker エンジンの警告（{{count}} 件）",

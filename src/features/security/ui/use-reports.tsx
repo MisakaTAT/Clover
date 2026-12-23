@@ -1,5 +1,5 @@
 import { DialogPresence } from '@/shared/components/dialog-presence'
-import { useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
@@ -12,14 +12,6 @@ async function readReport(file: File, imageRef: string, envId: string) {
 }
 
 const HISTORY_PAGE_SIZE = 50
-
-export function usePendingReports(envId: string) {
-  return useMutationState({
-    filters: { mutationKey: [...qk.securityScans(envId), 'report'], status: 'pending' },
-    select: ({ state }) =>
-      typeof state.variables === 'string' ? state.variables : (state.variables as { imageRef: string }).imageRef,
-  })
-}
 
 export function useReports(envId: string, offset = 0, severity = 'all', includeLatest = true) {
   const client = useQueryClient()

@@ -1,5 +1,5 @@
 import type { ImageTask } from '@/features/images/model/image-tasks'
-import { ImageTaskButton } from '@/features/images/ui/image-task-dialog'
+import { ImageTaskButton } from '@/features/images/ui/image-task-row'
 import { RowMenuTrigger } from '@/features/resources/ui/row-actions'
 import { actions, compact, flex, TableText, type TableControls } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'

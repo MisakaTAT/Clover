@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { ComposeOutput } from '@/features/stacks/model/compose-output'
 import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { usePageIntent } from '@/shared/hooks/use-page-intent'
 import { qk } from '@/shared/api/query-keys'
 import {
   commands,
@@ -129,8 +130,7 @@ export function discardStackOperation(qc: QueryClient, envId: string) {
   qc.getQueryData<StackOperation>(qk.stackOperation(envId))?.clear()
 }
 
-export function useStackOperation(envId: string) {
-  const qc = useQueryClient()
+export function useStackLog(envId: string) {
   // Keep the last operation until the environment cache is cleared, even during a long pull.
   const stream = useQuery({
     queryKey: qk.stackOperation(envId),
@@ -139,7 +139,16 @@ export function useStackOperation(envId: string) {
     gcTime: Infinity,
   }).data!
   const log = useSyncExternalStore(stream.subscribe, stream.getLog)
+  return { log, stream }
+}
+
+export function useStackOperation(envId: string) {
+  const qc = useQueryClient()
+  const { log, stream } = useStackLog(envId)
   const [open, setOpen] = useState(false)
+  usePageIntent('task', (id) => {
+    if (id === log?.stack.id) setOpen(true)
+  })
   function run(stack: StackSummary, action: OperationAction, config: UpdateStackInput | null = null) {
     setOpen(true)
     return stream.run(qc, envId, stack, action, config)

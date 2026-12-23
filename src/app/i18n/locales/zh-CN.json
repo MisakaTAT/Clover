@@ -1364,6 +1364,7 @@
       "timestamps": "时间戳"
     },
     "topbar": {
+      "tasks": "后台任务",
       "eventsReconnecting": "正在重连",
       "eventsOffline": "离线",
       "engineWarnings": "Docker 引擎提示（{{count}}）",

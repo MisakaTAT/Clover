@@ -1914,7 +1914,6 @@
       "customShellPlaceholder": "e.g. /busybox/sh",
       "disconnectedTitle": "Disconnected",
       "endedBody": "The session ended — you can reconnect",
-      "execBody": "Creates an exec session in this container and attaches an interactive terminal",
       "execUser": "Run as user (optional)",
       "execUserPlaceholder": "root or 1000:1000",
       "exportDone": "Export complete",
@@ -2129,6 +2128,7 @@
       "go": "Go to Stack details"
     },
     "workbench": {
+      "disconnect": "Disconnect",
       "editPath": "Edit path",
       "parentDirectory": "Parent directory",
       "transferring": "Transferring…",

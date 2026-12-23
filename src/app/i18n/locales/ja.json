@@ -1914,7 +1914,6 @@
       "customShellPlaceholder": "例: /busybox/sh",
       "disconnectedTitle": "接続が切断されました",
       "endedBody": "セッションが終了しました。再接続できます",
-      "execBody": "このコンテナで exec セッションを作成し、対話型ターミナルに接続します",
       "execUser": "実行ユーザー（任意）",
       "execUserPlaceholder": "root または 1000:1000",
       "exportDone": "エクスポート完了",
@@ -2129,6 +2128,7 @@
       "go": "Stack の詳細を開く"
     },
     "workbench": {
+      "disconnect": "切断",
       "editPath": "パスを編集",
       "parentDirectory": "親ディレクトリ",
       "transferring": "転送中…",

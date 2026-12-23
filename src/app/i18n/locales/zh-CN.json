@@ -1914,7 +1914,6 @@
       "customShellPlaceholder": "示例 /busybox/sh",
       "disconnectedTitle": "连接已断开",
       "endedBody": "当前会话已结束，你可以重新发起连接",
-      "execBody": "将为当前容器创建 exec 会话，并连接到交互式终端",
       "execUser": "执行用户（可选）",
       "execUserPlaceholder": "root 或 1000:1000",
       "exportDone": "导出完成",
@@ -2129,6 +2128,7 @@
       "go": "前往 Stack 详情"
     },
     "workbench": {
+      "disconnect": "断开连接",
       "editPath": "编辑路径",
       "parentDirectory": "返回上级目录",
       "transferring": "传输中…",

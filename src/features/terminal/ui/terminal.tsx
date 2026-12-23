@@ -16,7 +16,16 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { ChevronDown, Download, RefreshCw, ShieldAlert, Terminal as TerminalIcon, X } from 'lucide-react'
+import {
+  ChevronDown,
+  Download,
+  RefreshCw,
+  Search,
+  Unplug,
+  ShieldAlert,
+  Terminal as TerminalIcon,
+  X,
+} from 'lucide-react'
 import { useAppSettings } from '@/app/settings-store'
 import { SearchInput } from '@/shared/components/search-input'
 import { XTERM_THEME_MAP } from '@/themes/xtermjs'
@@ -174,7 +183,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
   }, [])
 
   const termFocus = useCallback(() => {
-    xtermRef.current?.focus()
+    if (terminalMountRef.current?.getClientRects().length) xtermRef.current?.focus()
   }, [])
 
   const runSearch = useCallback((term: string, direction: 'next' | 'previous' = 'next') => {
@@ -256,14 +265,23 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
     if (id) void commands.closeTerminal(id).catch(console.error)
   }, [clearBackendResizeSync])
 
+  const clearSearch = useCallback(() => {
+    setSearchQuery('')
+    searchAddonRef.current?.clearDecorations()
+    setSearchResultIndex(0)
+    setSearchResultCount(0)
+  }, [])
+
   const endSession = useCallback(
     (error?: AppError) => {
       releaseSessionResources()
+      clearSearch()
+      setSearchToolbarOpen(false)
       setPhase(error ? 'error' : 'disconnected')
       setTerminalError(error ? resolveAppError(error) : null)
       setWasEverConnected(true)
     },
-    [releaseSessionResources]
+    [releaseSessionResources, clearSearch]
   )
 
   useEffect(() => {
@@ -289,13 +307,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       .catch(console.error)
   }, [])
 
-  const clearSearch = useCallback(() => {
-    setSearchQuery('')
-    searchAddonRef.current?.clearDecorations()
-    setSearchResultIndex(0)
-    setSearchResultCount(0)
-  }, [])
-
+  const shell = execShellPreset === 'custom' ? execCustomShell.trim() : execShellPreset
   const connect = useCallback(async () => {
     if (connectInFlightRef.current || backendSessionIdRef.current) return
 
@@ -340,7 +352,6 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
 
       const { cols, rows } = sizeRef.current
       const targetContainerId = containerIdLiveRef.current
-      const targetShell = execShellPreset === 'custom' ? execCustomShell.trim() : execShellPreset
       const output = new Channel<TerminalEvent>(receive)
       const session = targetContainerId
         ? await commands.openContainerExecTerminal(
@@ -348,7 +359,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
             {
               container_id: targetContainerId,
               user: execUser.trim() || null,
-              shell: targetShell || '/bin/sh',
+              shell,
               cols,
               rows,
             },
@@ -371,17 +382,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
     } finally {
       if (!isStale()) connectInFlightRef.current = false
     }
-  }, [
-    clearBackendResizeSync,
-    sizeRef,
-    endSession,
-    execCustomShell,
-    execShellPreset,
-    execUser,
-    sendBackendResize,
-    termFocus,
-    termWrite,
-  ])
+  }, [clearBackendResizeSync, sizeRef, endSession, shell, execUser, sendBackendResize, termFocus, termWrite])
 
   useEffect(() => {
     const mount = terminalMountRef.current
@@ -488,13 +489,42 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden select-text"
+      className="relative flex h-full w-full flex-col overflow-hidden select-text"
       style={{
         background: terminalVisible ? terminalThemeBackground : undefined,
       }}
     >
+      {isContainerExec && terminalVisible && (
+        <div className="flex shrink-0 items-center gap-2 border-b bg-card px-3 py-1.5">
+          <TerminalIcon className="size-4 text-muted-foreground" />
+          <span className="flex-1 truncate font-mono text-xs">
+            {execUser.trim() && execUser.trim() + ' · '}
+            {shell}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t('ui.common.search')}
+            aria-label={t('ui.common.search')}
+            aria-pressed={searchToolbarOpen}
+            onClick={() => {
+              if (searchToolbarOpen) {
+                clearSearch()
+                termFocus()
+              }
+              setSearchToolbarOpen(!searchToolbarOpen)
+            }}
+          >
+            <Search />
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => endSession()}>
+            <Unplug />
+            {t('ui.workbench.disconnect')}
+          </Button>
+        </div>
+      )}
       <div
-        className="absolute inset-0 box-border"
+        className="relative min-h-0 flex-1"
         style={{
           background: terminalThemeBackground,
           padding: TERMINAL_VIEW_PADDING_PX,
@@ -503,7 +533,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       >
         <div className="pointer-events-none absolute top-2 right-2 left-2 z-10 flex justify-end">
           {searchToolbarOpen ? (
-            <div className="motion-enter pointer-events-auto flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/85 px-1.5 py-1 shadow-sm backdrop-blur-sm">
+            <div className="motion-enter pointer-events-auto flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/85 px-1.5 py-1 backdrop-blur-sm">
               <div className="flex items-center gap-1.5">
                 <SearchInput
                   ref={searchInputRef}
@@ -527,6 +557,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                       runSearch(searchQuery, event.shiftKey ? 'previous' : 'next')
                     }
                     if (event.key === 'Escape') {
+                      termFocus()
                       clearSearch()
                       setSearchToolbarOpen(false)
                     }
@@ -588,7 +619,11 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                 variant="outline"
                 size="icon-xs"
                 className="size-7"
-                onClick={() => setSearchToolbarOpen(false)}
+                onClick={() => {
+                  clearSearch()
+                  setSearchToolbarOpen(false)
+                  termFocus()
+                }}
               >
                 <X />
               </Button>
@@ -603,34 +638,43 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       {overlayMounted && (
         <div
           className={cn(
-            'absolute inset-0 z-10 flex flex-1 items-center justify-center bg-card p-6 duration-200 motion-safe:transition-[opacity,translate]',
+            'absolute inset-0 z-10 flex overflow-auto bg-card p-6 duration-200 motion-safe:transition-[opacity,translate]',
             overlayVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-1 opacity-0'
           )}
         >
-          <div className="motion-enter mx-auto w-full max-w-lg space-y-6 text-center" key={phase}>
+          <div className="motion-enter m-auto w-full max-w-lg space-y-5 text-center" key={phase}>
             {phase === 'disconnected' && (
-              <>
+              <form
+                className="mx-auto max-w-sm space-y-5"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (!isContainerExec || shell) void connect()
+                }}
+              >
                 <div className="flex flex-col items-center gap-3 text-center">
                   <div className="flex size-14 items-center justify-center rounded-xl bg-primary/10">
                     <TerminalIcon className="size-7 text-primary" />
                   </div>
                   <h2 className="text-lg font-semibold text-foreground">
-                    {wasEverConnected ? t('ui.terminal.disconnectedTitle') : t('ui.terminal.notConnectedTitle')}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
                     {wasEverConnected
-                      ? t('ui.terminal.endedBody')
+                      ? t('ui.terminal.disconnectedTitle')
                       : isContainerExec
-                        ? t('ui.terminal.execBody')
-                        : t('ui.terminal.remoteBody')}
-                  </p>
+                        ? t('ui.containers.terminal')
+                        : t('ui.terminal.notConnectedTitle')}
+                  </h2>
+                  {(!isContainerExec || wasEverConnected) && (
+                    <p className="text-sm text-muted-foreground">
+                      {t(wasEverConnected ? 'ui.terminal.endedBody' : 'ui.terminal.remoteBody')}
+                    </p>
+                  )}
                 </div>
                 {isContainerExec && (
-                  <div className="mx-auto w-full max-w-md rounded-xl border border-border bg-muted p-3 text-left">
+                  <div className="text-left">
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
                         <p className="text-xs text-muted-foreground">{t('ui.terminal.execUser')}</p>
                         <Input
+                          aria-label={t('ui.terminal.execUser')}
                           value={execUser}
                           onChange={(e) => setExecUser(e.target.value)}
                           placeholder={t('ui.terminal.execUserPlaceholder')}
@@ -642,7 +686,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                           value={execShellPreset}
                           onValueChange={(v) => setExecShellPreset(v as typeof execShellPreset)}
                         >
-                          <SelectTrigger className="w-full">
+                          <SelectTrigger aria-label="Shell" className="w-full">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -658,6 +702,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                       <div className="mt-3 space-y-1.5">
                         <p className="text-xs text-muted-foreground">{t('ui.terminal.customShell')}</p>
                         <Input
+                          aria-label={t('ui.terminal.customShell')}
                           value={execCustomShell}
                           onChange={(e) => setExecCustomShell(e.target.value)}
                           placeholder={t('ui.terminal.customShellPlaceholder')}
@@ -668,15 +713,15 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                 )}
                 <div className="flex items-center justify-center gap-3">
                   <Button
-                    type="button"
-                    onClick={connect}
-                    disabled={isContainerExec && execShellPreset === 'custom' && !execCustomShell.trim()}
+                    type="submit"
+                    className={isContainerExec ? 'w-full' : undefined}
+                    disabled={isContainerExec && !shell}
                   >
                     <TerminalIcon />
                     {wasEverConnected ? t('ui.terminal.reconnect') : t('ui.terminal.connect')}
                   </Button>
                 </div>
-              </>
+              </form>
             )}
 
             {phase === 'connecting' && (
@@ -699,7 +744,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                   ) : null}
                 </div>
 
-                {terminalError ? (
+                {terminalError?.detail ? (
                   <div className="flex w-full flex-col items-center">
                     <button
                       type="button"

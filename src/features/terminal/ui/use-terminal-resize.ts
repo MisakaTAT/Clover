@@ -70,7 +70,7 @@ export function useTerminalResize(
   const fitTerminalNow = useCallback(() => {
     const terminal = xtermRef.current
     const fitAddon = fitAddonRef.current
-    if (!terminal || !fitAddon) return
+    if (!terminal?.element?.getClientRects().length || !fitAddon) return
 
     fitAddon.fit()
     updateFrontendTerminalSize(terminal.cols, terminal.rows)

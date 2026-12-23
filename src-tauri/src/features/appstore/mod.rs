@@ -204,7 +204,6 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
         env_vars,
         working_dir: None,
         compose_file: None,
-        deploy_now: true,
     };
     stacks::config::validate_name(&input.name)?;
     stacks::compose::cli(&env)

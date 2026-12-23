@@ -555,7 +555,6 @@ export type CreateStackInput = {
 	env_vars: StackEnvVar[],
 	working_dir: string | null,
 	compose_file: string | null,
-	deploy_now: boolean,
 };
 
 export type DaemonSettings = {

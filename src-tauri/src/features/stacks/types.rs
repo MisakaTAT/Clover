@@ -63,7 +63,6 @@ pub struct CreateStackInput {
     pub env_vars: Vec<StackEnvVar>,
     pub working_dir: Option<String>,
     pub compose_file: Option<String>,
-    pub deploy_now: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

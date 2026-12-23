@@ -174,9 +174,6 @@ async fn create_stack_inner(ctx: &AppState, env_id: &str, input: CreateStackInpu
         backup.restore(host).await;
         return Err(error);
     }
-    if input.deploy_now {
-        compose::run(ctx, &env, &row, compose::Action::Up, None).await?;
-    }
     current_summary(ctx, &row).await
 }
 
@@ -329,7 +326,6 @@ async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput)
         compose_yaml,
         env_vars,
         working_dir: None,
-        deploy_now: false,
     };
     let row = new_row(ctx, env_id, &input, dir, StackSourceType::Adopted)?;
     stacks::insert(&ctx.db, &row).await?;

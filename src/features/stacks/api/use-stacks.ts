@@ -3,6 +3,7 @@ import {
   commands,
   type AdoptStackInput,
   type CreateStackInput,
+  type StackSummary,
   type DeleteStackOptions,
   type UpdateStackInput,
 } from '@/types/app-bindings'
@@ -49,9 +50,10 @@ export function invalidateCreatedStack(qc: QueryClient, envId: string) {
   return Promise.all([qk.stacks(envId), qk.dashboard(envId)].map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
-export function useCreateStack(envId: string) {
+export function useCreateStack(envId: string, onSuccess: (stack: StackSummary) => void) {
   const qc = useQueryClient()
   return useInvalidatingMutation({
+    onSuccess,
     mutationFn: (input: CreateStackInput) => commands.createStack(envId, input),
     gcTime: 0,
     onSettled: () => invalidateCreatedStack(qc, envId),

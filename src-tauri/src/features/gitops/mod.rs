@@ -125,7 +125,6 @@ async fn create(ctx: &AppState, env_id: &str, input: CreateGitStackInput) -> App
         compose_file: None,
         compose_yaml: snapshot.yaml,
         env_vars,
-        deploy_now: input.deploy_now,
     };
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;

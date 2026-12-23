@@ -29,7 +29,6 @@ fn input(dir: &Path) -> CreateStackInput {
         }],
         compose_file: Some("custom.yml".into()),
         working_dir: Some(dir.display().to_string()),
-        deploy_now: false,
     }
 }
 

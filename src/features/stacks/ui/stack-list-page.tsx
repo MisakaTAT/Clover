@@ -185,7 +185,9 @@ export function StackListPage({ environment }: { environment: Environment }) {
         {dialog === 'git' && <CreateGitStackDialog envId={envId} onClose={() => setDialog(null)} />}
       </DialogPresence>
       <DialogPresence>
-        {dialog === 'create' && <CreateStackDialog envId={envId} onClose={() => setDialog(null)} />}
+        {dialog === 'create' && (
+          <CreateStackDialog operation={operation} envId={envId} onClose={() => setDialog(null)} />
+        )}
       </DialogPresence>
       <DialogPresence>
         {dialog === 'adopt' && <AdoptStackDialog envId={envId} onClose={() => setDialog(null)} />}

@@ -712,3 +712,21 @@ it('keeps a rejected draft editable and retries with the latest changes', async 
   await click(i18n.t('ui.common.retry'))
   expect(deploy).toHaveBeenLastCalledWith('dev', 's1', { compose_yaml: corrected, env_vars: detail.env_vars })
 })
+
+it('registers a new stack once and uses the same operation drawer for immediate deployment', async () => {
+  const create = vi.spyOn(commands, 'createStack').mockResolvedValue(stack)
+  const up = vi.spyOn(commands, 'stackUp').mockRejectedValue(new Error('compose failed'))
+  vi.spyOn(events.stackOpOutput, 'listen').mockResolvedValue(vi.fn())
+  vi.spyOn(events.stackOpDone, 'listen').mockResolvedValue(vi.fn())
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.stacks.create'))
+  const dialog = document.querySelector('[role=dialog]')!
+  input(dialog.querySelector('input[required]')!, stack.name)
+  await act(async () => dialog.querySelector<HTMLElement>('[role=checkbox]')!.click())
+  await click(i18n.t('ui.common.create'))
+  await settle()
+  expect(document.querySelector('[role=log]')?.textContent).toContain('compose failed')
+  await click(i18n.t('ui.common.retry'))
+  expect(up).toHaveBeenCalledTimes(2)
+  expect(create).toHaveBeenCalledTimes(1)
+})

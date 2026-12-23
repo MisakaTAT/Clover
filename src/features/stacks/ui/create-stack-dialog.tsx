@@ -6,11 +6,20 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { environmentPath } from '@/shared/lib/app-router'
+import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { useCreateStack } from '@/features/stacks/api/use-stacks'
 import { DEFAULT_COMPOSE, resolveEnv, validStackName, type EnvDraft } from '@/features/stacks/model/env-vars'
 import { StackNameField, StackPaths, ComposeEditor, EnvEditor } from '@/features/stacks/ui/stack-editors'
 
-export function CreateStackDialog({ envId, onClose }: { envId: string; onClose: () => void }) {
+export function CreateStackDialog({
+  envId,
+  onClose,
+  operation,
+}: {
+  envId: string
+  onClose: () => void
+  operation: ReturnType<typeof useStackOperation>
+}) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const [name, setName] = useState('')
@@ -19,7 +28,13 @@ export function CreateStackDialog({ envId, onClose }: { envId: string; onClose: 
   const [yaml, setYaml] = useState(DEFAULT_COMPOSE)
   const [draft, setDraft] = useState<EnvDraft>({ vars: [] })
   const [deploy, setDeploy] = useState(false)
-  const create = useCreateStack(envId)
+  const create = useCreateStack(envId, (stack) => {
+    if (deploy) {
+      onClose()
+      void operation.run(stack, 'up')
+    }
+  })
+  const deploying = operation.log?.status === 'inProgress'
   const { vars } = resolveEnv(draft)
   function submit() {
     if (!vars) return
@@ -30,10 +45,9 @@ export function CreateStackDialog({ envId, onClose }: { envId: string; onClose: 
         compose_file: file.trim() || null,
         compose_yaml: yaml,
         env_vars: vars,
-        deploy_now: deploy,
       },
       {
-        onSuccess: (stack) => navigate(environmentPath(envId, 'stacks', stack.id)),
+        onSuccess: (stack) => !deploy && navigate(environmentPath(envId, 'stacks', stack.id)),
       }
     )
   }
@@ -48,10 +62,17 @@ export function CreateStackDialog({ envId, onClose }: { envId: string; onClose: 
       footer={
         <div className="flex items-center justify-between">
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={deploy} disabled={create.isPending} onCheckedChange={setDeploy} />
+            <Checkbox
+              checked={deploy}
+              disabled={create.isPending || (deploying && !deploy)}
+              onCheckedChange={setDeploy}
+            />
             {t('ui.stacks.deploy')}
           </label>
-          <Button disabled={create.isPending || !validStackName(name) || !vars || !yaml.trim()} onClick={submit}>
+          <Button
+            disabled={create.isPending || (deploy && deploying) || !validStackName(name) || !vars || !yaml.trim()}
+            onClick={submit}
+          >
             {t(create.isPending ? 'ui.common.creating' : 'ui.common.create')}
           </Button>
         </div>

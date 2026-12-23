@@ -49,16 +49,6 @@ pub async fn prune_stopped_containers(env_id: String, ctx: State<'_, Arc<AppStat
 
 #[tauri::command]
 #[specta::specta]
-pub async fn inspect_container(
-    env_id: String,
-    container_id: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<String> {
-    super::inspect_container(ctx.inner(), env_id, container_id).await
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn run_container(env_id: String, params: RunContainer, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
     super::run_container(ctx.inner(), env_id, params).await
 }

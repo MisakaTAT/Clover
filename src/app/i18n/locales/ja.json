@@ -2128,6 +2128,9 @@
     },
     "workbench": {
       "requiresRunning": "コンテナの実行中に利用できます",
+      "foldAll": "すべて折りたたむ",
+      "unfoldAll": "すべて展開",
+      "wrap": "折り返し",
       "disconnect": "切断",
       "editPath": "パスを編集",
       "parentDirectory": "親ディレクトリ",

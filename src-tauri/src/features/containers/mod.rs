@@ -11,9 +11,8 @@ use bollard::models::{
     RestartPolicy, RestartPolicyNameEnum,
 };
 use bollard::query_parameters::{
-    CreateContainerOptionsBuilder, InspectContainerOptionsBuilder, ListContainersOptionsBuilder,
-    PruneContainersOptions, RemoveContainerOptions, RestartContainerOptions, StartContainerOptions,
-    StopContainerOptions,
+    CreateContainerOptionsBuilder, ListContainersOptionsBuilder, PruneContainersOptions, RemoveContainerOptions,
+    RestartContainerOptions, StartContainerOptions, StopContainerOptions,
 };
 use futures_util::StreamExt;
 use log::{debug, info};
@@ -169,21 +168,6 @@ pub async fn prune_stopped_containers(ctx: &Arc<AppState>, env_id: String) -> Ap
     super::activity::audit(ctx, Some(&env_id), "container", None, "prune", &result).await;
     ctx.runtime.invalidate_container_summaries(&env_id);
     result
-}
-
-pub async fn inspect_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<String> {
-    debug!(target: "clover_lib::features::containers", "inspecting container; env_id={} container_id={}", env_id, container_id);
-    let options = InspectContainerOptionsBuilder::default().size(false).build();
-    let response = ctx
-        .environment_context(&env_id)
-        .await?
-        .docker
-        .docker()
-        .await?
-        .inspect_container(&container_id, Some(options))
-        .await
-        .map_err(map_bollard_error)?;
-    pretty_json(&response)
 }
 
 fn labels_lines_to_map(lines: &[String]) -> HashMap<String, String> {

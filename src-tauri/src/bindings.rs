@@ -47,7 +47,6 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::containers::commands::restart_container,
             features::containers::commands::remove_container,
             features::containers::commands::prune_stopped_containers,
-            features::containers::commands::inspect_container,
             features::containers::commands::run_container,
             features::gitops::commands::list_git_repositories,
             features::gitops::commands::create_git_repository,

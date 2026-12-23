@@ -50,7 +50,6 @@ export const commands = {
 	restartContainer: (envId: string, containerId: string) => __TAURI_INVOKE<null>("restart_container", { envId, containerId }),
 	removeContainer: (envId: string, containerId: string, force: boolean) => __TAURI_INVOKE<null>("remove_container", { envId, containerId, force }),
 	pruneStoppedContainers: (envId: string) => __TAURI_INVOKE<CleanupResult>("prune_stopped_containers", { envId }),
-	inspectContainer: (envId: string, containerId: string) => __TAURI_INVOKE<string>("inspect_container", { envId, containerId }),
 	runContainer: (envId: string, params: RunContainer) => __TAURI_INVOKE<string>("run_container", { envId, params }),
 	listGitRepositories: () => __TAURI_INVOKE<GitRepositorySummary[]>("list_git_repositories"),
 	createGitRepository: (input: CreateGitRepositoryInput) => __TAURI_INVOKE<GitRepositorySummary>("create_git_repository", { input }),

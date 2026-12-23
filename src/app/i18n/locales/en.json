@@ -2128,6 +2128,9 @@
     },
     "workbench": {
       "requiresRunning": "Available while the container is running",
+      "foldAll": "Fold all",
+      "unfoldAll": "Expand all",
+      "wrap": "Word wrap",
       "disconnect": "Disconnect",
       "editPath": "Edit path",
       "parentDirectory": "Parent directory",

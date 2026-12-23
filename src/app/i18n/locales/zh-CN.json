@@ -2128,6 +2128,9 @@
     },
     "workbench": {
       "requiresRunning": "容器运行时可用",
+      "foldAll": "全部折叠",
+      "unfoldAll": "全部展开",
+      "wrap": "自动换行",
       "disconnect": "断开连接",
       "editPath": "编辑路径",
       "parentDirectory": "返回上级目录",

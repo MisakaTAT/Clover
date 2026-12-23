@@ -8,7 +8,6 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BarChart2,
-  Check,
   Copy,
   FileText,
   Folder,
@@ -28,7 +27,7 @@ import TerminalPanel from '@/features/terminal/ui/terminal-panel'
 import { commands } from '@/types/app-bindings'
 import { containerStatsOptions } from '@/shared/api/metrics'
 import { qk } from '@/shared/api/query-keys'
-import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { environmentPath } from '@/shared/lib/app-router'
 import {
   LoadingState,
@@ -42,8 +41,7 @@ import {
   RefreshButton,
 } from '@/shared/components'
 import { usePageParam, usePageParams } from '@/shared/hooks/use-page-params'
-import { CodeViewer } from '@/shared/components/code-viewer'
-import { Button } from '@/shared/ui/button'
+import { ContainerInspect } from '@/features/containers/ui/container-inspect'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
 import { useContainerAction } from '@/features/containers/api/use-containers'
@@ -52,37 +50,6 @@ import { ContainerStateBadge } from '@/features/containers/ui/container-state-ba
 import { ContainerLogsView } from '@/features/containers/ui/container-logs-view'
 
 const Stats = lazy(() => import('@/features/containers/ui/container-stats-view'))
-
-function Inspect({ json }: { json: string }) {
-  const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex justify-end p-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            void navigator.clipboard
-              .writeText(json)
-              .then(() => setCopied(true))
-              .catch((e) => toastAppError(e))
-          }
-        >
-          {copied ? <Check /> : <Copy />}
-          {t('ui.common.copyJson')}
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1">
-        <CodeViewer
-          language="json"
-          value={json}
-          options={{ readOnly: true, automaticLayout: true, wordWrap: 'on', scrollBeyondLastLine: false }}
-        />
-      </div>
-    </div>
-  )
-}
 
 export function ContainerDetailPage({ environment, containerId }: { environment: Environment; containerId: string }) {
   const { t } = useTranslation()
@@ -274,7 +241,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
             )}
           </TabsContent>
           <TabsContent value="inspect" className="min-h-0">
-            <Inspect json={d.raw_inspect_json} />
+            <ContainerInspect json={d.raw_inspect_json} />
           </TabsContent>
           <TabsContent value="files" className="min-h-0 min-w-0" keepMounted={visited.includes('files')}>
             <FileBrowser

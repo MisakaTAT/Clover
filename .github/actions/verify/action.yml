@@ -1,5 +1,5 @@
 name: Verify Clover
-description: Check the desktop project and regenerate Specta bindings
+description: Check Clover and regenerate Specta bindings
 runs:
   using: composite
   steps:

@@ -1,4 +1,4 @@
-name: Verify desktop app
+name: Verify Clover
 
 on:
   pull_request:

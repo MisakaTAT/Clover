@@ -7,6 +7,7 @@ import { Button } from '@/shared/ui/button'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { LoadingState } from '@/shared/components/loading-state'
 import { resolveAppError } from '@/shared/lib/errors'
+import { composeDetail } from '@/features/stacks/model/compose-output'
 
 export function StackOpLogDrawer({ log, open, setOpen, retry, stream }: ReturnType<typeof useStackOperation>) {
   const { t } = useTranslation()
@@ -22,6 +23,7 @@ export function StackOpLogDrawer({ log, open, setOpen, retry, stream }: ReturnTy
   }, [text, open])
   const error = log?.error != null ? resolveAppError(log.error) : null
   if (!log) return null
+  const detail = composeDetail(error?.detail)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
@@ -66,14 +68,14 @@ export function StackOpLogDrawer({ log, open, setOpen, retry, stream }: ReturnTy
               const el = event.currentTarget
               follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24
             }}
-            className="min-h-0 flex-1 overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-zinc-100"
+            className="min-h-0 flex-1 overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-zinc-100 [font-variant-ligatures:none]"
           >
             {text}
             {error && (
               <span role="alert" className="block text-red-300">
                 {error.message}
-                {error.detail && error.detail !== error.message && !text.includes(error.detail.trim()) && (
-                  <span className="block">{error.detail}</span>
+                {detail && detail !== error.message && !text.includes(detail) && (
+                  <span className="block">{detail}</span>
                 )}
               </span>
             )}

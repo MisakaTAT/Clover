@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { composeDetail } from '@/features/stacks/model/compose-output'
 import { CheckCircle2, Circle, Copy, Layers3, Loader2, Terminal, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/shared/components/toast'
@@ -21,13 +22,6 @@ const stepStyles = {
   waiting: { icon: Circle, color: 'text-muted-foreground/40' },
   failed: { icon: XCircle, color: 'text-destructive' },
   running: { icon: Loader2, color: 'animate-spin text-primary' },
-}
-
-// Strip terminal controls after joining chunks, which can split an escape sequence.
-const ansiControl = new RegExp(String.fromCharCode(27) + String.raw`\[[0-9;?]*[ -/]*[@-~]`, 'g')
-
-function cleanOutput(text: string) {
-  return text.replace(ansiControl, '').replace(/\r\n?/g, '\n').trimEnd()
 }
 
 function InstallOutput({ text, truncated }: { text: string; truncated: boolean }) {
@@ -69,7 +63,7 @@ function InstallOutput({ text, truncated }: { text: string; truncated: boolean }
         ref={viewport}
         aria-label={t('ui.appstore.output')}
         tabIndex={0}
-        className="max-h-52 overflow-auto overscroll-contain px-3 py-2.5 font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap select-text"
+        className="max-h-52 overflow-auto overscroll-contain px-3 py-2.5 font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap select-text [font-variant-ligatures:none]"
         onScroll={({ currentTarget: el }) => {
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8
         }}
@@ -97,8 +91,8 @@ export function InstallProgress({ name, version, step, output, error, success }:
   const upload = !success && !error && step?.step === 'deploy' && step.status === 'running' ? step : null
   const status = success ? t('ui.appstore.installed') : failed ? t('ui.appstore.failed') : t('ui.appstore.installing')
   const message = error ? getErrorMessage(error) : ''
-  const detail = cleanOutput(error?.detail ?? '').trim()
-  const text = cleanOutput(output.text)
+  const detail = composeDetail(error?.detail)
+  const text = output.text
   const showDetail =
     detail && detail !== message && !text.includes(detail) && !(output.truncated && detail.endsWith(text))
 
@@ -154,7 +148,11 @@ export function InstallProgress({ name, version, step, output, error, success }:
         >
           <p>{message}</p>
           {error.code === 'stack.files_exist' && <p className="text-xs">{t('ui.stacks.adoptHint')}</p>}
-          {showDetail && <pre className="max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap">{detail}</pre>}
+          {showDetail && (
+            <pre className="max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap [font-variant-ligatures:none]">
+              {detail}
+            </pre>
+          )}
         </div>
       )}
       {text && <InstallOutput text={text} truncated={output.truncated} />}

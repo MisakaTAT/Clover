@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ComposeOutput } from '@/features/stacks/model/compose-output'
 import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
 import {
@@ -81,17 +82,18 @@ export function useInstallApp(envId: string) {
     mutationFn: async (req: InstallApp) => {
       setStep(null)
       setOutput(emptyOutput)
+      const buffer = new ComposeOutput(MAX_OUTPUT_CHARS)
+      const publish = () => {
+        const text = buffer.text
+        const truncated = buffer.truncated
+        setOutput((old) => (old.text === text && old.truncated === truncated ? old : { text, truncated }))
+      }
       // Subscribe before invoking Compose so even a fast install delivers its first chunk.
       const unlisten = await events.installStepEvent.listen(({ payload }) => {
         const chunk = payload.output_chunk
         if (chunk != null) {
-          setOutput((previous) => {
-            const text = previous.text + chunk
-            return {
-              text: text.slice(-MAX_OUTPUT_CHARS),
-              truncated: previous.truncated || text.length > MAX_OUTPUT_CHARS,
-            }
-          })
+          buffer.write(chunk)
+          publish()
         } else {
           setStep(payload)
         }
@@ -100,6 +102,8 @@ export function useInstallApp(envId: string) {
         return await commands.installApp(envId, req)
       } finally {
         unlisten()
+        buffer.finish()
+        publish()
       }
     },
     gcTime: 0,

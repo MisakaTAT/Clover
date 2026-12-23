@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { ComposeOutput } from '@/features/stacks/model/compose-output'
 import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
 import {
@@ -24,10 +25,10 @@ export interface OperationLog {
 // One deployment lock per environment. Only the drawer subscribes to individual chunks.
 class StackOperation {
   private log: OperationLog | null = null
-  private output = ''
+  private output?: ComposeOutput
   private listeners = new Set<() => void>()
   getLog = () => this.log
-  getOutput = () => this.output
+  getOutput = () => this.output?.text ?? ''
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -45,7 +46,8 @@ class StackOperation {
   ) {
     if (this.log?.status === 'inProgress') return
     const current = { stack, action, status: 'inProgress' } as const
-    this.output = ''
+    const output = new ComposeOutput(512 * 1024)
+    this.output = output
     this.log = current
     this.notify()
     let id: string | undefined
@@ -53,6 +55,7 @@ class StackOperation {
     const early: OperationEvent[] = []
     const listeners: Promise<() => void>[] = []
     const finish = (status: 'success' | 'failed', error?: unknown) => {
+      output.finish()
       this.log = { ...current, status, error, draftRejected: !id && config !== null }
       for (const listener of listeners)
         void listener.then(
@@ -69,7 +72,7 @@ class StackOperation {
       }
       if (event.op_id !== id) return
       if ('chunk' in event) {
-        this.output = (this.output + event.chunk).slice(-512 * 1024)
+        output.write(event.chunk)
         this.notify()
       } else {
         finish(event.success ? 'success' : 'failed', event.error)

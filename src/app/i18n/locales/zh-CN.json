@@ -2228,7 +2228,9 @@
       "saved": "文件已保存",
       "binary": "这是二进制文件，请下载后查看。",
       "large": "文件大于 2 MiB，请下载后查看。",
-      "deleteConfirm": "永久删除 {{path}} 及其全部内容？"
+      "deleteConfirm": "永久删除 {{path}} 及其全部内容？",
+      "expandEditor": "展开编辑器",
+      "showList": "显示文件列表"
     },
     "registries": {
       "copied": "已复制仓库地址",

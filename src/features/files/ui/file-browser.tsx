@@ -15,6 +15,8 @@ import {
   FolderPlus,
   Link2,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   Save,
   Pencil,
@@ -37,9 +39,9 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/shared/ui/dialog'
 import { breadcrumbs, fileLanguage, validName, visibleEntries } from '@/features/files/lib/files'
+import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 
-import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
 type Props = {
   active?: boolean
   envId: string
@@ -154,6 +156,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   const [input, setInput] = useState<string | null>(null)
   const [transferring, setTransferring] = useState(false)
   const [filter, setFilter] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const [working, setWorking] = useState(false)
   const transfers = useVolumeTransfers(envId)
   const busy = working || (volume && transfers.has(target))
@@ -174,6 +177,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   const editable = open && !open.result.is_binary && !open.result.truncated
   function change(file: OpenFile | null) {
     setOpen(file)
+    if (!file) setExpanded(false)
     onDirtyChange?.(!!file && file.draft !== file.result.content)
   }
   function navigate(path: string) {
@@ -281,7 +285,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
         }
       }}
     >
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2">
+      <div hidden={expanded} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2">
         <FilePath dir={dir} input={input} setInput={setInput} navigate={navigate} />
         <SearchInput
           className="w-40 @max-2xl:flex-1"
@@ -310,9 +314,9 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
         {volume && (
           <VolumeTransferScope
             envId={envId}
+            busy={transfers}
             onRestored={() => {
               change(null)
-            busy={transfers}
               setFilter('')
               setInput(null)
               setDir('/')
@@ -330,12 +334,12 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
       </div>
       <div
         className={
-          open
+          open && !expanded
             ? 'grid min-h-0 flex-1 grid-rows-2 @2xl:grid-cols-[minmax(0,40%)_minmax(0,1fr)] @2xl:grid-rows-1'
             : 'flex min-h-0 flex-1'
         }
       >
-        <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+        <div hidden={expanded} className="@container flex min-h-0 min-w-0 flex-1 flex-col">
           <Table
             aria-label={t('ui.workbench.files')}
             containerClassName="min-h-0 overflow-auto"
@@ -430,7 +434,11 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
           )}
         </div>
         {open && (
-          <div className="flex min-h-0 min-w-0 flex-col border-t @2xl:border-t-0 @2xl:border-l">
+          <div
+            className={
+              'flex min-h-0 min-w-0 flex-1 flex-col ' + (expanded ? '' : 'border-t @2xl:border-t-0 @2xl:border-l')
+            }
+          >
             <header className="flex h-9 shrink-0 items-center gap-2 border-b bg-surface-subtle px-3">
               <span title={open.entry.path} className="flex-1 truncate font-mono text-xs select-text">
                 {open.entry.path}
@@ -443,6 +451,17 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
                 </Button>
               )}
               <Button
+              {editable && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={t(expanded ? 'ui.files.showList' : 'ui.files.expandEditor')}
+                  aria-label={t(expanded ? 'ui.files.showList' : 'ui.files.expandEditor')}
+                  onClick={() => setExpanded((value) => !value)}
+                >
+                  {expanded ? <Minimize2 /> : <Maximize2 />}
+                </Button>
+              )}
                 variant="ghost"
                 size="icon-sm"
                 title={t('ui.common.close')}

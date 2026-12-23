@@ -2228,7 +2228,9 @@
       "saved": "保存しました",
       "binary": "バイナリファイルです。ダウンロードして確認してください。",
       "large": "2 MiB を超えるファイルはダウンロードのみ可能です。",
-      "deleteConfirm": "{{path}} とその内容を完全に削除しますか？"
+      "deleteConfirm": "{{path}} とその内容を完全に削除しますか？",
+      "expandEditor": "エディターを拡大",
+      "showList": "ファイル一覧を表示"
     },
     "registries": {
       "copied": "レジストリアドレスをコピーしました",

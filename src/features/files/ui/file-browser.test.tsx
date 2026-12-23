@@ -75,6 +75,13 @@ it('navigates to a folder, edits a text file and saves with Ctrl+S', async () =>
   expect(read).toHaveBeenCalledWith('dev', 'one', '/etc/app.yml')
   expect(el.querySelector('[data-language=yaml]')).toBeTruthy()
   await click('original')
+  const toggle = async (label: string) =>
+    act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')!.click())
+  await toggle(i18n.t('ui.files.expandEditor'))
+  expect(el.querySelector('table')?.closest('[hidden]')).toBeTruthy()
+  expect(el.querySelector('[data-language]')?.textContent).toBe('edited')
+  await toggle(i18n.t('ui.files.showList'))
+  expect(el.querySelector('table')?.closest('[hidden]')).toBeNull()
   expect(el.textContent).toContain(i18n.t('ui.files.dirty'))
   await act(async () => {
     el.querySelector('[data-language]')!.dispatchEvent(

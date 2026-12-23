@@ -2228,7 +2228,9 @@
       "saved": "File saved",
       "binary": "Binary file. Download it to view its contents.",
       "large": "Files larger than 2 MiB are available for download only.",
-      "deleteConfirm": "Permanently delete {{path}} and all its contents?"
+      "deleteConfirm": "Permanently delete {{path}} and all its contents?",
+      "expandEditor": "Expand editor",
+      "showList": "Show file list"
     },
     "registries": {
       "copied": "Registry address copied",

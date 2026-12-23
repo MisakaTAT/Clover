@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingState } from '@/shared/components/loading-state'
 import { MetricAreaChart } from '@/shared/components/metric-area-chart'
 import { formatMetric } from '@/shared/lib/format'
 import type { NetworkSample } from '@/types/app-bindings'
@@ -10,9 +11,10 @@ interface NetworkTrafficProps {
   interfaceName?: string
   children?: ReactNode
   showAxes?: boolean
+  awaitingDelta?: boolean
 }
 
-export function NetworkTraffic({ samples, interfaceName, children, showAxes }: NetworkTrafficProps) {
+export function NetworkTraffic({ samples, interfaceName, children, showAxes, awaitingDelta }: NetworkTrafficProps) {
   const { t } = useTranslation()
   const latest = samples[samples.length - 1]
   const series = [
@@ -39,7 +41,11 @@ export function NetworkTraffic({ samples, interfaceName, children, showAxes }: N
               <Icon aria-hidden className="size-4" style={{ color: stroke }} />
               <span className="sr-only">{name}</span>
               <strong className={children ? 'text-xs font-medium' : 'text-sm leading-6 @xs:text-base'}>
-                {formatMetric(latest?.[dataKey], 'B/s')}
+                {awaitingDelta && latest?.[dataKey] == null ? (
+                  <LoadingState compact className="size-4" label={name} />
+                ) : (
+                  formatMetric(latest?.[dataKey], 'B/s')
+                )}
               </strong>
             </span>
           ))}

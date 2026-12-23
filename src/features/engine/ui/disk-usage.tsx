@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eraser } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
-import { ConfirmDialog } from '@/shared/components'
+import { ConfirmDialog, LoadingState } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
 import { cn } from '@/shared/lib/utils'
 import { formatBytes } from '@/shared/lib/format'
@@ -54,9 +54,35 @@ export function DiskUsage({
   fullWidth = false,
 }: {
   envId: string
-  usage: DockerDiskUsage
+  usage?: DockerDiskUsage
   fullWidth?: boolean
 }) {
+  const { t } = useTranslation()
+  return (
+    <section
+      className={cn(
+        'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
+        fullWidth ? 'xl:col-span-12' : 'xl:col-span-7'
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2 className="text-sm font-semibold">{t('ui.dashboard.usage')}</h2>
+        {usage && (
+          <p className="text-xs tabular-nums">
+            <strong className="font-semibold">{formatBytes(usage.total_bytes)}</strong>
+            <span className="mx-2 text-muted-foreground">·</span>
+            <span className="text-chart-3">
+              {t('ui.dashboard.reclaimable')} {formatBytes(usage.total_reclaimable_bytes)}
+            </span>
+          </p>
+        )}
+      </div>
+      {usage ? <UsageBreakdown envId={envId} usage={usage} /> : <LoadingState className="min-h-60" />}
+    </section>
+  )
+}
+
+function UsageBreakdown({ envId, usage }: { envId: string; usage: DockerDiskUsage }) {
   const { t } = useTranslation()
   const [target, setTarget] = useState<Category | null>(null)
   const prune = useInvalidatingMutation({
@@ -73,22 +99,7 @@ export function DiskUsage({
     onSuccess: (result) => toast.success(t('ui.dashboard.reclaimed', { size: result.reclaimed })),
   })
   return (
-    <section
-      className={cn(
-        'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
-        fullWidth ? 'xl:col-span-12' : 'xl:col-span-7'
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 className="text-sm font-semibold">{t('ui.dashboard.usage')}</h2>
-        <p className="text-xs tabular-nums">
-          <strong className="font-semibold">{formatBytes(usage.total_bytes)}</strong>
-          <span className="mx-2 text-muted-foreground">·</span>
-          <span className="text-chart-3">
-            {t('ui.dashboard.reclaimable')} {formatBytes(usage.total_reclaimable_bytes)}
-          </span>
-        </p>
-      </div>
+    <>
       <div className="my-4 flex h-2.5 overflow-hidden rounded-full bg-muted">
         {categories.map(({ key, label, color }) => {
           const share = usage.total_bytes ? (usage[key].size_bytes * 100) / usage.total_bytes : 0
@@ -163,6 +174,6 @@ export function DiskUsage({
           />
         )}
       </DialogPresence>
-    </section>
+    </>
   )
 }

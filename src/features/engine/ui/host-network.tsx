@@ -14,7 +14,13 @@ import {
 } from '@/shared/ui/dropdown-menu'
 import type { HostNetworkInterface } from '@/types/app-bindings'
 
-export function HostNetwork({ envId, interfaces }: { envId: string; interfaces: HostNetworkInterface[] }) {
+interface HostNetworkProps {
+  envId: string
+  interfaces: HostNetworkInterface[]
+  awaitingDelta?: boolean
+}
+
+export function HostNetwork({ envId, interfaces, awaitingDelta }: HostNetworkProps) {
   const { t } = useTranslation()
   const [preferred, setPreferred] = useStoredPreference('clover.networkInterface.' + envId)
   const manual = interfaces.find((net) => net.name === preferred)
@@ -30,7 +36,11 @@ export function HostNetwork({ envId, interfaces }: { envId: string; interfaces: 
   if (!interfaces.length) return null
   return (
     <div className="mt-4 border-t border-border pt-3">
-      <NetworkTraffic interfaceName={active?.name} samples={active?.history ?? []}>
+      <NetworkTraffic
+        interfaceName={active?.name}
+        samples={active?.history ?? []}
+        awaitingDelta={!!active && awaitingDelta}
+      >
         <div className="flex h-6 min-w-0 items-center gap-2">
           <h3 className="text-sm font-semibold">{t('ui.stats.traffic')}</h3>
           {interfaces.length === 1 ? (

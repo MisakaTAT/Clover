@@ -30,13 +30,27 @@ export default function EnvironmentOverview({
   canConfigureEngine = false,
 }: EnvironmentOverviewProps) {
   const { t } = useTranslation()
-  const { data, metrics, hostDisk, usage, loadingHost, error, refresh, refreshing } = useDashboard(
-    envId,
-    canMonitorHost
-  )
+  const {
+    data,
+    metrics,
+    hostDisk,
+    usage,
+    loadingSummary,
+    loadingHost,
+    awaitingDelta,
+    loadingHostDisk,
+    loadingUsage,
+    error,
+    refresh,
+    refreshing,
+  } = useDashboard(envId, canMonitorHost)
   const info = data?.info ?? engine
   const uptime = metrics?.uptime_secs
-  const loading = <LoadingState className="min-h-32 xl:col-span-8" label={t('ui.overview.loadingHost')} />
+  const hostLoader = (
+    <section className="flex min-h-88 min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
+      <LoadingState label={t('ui.overview.loadingHost')} />
+    </section>
+  )
   return (
     <PageShell>
       <PageContent innerClassName="flex min-h-full flex-col gap-4 text-sm">
@@ -45,6 +59,7 @@ export default function EnvironmentOverview({
             <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
               {info?.name || t('ui.nav.dashboard')}
             </h1>
+            {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-4" />}
             {(info?.os || info?.architecture) && (
               <p className="mt-0.5 truncate text-xs leading-tight text-muted-foreground">
                 {[info?.os, info?.architecture].filter(Boolean).join(' · ')}
@@ -53,25 +68,31 @@ export default function EnvironmentOverview({
           </div>
 
           <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
-            {metrics && (
+            {(loadingHost || metrics) && (
               <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
                 <div className="min-w-0">
                   <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.uptime')}</dt>
                   <dd className="mt-0.5 text-xs leading-tight font-medium text-foreground">
-                    {uptime == null
-                      ? '—'
-                      : t('ui.dashboard.duration', {
-                          days: Math.floor(uptime / 86400),
-                          hours: Math.floor(uptime / 3600) % 24,
-                          minutes: Math.floor(uptime / 60) % 60,
-                        })}
+                    {loadingHost ? (
+                      <LoadingState compact className="h-4" label={t('ui.overview.loadingHost')} />
+                    ) : uptime == null ? (
+                      '—'
+                    ) : (
+                      t('ui.dashboard.duration', {
+                        days: Math.floor(uptime / 86400),
+                        hours: Math.floor(uptime / 3600) % 24,
+                        minutes: Math.floor(uptime / 60) % 60,
+                      })
+                    )}
                   </dd>
                 </div>
                 <span aria-hidden className="hidden h-6 w-px bg-border sm:block" />
                 <div className="min-w-0" title={t('ui.dashboard.minutes')}>
                   <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.load')}</dt>
                   <dd className="mt-0.5 flex items-baseline gap-1 text-xs leading-tight">
-                    {metrics.load_avg ? (
+                    {loadingHost ? (
+                      <LoadingState compact className="h-4" label={t('ui.overview.loadingHost')} />
+                    ) : metrics?.load_avg ? (
                       metrics.load_avg.map((n, idx) => (
                         <span key={idx} className="inline-flex items-baseline gap-1">
                           {idx > 0 && <span className="text-muted-foreground/45">/</span>}
@@ -97,10 +118,19 @@ export default function EnvironmentOverview({
         )}
         {data && <DashboardProblems envId={envId} items={data.problem_containers} />}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          {loadingHost && loading}
+          {loadingHost && hostLoader}
           {metrics && (
-            <Suspense fallback={loading}>
-              <HostResources key={envId} envId={envId} metrics={metrics} disk={hostDisk} ncpu={info?.ncpu} />
+            <Suspense fallback={hostLoader}>
+              <HostResources
+                key={envId}
+                envId={envId}
+                metrics={metrics}
+                awaitingDelta={awaitingDelta}
+                disk={hostDisk}
+                loadingDisk={loadingHostDisk}
+                ncpu={info?.ncpu}
+                loadingCores={!info && loadingSummary}
+              />
             </Suspense>
           )}
           <OverviewPanels
@@ -108,6 +138,8 @@ export default function EnvironmentOverview({
             info={info}
             usage={usage}
             stackCount={data?.stack_count}
+            loadingSummary={loadingSummary}
+            loadingUsage={loadingUsage}
             canConfigureEngine={canConfigureEngine}
             showHost={loadingHost || !!metrics}
           />
@@ -122,21 +154,23 @@ interface OverviewPanelsProps {
   info?: DockerEngineInfo
   usage?: DockerDiskUsage
   stackCount?: number
+  loadingSummary: boolean
+  loadingUsage: boolean
   canConfigureEngine: boolean
   showHost: boolean
 }
 
 // Host samples arrive every two seconds. Keep the other cards independent of chart updates.
 const OverviewPanels = memo(function OverviewPanels({ canConfigureEngine, ...workload }: OverviewPanelsProps) {
-  const { envId, info, usage, showHost } = workload
-  const engineInfo = info && (
+  const { envId, info, usage, showHost, loadingSummary, loadingUsage } = workload
+  const engineInfo = (info || loadingSummary) && (
     <EngineInfo envId={envId} info={info} canConfigureEngine={canConfigureEngine} showCapacity={!showHost} />
   )
   return (
     <>
       <WorkloadOverview {...workload} />
       {!showHost && engineInfo}
-      {usage && <DiskUsage envId={envId} usage={usage} fullWidth={!showHost} />}
+      {(usage || loadingUsage) && <DiskUsage envId={envId} usage={usage} fullWidth={!showHost} />}
       {showHost && engineInfo}
     </>
   )
@@ -147,6 +181,8 @@ function WorkloadOverview({
   info,
   usage,
   stackCount,
+  loadingSummary,
+  loadingUsage,
   showHost,
 }: Omit<OverviewPanelsProps, 'canConfigureEngine'>) {
   const { t } = useTranslation()
@@ -157,13 +193,21 @@ function WorkloadOverview({
     { label: t('ui.overview.stopped'), count: Number(info?.containers_stopped), color: 'bg-muted-foreground/30' },
   ]
   const rows = [
-    { section: 'stacks', icon: Layers3, label: t('ui.nav.stacks'), count: stackCount, size: undefined },
+    {
+      section: 'stacks',
+      icon: Layers3,
+      label: t('ui.nav.stacks'),
+      count: stackCount,
+      size: undefined,
+      loading: loadingSummary,
+    },
     {
       section: 'images',
       icon: Package,
       label: t('ui.overview.images'),
       count: info?.images,
       size: usage?.images.size_bytes,
+      loading: (!info && loadingSummary) || loadingUsage,
     },
     {
       section: 'volumes',
@@ -171,13 +215,14 @@ function WorkloadOverview({
       label: t('ui.workspace.tabVolumes'),
       count: usage?.volumes.count,
       size: usage?.volumes.size_bytes,
+      loading: loadingUsage,
     },
   ] as const
   return (
     <section
       className={cn(
         'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
-        showHost ? 'xl:col-span-4' : info ? 'xl:col-span-6' : 'xl:col-span-12'
+        showHost ? 'xl:col-span-4' : info || loadingSummary ? 'xl:col-span-6' : 'xl:col-span-12'
       )}
     >
       <button
@@ -189,23 +234,31 @@ function WorkloadOverview({
           {t('ui.overview.containers')}
           <ChevronRight className="size-4 text-muted-foreground" />
         </span>
-        <span className="flex items-baseline gap-2">
-          <span className="text-3xl font-semibold tracking-tight tabular-nums">{info?.containers_running ?? '—'}</span>
-          <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
-        </span>
-        <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
-          {statuses.map(({ label, count, color }) =>
-            Number.isFinite(count) && count > 0 ? (
-              <span key={label} className={color} style={{ flexGrow: count }} />
-            ) : null
-          )}
-        </span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {statuses.map(({ count, label }) => (Number.isFinite(count) ? count : '—') + ' ' + label).join(' · ')}
-        </span>
+        {!info && loadingSummary ? (
+          <LoadingState className="min-h-21" />
+        ) : (
+          <>
+            <span className="flex items-baseline gap-2">
+              <span className="text-3xl font-semibold tracking-tight tabular-nums">
+                {info?.containers_running ?? '—'}
+              </span>
+              <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
+            </span>
+            <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
+              {statuses.map(({ label, count, color }) =>
+                Number.isFinite(count) && count > 0 ? (
+                  <span key={label} className={color} style={{ flexGrow: count }} />
+                ) : null
+              )}
+            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {statuses.map(({ count, label }) => (Number.isFinite(count) ? count : '—') + ' ' + label).join(' · ')}
+            </span>
+          </>
+        )}
       </button>
       <div className="mt-4 divide-y divide-border border-t border-border">
-        {rows.map(({ section, icon: Icon, label, count, size }) => (
+        {rows.map(({ section, icon: Icon, label, count, size, loading }) => (
           <button
             type="button"
             key={section}
@@ -217,7 +270,8 @@ function WorkloadOverview({
               {label}
             </span>
             <span className="flex items-center gap-2 tabular-nums">
-              {count ?? '—'}
+              {count ?? (loading ? null : '—')}
+              {loading && <LoadingState compact className="size-4" label={label} />}
               {size != null && <span className="text-xs text-muted-foreground">· {formatBytes(size)}</span>}
               <ChevronRight className="size-4 text-muted-foreground" />
             </span>
@@ -235,20 +289,12 @@ function EngineInfo({
   showCapacity,
 }: {
   envId: string
-  info: DockerEngineInfo
+  info?: DockerEngineInfo
   canConfigureEngine: boolean
   showCapacity: boolean
 }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
-  const specs = [
-    [t('ui.dashboard.version'), info.server_version],
-    [t('ui.dashboard.apiVersion'), info.api_version],
-    [t('ui.overview.storageDriver'), info.storage_driver],
-    [t('ui.overview.kernel'), info.kernel_version],
-  ]
-  if (showCapacity)
-    specs.push(['CPU / ' + t('ui.overview.memory'), [info.ncpu, info.mem_total].filter(Boolean).join(' · ')])
   return (
     <section
       className={cn(
@@ -269,6 +315,23 @@ function EngineInfo({
           </button>
         )}
       </div>
+      {info ? <EngineSpecs info={info} showCapacity={showCapacity} /> : <LoadingState className="min-h-56" />}
+    </section>
+  )
+}
+
+function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapacity: boolean }) {
+  const { t } = useTranslation()
+  const specs = [
+    [t('ui.dashboard.version'), info.server_version],
+    [t('ui.dashboard.apiVersion'), info.api_version],
+    [t('ui.overview.storageDriver'), info.storage_driver],
+    [t('ui.overview.kernel'), info.kernel_version],
+  ]
+  if (showCapacity)
+    specs.push(['CPU / ' + t('ui.overview.memory'), [info.ncpu, info.mem_total].filter(Boolean).join(' · ')])
+  return (
+    <>
       <dl className="mt-2 divide-y divide-border text-xs tabular-nums">
         {specs.map(([label, value]) => (
           <div className="flex justify-between gap-4 py-3" key={label}>
@@ -293,6 +356,6 @@ function EngineInfo({
           <pre className="mt-2 break-all whitespace-pre-wrap select-text">{info.warning_details.join('\n')}</pre>
         </Details>
       )}
-    </section>
+    </>
   )
 }

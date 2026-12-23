@@ -147,12 +147,19 @@ it('routes all four workload buttons within the active environment while metrics
   const { node, close } = mount(<EnvironmentOverview envId="lab/1" canMonitorHost />)
   try {
     expect(node.querySelector('h1')?.textContent).toBe(i18n.t('ui.nav.dashboard'))
-    expect(node.querySelector('[data-slot=loading-state] [role=status]')?.getAttribute('aria-label')).toBe(
+    const panels = node.querySelectorAll('section')
+    expect(panels).toHaveLength(4)
+    expect(panels[0].querySelector('[data-slot=loading-state] [role=status]')?.getAttribute('aria-label')).toBe(
       i18n.t('ui.overview.loadingHost')
     )
+    expect(node.querySelectorAll('header dd [data-slot=loading-state]')).toHaveLength(2)
+    expect(panels[2].querySelector('h2')?.textContent).toBe(i18n.t('ui.dashboard.usage'))
+    expect(panels[3].querySelector('h2')?.textContent).toBe(i18n.t('ui.overview.engine'))
+    for (const panel of panels) expect(panel.querySelector('[data-slot=loading-state]')).not.toBeNull()
     const cards = node.querySelectorAll<HTMLButtonElement>('button:not(header button)')
     expect(cards).toHaveLength(4)
     for (const [index, section] of ['containers', 'stacks', 'images', 'volumes'].entries()) {
+      expect(cards[index].querySelector('[data-slot=loading-state]')).not.toBeNull()
       act(() => cards[index].click())
       expect(location.pathname).toBe('/env/lab%2F1/' + section)
     }
@@ -294,6 +301,7 @@ it('shows host telemetry and attention above the asymmetric grid with an engine 
       i18n.t('ui.dashboard.duration', { days: 1, hours: 2, minutes: 3 }),
       '0.40/0.32/0.17',
     ])
+    expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
     const banner = node.querySelector('[role=status]')!
     expect(header.nextElementSibling).toBe(banner)
     const cards = [...banner.nextElementSibling!.children]
@@ -392,6 +400,41 @@ async function advance(ms: number) {
   })
 }
 
+it('keeps cached values visible while pending disk queries settle independently', async () => {
+  stubChartSize()
+  vi.useFakeTimers()
+  const client = createQueryClient()
+  const pending = () => new Promise<never>(() => {})
+  vi.spyOn(commands, 'getDashboardSummary').mockImplementation(pending)
+  vi.spyOn(commands, 'getHostMetrics').mockResolvedValue(metrics)
+  vi.spyOn(commands, 'getHostDiskUsage').mockImplementation(pending)
+  vi.spyOn(commands, 'getDockerDiskUsage').mockImplementation(pending)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" engine={summary.info} canMonitorHost />, client)
+  try {
+    await advance(10)
+    await act(async () => vi.dynamicImportSettled())
+    const [host, workload, disk, engine] = node.querySelectorAll('section')
+    const loading = '[data-slot=loading-state]'
+    expect(host.textContent).toContain('50.0%')
+    expect(host.querySelector('dl > div:last-child ' + loading)).not.toBeNull()
+    expect(workload.querySelectorAll('button')[2].textContent).toContain('18')
+    expect(disk.querySelector(loading)).not.toBeNull()
+    expect(engine.querySelector(loading)).toBeNull()
+    client.setQueryData(qk.hostDiskUsage('dev'), hostDisk)
+    await advance(10)
+    expect(host.textContent).toContain('75.0%')
+    expect(host.querySelector(loading)).toBeNull()
+    expect(disk.querySelector(loading)).not.toBeNull()
+    client.setQueryData(qk.dockerDiskUsage('dev'), usage)
+    await advance(10)
+    expect(disk.querySelectorAll('tbody tr')).toHaveLength(4)
+    expect(workload.querySelectorAll(loading)).toHaveLength(1)
+    expect(workload.querySelectorAll('button')[1].querySelector(loading)).not.toBeNull()
+  } finally {
+    close()
+  }
+})
+
 it('polls only the live sample at 2s, keeps slow reads independent and pauses when hidden', async () => {
   stubChartSize()
   vi.useFakeTimers()
@@ -430,7 +473,14 @@ it('polls only the live sample at 2s, keeps slow reads independent and pauses wh
 it('backs off after unavailable host readings, then resumes at 2s without showing a false CPU zero', async () => {
   stubChartSize()
   vi.useFakeTimers()
-  const first = { ...metrics, awaiting_delta: true, cpu_percent: null }
+  const first = {
+    ...metrics,
+    awaiting_delta: true,
+    cpu_percent: null,
+    interfaces: [
+      { ...metrics.interfaces[1], history: [{ sampled_at: 1700000000, rx_per_sec: null, tx_per_sec: null }] },
+    ],
+  }
   const host = vi
     .spyOn(commands, 'getHostMetrics')
     .mockResolvedValueOnce(null)
@@ -441,8 +491,7 @@ it('backs off after unavailable host readings, then resumes at 2s without showin
   vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(usage)
   vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
   const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost />)
-  const cpu = () =>
-    [...node.querySelectorAll('section dt')].find((dt) => dt.textContent === 'CPU')?.nextElementSibling?.textContent
+  const cpu = () => [...node.querySelectorAll('section dt')].find((dt) => dt.textContent === 'CPU')?.nextElementSibling
   try {
     await advance(59_999)
     expect(host).toHaveBeenCalledTimes(2)
@@ -451,12 +500,15 @@ it('backs off after unavailable host readings, then resumes at 2s without showin
     await act(async () => vi.dynamicImportSettled())
     expect(host).toHaveBeenCalledTimes(3)
     expect(node.querySelector('[role=alert]')).toBeNull()
-    expect(cpu()).toBe('—')
+    expect(cpu()?.querySelector('[data-slot=loading-state]')).not.toBeNull()
+    expect(node.querySelectorAll('strong [data-slot=loading-state]')).toHaveLength(2)
+    expectNetworkBaseline(node, true)
     await advance(400)
     expect(host).toHaveBeenCalledTimes(3)
     await advance(10)
     expect(host).toHaveBeenCalledTimes(4)
-    expect(cpu()).toBe('12.5%')
+    expect(cpu()?.textContent).toBe('12.5%')
+    expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
   } finally {
     close()
   }

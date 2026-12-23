@@ -1188,12 +1188,19 @@
       "filterImage": "镜像",
       "filterNetwork": "网络",
       "filterVolume": "存储卷",
+      "filterOther": "其他",
       "noMatch": "无匹配的事件",
       "reconnecting": "已断开，重连中…",
       "stopped": "已停止",
       "streamFailed": "Docker 事件流连接失败",
       "typeFilter": "类型过滤",
-      "waiting": "等待 Docker 事件…"
+      "waiting": "等待 Docker 事件…",
+      "pause": "暂停事件更新",
+      "resume": "恢复事件更新",
+      "scope": "范围",
+      "attributes": "属性",
+      "openResource": "打开资源详情",
+      "paused": "事件已暂停"
     },
     "filter": {
       "clear": "清除筛选"

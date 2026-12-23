@@ -1188,12 +1188,19 @@
       "filterImage": "イメージ",
       "filterNetwork": "ネットワーク",
       "filterVolume": "ボリューム",
+      "filterOther": "その他",
       "noMatch": "一致するイベントはありません",
       "reconnecting": "切断されました。再接続中…",
       "stopped": "停止済み",
       "streamFailed": "Docker イベントストリームに接続できません",
       "typeFilter": "種類で絞り込み",
-      "waiting": "Docker イベントを待機中…"
+      "waiting": "Docker イベントを待機中…",
+      "pause": "イベント更新を一時停止",
+      "resume": "イベント更新を再開",
+      "scope": "スコープ",
+      "attributes": "属性",
+      "openResource": "リソースの詳細を開く",
+      "paused": "更新を一時停止中"
     },
     "filter": {
       "clear": "フィルターをクリア"

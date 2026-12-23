@@ -1,10 +1,14 @@
 import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, Box, CircleDot, Database, Layers, Share2, Trash2 } from 'lucide-react'
+import { Activity, Box, CircleDot, Database, Layers, Pause, Play, Share2, Trash2 } from 'lucide-react'
 import type { DockerEvent, EventStreamStatus } from '@/types/app-bindings'
+import { useLocation } from 'wouter'
+import { EventDetailDialog } from '@/features/events/ui/event-detail-dialog'
+import { usePageParam } from '@/shared/hooks/use-page-params'
+import { linkedDetailPath, resourcePath } from '@/shared/lib/workspace-nav'
 import { Button } from '@/shared/ui/button'
 import {
   DataTable,
@@ -20,14 +24,18 @@ import {
 import { toneText, type BadgeTone } from '@/shared/styles/variants'
 
 interface EventPanelProps {
+  envId: string
   events: DockerEvent[]
   status: EventStreamStatus
   onClear: () => void
+  onPause: () => void
+  onResume: () => void
+  getLatestEvents: () => DockerEvent[]
 }
 
-type TypeFilter = 'all' | 'container' | 'image' | 'network' | 'volume'
+type TypeFilter = 'all' | 'container' | 'image' | 'network' | 'volume' | 'other'
 
-type TypeFilterLabelKey = `ui.events.filter${'All' | 'Container' | 'Image' | 'Network' | 'Volume'}`
+type TypeFilterLabelKey = `ui.events.filter${'All' | 'Container' | 'Image' | 'Network' | 'Volume' | 'Other'}`
 
 const TYPE_FILTERS: { key: TypeFilter; labelKey: TypeFilterLabelKey; icon: React.ReactNode }[] = [
   { key: 'all', labelKey: 'ui.events.filterAll', icon: <Activity className="size-3.5" /> },
@@ -35,29 +43,11 @@ const TYPE_FILTERS: { key: TypeFilter; labelKey: TypeFilterLabelKey; icon: React
   { key: 'image', labelKey: 'ui.events.filterImage', icon: <Layers className="size-3.5" /> },
   { key: 'network', labelKey: 'ui.events.filterNetwork', icon: <Share2 className="size-3.5" /> },
   { key: 'volume', labelKey: 'ui.events.filterVolume', icon: <Database className="size-3.5" /> },
+  { key: 'other', labelKey: 'ui.events.filterOther', icon: <CircleDot className="size-3.5" /> },
 ]
 
-function typeIcon(icon: string) {
-  switch (icon) {
-    case 'container':
-      return <Box className="size-3.5" />
-    case 'box':
-      return <Box className="size-3.5" />
-    case 'image':
-      return <Layers className="size-3.5" />
-    case 'layers':
-      return <Layers className="size-3.5" />
-    case 'network':
-      return <Share2 className="size-3.5" />
-    case 'share-2':
-      return <Share2 className="size-3.5" />
-    case 'volume':
-      return <Database className="size-3.5" />
-    case 'database':
-      return <Database className="size-3.5" />
-    default:
-      return <CircleDot className="size-3.5" />
-  }
+function eventGroup(type: string) {
+  return type === 'container' || type === 'image' || type === 'network' || type === 'volume' ? type : 'other'
 }
 
 const streamStatus = {
@@ -67,15 +57,42 @@ const streamStatus = {
   stopped: { tone: 'muted', label: 'ui.events.stopped' },
 } as const
 
-export default function EventPanel({ events, status, onClear }: EventPanelProps) {
+export default function EventPanel({
+  envId,
+  events,
+  status,
+  onClear,
+  onPause,
+  onResume,
+  getLatestEvents,
+}: EventPanelProps) {
   const { t } = useTranslation()
+  const [location, navigate] = useLocation()
   const [search, setSearch] = usePageSearch()
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
+  const [type, setType] = usePageParam('type')
+  const typeFilter = TYPE_FILTERS.find((filter) => filter.key === type)?.key ?? 'all'
+  const [paused, setPaused] = useState(false)
+  const [snapshot, setSnapshot] = useState<DockerEvent[]>([])
+  const [selectedEvent, setSelectedEvent] = useState<DockerEvent | null>(null)
+  const [, setTick] = useState(0)
+
+  const displayedEvents = paused ? snapshot : events
+  const snapshotIds = useMemo(() => new Set(snapshot.map((event) => event.event_id)), [snapshot])
+  const unseen = paused ? getLatestEvents().filter((event) => !snapshotIds.has(event.event_id)).length : 0
+
+  useEffect(() => {
+    if (!paused) return
+    const timer = window.setInterval(() => setTick((current) => current + 1), 1000)
+    return () => {
+      window.clearInterval(timer)
+      onResume()
+    }
+  }, [paused, onResume])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return events.filter((ev) => {
-      if (typeFilter !== 'all' && ev.event_type !== typeFilter) return false
+    return displayedEvents.filter((ev) => {
+      if (typeFilter !== 'all' && eventGroup(ev.event_type) !== typeFilter) return false
       if (q) {
         return (
           ev.event_type.toLowerCase().includes(q) ||
@@ -84,20 +101,49 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
           ev.actor_id.toLowerCase().includes(q) ||
           ev.actor_image.toLowerCase().includes(q) ||
           ev.detail.toLowerCase().includes(q) ||
-          ev.scope.toLowerCase().includes(q)
+          ev.scope.toLowerCase().includes(q) ||
+          ev.attributes.some(({ key, value }) => key.toLowerCase().includes(q) || value.toLowerCase().includes(q))
         )
       }
       return true
     })
-  }, [events, typeFilter, search])
+  }, [displayedEvents, typeFilter, search])
 
   const typeCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: events.length }
-    for (const ev of events) {
-      counts[ev.event_type] = (counts[ev.event_type] || 0) + 1
+    const counts: Record<string, number> = { all: displayedEvents.length }
+    for (const ev of displayedEvents) {
+      const type = eventGroup(ev.event_type)
+      counts[type] = (counts[type] || 0) + 1
     }
     return counts
-  }, [events])
+  }, [displayedEvents])
+
+  function openResource(event: DockerEvent) {
+    const section =
+      event.event_type === 'container'
+        ? 'containers'
+        : event.event_type === 'network'
+          ? 'networks'
+          : event.event_type === 'volume'
+            ? 'volumes'
+            : event.event_type === 'image'
+              ? 'images'
+              : null
+    if (!section) return
+    const target =
+      section === 'images'
+        ? event.actor_image || event.actor_name || event.actor_id
+        : event.actor_id || event.actor_name
+    if (!target) return
+    if (section === 'images') {
+      navigate(resourcePath(envId, section, target))
+      return
+    }
+    const from = new URLSearchParams()
+    if (search) from.set('q', search)
+    if (typeFilter !== 'all') from.set('type', typeFilter)
+    navigate(linkedDetailPath(envId, section, target, location, from))
+  }
 
   const eventColumns = useMemo<ColumnDef<DockerEvent>[]>(
     () => [
@@ -115,7 +161,7 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
         header: t('ui.events.colType'),
         cell: ({ row }) => (
           <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-            {typeIcon(row.original.event_type)}
+            {TYPE_FILTERS.find((filter) => filter.key === eventGroup(row.original.event_type))?.icon}
             <span className="min-w-0 truncate">{row.original.event_type_label || row.original.event_type}</span>
           </span>
         ),
@@ -124,11 +170,13 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
         id: 'action',
         accessorFn: (row) => row.action,
         ...compact('eventAction'),
-        enableHiding: false,
         header: t('ui.events.colAction'),
         cell: ({ row }) => (
-          <span title={row.original.action} className={toneText({ tone: row.original.action_tone as BadgeTone })}>
-            {row.original.action}
+          <span
+            title={row.original.action}
+            className={`block truncate ${toneText({ tone: row.original.action_tone as BadgeTone })}`}
+          >
+            {row.original.action || '-'}
           </span>
         ),
       },
@@ -136,7 +184,6 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
         id: 'name',
         accessorFn: (row) => row.actor_name,
         ...flex(188, 3),
-        enableHiding: false,
         header: t('ui.common.name'),
         cell: ({ row }) => <TableText value={row.original.actor_name || '-'} className="font-medium text-foreground" />,
       },
@@ -152,7 +199,7 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
         accessorFn: (row) => row.detail,
         ...flex(196, 4),
         header: t('ui.events.colDetail'),
-        cell: ({ row }) => <span title={row.original.detail || undefined}>{row.original.detail || '-'}</span>,
+        cell: ({ row }) => <TableText value={row.original.detail || '-'} />,
       },
       {
         id: 'id',
@@ -165,6 +212,13 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
           </span>
         ),
       },
+      {
+        id: 'scope',
+        accessorFn: (row) => row.scope,
+        ...flex(160, 2),
+        header: t('ui.events.scope'),
+        cell: ({ row }) => <TableText value={row.original.scope || '-'} />,
+      },
     ],
     [t]
   )
@@ -173,16 +227,43 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
   return (
     <PageShell>
       <PageToolbar
-        right={<StatusLabel tone={streamStatus[status].tone}>{t(streamStatus[status].label)}</StatusLabel>}
+        right={
+          <StatusLabel tone={streamStatus[status].tone}>
+            {t(paused ? 'ui.events.paused' : streamStatus[status].label)}
+          </StatusLabel>
+        }
         tools={
           <>
+            <ToolbarButton
+              iconOnly
+              icon={paused ? Play : Pause}
+              label={t(paused ? 'ui.events.resume' : 'ui.events.pause')}
+              disabled={!events.length && !snapshot.length}
+              onClick={() => {
+                if (paused) {
+                  setPaused(false)
+                  setSnapshot([])
+                } else {
+                  setSnapshot(events)
+                  onPause()
+                  setPaused(true)
+                }
+              }}
+            >
+              {paused && unseen > 0 && <span className="text-xs tabular-nums">+{unseen}</span>}
+            </ToolbarButton>
             <ColumnSettings {...controls} />
             <ToolbarButton
               iconOnly
               icon={Trash2}
               label={t('ui.events.clear')}
-              onClick={onClear}
-              disabled={!events.length}
+              onClick={() => {
+                setPaused(false)
+                setSnapshot([])
+                setSelectedEvent(null)
+                onClear()
+              }}
+              disabled={!events.length && !snapshot.length}
             />
           </>
         }
@@ -196,7 +277,7 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
               key={f.key}
               title={t(f.labelKey)}
               aria-pressed={typeFilter === f.key}
-              onClick={() => setTypeFilter(f.key)}
+              onClick={() => setType(f.key === 'all' || typeFilter === f.key ? '' : f.key)}
               className="gap-1.5 px-2"
             >
               {f.icon}
@@ -212,14 +293,22 @@ export default function EventPanel({ events, status, onClear }: EventPanelProps)
           {...controls}
           rowHeight={44}
           data={filtered}
-          loading={status === 'connecting' && !events.length}
+          loading={status === 'connecting' && !displayedEvents.length}
           getRowId={(ev) => ev.event_id}
+          onRowClick={setSelectedEvent}
           empty={
-            events.length
+            displayedEvents.length
               ? { illustration: 'search', title: t('ui.events.noMatch') }
               : { illustration: 'events', title: t('ui.workspace.tabEvents'), description: t('ui.events.waiting') }
           }
         />
+        {selectedEvent && (
+          <EventDetailDialog
+            event={selectedEvent}
+            onClose={() => setSelectedEvent(null)}
+            onOpenResource={() => openResource(selectedEvent)}
+          />
+        )}
       </PageContent>
     </PageShell>
   )

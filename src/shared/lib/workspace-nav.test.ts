@@ -34,3 +34,9 @@ it.each(['container', 'stack', 'resource'] as const)(
     expect(detailSource('other', params, target)).toBeUndefined()
   }
 )
+
+it.each(['container', 'resource'] as const)('returns to filtered Docker events from a %s detail', (target) => {
+  const path = '/env/dev/events?q=start&type=container'
+  expect(detailSource('dev', new URLSearchParams({ from: path }), target)).toEqual({ path, section: 'events' })
+  expect(detailSource('other', new URLSearchParams({ from: path }), target)).toBeUndefined()
+})

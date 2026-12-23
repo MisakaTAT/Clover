@@ -99,9 +99,19 @@ export default function Workspace({ environment, route, children }: WorkspacePro
   )
 }
 
-function WorkspaceEvents({ stream }: { stream: ReturnType<typeof useDockerEventInvalidation> }) {
+function WorkspaceEvents({ envId, stream }: { envId: string; stream: ReturnType<typeof useDockerEventInvalidation> }) {
   const events = useSyncExternalStore(stream.history.subscribe, stream.history.getSnapshot)
-  return <EventPanel events={events} status={stream.status} onClear={stream.clearEvents} />
+  return (
+    <EventPanel
+      envId={envId}
+      events={events}
+      status={stream.status}
+      onClear={stream.clearEvents}
+      onPause={stream.history.pause}
+      onResume={stream.history.resume}
+      getLatestEvents={stream.history.getSnapshot}
+    />
+  )
 }
 
 function WorkspaceContent({
@@ -164,7 +174,7 @@ function WorkspaceContent({
       {section === 'networks' && <NetworkPanel key={id} envId={id} detailId={detailId} />}
       {section === 'volumes' && <VolumePanel key={id} envId={id} detailId={detailId} />}
       {section === 'engine' && <DockerManagePanel envId={id} />}
-      {section === 'events' && <WorkspaceEvents stream={stream} />}
+      {section === 'events' && <WorkspaceEvents envId={id} stream={stream} />}
     </>
   )
 }

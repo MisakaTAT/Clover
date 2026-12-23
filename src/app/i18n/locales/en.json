@@ -1188,12 +1188,19 @@
       "filterImage": "Images",
       "filterNetwork": "Networks",
       "filterVolume": "Volumes",
+      "filterOther": "Other",
       "noMatch": "No matching events",
       "reconnecting": "Disconnected, reconnecting…",
       "stopped": "Stopped",
       "streamFailed": "Docker event stream failed",
       "typeFilter": "Filter by type",
-      "waiting": "Waiting for Docker events…"
+      "waiting": "Waiting for Docker events…",
+      "pause": "Pause event updates",
+      "resume": "Resume event updates",
+      "scope": "Scope",
+      "attributes": "Attributes",
+      "openResource": "Open resource details",
+      "paused": "Updates paused"
     },
     "filter": {
       "clear": "Clear filter"

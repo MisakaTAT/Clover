@@ -104,7 +104,7 @@ async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io:
         let n = engine.samples.fetch_add(1, Ordering::SeqCst) + 1;
         format!(
             "{}\n",
-            json!({"cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":1800,"online_cpus":4},
+            json!({"read":format!("2026-01-01T00:00:00.{n}00Z"),"cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":1800,"online_cpus":4},
             "precpu_stats":{"cpu_usage":{"total_usage":100},"system_cpu_usage":1000},
             "memory_stats":{"usage":n*100,"limit":1000},"networks":{"eth0":{"rx_bytes":42,"tx_bytes":16}}})
         )
@@ -259,19 +259,17 @@ async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
 }
 
 #[tokio::test]
-async fn sample_container_stats_history_persists_in_chronological_order() -> AppResult<()> {
+async fn container_stats_returns_recent_live_samples_in_chronological_order() -> AppResult<()> {
     let (_dir, ctx, env, _) = fixture("").await?;
-    for _ in 0..2 {
-        sample_container_stats_history(&ctx, env.clone(), "old".into(), 1).await?;
+    for n in 1..=4 {
+        let history = get_container_stats_history(&ctx, env.clone(), "old".into()).await?;
+        let current = history.last().unwrap();
+        assert_eq!(current.mem_used_bytes, n * 100);
+        assert_eq!(current.mem_percent, n as f64 * 10.);
+        assert_eq!(current.rx_per_sec, (n > 1).then_some(0.));
+        assert_eq!(current.cpu_percent, Some(50.));
+        assert!(history.windows(2).all(|pair| pair[0].sampled_at < pair[1].sampled_at));
     }
-    let history = sample_container_stats_history(&ctx, env.clone(), "old".into(), 2).await?;
-    assert_eq!(history.len(), 2);
-    assert_eq!(history[0].mem_used_bytes, 200);
-    assert_eq!(history[1].mem_percent, 30.);
-    assert_eq!(history[1].net_rx_bytes, 42);
-    assert_eq!(history[1].cpu_percent, 50.);
-    assert!(history[0].sampled_at <= history[1].sampled_at);
-    assert_eq!(db::metrics::list(&ctx.db, &env, Some("old"), 10).await?.len(), 3);
     Ok(())
 }
 
@@ -320,22 +318,42 @@ async fn duplicate_start_failure_cleans_up_only_the_new_container() -> AppResult
 }
 
 #[tokio::test]
-async fn history_cap_is_per_container_even_for_large_limits() -> AppResult<()> {
+async fn container_history_rolls_over_one_minute_per_container() -> AppResult<()> {
     let (_dir, ctx, env, _) = fixture("").await?;
-    sample_container_stats_history(&ctx, env.clone(), "other".into(), 1).await?;
-    let mut row = db::metrics::list(&ctx.db, &env, Some("other"), 1).await?.remove(0);
-    row.container_id = Some("old".into());
-    let mut tx = ctx.db.begin().await?;
-    for t in 0..160 {
-        row.sampled_at = t;
-        db::metrics::insert(&mut *tx, &row).await?;
+    let sample = get_container_stats_history(&ctx, env.clone(), "other".into())
+        .await?
+        .remove(0);
+    let history = ctx.runtime.metrics_for(&env);
+    let mut points = Vec::new();
+    for sampled_at in sample.sampled_at - 90..=sample.sampled_at {
+        points = history.record_container(
+            "old",
+            ContainerStatsPoint {
+                sampled_at,
+                ..sample.clone()
+            },
+        );
     }
-    tx.commit().await?;
-    let history = sample_container_stats_history(&ctx, env.clone(), "old".into(), 500).await?;
-    assert_eq!(history.len(), 150);
-    assert_eq!(history[0].sampled_at, 11);
-    assert_eq!(db::metrics::list(&ctx.db, &env, Some("other"), 5).await?.len(), 1);
-    assert_eq!(db::metrics::list(&ctx.db, &env, Some("old"), 500).await?.len(), 150);
+    assert_eq!(points.len(), 61);
+    assert_eq!(points[0].sampled_at, sample.sampled_at - 60);
+    let updated = history.record_container(
+        "old",
+        ContainerStatsPoint {
+            mem_used_bytes: 123,
+            ..sample.clone()
+        },
+    );
+    assert_eq!(updated.len(), 61);
+    assert_eq!(updated.last().unwrap().mem_used_bytes, 123);
+    let other = history.record_container(
+        "other",
+        ContainerStatsPoint {
+            sampled_at: sample.sampled_at + 2,
+            ..sample
+        },
+    );
+    assert_eq!(other.len(), 2);
+    assert_eq!(other[0].mem_used_bytes, 100);
     Ok(())
 }
 

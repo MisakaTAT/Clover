@@ -5,10 +5,10 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use super::daemon_types::{DaemonSettings, DaemonUpdate};
+use super::dashboard_types::{DashboardSummary, DockerDiskUsage, HostDiskUsage, HostMetrics};
 use super::info_types::DockerEngineInfo;
 use crate::config::app_settings;
 use crate::features;
-use crate::features::containers::types::ContainerStats;
 use crate::{AppError, AppResult};
 
 #[tauri::command]
@@ -35,16 +35,6 @@ pub async fn check_docker_access(env_id: String, ctx: State<'_, Arc<AppState>>) 
 #[specta::specta]
 pub async fn get_docker_info(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerEngineInfo> {
     super::get_docker_info(ctx.inner(), env_id).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_container_stats(
-    env_id: String,
-    container_id: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<ContainerStats> {
-    super::get_container_stats(ctx.inner(), env_id, container_id).await
 }
 
 #[tauri::command]
@@ -110,11 +100,26 @@ pub async fn update_dependency_log_level(app: AppHandle, level: String) -> AppRe
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_dashboard_summary(
-    env_id: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<super::dashboard_types::DashboardSummary> {
+pub async fn get_dashboard_summary(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DashboardSummary> {
     super::get_dashboard_summary(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_host_metrics(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Option<HostMetrics>> {
+    super::get_host_metrics(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_host_disk_usage(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Option<HostDiskUsage>> {
+    super::get_host_disk_usage(ctx.inner(), env_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_docker_disk_usage(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerDiskUsage> {
+    super::get_docker_disk_usage(ctx.inner(), env_id).await
 }
 
 #[tauri::command]

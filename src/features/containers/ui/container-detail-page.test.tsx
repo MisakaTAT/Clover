@@ -66,7 +66,38 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   const files = vi.spyOn(commands, 'listContainerFiles').mockResolvedValue([])
-  const stats = vi.spyOn(commands, 'sampleContainerStatsHistory').mockResolvedValue([])
+  const points = [
+    {
+      sampled_at: 100,
+      awaiting_delta: false,
+      cpu_percent: 20,
+      mem_used_bytes: 1500,
+      mem_percent: 5,
+      rx_per_sec: 1200,
+      tx_per_sec: 0,
+      blk_read_bytes: 12,
+      blk_write_bytes: 18,
+    },
+  ]
+  points.unshift({ ...points[0], sampled_at: 98, cpu_percent: 135 })
+  let resolveStats!: (data: typeof points) => void
+  const pending = new Promise<typeof points>((resolve) => {
+    resolveStats = resolve
+  })
+  const stats = vi.spyOn(commands, 'getContainerStatsHistory').mockReturnValue(pending)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    }
+  )
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('recharts-responsive-container')
+      ? new DOMRect(0, 0, 640, 175)
+      : new DOMRect(0, 0, 24, 12)
+  })
   const logs = vi.spyOn(commands, 'getContainerLogsStructured').mockResolvedValue([])
   function click(label: string) {
     const button = Array.from(node.querySelectorAll('button')).find((el) => el.textContent === label)
@@ -102,7 +133,53 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     expect(files).toHaveBeenCalledWith('dev', 'c1', '/')
     expect(node.textContent).toContain(i18n.t('ui.files.mkdir'))
     expect(stats).not.toHaveBeenCalled()
+    expect(node.querySelector('.recharts-surface')).toBeNull()
     expect(logs).not.toHaveBeenCalled()
+    await click(i18n.t('ui.containers.stats'))
+    await act(() => vi.dynamicImportSettled())
+    expect(stats).toHaveBeenCalledTimes(1)
+    const waiting = node.querySelector('[aria-busy="true"]')!
+    expect([...waiting.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(Array(7).fill('—'))
+    expect(waiting.querySelectorAll('line[stroke^="var(--chart-"]')).toHaveLength(7)
+    expect(waiting.textContent).not.toMatch(/\d\d:\d\d:\d\d/)
+    await act(async () => {
+      resolveStats(points)
+      await pending
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(node.textContent).toContain('1.2 KB/s')
+    expect(node.textContent).toContain('0 B/s')
+    expect(node.textContent).toContain('12 B')
+    expect(node.querySelectorAll('.recharts-area-curve')).toHaveLength(7)
+    expect(node.querySelectorAll('linearGradient')).toHaveLength(7)
+    const baselines = node.querySelectorAll('line[stroke^="var(--chart-"]')
+    expect(baselines).toHaveLength(7)
+    for (const line of baselines) {
+      // The 175px chart reserves 24px for the time axis and 2px for the bottom margin.
+      expect(line.getAttribute('y1')).toBe('149')
+      expect(line.getAttribute('y2')).toBe('149')
+    }
+    const timeAxes = node.querySelectorAll('.recharts-xAxis-tick-labels')
+    expect(timeAxes).toHaveLength(4)
+    for (const axis of timeAxes) {
+      expect(axis.textContent).toMatch(/\d\d:\d\d:\d\d/)
+    }
+    const axes = [...node.querySelectorAll('.recharts-yAxis-tick-labels')]
+    const cpuTicks = [...axes[0].querySelectorAll('text')].map((tick) => parseFloat(tick.textContent ?? ''))
+    expect(Math.max(...cpuTicks)).toBeGreaterThanOrEqual(135)
+    expect(axes.map((axis) => axis.textContent)).toEqual([
+      expect.stringContaining('%'),
+      expect.stringContaining('kB'),
+      expect.stringContaining('100%'),
+      expect.stringContaining('KB/s'),
+      expect.stringMatching(/\sB/),
+    ])
+    for (const tick of node.querySelectorAll('.recharts-yAxis-tick-labels text')) {
+      expect(tick.querySelectorAll('tspan')).toHaveLength(1)
+    }
+    await click(i18n.t('ui.workbench.inspect'))
+    expect(client.getQueryData(qk.statsHistory('dev', id))).toEqual(points)
+    expect(client.isFetching({ queryKey: qk.statsHistory('dev', id) })).toBe(0)
   } finally {
     act(() => root.unmount())
     client.clear()

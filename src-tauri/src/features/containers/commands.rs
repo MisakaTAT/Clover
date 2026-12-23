@@ -119,13 +119,12 @@ pub async fn get_container_logs_structured(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn sample_container_stats_history(
+pub async fn get_container_stats_history(
     env_id: String,
     container_id: String,
-    limit: u32,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<Vec<ContainerStatsPoint>> {
-    super::sample_container_stats_history(ctx.inner(), env_id, container_id, limit).await
+    super::get_container_stats_history(ctx.inner(), env_id, container_id).await
 }
 
 #[tauri::command]

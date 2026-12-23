@@ -27,7 +27,7 @@ struct Mock {
     deny_info: bool,
     connections: AtomicUsize,
     versions: AtomicUsize,
-    streams: AtomicUsize,
+    samples: AtomicUsize,
 }
 
 async fn serve(stream: impl AsyncRead + AsyncWrite + Unpin, mock: Arc<Mock>) {
@@ -68,14 +68,22 @@ async fn serve(stream: impl AsyncRead + AsyncWrite + Unpin, mock: Arc<Mock>) {
         } else if let Some(body) = dashboard_response(&path, &payload) {
             body
         } else if path.contains("/stats?") {
-            let frame = |total, system| json!({"cpu_stats":{"cpu_usage":{"total_usage":total},"system_cpu_usage":system,"online_cpus":4}});
-            if path.contains("stream=true") {
-                mock.streams.fetch_add(1, Ordering::SeqCst);
-                format!("{}\n{}\n", frame(100, 1000), frame(200, 1800))
+            assert!(path.contains("one-shot=true"));
+            let n = mock.samples.fetch_add(1, Ordering::SeqCst);
+            let id = if path.contains("/other/") {
+                "other"
             } else {
-                assert!(path.contains("one-shot=true"));
-                format!("{}\n", frame(90, 900))
-            }
+                "1234567890abcdef"
+            };
+            format!(
+                "{}\n",
+                json!({
+                    "id": id,
+                    "read": format!("2026-01-01T00:00:00.{}00Z", n * 4),
+                    "cpu_stats":{"cpu_usage":{"total_usage":100+n*100},"system_cpu_usage":1000+n*800,"online_cpus":4},
+                    "networks":{"eth0":{"rx_bytes":100+n*40,"tx_bytes":10}}
+                })
+            )
         } else if path.contains("/containers/test/exec") {
             let options: serde_json::Value = serde_json::from_slice(&payload).unwrap();
             assert_eq!(options["Tty"], true);
@@ -305,10 +313,20 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
     );
     assert_eq!(a.docker.api_version().await?.to_string(), "1.41");
     a.docker.docker().await?;
-    let stats = a.docker.container_stats("ctr", true).await?;
-    assert_eq!(stats.cpu_percent, 50.0);
-    assert_eq!(a.docker.container_stats("other", false).await?.cpu_percent, 0.0);
-    assert_eq!(mock.streams.load(Ordering::SeqCst), 1);
+    let inline = a.docker.container_inline_stats("1234567890ab".into()).await?;
+    assert_eq!(inline.container_id, "1234567890ab");
+    assert_eq!(inline.cpu_percent, None);
+    let stats = a.docker.container_stats_point("1234567890abcdef").await?;
+    assert!(!stats.awaiting_delta);
+    assert_eq!(stats.cpu_percent, Some(50.0));
+    assert_eq!((stats.rx_per_sec, stats.tx_per_sec), (Some(100.), Some(0.)));
+    // Negotiation and two reads have filled the three HTTP pool slots.
+    let connections = mock.connections.load(Ordering::SeqCst);
+    let cold = a.docker.container_stats_point("other").await?;
+    assert_eq!(mock.connections.load(Ordering::SeqCst), connections);
+    assert!(cold.awaiting_delta);
+    assert_eq!((cold.cpu_percent, cold.rx_per_sec), (None, None));
+    assert_eq!(mock.samples.load(Ordering::SeqCst), 3);
     assert_eq!(mock.versions.load(Ordering::SeqCst), 2);
 
     let edit = |connection| UpdateEnvironmentInput {

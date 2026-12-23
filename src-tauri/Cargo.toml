@@ -55,7 +55,7 @@ serde_yaml = "0.9"
 specta = { version = "2.0.0-rc.25", features = ["derive", "function"] }
 specta-typescript = "0.0.12"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "json", "migrate", "macros"] }
-sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk", "network"] }
 tar = { version = "0.4", default-features = false }
 tauri = { version = "2", features = ["specta", "devtools"] }
 tauri-plugin-dialog = "2"
@@ -79,6 +79,7 @@ tauri-plugin-updater = "2.10.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
+system-configuration = "0.7"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }

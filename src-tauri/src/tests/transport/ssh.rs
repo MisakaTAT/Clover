@@ -15,6 +15,7 @@ struct Loopback {
     port: u16,
     logins: Arc<AtomicUsize>,
     probes: Arc<AtomicUsize>,
+    samples: Arc<AtomicUsize>,
     docker: Arc<Mock>,
 }
 
@@ -40,6 +41,23 @@ impl server::Handler for Loopback {
             session.data(id, "out")?;
             session.extended_data(id, 1, "err")?;
             session.exit_status_request(id, 7)?;
+        } else if String::from_utf8_lossy(cmd).contains("/proc/stat") {
+            let script = String::from_utf8_lossy(cmd);
+            assert!(!script.contains("sleep") && !script.contains("df "));
+            assert!(script.contains("/proc/net/dev") && script.contains("/proc/net/route"));
+            if self.samples.fetch_add(1, Ordering::SeqCst) == 0 {
+                session.extended_data(id, 1, "sample failed")?;
+                session.exit_status_request(id, 1)?;
+            } else {
+                session.data(
+                    id,
+                    "cpu 100 0 100 800 0 0 0 0\nMemTotal: 8000 kB\nMemAvailable: 3000 kB\nnet ens3 90 20\nroute4 ens3 00000000 0100000A 0003 0 0 10 00000000 0 0 0\n",
+                )?;
+                session.exit_status_request(id, 0)?;
+            }
+        } else if cmd == b"LC_ALL=C df -kP /" {
+            session.data(id, "/dev/sda 2000 600 1400 30% /\n")?;
+            session.exit_status_request(id, 0)?;
         } else {
             assert!(String::from_utf8_lossy(cmd).contains("/etc/docker/daemon.json"));
             self.probes.fetch_add(1, Ordering::SeqCst);
@@ -104,6 +122,7 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
         port,
         logins: Arc::default(),
         probes: Arc::default(),
+        samples: Arc::default(),
         docker: Arc::default(),
     };
     let server = state.clone();
@@ -165,6 +184,33 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
         ("out", "err", 7)
     );
     assert_eq!(chunks.lock().unwrap().as_str(), "outerr");
+    use crate::features::system::{get_host_disk_usage, get_host_metrics};
+    let (first, second) = tokio::join!(
+        get_host_metrics(&ctx, env.id.clone()),
+        get_host_metrics(&ctx, env.id.clone())
+    );
+    for result in [first, second] {
+        let error = result.unwrap_err();
+        assert_eq!(error.code, "environment.command_failed");
+        assert_eq!(error.detail.as_deref(), Some("sample failed"));
+    }
+    assert_eq!(state.samples.load(Ordering::SeqCst), 1);
+    let (first, second) = tokio::join!(
+        get_host_metrics(&ctx, env.id.clone()),
+        get_host_metrics(&ctx, env.id.clone())
+    );
+    let metrics = first?.unwrap();
+    assert_eq!(metrics.mem_percent, 62.5);
+    assert_eq!(metrics.interfaces[0].name, "ens3");
+    assert!(metrics.interfaces[0].is_default);
+    assert_eq!(metrics.interfaces[0].history[0].rx_per_sec, None);
+    assert_eq!(second?.unwrap().interfaces[0].history.len(), 1);
+    assert_eq!(state.samples.load(Ordering::SeqCst), 2);
+    let disk = get_host_disk_usage(&ctx, env.id.clone()).await?.unwrap();
+    assert_eq!(disk.percent, 30.);
+    assert_eq!(state.docker.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(state.logins.load(Ordering::SeqCst), 1);
+
     let transport = &remote.docker.transport;
     for _ in 0..6 {
         transport

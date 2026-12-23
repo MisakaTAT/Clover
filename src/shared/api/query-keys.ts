@@ -42,6 +42,9 @@ export const qk = {
   imageInspect: (envId: string, imageId: string) => [...environment(envId), 'images', imageId, 'inspect'] as const,
   imageHistory: (envId: string, imageId: string) => [...environment(envId), 'images', imageId, 'history'] as const,
 
+  hostMetrics: (envId: string) => [...environment(envId), 'host-metrics'] as const,
+  hostDiskUsage: (envId: string) => [...environment(envId), 'host-disk-usage'] as const,
+  dockerDiskUsage: (envId: string) => [...environment(envId), 'docker-disk-usage'] as const,
   dashboard: (envId: string) => [...environment(envId), 'dashboard'] as const,
   topology: (envId: string) => [...environment(envId), 'topology'] as const,
   networkDetail: (envId: string, id: string) => [...environment(envId), 'networks', id, 'detail'] as const,

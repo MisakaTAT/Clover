@@ -1,13 +1,22 @@
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClientProvider } from '@tanstack/react-query'
 import { it, expect, vi, afterEach } from 'vitest'
 import i18n from '@/app/i18n'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
-import { commands, type DashboardSummary, type DockerEngineInfo } from '@/types/app-bindings'
+import {
+  commands,
+  type DashboardSummary,
+  type DockerEngineInfo,
+  type DockerDiskUsage,
+  type HostDiskUsage,
+  type HostMetrics,
+} from '@/types/app-bindings'
 import EnvironmentOverview from '@/features/engine/ui/environment-overview'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
+import { toast } from '@/shared/components/toast'
+import { HostNetwork } from '@/features/engine/ui/host-network'
 import { ProblemList } from '@/features/engine/ui/problem-list'
 
 function mount(content: ReactNode, client = createQueryClient()) {
@@ -27,6 +36,8 @@ function mount(content: ReactNode, client = createQueryClient()) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
+  focusManager.setFocused(undefined)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   history.replaceState(null, '', '/')
@@ -60,10 +71,8 @@ it.each([0, 100])('renders four proportional segments for %i bytes without divid
 const problem = {
   id: 'abc',
   name: 'web',
-  image: 'web:1',
   state: 'running',
   status: 'Up (unhealthy)',
-  stack: 'shop',
   health_status: 'unhealthy',
   restart_count: 3,
 }
@@ -111,7 +120,9 @@ it.each(['pruneUnusedImages', 'pruneStoppedContainers', 'pruneUnusedVolumes', 'p
       volumes: category,
       build_cache: category,
     }
-    const { node, close } = mount(<DiskUsage envId="dev" usage={usage} />)
+    const client = createQueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const { node, close } = mount(<DiskUsage envId="dev" usage={usage} />, client)
     try {
       const clean = node.querySelectorAll<HTMLButtonElement>('tbody button')[methods.indexOf(method)]
       await act(async () => clean.click())
@@ -119,6 +130,9 @@ it.each(['pruneUnusedImages', 'pruneStoppedContainers', 'pruneUnusedVolumes', 'p
       expect(prune).not.toHaveBeenCalled()
       await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
       expect(prune).toHaveBeenCalledWith('dev')
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.hostDiskUsage('dev') })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.dockerDiskUsage('dev') })
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: qk.hostMetrics('dev') })
     } finally {
       close()
     }
@@ -127,7 +141,10 @@ it.each(['pruneUnusedImages', 'pruneStoppedContainers', 'pruneUnusedVolumes', 'p
 
 it('routes all four workload buttons within the active environment while metrics load', () => {
   vi.spyOn(commands, 'getDashboardSummary').mockImplementation(() => new Promise(() => {}))
-  const { node, close } = mount(<EnvironmentOverview envId="lab/1" />)
+  vi.spyOn(commands, 'getHostMetrics').mockImplementation(() => new Promise(() => {}))
+  vi.spyOn(commands, 'getHostDiskUsage').mockImplementation(() => new Promise(() => {}))
+  vi.spyOn(commands, 'getDockerDiskUsage').mockImplementation(() => new Promise(() => {}))
+  const { node, close } = mount(<EnvironmentOverview envId="lab/1" canMonitorHost />)
   try {
     expect(node.querySelector('h1')?.textContent).toBe(i18n.t('ui.nav.dashboard'))
     expect(node.querySelector('[data-slot=loading-state] [role=status]')?.getAttribute('aria-label')).toBe(
@@ -162,44 +179,77 @@ const summary: DashboardSummary = {
     images: '18',
     warning_details: ['Engine notice'],
   } as DockerEngineInfo,
-  host_metrics: {
-    uptime_secs: 93780,
-    load_avg: [0.4, 0.32, 0.165],
-    cpu_percent: 12.5,
-    mem_percent: 50,
-    mem_used_bytes: 8 * 1024 ** 3,
-    mem_total_bytes: 16 * 1024 ** 3,
-    disk_percent: 75,
-    disk_used_bytes: 30 * 1024 ** 3,
-    disk_total_bytes: 40 * 1024 ** 3,
-  },
-  metrics_history: [10, 12.5].map((cpu_percent, index) => ({
-    sampled_at: 1700000000 + index * 30,
-    cpu_percent,
-    mem_used_bytes: 8 * 1024 ** 3,
-    mem_total_bytes: 16 * 1024 ** 3,
-    mem_percent: 50,
-  })),
   stack_count: 5,
-  disk_usage: {
-    total_bytes: 4096,
-    total_reclaimable_bytes: 1024,
-    images: { count: 18, size_bytes: 2048, reclaimable_bytes: 1024 },
-    containers: { count: 16, size_bytes: 1024, reclaimable_bytes: 0 },
-    volumes: { count: 7, size_bytes: 1024, reclaimable_bytes: 0 },
-    build_cache: { count: 0, size_bytes: 0, reclaimable_bytes: 0 },
-  },
   problem_containers: [problem],
 }
 
-function mountDashboard(data: DashboardSummary, canConfigureEngine = false) {
-  const client = createQueryClient()
-  client.setQueryData(qk.dashboard('lab/1'), data)
-  vi.spyOn(commands, 'getDashboardSummary').mockImplementation(() => new Promise(() => {}))
-  return mount(<EnvironmentOverview envId="lab/1" canConfigureEngine={canConfigureEngine} />, client)
+const metrics: HostMetrics = {
+  awaiting_delta: false,
+  interfaces: [
+    {
+      name: 'wg0',
+      address: '10.20.0.5',
+      is_default: false,
+      history: [
+        { sampled_at: 1700000000, rx_per_sec: null, tx_per_sec: null },
+        { sampled_at: 1700000002, rx_per_sec: 0, tx_per_sec: 900 },
+      ],
+    },
+    {
+      name: 'ens3',
+      address: '192.0.2.4',
+      is_default: true,
+      history: [
+        { sampled_at: 1700000000, rx_per_sec: 100, tx_per_sec: 80 },
+        { sampled_at: 1700000002, rx_per_sec: 12400000, tx_per_sec: 856000 },
+      ],
+    },
+  ],
+  uptime_secs: 93780,
+  load_avg: [0.4, 0.32, 0.165],
+  mem_used_bytes: 8 * 1024 ** 3,
+  mem_total_bytes: 16 * 1024 ** 3,
+  cpu_percent: 12.5,
+  mem_percent: 50,
 }
 
-it('shows host telemetry and attention above the asymmetric grid with an engine shortcut', async () => {
+const hostDisk: HostDiskUsage = {
+  percent: 75,
+  used_bytes: 30 * 1024 ** 3,
+  total_bytes: 40 * 1024 ** 3,
+}
+
+const usage: DockerDiskUsage = {
+  total_bytes: 4096,
+  total_reclaimable_bytes: 1024,
+  images: { count: 18, size_bytes: 2048, reclaimable_bytes: 1024 },
+  containers: { count: 16, size_bytes: 1024, reclaimable_bytes: 0 },
+  volumes: { count: 7, size_bytes: 1024, reclaimable_bytes: 0 },
+  build_cache: { count: 0, size_bytes: 0, reclaimable_bytes: 0 },
+}
+
+function mountDashboard(data: DashboardSummary, canConfigureEngine = false, canMonitorHost = true) {
+  const client = createQueryClient()
+  client.setQueryData(qk.dashboard('lab/1'), data)
+  client.setQueryData(qk.dockerDiskUsage('lab/1'), usage)
+  if (canMonitorHost) {
+    client.setQueryData(qk.hostMetrics('lab/1'), metrics)
+    client.setQueryData(qk.hostDiskUsage('lab/1'), hostDisk)
+  }
+  vi.spyOn(commands, 'getDashboardSummary').mockImplementation(() => new Promise(() => {}))
+  vi.spyOn(commands, 'getHostMetrics').mockImplementation(() => new Promise(() => {}))
+  return mount(
+    <EnvironmentOverview envId="lab/1" canMonitorHost={canMonitorHost} canConfigureEngine={canConfigureEngine} />,
+    client
+  )
+}
+
+function stubChartSize() {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  })
   // jsdom has no layout measurements for the responsive chart.
   vi.stubGlobal(
     'ResizeObserver',
@@ -210,6 +260,26 @@ it('shows host telemetry and attention above the asymmetric grid with an engine 
     }
   )
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 210))
+}
+
+function expectNetworkBaseline(host: Element, fullWidth: boolean) {
+  const chart = host.querySelector('.recharts-surface')!
+  const bottom = Number(chart.getAttribute('height')) - 2
+  const width = Number(chart.getAttribute('width'))
+  const lines = chart.querySelectorAll('line[stroke^="var(--chart-"]')
+  expect(lines).toHaveLength(2)
+  for (const line of lines) {
+    expect(line.getAttribute('x1')).toBe('0')
+    expect(line.getAttribute('y1')).toBe(String(bottom))
+    expect(line.getAttribute('y2')).toBe(String(bottom))
+    const end = Number(line.getAttribute('x2'))
+    if (fullWidth) expect(end).toBe(width)
+    else expect(end).toBeLessThan(width)
+  }
+}
+
+it('shows host telemetry and attention above the asymmetric grid with an engine shortcut', async () => {
+  stubChartSize()
   const { node, close } = mountDashboard(summary, true)
   try {
     await act(async () => vi.dynamicImportSettled())
@@ -242,12 +312,17 @@ it('shows host telemetry and attention above the asymmetric grid with an engine 
       '50%',
       '75%',
     ])
-    expect(host.querySelector<HTMLElement>('.recharts-responsive-container')?.style.height).toBe('210px')
+    expect(host.querySelectorAll('.recharts-responsive-container')).toHaveLength(1)
+    expect(host.querySelector('button')?.textContent).toBe('ens3')
+    expect([...host.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['12.4 MB/s', '856 KB/s'])
+    expect(host.querySelector('.recharts-line-curve')).toBeNull()
+    expect(host.querySelector('.recharts-xAxis, .recharts-yAxis, .recharts-cartesian-grid')).toBeNull()
     expect([...host.querySelectorAll('.recharts-area-curve')].map((line) => line.getAttribute('stroke'))).toEqual([
       'var(--chart-1)',
-      'var(--chart-2)',
+      'var(--chart-3)',
     ])
     expect(host.querySelectorAll('linearGradient')).toHaveLength(2)
+    expectNetworkBaseline(host, false)
     const buttons = workload.querySelectorAll('button')
     expect(buttons).toHaveLength(4)
     expect([...buttons[0].querySelectorAll<HTMLElement>('span[style]')].map((bar) => bar.style.flexGrow)).toEqual([
@@ -274,18 +349,21 @@ it('shows host telemetry and attention above the asymmetric grid with an engine 
 })
 
 it('balances Docker-only hosts, shows capacity, and omits unavailable actions and empty status segments', () => {
-  const { node, close } = mountDashboard({
-    ...summary,
-    info: {
-      ...summary.info,
-      containers_running: '0',
-      containers_paused: '0',
-      containers_stopped: '0',
-      warning_details: [],
+  const { node, close } = mountDashboard(
+    {
+      ...summary,
+      info: {
+        ...summary.info,
+        containers_running: '0',
+        containers_paused: '0',
+        containers_stopped: '0',
+        warning_details: [],
+      },
+      problem_containers: [],
     },
-    host_metrics: null,
-    problem_containers: [],
-  })
+    false,
+    false
+  )
   try {
     const header = node.querySelector('header')!
     expect(header.textContent).toContain('Linux · arm64')
@@ -306,4 +384,175 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
   } finally {
     close()
   }
+})
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
+it('polls only the live sample at 2s, keeps slow reads independent and pauses when hidden', async () => {
+  stubChartSize()
+  vi.useFakeTimers()
+  const host = vi.spyOn(commands, 'getHostMetrics').mockResolvedValue(metrics)
+  const disk = vi.spyOn(commands, 'getHostDiskUsage').mockResolvedValue(hostDisk)
+  const docker = vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(usage)
+  const info = vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const client = createQueryClient()
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost />, client)
+  const counts = () => [host, disk, info, docker].map((fn) => fn.mock.calls.length)
+  try {
+    await advance(0)
+    expect(counts()).toEqual([1, 1, 1, 1])
+    await advance(2_000)
+    expect(counts()).toEqual([2, 1, 1, 1])
+    await advance(28_000)
+    expect(counts()).toEqual([16, 2, 2, 1])
+    await advance(30_000)
+    expect(counts()).toEqual([31, 3, 3, 2])
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: qk.dashboard('dev') })
+    })
+    expect(counts()).toEqual([31, 3, 4, 2])
+    await act(async () => node.querySelector<HTMLButtonElement>('header button')!.click())
+    expect(counts()).toEqual([32, 4, 5, 3])
+    focusManager.setFocused(false)
+    await advance(62_000)
+    expect(counts()).toEqual([32, 4, 5, 3])
+    await act(async () => focusManager.setFocused(true))
+    expect(counts()).toEqual([33, 5, 6, 4])
+  } finally {
+    close()
+  }
+})
+
+it('backs off after unavailable host readings, then resumes at 2s without showing a false CPU zero', async () => {
+  stubChartSize()
+  vi.useFakeTimers()
+  const first = { ...metrics, awaiting_delta: true, cpu_percent: null }
+  const host = vi
+    .spyOn(commands, 'getHostMetrics')
+    .mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(first)
+    .mockResolvedValue(metrics)
+  vi.spyOn(commands, 'getHostDiskUsage').mockResolvedValue(hostDisk)
+  vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(usage)
+  vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost />)
+  const cpu = () =>
+    [...node.querySelectorAll('section dt')].find((dt) => dt.textContent === 'CPU')?.nextElementSibling?.textContent
+  try {
+    await advance(59_999)
+    expect(host).toHaveBeenCalledTimes(2)
+    expect(node.querySelector('[role=alert]')).not.toBeNull()
+    await advance(100)
+    await act(async () => vi.dynamicImportSettled())
+    expect(host).toHaveBeenCalledTimes(3)
+    expect(node.querySelector('[role=alert]')).toBeNull()
+    expect(cpu()).toBe('—')
+    await advance(400)
+    expect(host).toHaveBeenCalledTimes(3)
+    await advance(10)
+    expect(host).toHaveBeenCalledTimes(4)
+    expect(cpu()).toBe('12.5%')
+  } finally {
+    close()
+  }
+})
+
+it('skips a new sample while a previous one is pending and stops polling on unmount', async () => {
+  vi.useFakeTimers()
+  const host = vi.spyOn(commands, 'getHostMetrics').mockImplementation(() => new Promise(() => {}))
+  vi.spyOn(commands, 'getHostDiskUsage').mockResolvedValue(hostDisk)
+  vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(usage)
+  const info = vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost />)
+  try {
+    await advance(6000)
+    expect(host).toHaveBeenCalledTimes(1)
+    expect(node.querySelector('h1')?.textContent).toBe('lab-host')
+    expect(node.querySelector('tbody tr')).not.toBeNull()
+  } finally {
+    close()
+  }
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(host).toHaveBeenCalledTimes(1)
+  expect(info).toHaveBeenCalledTimes(1)
+})
+
+it('never starts host reads on Docker-only connections, including manual refresh', async () => {
+  const host = vi.spyOn(commands, 'getHostMetrics')
+  const disk = vi.spyOn(commands, 'getHostDiskUsage')
+  const docker = vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(usage)
+  const info = vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const { node, close } = mount(<EnvironmentOverview envId="tls" canMonitorHost={false} />)
+  try {
+    await act(async () => {})
+    await act(async () => node.querySelector<HTMLButtonElement>('header button')!.click())
+    expect(docker).toHaveBeenCalledTimes(2)
+    expect(info).toHaveBeenCalledTimes(2)
+    expect(host).not.toHaveBeenCalled()
+    expect(disk).not.toHaveBeenCalled()
+  } finally {
+    close()
+  }
+})
+
+it('remembers a manual interface per environment and falls back when it disappears', async () => {
+  stubChartSize()
+  const info = vi.spyOn(toast, 'info').mockReturnValue('notice')
+  const show = (envId: string, interfaces = metrics.interfaces) =>
+    mount(<HostNetwork envId={envId} interfaces={interfaces} />)
+  const first = show('dev')
+  try {
+    await act(async () => first.node.querySelector('button')!.click())
+    const wg = [...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].find((el) =>
+      el.textContent?.includes('10.20.0.5')
+    )
+    expect(wg).toBeDefined()
+    await act(async () => wg!.click())
+    expect(first.node.querySelector('button')?.textContent).toBe('wg0')
+    expect(first.node.textContent).toContain('0 B/s')
+    expect(first.node.textContent).not.toContain('12.4 MB/s')
+    first.close()
+    const other = show('other')
+    expect(other.node.querySelector('button')?.textContent).toBe('ens3')
+    other.close()
+    const again = show('dev')
+    expect(again.node.querySelector('button')?.textContent).toBe('wg0')
+    again.close()
+    const missing = show('dev', [{ ...metrics.interfaces[1], is_default: false }])
+    expect(missing.node.querySelector('button')).toBeNull()
+    expect(missing.node.textContent).toContain('ens3')
+    expect(missing.node.textContent).toContain('12.4 MB/s')
+    expect(info).toHaveBeenCalledTimes(1)
+    expect(info.mock.calls[0][0]).toContain('wg0')
+    missing.close()
+    const reset = show('dev')
+    expect(reset.node.querySelector('button')?.textContent).toBe('ens3')
+    reset.close()
+  } finally {
+    if (first.node.isConnected) first.close()
+  }
+})
+
+it('asks for a choice with ambiguous routes and keeps unknown rates distinct from zero', () => {
+  stubChartSize()
+  const ambiguous = mount(
+    <HostNetwork envId="test" interfaces={metrics.interfaces.map((net) => ({ ...net, is_default: false }))} />
+  )
+  expect(ambiguous.node.querySelector('button')?.textContent).toBe(i18n.t('ui.dashboard.selectInterface'))
+  expect(ambiguous.node.textContent).not.toContain('B/s')
+  ambiguous.close()
+  for (const history of [[], metrics.interfaces[0].history.slice(0, 1)]) {
+    const first = mount(<HostNetwork envId="test" interfaces={[{ ...metrics.interfaces[0], history }]} />)
+    expect([...first.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['—', '—'])
+    expectNetworkBaseline(first.node, true)
+    first.close()
+  }
+  const empty = mount(<HostNetwork envId="test" interfaces={[]} />)
+  expect(empty.node.textContent).toBe('')
+  empty.close()
 })

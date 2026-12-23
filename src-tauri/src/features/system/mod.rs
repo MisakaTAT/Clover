@@ -2,7 +2,6 @@ pub(crate) mod commands;
 pub(crate) mod daemon_types;
 pub(crate) mod dashboard_types;
 pub(crate) mod info_types;
-use crate::features::containers::types::ContainerStats;
 use crate::features::system::daemon_types::{DaemonSettings, DaemonUpdate};
 use crate::features::system::info_types::DockerEngineInfo;
 use crate::{
@@ -322,19 +321,6 @@ pub async fn check_docker_access(ctx: &Arc<AppState>, env_id: String) -> AppResu
     }
 }
 
-pub async fn get_container_stats(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    container_id: String,
-) -> AppResult<ContainerStats> {
-    debug!(target: "clover_lib::features::system", "fetching container stats; env_id={} container_id={}", env_id, container_id);
-    ctx.environment_context(&env_id)
-        .await?
-        .docker
-        .container_stats(&container_id, false)
-        .await
-}
-
 pub async fn get_docker_daemon_settings(ctx: &Arc<AppState>, env_id: String) -> AppResult<DaemonSettings> {
     debug!(target: "clover_lib::features::system", "fetching docker daemon settings; env_id={}", env_id);
     let env = ctx.environment_context(&env_id).await?;
@@ -490,4 +476,8 @@ pub async fn restart_docker_daemon(
 mod dashboard;
 mod disk_usage;
 mod host;
+mod host_network;
 pub use dashboard::get_dashboard_summary;
+pub use disk_usage::get_docker_disk_usage;
+pub(crate) use host::HostSampler;
+pub use host::{get_host_disk_usage, get_host_metrics};

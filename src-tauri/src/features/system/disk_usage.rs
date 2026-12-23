@@ -1,5 +1,5 @@
 use crate::{
-    AppError, AppResult,
+    AppError, AppResult, AppState,
     docker::client::{docker_api_error, map_bollard_error},
     features::system::dashboard_types::{DiskUsageCategory, DockerDiskUsage},
     transport::EnvironmentContext,
@@ -8,9 +8,10 @@ use bollard::models::SystemDataUsageResponse;
 use http_body_util::BodyExt;
 use serde_json::Value;
 
-pub(super) async fn collect(env: &EnvironmentContext) -> AppResult<DockerDiskUsage> {
+pub async fn get_docker_disk_usage(ctx: &AppState, env_id: String) -> AppResult<DockerDiskUsage> {
+    let env = ctx.environment_context(&env_id).await?;
     let timeout = std::time::Duration::from_secs(crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT_SECS);
-    tokio::time::timeout(timeout, fetch(env))
+    tokio::time::timeout(timeout, fetch(&env))
         .await
         .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
 }

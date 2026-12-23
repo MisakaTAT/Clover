@@ -34,8 +34,16 @@ impl ExecOutput {
 }
 pub type ChunkCallback<'a> = Box<dyn FnMut(String) + Send + 'a>;
 
+pub enum HostKind {
+    Local,
+    Remote,
+    Unsupported,
+}
+
 #[async_trait]
 pub trait HostExecutor: Send + Sync {
+    fn kind(&self) -> HostKind;
+
     /// Commands are trusted shell scripts. Pass user paths through the filesystem methods.
     async fn exec(&self, cmd: &str) -> AppResult<ExecOutput>;
     async fn exec_with_stdin(&self, _cmd: &str, _stdin: &[u8]) -> AppResult<ExecOutput> {
@@ -165,6 +173,10 @@ async fn run_streaming(mut command: Command, mut on_chunk: ChunkCallback<'_>) ->
 
 #[async_trait]
 impl HostExecutor for LocalHostExecutor {
+    fn kind(&self) -> HostKind {
+        HostKind::Local
+    }
+
     async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
         self.exec_streaming(cmd, Box::new(|_| {})).await
     }
@@ -262,6 +274,10 @@ fn unsupported() -> AppError {
 
 #[async_trait]
 impl HostExecutor for UnsupportedHostExecutor {
+    fn kind(&self) -> HostKind {
+        HostKind::Unsupported
+    }
+
     async fn exec(&self, _: &str) -> AppResult<ExecOutput> {
         Err(unsupported())
     }

@@ -124,7 +124,12 @@ function WorkspaceContent({
   return (
     <>
       {section === 'dashboard' && (
-        <EnvironmentOverview envId={id} engine={docker.info} canConfigureEngine={capabilities.daemon_config} />
+        <EnvironmentOverview
+          envId={id}
+          engine={docker.info}
+          canMonitorHost={capabilities.host_shell}
+          canConfigureEngine={capabilities.daemon_config}
+        />
       )}
       {section === 'stacks' &&
         (detailId ? (

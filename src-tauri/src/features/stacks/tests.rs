@@ -6,7 +6,7 @@ use crate::{
     features::{appstore::install_app, environments::create_environment},
     transport::{
         EnvironmentContext, LocalDockerTransport, LocalHostExecutor, SshTransportFactory, TransportRegistry,
-        executor::{ChunkCallback, ExecOutput},
+        executor::{ChunkCallback, ExecOutput, HostKind},
     },
 };
 use serde_json::json;
@@ -230,6 +230,10 @@ struct RecordingHost {
 }
 #[async_trait::async_trait]
 impl HostExecutor for RecordingHost {
+    fn kind(&self) -> HostKind {
+        HostKind::Remote
+    }
+
     async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
         self.calls.lock().unwrap().push(cmd.into());
         let stdout = match (self.version, cmd) {

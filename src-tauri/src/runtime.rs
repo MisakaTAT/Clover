@@ -11,6 +11,8 @@ use crate::features::port_forward::types::PortForwardError;
 
 use tokio::sync::{mpsc as tokio_mpsc, watch};
 
+mod metrics;
+
 pub(crate) enum TerminalMsg {
     Data(Vec<u8>),
     Resize { cols: u32, rows: u32 },
@@ -35,6 +37,8 @@ pub(crate) struct EventStreamHandle {
     pub(crate) status: Arc<RwLock<EventStreamStatus>>,
 }
 
+type TimedListCache<T> = Mutex<HashMap<String, (Instant, Arc<Vec<T>>)>>;
+
 #[derive(Default)]
 pub struct RuntimeRegistry {
     revisions: Mutex<HashMap<String, u32>>,
@@ -47,9 +51,10 @@ pub struct RuntimeRegistry {
     terminals: RwLock<HashMap<String, TerminalHandle>>,
     streams: Mutex<HashMap<String, StreamHandle>>,
     pub(crate) event_streams: RwLock<HashMap<String, EventStreamHandle>>,
-    container_summaries: Mutex<HashMap<String, (Instant, Arc<Vec<bollard::models::ContainerSummary>>)>>,
-    appstore_apps: Mutex<HashMap<String, (Instant, Arc<Vec<AppListItem>>)>>,
+    container_summaries: TimedListCache<bollard::models::ContainerSummary>,
+    appstore_apps: TimedListCache<AppListItem>,
     notification_dedupe: Mutex<HashMap<String, Instant>>,
+    metrics: Mutex<Option<(String, Arc<metrics::MetricHistory>)>>,
     pub(crate) port_forwards: RwLock<HashMap<String, PortForwardRuntimeState>>,
     pub(crate) forward_changes: tokio::sync::Mutex<()>,
 }
@@ -232,6 +237,7 @@ impl RuntimeRegistry {
     }
 
     fn close_sessions(&self, env_id: &str) {
+        self.clear_metric_history(env_id);
         self.terminals
             .write()
             .unwrap_or_else(|e| e.into_inner())

@@ -7,7 +7,7 @@ use tokio::sync::OnceCell;
 use super::{
     BoxedHijackIo, DockerConnector, DockerEndpoint, EnvironmentContext, HostExecutor, HttpTransport,
     SshTransportFactory,
-    executor::{ChunkCallback, ExecOutput},
+    executor::{ChunkCallback, ExecOutput, HostKind},
     parse_docker_host,
 };
 use crate::{
@@ -104,6 +104,10 @@ impl SshHostExecutor {
 
 #[async_trait]
 impl HostExecutor for SshHostExecutor {
+    fn kind(&self) -> HostKind {
+        HostKind::Remote
+    }
+
     async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
         self.pool.exec(&self.env, cmd).await
     }

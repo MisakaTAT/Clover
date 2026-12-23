@@ -279,6 +279,9 @@
         "not_found": {
           "message": "未找到环境。"
         },
+        "metrics_timeout": {
+          "message": "读取宿主机监控数据超时"
+        },
         "command_failed": {
           "message": "宿主机命令执行失败，退出码为 {{status}}"
         }
@@ -1766,13 +1769,14 @@
       }
     },
     "stats": {
+      "traffic": "网络",
+      "receive": "接收",
+      "send": "发送",
       "cpuPercent": "CPU 使用率",
       "disk": "磁盘 读 / 写",
       "loading": "获取资源数据中...",
-      "memLimit": "限制: {{limit}}",
       "memPercent": "内存使用率",
-      "memUsage": "内存使用",
-      "network": "网络 接收 / 发送"
+      "memUsage": "内存使用"
     },
     "sudo": {
       "hint": "当前操作需要 sudo 权限 请输入服务器用户的提权密码",
@@ -2088,6 +2092,9 @@
       "keep": "留空保留原密码"
     },
     "dashboard": {
+      "autoInterface": "自动",
+      "selectInterface": "选择网卡",
+      "interfaceUnavailable": "网卡 {{name}} 已不可用，已恢复自动选择",
       "apiVersion": "API 版本",
       "version": "引擎版本",
       "cores": "核心数",

@@ -47,13 +47,15 @@ fn short_container_id(id: &str) -> String {
     id.get(..12.min(id.len())).unwrap_or(id).to_string()
 }
 
-pub fn api_container_to_dto(c: ContainerSummary) -> Container {
-    let name = c
-        .names
-        .as_deref()
+pub(crate) fn container_name(names: Option<&[String]>) -> String {
+    names
         .and_then(|names| names.first())
         .map(|n| n.trim_start_matches('/').to_string())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+pub fn api_container_to_dto(c: ContainerSummary) -> Container {
+    let name = container_name(c.names.as_deref());
     let ip = c
         .network_settings
         .as_ref()

@@ -82,47 +82,32 @@ async fn diagnostics_keep_the_live_transport() -> AppResult<()> {
 #[cfg(unix)]
 #[tokio::test]
 async fn dashboard_round_trip() -> AppResult<()> {
-    use crate::features::system::get_dashboard_summary;
+    use crate::features::system::{
+        get_dashboard_summary, get_docker_disk_usage, get_host_disk_usage, get_host_metrics,
+    };
     let (_dir, ctx, id) = fixture().await?;
-    for i in 1..=61 {
-        let sample = db::metrics::MetricSample {
-            id: 0,
-            environment_id: id.clone(),
-            container_id: None,
-            cpu_percent: 1.,
-            mem_used_bytes: 10,
-            mem_limit_bytes: 20,
-            net_rx_bytes: 0,
-            net_tx_bytes: 0,
-            blk_read_bytes: 0,
-            blk_write_bytes: 0,
-            sampled_at: i,
-        };
-        db::metrics::insert(&ctx.db, &sample).await?;
-    }
+    let history = ctx.runtime.metrics_for(&id);
     let d = get_dashboard_summary(&ctx, id.clone()).await?;
+    let disk = get_docker_disk_usage(&ctx, id.clone()).await?;
     assert_eq!(d.info.name, "mock");
-    assert_eq!(
-        (d.disk_usage.total_bytes, d.disk_usage.total_reclaimable_bytes),
-        (153, 56)
-    );
-    assert_eq!(d.disk_usage.images.count, 2);
-    assert_eq!(d.disk_usage.volumes.reclaimable_bytes, 10);
-    assert_eq!(d.disk_usage.build_cache.reclaimable_bytes, 4);
+    assert_eq!((disk.total_bytes, disk.total_reclaimable_bytes), (153, 56));
+    assert_eq!(disk.images.count, 2);
+    assert_eq!(disk.volumes.reclaimable_bytes, 10);
+    assert_eq!(disk.build_cache.reclaimable_bytes, 4);
     assert_eq!(d.problem_containers.len(), 4);
     assert!(!d.problem_containers.iter().any(|p| p.id == "b"));
     let api = d.problem_containers.iter().find(|p| p.id == "a").unwrap();
+    assert_eq!(api.name, "api");
     assert_eq!(api.health_status.as_deref(), Some("unhealthy"));
     assert_eq!(api.restart_count, 3);
-    assert_eq!(d.metrics_history.len(), 30);
-    assert_eq!(d.metrics_history[0].sampled_at, 33);
-    assert_eq!(
-        d.metrics_history[29].mem_used_bytes,
-        d.host_metrics.unwrap().mem_used_bytes
-    );
-    assert_eq!(db::metrics::list(&ctx.db, &id, None, 100).await?.len(), 60);
+    let host = get_host_metrics(&ctx, id.clone()).await?.unwrap();
+    assert!(host.cpu_percent.is_none());
+    assert!(host.mem_total_bytes > 0);
+    if let Some(usage) = get_host_disk_usage(&ctx, id.clone()).await? {
+        assert!(usage.total_bytes > 0);
+    }
     delete_environment(&ctx, &id).await?;
-    assert!(db::metrics::list(&ctx.db, &id, None, 100).await?.is_empty());
+    assert!(!Arc::ptr_eq(&history, &ctx.runtime.metrics_for(&id)));
     Ok(())
 }
 

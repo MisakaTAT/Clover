@@ -279,6 +279,9 @@
         "not_found": {
           "message": "環境が見つかりません。"
         },
+        "metrics_timeout": {
+          "message": "ホストのメトリクスの読み取りがタイムアウトしました。"
+        },
         "command_failed": {
           "message": "ホストコマンドが終了コード {{status}} で終了しました"
         }
@@ -1766,13 +1769,14 @@
       }
     },
     "stats": {
+      "traffic": "ネットワーク",
+      "receive": "受信",
+      "send": "送信",
       "cpuPercent": "CPU 使用率",
       "disk": "ディスク 読み取り / 書き込み",
       "loading": "リソース情報を取得中…",
-      "memLimit": "上限: {{limit}}",
       "memPercent": "メモリ使用率",
-      "memUsage": "メモリ",
-      "network": "ネットワーク 受信 / 送信"
+      "memUsage": "メモリ"
     },
     "sudo": {
       "hint": "この操作には sudo 権限が必要です。サーバーユーザーのパスワードを入力してください。",
@@ -2088,6 +2092,9 @@
       "keep": "空欄の場合は現在のパスワードを保持"
     },
     "dashboard": {
+      "autoInterface": "自動",
+      "selectInterface": "インターフェースを選択",
+      "interfaceUnavailable": "{{name}} が利用できないため、自動選択に戻しました。",
       "apiVersion": "API バージョン",
       "version": "エンジンのバージョン",
       "cores": "コア数",

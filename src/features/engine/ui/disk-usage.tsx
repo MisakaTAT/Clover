@@ -61,7 +61,15 @@ export function DiskUsage({
   const [target, setTarget] = useState<Category | null>(null)
   const prune = useInvalidatingMutation({
     mutationFn: (category: Category) => commands[category.method](envId),
-    invalidate: [qk.dashboard(envId), qk.images(envId), qk.volumes(envId), qk.containers(envId), qk.topology(envId)],
+    invalidate: [
+      qk.dashboard(envId),
+      qk.dockerDiskUsage(envId),
+      qk.hostDiskUsage(envId),
+      qk.images(envId),
+      qk.volumes(envId),
+      qk.containers(envId),
+      qk.topology(envId),
+    ],
     onSuccess: (result) => toast.success(t('ui.dashboard.reclaimed', { size: result.reclaimed })),
   })
   return (

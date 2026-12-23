@@ -39,7 +39,7 @@ export const commands = {
 	listContainers: (envId: string) => __TAURI_INVOKE<Container[]>("list_containers", { envId }),
 	startLogStreamFiltered: (envId: string, containerId: string, query: ContainerLogsQuery, output: Channel<LogFrame>) => __TAURI_INVOKE<string>("start_log_stream_filtered", { envId, containerId, query, output }),
 	listContainersInlineStats: (envId: string, containerIds: string[]) => __TAURI_INVOKE<ContainerInlineStats[]>("list_containers_inline_stats", { envId, containerIds }),
-	sampleContainerStatsHistory: (envId: string, containerId: string, limit: number) => __TAURI_INVOKE<ContainerStatsPoint[]>("sample_container_stats_history", { envId, containerId, limit }),
+	getContainerStatsHistory: (envId: string, containerId: string) => __TAURI_INVOKE<ContainerStatsPoint[]>("get_container_stats_history", { envId, containerId }),
 	getContainerLogsStructured: (envId: string, containerId: string, query: ContainerLogsQuery) => __TAURI_INVOKE<ContainerLogLine[]>("get_container_logs_structured", { envId, containerId, query }),
 	batchContainerAction: (envId: string, containerIds: string[], action: BatchContainerAction) => __TAURI_INVOKE<BatchActionResult>("batch_container_action", { envId, containerIds, action }),
 	recreateContainer: (envId: string, containerId: string, spec: RunContainer, pullImage: boolean) => __TAURI_INVOKE<string>("recreate_container", { envId, containerId, spec, pullImage }),
@@ -115,9 +115,24 @@ export const commands = {
 	checkDockerAccess: (envId: string) => __TAURI_INVOKE<DockerEngineInfo>("check_docker_access", { envId }),
 	listSystemFonts: () => __TAURI_INVOKE<string[]>("list_system_fonts"),
 	getDashboardSummary: (envId: string) => __TAURI_INVOKE<DashboardSummary>("get_dashboard_summary", { envId }),
+	getHostMetrics: (envId: string) => __TAURI_INVOKE<{
+	awaiting_delta: boolean,
+	mem_used_bytes: number,
+	mem_total_bytes: number,
+	load_avg: [(number | null), (number | null), (number | null)] | null,
+	uptime_secs: number | null,
+	cpu_percent: number | null,
+	mem_percent: number | null,
+	interfaces: HostNetworkInterface[],
+} | null>("get_host_metrics", { envId }),
+	getHostDiskUsage: (envId: string) => __TAURI_INVOKE<{
+	used_bytes: number,
+	total_bytes: number,
+	percent: number | null,
+} | null>("get_host_disk_usage", { envId }),
+	getDockerDiskUsage: (envId: string) => __TAURI_INVOKE<DockerDiskUsage>("get_docker_disk_usage", { envId }),
 	getTopologyGraph: (envId: string) => __TAURI_INVOKE<TopologyGraph>("get_topology_graph", { envId }),
 	getDockerInfo: (envId: string) => __TAURI_INVOKE<DockerEngineInfo>("get_docker_info", { envId }),
-	getContainerStats: (envId: string, containerId: string) => __TAURI_INVOKE<ContainerStats>("get_container_stats", { envId, containerId }),
 	getDockerDaemonSettings: (envId: string) => __TAURI_INVOKE<DaemonSettings>("get_docker_daemon_settings", { envId }),
 	updateDockerDaemonSettings: (envId: string, params: DaemonUpdate) => __TAURI_INVOKE<null>("update_docker_daemon_settings", { envId, params }),
 	restartDockerDaemon: (envId: string, sudoPassword: string | null) => __TAURI_INVOKE<null>("restart_docker_daemon", { envId, sudoPassword }),
@@ -462,28 +477,14 @@ export type ContainerPortMapping = {
 	host_port: number | null,
 };
 
-export type ContainerStats = {
-	cpu_percent: number | null,
-	mem_percent: number | null,
-	mem_usage: string,
-	mem_limit: string,
-	mem: string,
-	net_rx: string,
-	net_tx: string,
-	net: string,
-	blk_read: string,
-	blk_write: string,
-	blk: string,
-};
-
 export type ContainerStatsPoint = {
 	sampled_at: number,
+	awaiting_delta: boolean,
 	cpu_percent: number | null,
 	mem_used_bytes: number,
-	mem_limit_bytes: number,
 	mem_percent: number | null,
-	net_rx_bytes: number,
-	net_tx_bytes: number,
+	rx_per_sec: number | null,
+	tx_per_sec: number | null,
 	blk_read_bytes: number,
 	blk_write_bytes: number,
 };
@@ -582,11 +583,8 @@ export type DaemonUpdate = {
 
 export type DashboardSummary = {
 	info: DockerEngineInfo,
-	host_metrics: HostMetrics | null,
-	disk_usage: DockerDiskUsage,
 	problem_containers: ProblemContainer[],
 	stack_count: number,
-	metrics_history: HostMetricSample[],
 };
 
 export type DeleteStackOptions = {
@@ -950,6 +948,12 @@ export type GitSyncResult = {
 	synced_at: string,
 };
 
+export type HostDiskUsage = {
+	used_bytes: number,
+	total_bytes: number,
+	percent: number | null,
+};
+
 export type HostKeyPrompt = {
 	host: string,
 	port: number,
@@ -962,24 +966,22 @@ export type HostKeyPromptRequired = {
 	prompt: HostKeyPrompt,
 };
 
-export type HostMetricSample = {
-	sampled_at: number,
-	cpu_percent: number | null,
-	mem_used_bytes: number,
-	mem_total_bytes: number,
-	mem_percent: number | null,
-};
-
 export type HostMetrics = {
-	cpu_percent: number | null,
+	awaiting_delta: boolean,
 	mem_used_bytes: number,
 	mem_total_bytes: number,
-	mem_percent: number | null,
-	disk_used_bytes: number,
-	disk_total_bytes: number,
-	disk_percent: number | null,
 	load_avg: [(number | null), (number | null), (number | null)] | null,
 	uptime_secs: number | null,
+	cpu_percent: number | null,
+	mem_percent: number | null,
+	interfaces: HostNetworkInterface[],
+};
+
+export type HostNetworkInterface = {
+	name: string,
+	address: string | null,
+	is_default: boolean,
+	history: NetworkSample[],
 };
 
 export type Image = {
@@ -1148,6 +1150,12 @@ export type NetworkDisconnectInput = {
 	force?: boolean,
 };
 
+export type NetworkSample = {
+	sampled_at: number,
+	rx_per_sec: number | null,
+	tx_per_sec: number | null,
+};
+
 export type NotificationChannelSummary = {
 	id: string,
 	name: string,
@@ -1181,8 +1189,6 @@ export type PortForwardError = {
 export type ProblemContainer = {
 	id: string,
 	name: string,
-	image: string,
-	stack: string,
 	state: string,
 	status: string,
 	health_status: string | null,

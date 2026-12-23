@@ -16,7 +16,8 @@ pub struct Container {
     pub volumes: Vec<String>,
 }
 
-pub use crate::docker::stats::ContainerStats;
+pub use crate::docker::stats::{ContainerInlineStats, ContainerStatsPoint};
+
 #[derive(Debug, Serialize, Deserialize, Type)]
 pub struct RunContainer {
     pub image: String,
@@ -194,33 +195,4 @@ pub struct ContainerLogsQuery {
 pub struct ContainerLogLine {
     pub stream: String,
     pub line: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Type)]
-pub struct ContainerStatsPoint {
-    #[specta(type = specta_typescript::Number)]
-    pub sampled_at: i64,
-    pub cpu_percent: f64,
-    #[specta(type = specta_typescript::Number)]
-    pub mem_used_bytes: i64,
-    #[specta(type = specta_typescript::Number)]
-    pub mem_limit_bytes: i64,
-    pub mem_percent: f64,
-    #[specta(type = specta_typescript::Number)]
-    pub net_rx_bytes: i64,
-    #[specta(type = specta_typescript::Number)]
-    pub net_tx_bytes: i64,
-    #[specta(type = specta_typescript::Number)]
-    pub blk_read_bytes: i64,
-    #[specta(type = specta_typescript::Number)]
-    pub blk_write_bytes: i64,
-}
-
-#[derive(Debug, Serialize, Deserialize, Type)]
-pub struct ContainerInlineStats {
-    pub container_id: String,
-    pub cpu_percent: f64,
-    pub mem_percent: f64,
-    pub mem_usage: String,
-    pub mem_limit: String,
 }

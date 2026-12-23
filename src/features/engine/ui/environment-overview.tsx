@@ -1,11 +1,10 @@
 import { Details } from '@/shared/components/expandable'
-import { lazy, Suspense } from 'react'
+import { lazy, memo, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useDashboard } from '@/features/engine/api/use-dashboard'
 import { ArrowUpRight, ChevronRight, Database, Layers3, Package } from 'lucide-react'
 import { useLocation } from 'wouter'
-import { commands, type DashboardSummary, type DockerEngineInfo } from '@/types/app-bindings'
-import { qk } from '@/shared/api/query-keys'
+import type { DockerDiskUsage, DockerEngineInfo } from '@/types/app-bindings'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { environmentPath } from '@/shared/lib/app-router'
 import { formatBytes } from '@/shared/lib/format'
@@ -14,30 +13,30 @@ import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/co
 import { ProblemList } from '@/features/engine/ui/problem-list'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
 
+const DashboardProblems = memo(ProblemList)
 const HostResources = lazy(() => import('@/features/engine/ui/host-resources'))
 
 interface EnvironmentOverviewProps {
   envId: string
+  canMonitorHost: boolean
   engine?: DockerEngineInfo
   canConfigureEngine?: boolean
 }
 
-export default function EnvironmentOverview({ envId, engine, canConfigureEngine = false }: EnvironmentOverviewProps) {
+export default function EnvironmentOverview({
+  envId,
+  engine,
+  canMonitorHost,
+  canConfigureEngine = false,
+}: EnvironmentOverviewProps) {
   const { t } = useTranslation()
-  const { data, error, isPending, isFetching, refetch } = useQuery({
-    queryKey: qk.dashboard(envId),
-    queryFn: () => commands.getDashboardSummary(envId),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-    staleTime: 0,
-    retry: false,
-  })
-  const info = data?.info ?? engine
-  const metrics = data?.host_metrics
-  const uptime = metrics?.uptime_secs
-  const engineInfo = info && (
-    <EngineInfo envId={envId} info={info} canConfigureEngine={canConfigureEngine} showCapacity={!metrics} />
+  const { data, metrics, hostDisk, usage, loadingHost, error, refresh, refreshing } = useDashboard(
+    envId,
+    canMonitorHost
   )
+  const info = data?.info ?? engine
+  const uptime = metrics?.uptime_secs
+  const loading = <LoadingState className="min-h-32 xl:col-span-8" label={t('ui.overview.loadingHost')} />
   return (
     <PageShell>
       <PageContent innerClassName="flex min-h-full flex-col gap-4 text-sm">
@@ -88,7 +87,7 @@ export default function EnvironmentOverview({ envId, engine, canConfigureEngine 
                 </div>
               </dl>
             )}
-            <RefreshButton busy={isFetching} onClick={() => void refetch()} />
+            <RefreshButton busy={refreshing} onClick={() => void refresh()} />
           </div>
         </header>
         {error && (
@@ -96,37 +95,69 @@ export default function EnvironmentOverview({ envId, engine, canConfigureEngine 
             {getErrorMessage(error)}
           </p>
         )}
-        {isPending && <LoadingState className="min-h-32" label={t('ui.overview.loadingHost')} />}
-        {data && <ProblemList envId={envId} items={data.problem_containers} />}
+        {data && <DashboardProblems envId={envId} items={data.problem_containers} />}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          {loadingHost && loading}
           {metrics && (
-            <Suspense
-              fallback={<LoadingState className="min-h-32 xl:col-span-8" label={t('ui.overview.loadingHost')} />}
-            >
-              <HostResources metrics={metrics} history={data.metrics_history} ncpu={info?.ncpu} />
+            <Suspense fallback={loading}>
+              <HostResources key={envId} envId={envId} metrics={metrics} disk={hostDisk} ncpu={info?.ncpu} />
             </Suspense>
           )}
-          <WorkloadOverview envId={envId} info={info} data={data} />
-          {!metrics && engineInfo}
-          {data && <DiskUsage envId={envId} usage={data.disk_usage} fullWidth={!metrics} />}
-          {metrics && engineInfo}
+          <OverviewPanels
+            envId={envId}
+            info={info}
+            usage={usage}
+            stackCount={data?.stack_count}
+            canConfigureEngine={canConfigureEngine}
+            showHost={loadingHost || !!metrics}
+          />
         </div>
       </PageContent>
     </PageShell>
   )
 }
 
-function WorkloadOverview({ envId, info, data }: { envId: string; info?: DockerEngineInfo; data?: DashboardSummary }) {
+interface OverviewPanelsProps {
+  envId: string
+  info?: DockerEngineInfo
+  usage?: DockerDiskUsage
+  stackCount?: number
+  canConfigureEngine: boolean
+  showHost: boolean
+}
+
+// Host samples arrive every two seconds. Keep the other cards independent of chart updates.
+const OverviewPanels = memo(function OverviewPanels({ canConfigureEngine, ...workload }: OverviewPanelsProps) {
+  const { envId, info, usage, showHost } = workload
+  const engineInfo = info && (
+    <EngineInfo envId={envId} info={info} canConfigureEngine={canConfigureEngine} showCapacity={!showHost} />
+  )
+  return (
+    <>
+      <WorkloadOverview {...workload} />
+      {!showHost && engineInfo}
+      {usage && <DiskUsage envId={envId} usage={usage} fullWidth={!showHost} />}
+      {showHost && engineInfo}
+    </>
+  )
+})
+
+function WorkloadOverview({
+  envId,
+  info,
+  usage,
+  stackCount,
+  showHost,
+}: Omit<OverviewPanelsProps, 'canConfigureEngine'>) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
-  const usage = data?.disk_usage
   const statuses = [
     { label: t('ui.overview.running'), count: Number(info?.containers_running), color: 'bg-emerald-500' },
     { label: t('ui.overview.paused'), count: Number(info?.containers_paused), color: 'bg-amber-400' },
     { label: t('ui.overview.stopped'), count: Number(info?.containers_stopped), color: 'bg-muted-foreground/30' },
   ]
   const rows = [
-    { section: 'stacks', icon: Layers3, label: t('ui.nav.stacks'), count: data?.stack_count, size: undefined },
+    { section: 'stacks', icon: Layers3, label: t('ui.nav.stacks'), count: stackCount, size: undefined },
     {
       section: 'images',
       icon: Package,
@@ -146,7 +177,7 @@ function WorkloadOverview({ envId, info, data }: { envId: string; info?: DockerE
     <section
       className={cn(
         'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
-        data?.host_metrics ? 'xl:col-span-4' : info ? 'xl:col-span-6' : 'xl:col-span-12'
+        showHost ? 'xl:col-span-4' : info ? 'xl:col-span-6' : 'xl:col-span-12'
       )}
     >
       <button

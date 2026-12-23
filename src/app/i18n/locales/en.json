@@ -279,6 +279,9 @@
         "not_found": {
           "message": "Environment not found."
         },
+        "metrics_timeout": {
+          "message": "Timed out reading host metrics."
+        },
         "command_failed": {
           "message": "Host command exited with status {{status}}"
         }
@@ -1766,13 +1769,14 @@
       }
     },
     "stats": {
+      "traffic": "Network",
+      "receive": "Receive",
+      "send": "Send",
       "cpuPercent": "CPU usage",
       "disk": "Disk read / write",
       "loading": "Fetching resource data…",
-      "memLimit": "Limit: {{limit}}",
       "memPercent": "Memory usage",
-      "memUsage": "Memory",
-      "network": "Network RX / TX"
+      "memUsage": "Memory"
     },
     "sudo": {
       "hint": "This action needs sudo. Enter the server user's password.",
@@ -2088,6 +2092,9 @@
       "keep": "Leave blank to keep the saved password"
     },
     "dashboard": {
+      "autoInterface": "Automatic",
+      "selectInterface": "Select interface",
+      "interfaceUnavailable": "{{name}} is unavailable. Switched to automatic selection.",
       "apiVersion": "API version",
       "version": "Engine version",
       "cores": "Cores",

@@ -33,7 +33,7 @@ pub use super::log_stream::get_container_logs_structured;
 pub(crate) use inspect::{ForwardContainer, forward_container};
 pub use inspect::{get_container_detail, get_container_recreate_spec};
 pub use recreate::recreate_container;
-pub use stats::{list_containers_inline_stats, sample_container_stats_history};
+pub use stats::{get_container_stats_history, list_containers_inline_stats};
 
 pub async fn list_containers(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Container>> {
     debug!(target: "clover_lib::features::containers", "listing containers; env_id={}", env_id);

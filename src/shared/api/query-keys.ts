@@ -8,6 +8,7 @@ export const qk = {
     [...environment(id), 'containers', container, 'recreate-spec'] as const,
   statsHistory: (id: string, container: string) =>
     [...environment(id), 'containers', container, 'stats-history'] as const,
+  volumeFiles: (id: string, target: string) => [...environment(id), 'files', 'volume', target] as const,
   files: (id: string, kind: 'volume' | 'container', target: string, dir: string) =>
     [...environment(id), 'files', kind, target, dir] as const,
   jobs: () => ['scheduled-jobs'] as const,

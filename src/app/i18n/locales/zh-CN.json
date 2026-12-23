@@ -2011,7 +2011,8 @@
       "missing": "当前环境中找不到该存储卷",
       "destination": "容器内路径",
       "readWrite": "读写",
-      "inUse": "请先移除挂载此卷的容器"
+      "inUse": "请先移除挂载此卷的容器",
+      "transferring": "备份或恢复完成后才能删除"
     },
     "workspace": {
       "openTerminal": "打开终端",
@@ -2208,7 +2209,7 @@
       "browse": "浏览文件",
       "backup": "导出备份 (.tar.gz)",
       "restore": "恢复备份",
-      "restoreConfirm": "将归档合并到卷 {{name}}？同名文件会被覆盖，其他文件将保留。",
+      "restoreConfirm": "将「{{archive}}」合并到存储卷「{{name}}」？同名文件会被覆盖，其他文件将保留。",
       "backedUp": "备份已导出",
       "restored": "备份已恢复",
       "path": "目录路径",

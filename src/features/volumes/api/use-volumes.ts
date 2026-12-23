@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery, useMutationState, useIsMutating } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
@@ -16,8 +16,21 @@ export function useVolumes(envId: string) {
   return useQuery(volumesOptions(envId))
 }
 
+const pruneKey = (envId: string) => [...qk.volumes(envId), 'prune'] as const
+const removeKey = (envId: string) => [...qk.volumes(envId), 'remove'] as const
+
+export function useVolumeCleanup(envId: string) {
+  const pruning = useIsMutating({ mutationKey: pruneKey(envId) }) > 0
+  const removing = useMutationState({
+    filters: { mutationKey: removeKey(envId), status: 'pending' },
+    select: (m) => m.state.variables as string,
+  })
+  return { pruning, removing }
+}
+
 export function useRemoveVolume(envId: string) {
   return useInvalidatingMutation({
+    mutationKey: removeKey(envId),
     mutationFn: (name: string) => commands.removeVolume(envId, name),
     invalidate: [qk.volumes(envId)],
   })
@@ -38,8 +51,9 @@ export function useCreateVolume(envId: string) {
 
 export function usePruneUnusedVolumes(envId: string) {
   return useInvalidatingMutation({
+    mutationKey: pruneKey(envId),
     mutationFn: () => commands.pruneUnusedVolumes(envId),
-    invalidate: [qk.volumes(envId)],
+    invalidate: [qk.volumes(envId), qk.dashboard(envId), qk.dockerDiskUsage(envId), qk.hostDiskUsage(envId)],
     onSuccess: (result) => {
       toast.success(i18n.t('ui.volumes.pruned'), {
         description: i18n.t('ui.volumes.prunedDesc', { count: String(result.deleted_count), size: result.reclaimed }),

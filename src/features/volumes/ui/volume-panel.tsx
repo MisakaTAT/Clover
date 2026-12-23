@@ -11,6 +11,7 @@ import { FolderOpen, Plus, Eraser, ScanSearch, Trash2 } from 'lucide-react'
 import type { Volume } from '@/types/app-bindings'
 import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { FileBrowser } from '@/features/files/ui/file-browser'
+import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import VolumeCreateDialog from '@/features/volumes/ui/volume-create-dialog'
@@ -27,7 +28,12 @@ import {
   RefreshButton,
   type ColumnDef,
 } from '@/shared/components'
-import { usePruneUnusedVolumes, useVolumes, useRemoveVolume } from '@/features/volumes/api/use-volumes'
+import {
+  useVolumeCleanup,
+  usePruneUnusedVolumes,
+  useVolumes,
+  useRemoveVolume,
+} from '@/features/volumes/api/use-volumes'
 import { useLocation } from 'wouter'
 import { detailSource, resourcePath } from '@/shared/lib/workspace-nav'
 import { usePageParams } from '@/shared/hooks/use-page-params'
@@ -46,6 +52,9 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   const pruneUnusedVolumes = usePruneUnusedVolumes(envId)
 
   const [search, setSearch] = usePageSearch()
+  const transfers = useVolumeTransfers(envId)
+  const { pruning, removing } = useVolumeCleanup(envId)
+  const canPrune = !transfers.size && !pruning && !removing.length
   const source = detailSource(envId, usePageParams(), 'resource')
   const [browse, setBrowse] = useState<string | null>(null)
   const requestLeave = useRequestLeave()
@@ -124,18 +133,23 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         header: t('ui.common.actions'),
         cell: ({ row }) => {
           const v = row.original
-          const blocked = v.mounts.length ? t('ui.volumes.inUse') : null
+          const deleting = pruning || removing.includes(v.name)
+          const blocked = v.mounts.length
+            ? t('ui.volumes.inUse')
+            : transfers.has(v.name)
+              ? t('ui.volumes.transferring')
+              : null
           return (
             <div className="flex items-center justify-center">
-              <RowAction title={t('ui.files.browse')} onClick={() => setBrowse(v.name)}>
+              <RowAction disabled={deleting} title={t('ui.files.browse')} onClick={() => setBrowse(v.name)}>
                 <FolderOpen />
               </RowAction>
-              <VolumeTransfers compact name={v.name} />
+              <VolumeTransfers disabled={deleting} compact name={v.name} />
               <RowAction title={t('ui.workbench.inspect')} onClick={() => setInspectTarget(v)}>
                 <ScanSearch />
               </RowAction>
               <RowAction
-                disabled={!!blocked}
+                disabled={deleting || !!blocked}
                 title={blocked ?? t('ui.common.delete')}
                 onClick={() => setRemoveTarget(v)}
                 className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
@@ -147,7 +161,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         },
       },
     ],
-    [t, envId, navigate, search]
+    [t, envId, navigate, search, transfers, pruning, removing]
   )
 
   const controls = useResourceTable('volumes', columns)
@@ -161,7 +175,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   )
 
   return (
-    <VolumeTransferScope envId={envId}>
+    <VolumeTransferScope envId={envId} busy={transfers}>
       <PageShell>
         <PageToolbar
           right={!showEmptyAction && createButton}
@@ -170,7 +184,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               <ToolbarButton
                 iconOnly
                 icon={Eraser}
-                disabled={pruneUnusedVolumes.isPending}
+                disabled={!canPrune}
                 label={t('ui.volumes.pruneTitle')}
                 onClick={() => setCleanupOpen(true)}
               />
@@ -210,7 +224,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               key={detailId}
               envId={envId}
               volume={volumes.find((v) => v.name === detailId)}
-              pending={isPending}
+              pending={isPending || pruning || removing.includes(detailId)}
               error={error}
               retry={() => void refetch()}
               onClose={() => navigate(source?.path ?? resourcePath(envId, 'volumes', search), { replace: true })}
@@ -263,7 +277,12 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
           destructive
           confirmText={t('ui.common.delete')}
           onConfirm={() => {
-            if (!removeTarget || volumes.find((v) => v.name === removeTarget.name)?.mounts.length !== 0) return
+            if (
+              !removeTarget ||
+              transfers.has(removeTarget.name) ||
+              volumes.find((v) => v.name === removeTarget.name)?.mounts.length !== 0
+            )
+              return
             removeVolume.mutate(removeTarget.name)
           }}
         />
@@ -276,7 +295,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
           destructive
           confirmText={t('ui.volumes.pruneTitle')}
           onConfirm={() => {
-            pruneUnusedVolumes.mutate()
+            if (canPrune) pruneUnusedVolumes.mutate()
           }}
         />
       </PageShell>

@@ -1,5 +1,5 @@
 import { AppRouter } from '@/shared/components/app-router'
-import { save } from '@tauri-apps/plugin-dialog'
+import { open, save } from '@tauri-apps/plugin-dialog'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -9,7 +9,7 @@ import { commands, type FileEntry } from '@/types/app-bindings'
 import { createQueryClient } from '@/shared/api/query-client'
 import { FileBrowser } from '@/features/files/ui/file-browser'
 
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }))
 vi.mock('@/shared/components/code-viewer', () => ({
   CodeViewer: ({ value, onChange, language }: { value: string; onChange: (v: string) => void; language: string }) => (
     <button data-language={language} onClick={() => onChange('edited')}>
@@ -151,5 +151,32 @@ it('protects an edited file when closing the editor and allows saving before clo
   )!
   await act(async () => saveAndClose.click())
   expect(write).toHaveBeenCalledWith('dev', 'one', { path: '/settings.json', content: 'edited' })
+  expect(el.querySelector('[data-language]')).toBeNull()
+})
+
+it('shows the archive and target before restoring, closes stale files and refreshes the root', async () => {
+  const list = vi.spyOn(commands, 'listVolumeFiles').mockResolvedValue([entry('/file.txt')])
+  vi.spyOn(commands, 'readVolumeFile').mockResolvedValue({
+    path: '/file.txt',
+    content: 'old',
+    size: 3,
+    is_binary: false,
+    truncated: false,
+  })
+  const restore = vi.spyOn(commands, 'restoreVolumeArchive').mockResolvedValue(null)
+  vi.mocked(open).mockResolvedValueOnce('/tmp/snapshot.tar.gz')
+  const { el, click } = await mount(true)
+  await click('file.txt')
+  await click(i18n.t('ui.files.restore'))
+  const dialog = document.querySelector('[role=alertdialog]')!
+  expect(dialog.textContent).toContain('snapshot.tar.gz')
+  expect(dialog.textContent).toContain('one')
+  expect(restore).not.toHaveBeenCalled()
+  const confirm = Array.from(dialog.querySelectorAll('button')).find(
+    (b) => b.textContent === i18n.t('ui.files.restore')
+  )!
+  await act(async () => confirm.click())
+  expect(restore).toHaveBeenCalledWith('dev', 'one', '/tmp/snapshot.tar.gz')
+  expect(list).toHaveBeenCalledTimes(2)
   expect(el.querySelector('[data-language]')).toBeNull()
 })

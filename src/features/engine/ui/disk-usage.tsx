@@ -10,6 +10,8 @@ import { cn } from '@/shared/lib/utils'
 import { formatBytes } from '@/shared/lib/format'
 import { commands, type DockerDiskUsage } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
+import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
+import { usePruneUnusedVolumes, useVolumeCleanup } from '@/features/volumes/api/use-volumes'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
 const categories = [
@@ -33,7 +35,6 @@ const categories = [
     key: 'volumes',
     label: 'ui.workspace.tabVolumes',
     color: 'bg-chart-3',
-    method: 'pruneUnusedVolumes',
     title: 'ui.volumes.pruneTitle',
     description: 'ui.volumes.pruneDesc',
   },
@@ -85,8 +86,12 @@ export function DiskUsage({
 function UsageBreakdown({ envId, usage }: { envId: string; usage: DockerDiskUsage }) {
   const { t } = useTranslation()
   const [target, setTarget] = useState<Category | null>(null)
+  const { pruning, removing } = useVolumeCleanup(envId)
+  const transfers = useVolumeTransfers(envId)
+  const canPruneVolumes = !transfers.size && !removing.length && !pruning
+  const pruneVolumes = usePruneUnusedVolumes(envId)
   const prune = useInvalidatingMutation({
-    mutationFn: (category: Category) => commands[category.method](envId),
+    mutationFn: (category: Exclude<Category, { key: 'volumes' }>) => commands[category.method](envId),
     invalidate: [
       qk.dashboard(envId),
       qk.dockerDiskUsage(envId),
@@ -147,7 +152,7 @@ function UsageBreakdown({ envId, usage }: { envId: string; usage: DockerDiskUsag
                     size="xs"
                     title={t(title)}
                     aria-label={t(title)}
-                    disabled={prune.isPending || !c.count}
+                    disabled={prune.isPending || pruning || !c.count || (key === 'volumes' && !canPruneVolumes)}
                     onClick={() => setTarget(category)}
                   >
                     <Eraser />
@@ -170,7 +175,11 @@ function UsageBreakdown({ envId, usage }: { envId: string; usage: DockerDiskUsag
             onOpenChange={(open) => {
               if (!open) setTarget(null)
             }}
-            onConfirm={() => prune.mutate(target)}
+            onConfirm={() => {
+              if (target.key === 'volumes') {
+                if (canPruneVolumes) pruneVolumes.mutate()
+              } else prune.mutate(target)
+            }}
           />
         )}
       </DialogPresence>

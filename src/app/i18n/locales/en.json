@@ -2011,7 +2011,8 @@
       "missing": "Volume not found in this environment",
       "destination": "Container path",
       "readWrite": "Read/write",
-      "inUse": "Remove the containers using this volume first"
+      "inUse": "Remove the containers using this volume first",
+      "transferring": "Wait for backup or restore to finish before deleting"
     },
     "workspace": {
       "openTerminal": "Open terminal",
@@ -2208,7 +2209,7 @@
       "browse": "Browse files",
       "backup": "Export backup (.tar.gz)",
       "restore": "Restore backup",
-      "restoreConfirm": "Merge the archive into {{name}}? Matching files will be overwritten. Other files will remain.",
+      "restoreConfirm": "Merge {{archive}} into volume {{name}}? Matching files will be overwritten. Other files will be kept.",
       "backedUp": "Backup exported",
       "restored": "Backup restored",
       "path": "Directory path",

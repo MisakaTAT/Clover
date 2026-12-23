@@ -39,6 +39,7 @@ import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/shared/ui/di
 import { breadcrumbs, fileLanguage, validName, visibleEntries } from '@/features/files/lib/files'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 
+import { useVolumeTransfers } from '@/features/files/api/use-volume-transfers'
 type Props = {
   active?: boolean
   envId: string
@@ -153,7 +154,9 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   const [input, setInput] = useState<string | null>(null)
   const [transferring, setTransferring] = useState(false)
   const [filter, setFilter] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [working, setWorking] = useState(false)
+  const transfers = useVolumeTransfers(envId)
+  const busy = working || (volume && transfers.has(target))
   const [folder, setFolder] = useState<string | null>(null)
   const [remove, setRemove] = useState<FileEntry | null>(null)
   const [open, setOpen] = useState<OpenFile | null>(null)
@@ -187,14 +190,14 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   }
   async function run(action: () => Promise<void>) {
     if (busy) return
-    setBusy(true)
+    setWorking(true)
     try {
       await action()
     } catch (e) {
       toastAppError(e)
     } finally {
       setTransferring(false)
-      setBusy(false)
+      setWorking(false)
     }
   }
   function load(entry: FileEntry) {
@@ -307,16 +310,18 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
         {volume && (
           <VolumeTransferScope
             envId={envId}
-            onPending={setBusy}
             onRestored={() => {
               change(null)
-              navigate('/')
+            busy={transfers}
+              setFilter('')
+              setInput(null)
+              setDir('/')
             }}
           >
             <VolumeTransfers name={target} disabled={busy || dirty} />
           </VolumeTransferScope>
         )}
-        {busy && (
+        {working && (
           <span role="status" className="flex items-center gap-1 text-xs text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
             {transferring && t('ui.workbench.transferring')}

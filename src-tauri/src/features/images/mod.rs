@@ -10,7 +10,7 @@ use super::registries::{ImageReference, resolve_credentials_for_image};
 use crate::AppState;
 use crate::features::images::types::ImageTagInput;
 use std::sync::Arc;
-pub(super) use updates::forget_update;
+pub(crate) use updates::{ImageChanges, forget_update};
 pub use updates::{check_image_updates, get_cached_image_updates};
 
 use bollard::models::{BuildPruneResponse, ImageHistoryResponseItem, ImageInspect, ImagePruneResponse};
@@ -126,6 +126,9 @@ pub async fn remove_image(ctx: &Arc<AppState>, env_id: String, image_id: String,
     }
     .await;
 
+    if result.is_ok() {
+        forget_update(ctx, &env_id, &image_id).await;
+    }
     super::activity::audit(ctx, Some(&env_id), "image", Some(&image_id), "remove", &result).await;
     result
 }

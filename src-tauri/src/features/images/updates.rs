@@ -5,6 +5,42 @@ use crate::{
     features::registries::{ImageReference, RegistryClient},
 };
 use futures_util::{StreamExt, stream};
+use tokio::sync::broadcast::{self, error::TryRecvError};
+
+// Each check subscribes only for its duration. A changed tag must not regain a stale badge
+// when another repository in the same batch takes longer to respond.
+type Change = (String, Option<String>);
+pub(crate) struct ImageChanges(broadcast::Sender<Change>);
+
+impl Default for ImageChanges {
+    fn default() -> Self {
+        Self(broadcast::channel(256).0)
+    }
+}
+
+fn same_target(row: &ImageUpdateCheckResult, target: &ImageReference) -> bool {
+    ImageReference::parse(&row.image)
+        .is_ok_and(|r| r.host == target.host && r.repo == target.repo && r.tag == target.tag)
+}
+
+fn discard_changed(env: &str, changes: &mut broadcast::Receiver<Change>, results: &mut Vec<ImageUpdateCheckResult>) {
+    loop {
+        match changes.try_recv() {
+            Ok((id, _)) if id != env => continue,
+            Ok((_, Some(image))) => {
+                if let Ok(target) = ImageReference::parse(&image) {
+                    results.retain(|row| !same_target(row, &target));
+                }
+            }
+            // Imports may replace arbitrary tags. A missed change also invalidates the batch.
+            Ok((_, None)) | Err(TryRecvError::Lagged(_)) => {
+                results.clear();
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+}
 
 async fn check_one(
     ctx: &AppState,
@@ -62,17 +98,21 @@ pub async fn check_image_updates(
 ) -> AppResult<Vec<ImageUpdateCheckResult>> {
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
     let registry = RegistryClient::new()?;
-    let results: Vec<_> = stream::iter(images)
+    let mut changes = ctx.runtime.image_changes.0.subscribe();
+    let mut results: Vec<_> = stream::iter(images)
         .map(|image| check_one(ctx, &docker, &registry, image))
         .buffered(6)
         .collect()
         .await;
+    let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
+    discard_changed(&env_id, &mut changes, &mut results);
     db::kv::set(
-        &ctx.db,
+        &mut *tx,
         &format!("image_updates:{env_id}"),
         &serde_json::to_value(&results)?,
     )
     .await?;
+    tx.commit().await?;
     Ok(results)
 }
 
@@ -82,17 +122,27 @@ pub async fn get_cached_image_updates(ctx: &AppState, env_id: String) -> AppResu
 }
 
 pub(crate) async fn forget_update(ctx: &AppState, env: &str, image: &str) {
+    invalidate_updates(ctx, env, Some(image)).await;
+}
+
+pub(super) async fn invalidate_updates(ctx: &AppState, env: &str, image: Option<&str>) {
+    let _ = ctx
+        .runtime
+        .image_changes
+        .0
+        .send((env.to_owned(), image.map(str::to_owned)));
     // A completed Docker action must stay successful even if the cache is unavailable.
     let result: AppResult<()> = async {
         let key = format!("image_updates:{env}");
         let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
         if let Some(data) = db::kv::get(&mut *tx, &key).await? {
             let mut cached: Vec<ImageUpdateCheckResult> = serde_json::from_value(data)?;
-            let target = ImageReference::parse(image)?;
-            cached.retain(|row| {
-                !ImageReference::parse(&row.image)
-                    .is_ok_and(|r| r.host == target.host && r.repo == target.repo && r.tag == target.tag)
-            });
+            if let Some(image) = image {
+                let target = ImageReference::parse(image)?;
+                cached.retain(|row| !same_target(row, &target));
+            } else {
+                cached.clear();
+            }
             db::kv::set(&mut *tx, &key, &serde_json::to_value(cached)?).await?;
         }
         tx.commit().await?;
@@ -101,5 +151,38 @@ pub(crate) async fn forget_update(ctx: &AppState, env: &str, image: &str) {
     .await;
     if let Err(err) = result {
         log::warn!("Could not invalidate image update cache: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_check_ignores_changed_aliases_only_in_its_environment() {
+        let changes = ImageChanges::default();
+        let mut rx = changes.0.subscribe();
+        let mut results: Vec<_> = ["nginx:latest", "nginx:stable"]
+            .into_iter()
+            .map(|image| ImageUpdateCheckResult {
+                image: image.to_string(),
+                local_digest: None,
+                remote_digest: None,
+                status: ImageUpdateStatus::Unknown,
+                checked_at: String::new(),
+                error: None,
+            })
+            .collect();
+        changes.0.send(("b".into(), None)).unwrap();
+        changes
+            .0
+            .send(("a".into(), Some("docker.io/library/nginx".into())))
+            .unwrap();
+        discard_changed("a", &mut rx, &mut results);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].image, "nginx:stable");
+        changes.0.send(("a".into(), None)).unwrap();
+        discard_changed("a", &mut rx, &mut results);
+        assert!(results.is_empty());
     }
 }

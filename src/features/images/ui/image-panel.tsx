@@ -5,7 +5,6 @@ import { ImageTable } from '@/features/images/ui/image-table'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
-import { useQueryClient } from '@tanstack/react-query'
 import { commands, type Image, type VulnerabilityScanSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -62,7 +61,6 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     }
     return map
   }, [latestQuery.data?.items])
-  const qc = useQueryClient()
   const updates = useImageUpdates(envId)
   const [tagTarget, setTagTarget] = useState<Image | null>(null)
   const openEditor = useOpenContainerEditor(envId)
@@ -70,10 +68,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const refs = useMemo(() => listSelectableImageRefs(images), [images])
   const check = useInvalidatingMutation({
     mutationFn: () => commands.checkImageUpdates(envId, refs),
-    onSuccess: async (results) => {
-      await qc.cancelQueries({ queryKey: qk.imageUpdates(envId) })
-      qc.setQueryData(qk.imageUpdates(envId), results)
-    },
+    invalidate: [qk.imageUpdates(envId)],
   })
   const push = useInvalidatingMutation({
     mutationFn: (image: string) => commands.pushImage(envId, image),

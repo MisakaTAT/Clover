@@ -9,6 +9,7 @@ import { getErrorMessage, normalizeAppError } from '@/shared/lib/errors'
 import { Controller, useForm } from 'react-hook-form'
 import { ChevronDown, FileCode2, Globe, Loader2, Stone } from 'lucide-react'
 import { useAppDetail, useInstallApp } from '@/features/appstore/api/use-appstore'
+import { AppTags } from '@/features/appstore/ui/app-tags'
 import { InstallProgress } from '@/features/appstore/ui/install-progress'
 import { Expandable } from '@/shared/components/expandable'
 import { useIsLightMode } from '@/app/theme'
@@ -187,13 +188,11 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
                 className="size-11 shrink-0 rounded-lg"
               />
             )}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 space-y-2">
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 {pickAppShortDesc(detail, i18n.language)}
               </p>
-              <p className="mt-1 truncate text-xs text-muted-foreground empty:hidden">
-                {pickAppTags(detail, i18n.language).join(' · ')}
-              </p>
+              <AppTags tags={pickAppTags(detail, i18n.language)} />
             </div>
           </div>
           <div className="flex gap-2">

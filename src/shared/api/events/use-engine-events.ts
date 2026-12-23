@@ -12,8 +12,8 @@ import {
   type EventStreamStatus,
 } from '@/types/app-bindings'
 import { toastAppError } from '@/shared/lib/errors'
+import { createEventHistory, MAX_EVENTS } from '@/shared/api/events/event-history'
 
-const MAX_EVENTS = 500
 const ERROR_TOAST_THRESHOLD = 3
 const ERROR_TOAST_COOLDOWN_MS = 10_000
 /** `docker compose up` 之类操作会瞬间刷出大量事件 */
@@ -25,34 +25,12 @@ interface UseEngineEventsOptions {
   onRefresh?: (resources: DockerStreamRefresh['resources']) => void
 }
 
-// Keep a bounded history even when no Events page is mounted. Only readers subscribe.
-function createEventHistory() {
-  let snapshot: DockerEvent[] = []
-  const listeners = new Set<() => void>()
-  function publish(next: DockerEvent[]) {
-    snapshot = next
-    listeners.forEach((notify) => notify())
-  }
-  return {
-    subscribe(notify: () => void) {
-      listeners.add(notify)
-      return () => {
-        listeners.delete(notify)
-      }
-    },
-    getSnapshot: () => snapshot,
-    prepend(batch: DockerEvent[]) {
-      publish(batch.reverse().concat(snapshot).slice(0, MAX_EVENTS))
-    },
-    clear: () => publish([]),
-  }
-}
-
 export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineEventsOptions) {
   const history = useMemo(createEventHistory, [envId, enabled])
   const [status, setStatus] = useState<EventStreamStatus>('connecting')
   const onRefreshRef = useRef(onRefresh)
   const pendingEventsRef = useRef<DockerEvent[]>([])
+  const pendingEventIdsRef = useRef(new Set<string>())
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   onRefreshRef.current = onRefresh
@@ -62,6 +40,7 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
     const pending = pendingEventsRef.current
     if (pending.length === 0) return
     pendingEventsRef.current = []
+    pendingEventIdsRef.current.clear()
     history.prepend(pending)
   }, [history])
 
@@ -71,6 +50,7 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
       flushTimerRef.current = null
     }
     pendingEventsRef.current = []
+    pendingEventIdsRef.current.clear()
   }, [])
 
   useEffect(() => {
@@ -117,8 +97,13 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
 
     async function start() {
       const applyPayload = (p: DockerStreamPayload) => {
+        if (pendingEventIdsRef.current.has(p.event.event_id)) return
+        pendingEventIdsRef.current.add(p.event.event_id)
         pendingEventsRef.current.push(p.event)
-        if (pendingEventsRef.current.length > MAX_EVENTS) pendingEventsRef.current.shift()
+        if (pendingEventsRef.current.length > MAX_EVENTS) {
+          const oldest = pendingEventsRef.current.shift()!
+          pendingEventIdsRef.current.delete(oldest.event_id)
+        }
         if (flushTimerRef.current === null) {
           flushTimerRef.current = setTimeout(flushEvents, EVENT_FLUSH_INTERVAL_MS)
         }

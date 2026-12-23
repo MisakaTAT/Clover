@@ -546,11 +546,10 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                     setSearchQuery(nextQuery)
                     runSearch(nextQuery)
                   }}
-                  clearable
+                  size="sm"
                   placeholder={t('ui.terminal.searchPlaceholder')}
                   className="w-48"
-                  inputClassName="h-7 rounded-md border-border bg-card/80 py-0 text-sm"
-                  clearButtonClassName="inset-y-auto top-1/2 right-0.5 size-6 -translate-y-1/2 rounded-md"
+                  inputClassName="rounded-md border-border bg-card/80 py-0 text-sm"
                   name="terminal-search"
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {

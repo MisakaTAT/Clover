@@ -51,7 +51,7 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
         </label>
         <Input
           type="search"
-          className="min-w-32 flex-1"
+          className="h-7 min-w-32 flex-1"
           value={term}
           onChange={(e) => setTerm(e.target.value)}
           placeholder={t('ui.common.search')}
@@ -59,7 +59,7 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
         />
         <Button
           variant="outline"
-          size="icon"
+          size="icon-sm"
           disabled={logs.isFetching}
           aria-label={t('ui.common.refresh')}
           title={t('ui.common.refresh')}

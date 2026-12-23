@@ -289,7 +289,8 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
         <FilePath dir={dir} input={input} setInput={setInput} navigate={navigate} />
         <SearchInput
           className="w-40 @max-2xl:flex-1"
-          inputClassName="h-7 text-xs"
+          size="sm"
+          inputClassName="text-xs"
           placeholder={t('ui.files.filter')}
           value={filter}
           onChange={setFilter}
@@ -313,8 +314,8 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
         </Button>
         {volume && (
           <VolumeTransferScope
-            envId={envId}
             busy={transfers}
+            envId={envId}
             onRestored={() => {
               change(null)
               setFilter('')
@@ -450,7 +451,6 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
                   {t('ui.common.save')}
                 </Button>
               )}
-              <Button
               {editable && (
                 <Button
                   variant="ghost"
@@ -462,6 +462,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
                   {expanded ? <Minimize2 /> : <Maximize2 />}
                 </Button>
               )}
+              <Button
                 variant="ghost"
                 size="icon-sm"
                 title={t('ui.common.close')}

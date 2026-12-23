@@ -183,7 +183,7 @@ export function ImageTaskDialog({ tasks, selected, select, close, clear, retry }
       footer={
         task && (
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={() => select('')}>
+            <Button variant="ghost" onClick={() => select('')}>
               <ArrowLeft />
               {t('ui.images.allTasks')}
             </Button>

@@ -127,7 +127,7 @@ export function ResourceFields({ form }: FormProps) {
             ))}
             <Button
               type="button"
-              size="icon-sm"
+              size="icon"
               variant="ghost"
               onClick={() => remove(i)}
               aria-label={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}

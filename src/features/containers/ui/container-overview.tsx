@@ -114,7 +114,7 @@ function MetadataSection({ kind, entries }: { kind: 'env' | 'labels'; entries: {
           <>
             {hasSensitive && (
               <Button
-                size={searchable ? 'icon-xs' : 'xs'}
+                size={searchable ? 'icon-sm' : 'xs'}
                 variant="ghost"
                 aria-label={toggleLabel}
                 title={toggleLabel}
@@ -128,7 +128,8 @@ function MetadataSection({ kind, entries }: { kind: 'env' | 'labels'; entries: {
             {searchable && (
               <SearchInput
                 className="w-36"
-                inputClassName="h-7 text-xs"
+                size="sm"
+                inputClassName="text-xs"
                 value={search}
                 onChange={setSearch}
                 onKeyDown={(e) => {

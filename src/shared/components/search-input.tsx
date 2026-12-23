@@ -11,7 +11,7 @@ interface SearchInputProps {
   placeholder?: string
   className?: string
   inputClassName?: string
-  clearButtonClassName?: string
+  size?: 'default' | 'sm'
   clearable?: boolean
   pageSearch?: boolean
   autoFocus?: boolean
@@ -26,7 +26,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
     placeholder,
     className,
     inputClassName,
-    clearButtonClassName,
+    size = 'default',
     clearable = true,
     pageSearch,
     autoFocus,
@@ -36,6 +36,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
   forwardedRef
 ) {
   const { t } = useTranslation()
+  const compact = size === 'sm'
   const innerRef = useRef<HTMLInputElement>(null)
   useImperativeHandle(forwardedRef, () => innerRef.current as HTMLInputElement)
 
@@ -59,17 +60,19 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         }}
         aria-label={placeholder ?? t('ui.common.search')}
         placeholder={placeholder ?? t('ui.common.search')}
-        className={cn('w-full pl-9', clearable && value ? 'pr-8' : '', inputClassName)}
+        className={cn(
+          'w-full pl-9',
+          compact && 'h-7',
+          clearable && value && (compact ? 'pr-7' : 'pr-8'),
+          inputClassName
+        )}
       />
       {clearable && value ? (
         <Button
           type="button"
           variant="ghost"
-          size="icon"
-          className={cn(
-            'absolute inset-y-0 right-0 cursor-pointer rounded-l-none text-muted-foreground hover:bg-transparent focus-visible:ring-ring/50',
-            clearButtonClassName
-          )}
+          size={compact ? 'icon-sm' : 'icon'}
+          className="absolute inset-y-0 right-0 my-auto cursor-pointer rounded-l-none text-muted-foreground hover:bg-transparent focus-visible:ring-ring/50"
           aria-label={t('ui.common.clearSearch')}
           onClick={() => onChange('')}
         >

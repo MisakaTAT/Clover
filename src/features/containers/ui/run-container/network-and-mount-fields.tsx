@@ -131,7 +131,7 @@ export function NetworkAndMountFields({
       <SettingRow label={t('ui.run.ports')} icon={ArrowLeftRight}>
         {portFields.length > 0 && (
           <div className="space-y-2">
-            <div className="mr-9 hidden grid-cols-[1.2fr_1fr_1rem_1fr_5.25rem] gap-2 text-xs text-muted-foreground @xl:grid">
+            <div className="mr-10 hidden grid-cols-[1.2fr_1fr_1rem_1fr_5.25rem] gap-2 text-xs text-muted-foreground @xl:grid">
               <span>{t('ui.workbench.hostIp')}</span>
               <span>{t('ui.run.hostPortLabel')}</span>
               <span />
@@ -224,7 +224,7 @@ export function NetworkAndMountFields({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   className="shrink-0 text-muted-foreground hover:text-destructive"
                   aria-label={t('ui.run.removeEntry', { section: t('ui.run.ports'), index: String(i + 1) })}
                   onClick={() => removePort(i)}
@@ -303,7 +303,7 @@ export function NetworkAndMountFields({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 className="text-muted-foreground hover:text-destructive"
                 aria-label={t('ui.run.removeEntry', { section: t('ui.run.volumes'), index: String(i + 1) })}
                 onClick={() => removeVolume(i)}

@@ -144,7 +144,7 @@ export function KeyValueEditor({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 className="shrink-0 text-muted-foreground hover:text-red-500"
                 onClick={() => onRemove(i)}
                 aria-label={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
@@ -235,7 +235,7 @@ export function ArgListEditor({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
                     className="shrink-0 text-muted-foreground hover:text-red-500"
                     onClick={() => onRemoveArg(i)}
                     aria-label={t('ui.run.removeArg', { section: title, index: String(i + 1) })}

@@ -228,7 +228,7 @@ export function EnvEditor({
                   {t('ui.stacks.secret')}
                 </label>
                 <Button
-                  size="icon-sm"
+                  size="icon"
                   variant="ghost"
                   aria-label={t('ui.common.delete')}
                   onClick={() => {

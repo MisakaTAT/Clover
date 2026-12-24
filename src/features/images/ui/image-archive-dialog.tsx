@@ -22,7 +22,7 @@ interface ImageArchiveDialogProps {
 export default function ImageArchiveDialog({ start, initial, onOpenChange }: ImageArchiveDialogProps) {
   const { t } = useTranslation()
   const formId = useId()
-  const form = useForm({ resolver: zodResolver(imageArchiveFormSchema), defaultValues: initial })
+  const form = useForm<typeof initial>({ resolver: zodResolver(imageArchiveFormSchema), defaultValues: initial })
   const exporting = initial.kind === 'export'
   const Icon = exporting ? FileArchive : FolderUp
   const path = exporting ? 'directory' : 'path'

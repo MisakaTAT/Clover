@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { it, expect, vi } from 'vitest'
 import { open } from '@tauri-apps/plugin-dialog'
-import ImageArchiveDialog from './image-archive-dialog'
+import ImageArchiveDialog from '@/features/images/ui/image-archive-dialog'
 import '@/app/i18n'
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))

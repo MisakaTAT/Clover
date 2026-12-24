@@ -49,6 +49,13 @@ pub async fn get(db: impl SqliteExecutor<'_>, id: &str) -> AppResult<Option<Stac
         .await?)
 }
 
+pub async fn identities(db: impl SqliteExecutor<'_>, environment_id: &str) -> AppResult<Vec<(String, String)>> {
+    Ok(sqlx::query_as("SELECT id, name FROM stacks WHERE environment_id = ?")
+        .bind(environment_id)
+        .fetch_all(db)
+        .await?)
+}
+
 pub async fn list(db: impl SqliteExecutor<'_>, environment_id: &str) -> AppResult<Vec<Stack>> {
     Ok(
         sqlx::query_as("SELECT * FROM stacks WHERE environment_id = ? ORDER BY name, id")

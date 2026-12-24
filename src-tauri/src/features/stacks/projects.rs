@@ -149,12 +149,10 @@ fn summary(row: &Stack, projects: Option<&Projects>) -> AppResult<StackSummary> 
     let project = projects.and_then(|p| p.get(&row.name));
     let total = project.map_or(0, |p| p.containers.len() as u32);
     let running = project.map_or(0, |p| p.running);
-    let status = match (running, total) {
-        _ if projects.is_none() => StackStatus::Unknown,
-        (_, 0) => StackStatus::Empty,
-        (0, _) => StackStatus::Stopped,
-        (n, m) if n == m => StackStatus::Running,
-        _ => StackStatus::Partial,
+    let status = if projects.is_some() {
+        StackStatus::from_counts(running, total)
+    } else {
+        StackStatus::Unknown
     };
     let ports = project
         .into_iter()

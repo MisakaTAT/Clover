@@ -22,6 +22,27 @@ pub enum StackStatus {
     Unknown,
 }
 
+impl StackStatus {
+    pub(crate) fn from_counts(running: u32, total: u32) -> Self {
+        match (running, total) {
+            (_, 0) => Self::Empty,
+            (0, _) => Self::Stopped,
+            (n, m) if n == m => Self::Running,
+            _ => Self::Partial,
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Partial => "partial",
+            Self::Stopped => "stopped",
+            Self::Empty => "empty",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct StackEnvVar {
     pub key: String,

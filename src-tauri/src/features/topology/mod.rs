@@ -4,6 +4,7 @@ use crate::{
     db::stacks,
     docker::{client::map_bollard_error, mapping::api_container_to_dto},
     features::networks::types::Network,
+    features::stacks::types::StackStatus,
     features::topology::types::*,
 };
 use bollard::models::{ContainerSummary, Volume};
@@ -16,7 +17,7 @@ use std::{
 pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResult<TopologyGraph> {
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
     let (stacks, containers, networks, volumes) = tokio::join!(
-        stacks::list(&ctx.db, &env_id),
+        stacks::identities(&ctx.db, &env_id),
         super::containers::container_summaries(ctx, &env_id),
         docker.list_networks(None::<ListNetworksOptions>),
         docker.list_volumes(None::<ListVolumesOptions>),
@@ -24,7 +25,7 @@ pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResul
     let mut network_rows = networks.map_err(map_bollard_error)?;
     network_rows.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     Ok(build(
-        stacks?.into_iter().map(|s| (s.id, s.name, s.status)),
+        stacks?,
         containers?,
         network_rows
             .into_iter()
@@ -71,7 +72,7 @@ impl TopologyGraph {
 }
 
 fn build(
-    stacks: impl IntoIterator<Item = (String, String, String)>,
+    stacks: impl IntoIterator<Item = (String, String)>,
     containers: Vec<ContainerSummary>,
     networks: Vec<Network>,
     volumes: Vec<Volume>,
@@ -82,8 +83,8 @@ fn build(
     let mut network_names = HashMap::new();
     let mut network_ids = HashSet::new();
     let mut volume_ids = HashMap::new();
-    for (id, name, status) in stacks {
-        projects.insert(name.clone(), graph.node(Stack, id, name, status, String::new()));
+    for (id, name) in stacks {
+        projects.insert(name, (id, 0, 0));
     }
     for n in networks {
         let id = graph.node(Network, n.id, n.name.clone(), n.scope, n.driver);
@@ -100,9 +101,12 @@ fn build(
         let Some(id) = raw.id.take() else { continue };
         let endpoints = raw.network_settings.take().and_then(|s| s.networks).unwrap_or_default();
         let c = api_container_to_dto(raw);
+        let running = c.state == "running";
         let node = graph.node(Container, id, c.name, c.state, c.image);
-        if let Some(stack) = projects.get(&c.stack) {
-            graph.edge(stack, &node, "contains", String::new());
+        if let Some((stack, active, total)) = projects.get_mut(&c.stack) {
+            *active += u32::from(running);
+            *total += 1;
+            graph.edge(&format!("stack:{stack}"), &node, "contains", String::new());
         }
         for (name, endpoint) in endpoints {
             let target = endpoint.network_id.map(|s| format!("network:{s}"));
@@ -126,6 +130,10 @@ fn build(
             }
         }
     }
+    for (name, (id, running, total)) in projects {
+        let status = StackStatus::from_counts(running, total);
+        graph.node(Stack, id, name, status.as_str().into(), String::new());
+    }
     graph.nodes.sort_by(|a, b| a.label.cmp(&b.label).then(a.id.cmp(&b.id)));
     graph
         .edges
@@ -137,6 +145,32 @@ fn build(
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn stack_status_uses_live_container_counts() {
+        for (states, expected) in [
+            (vec![], "empty"),
+            (vec!["exited"], "stopped"),
+            (vec!["running", "exited"], "partial"),
+            (vec!["running", "running"], "running"),
+        ] {
+            let containers = states
+                .into_iter()
+                .enumerate()
+                .map(|(i, state)| {
+                    serde_json::from_value(json!({
+                        "Id": i.to_string(), "State": state, "Labels": {"com.docker.compose.project": "shop"}
+                    }))
+                    .unwrap()
+                })
+                .collect();
+            let graph = build([("s".into(), "shop".into())], containers, vec![], vec![]);
+            assert_eq!(
+                graph.nodes.iter().find(|node| node.id == "stack:s").unwrap().status,
+                expected
+            );
+        }
+    }
+
     #[test]
     fn compose_edges_and_orphans() {
         let container = serde_json::from_value(json!({
@@ -159,7 +193,7 @@ mod tests {
             attachable: false,
         };
         let g = build(
-            [("s".into(), "shop".into(), "running".into())],
+            [("s".into(), "shop".into())],
             vec![container],
             vec![network],
             vec![

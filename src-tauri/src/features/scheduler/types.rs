@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-#[derive(Clone, Serialize, Type, sqlx::FromRow)]
+#[derive(Clone, PartialEq, Eq, Serialize, Type, sqlx::FromRow)]
 pub struct ScheduledJob {
     pub id: String,
     pub name: String,

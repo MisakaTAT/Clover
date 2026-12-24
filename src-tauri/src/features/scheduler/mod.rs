@@ -184,23 +184,40 @@ async fn run(ctx: &Arc<AppState>, id: &str, due_only: bool) -> AppResult<Option<
     let Some(_guard) = ctx.runtime.active_jobs.begin(id.to_owned()) else {
         return Ok(None);
     };
-    let _slot = SCHEDULER_SLOTS
-        .acquire()
-        .await
-        .map_err(|_| AppError::unavailable("scheduler.stopped"))?;
-    let job = repository::load(&ctx.db, id).await?;
-    if due_only && (!job.enabled || job.next_run_at.as_ref().is_some_and(|t| t > &db::now())) {
-        return Ok(None);
-    }
-    // Keep jobs targeting the same environment serialized. The global semaphore
-    // still allows unrelated environments to run concurrently.
-    let _environment_guard = if let Some(environment_id) = job.environment_id.as_deref() {
+    let Some(job) = repository::load(&ctx.db, id).await? else {
+        return if due_only {
+            Ok(None)
+        } else {
+            Err(AppError::not_found("db.not_found"))
+        };
+    };
+    run_queued(ctx, &job, due_only).await
+}
+
+async fn run_queued(
+    ctx: &Arc<AppState>,
+    job: &ScheduledJob,
+    due_only: bool,
+) -> AppResult<Option<ScheduledJobRunResult>> {
+    let id = job.id.as_str();
+    let env = job.environment_id.as_deref();
+    // Wait for this environment before occupying a global execution slot.
+    let _environment_guard = if let Some(environment_id) = env {
         Some(ctx.runtime.scheduler_environments.acquire(environment_id).await)
     } else {
         None
     };
-    let env = job.environment_id.as_deref();
-    let result = execute(ctx, &job).await;
+    let _slot = SCHEDULER_SLOTS
+        .acquire()
+        .await
+        .map_err(|_| AppError::unavailable("scheduler.stopped"))?;
+    // An edit can share the same millisecond timestamp. Compare the entire queued job.
+    if repository::load(&ctx.db, id).await?.as_ref() != Some(job)
+        || (due_only && (!job.enabled || job.next_run_at.as_ref().is_some_and(|t| t > &db::now())))
+    {
+        return Ok(None);
+    }
+    let result = execute(ctx, job).await;
     activity::audit(ctx, env, "scheduled_job", Some(id), "run", &result).await;
     let (status, output) = match result {
         Ok(output) => ("ok", output),
@@ -220,7 +237,7 @@ async fn run(ctx: &Arc<AppState>, id: &str, due_only: bool) -> AppResult<Option<
     let last_run_at = db::now();
     let next_run_at = repository::finish(
         &ctx.db,
-        &job,
+        job,
         status,
         &output,
         &last_run_at,
@@ -275,6 +292,57 @@ pub fn spawn_scheduler(ctx: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn queued_job_is_discarded_when_edited_disabled_or_deleted() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(AppState::for_test(dir.path(), [7; 32]).await?);
+        let env = crate::features::environments::create_environment(
+            &ctx,
+            serde_json::from_str(r#"{"name":"test","connection":{"kind":"local"}}"#)?,
+        )
+        .await?;
+        let job = create_scheduled_job(
+            &ctx,
+            CreateScheduledJobInput {
+                name: "Cleanup".into(),
+                environment_id: Some(env.id.clone()),
+                job_type: "activity_cleanup".into(),
+                interval_secs: 3600,
+                config_json: "{}".into(),
+                enabled: true,
+            },
+        )
+        .await?;
+        sqlx::query("UPDATE scheduled_jobs SET next_run_at=NULL")
+            .execute(&ctx.db)
+            .await?;
+        for sql in [
+            "UPDATE scheduled_jobs SET environment_id=NULL",
+            "UPDATE scheduled_jobs SET enabled=0",
+            "DELETE FROM scheduled_jobs",
+        ] {
+            sqlx::query("UPDATE scheduled_jobs SET enabled=1,environment_id=?")
+                .bind(&env.id)
+                .execute(&ctx.db)
+                .await?;
+            let queued = repository::load(&ctx.db, &job.id).await?.unwrap();
+            let guard = ctx.runtime.scheduler_environments.acquire(&env.id).await;
+            let run = run_queued(&ctx, &queued, true);
+            tokio::pin!(run);
+            assert!(futures_util::poll!(&mut run).is_pending());
+            sqlx::query(sql).execute(&ctx.db).await?;
+            drop(guard);
+            assert!(run.await?.is_none());
+        }
+        assert!(
+            !db::activity::list(&ctx.db, None, 10)
+                .await?
+                .iter()
+                .any(|record| record.action == "run")
+        );
+        Ok(())
+    }
 
     #[tokio::test]
     async fn cleanup_runs_only_when_due_and_records_its_actor() -> AppResult<()> {

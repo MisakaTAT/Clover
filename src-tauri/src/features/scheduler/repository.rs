@@ -56,12 +56,11 @@ pub(super) async fn git_stacks(pool: &SqlitePool, id: &str, stack: Option<&str>)
     Ok(stacks)
 }
 
-pub(super) async fn load(pool: &SqlitePool, id: &str) -> AppResult<ScheduledJob> {
-    let job: ScheduledJob = sqlx::query_as("SELECT * FROM scheduled_jobs WHERE id=?")
+pub(super) async fn load(pool: &SqlitePool, id: &str) -> AppResult<Option<ScheduledJob>> {
+    Ok(sqlx::query_as("SELECT * FROM scheduled_jobs WHERE id=?")
         .bind(id)
-        .fetch_one(pool)
-        .await?;
-    Ok(job)
+        .fetch_optional(pool)
+        .await?)
 }
 
 pub(super) async fn finish(

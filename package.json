@@ -8,12 +8,15 @@
     "build": "pnpm typecheck && vite build",
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
+    "check:rust": "cargo check --manifest-path src-tauri/Cargo.toml --all-targets",
     "dev": "vite",
     "fmt": "prettier --write \"**/*.{ts,tsx}\" && cargo fmt --manifest-path src-tauri/Cargo.toml",
     "lint": "eslint .",
+    "lint:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "release-version": "node scripts/release-version.mjs",
     "tauri": "tauri",
     "test": "vitest run --passWithNoTests",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "typecheck": "node node_modules/typescript7/bin/tsc --noEmit"
   },
   "dependencies": {

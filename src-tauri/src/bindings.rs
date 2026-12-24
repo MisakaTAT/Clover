@@ -1,4 +1,4 @@
-use crate::{AppError, AppErrorKind, events::*, features};
+use crate::{events::*, features};
 #[cfg(debug_assertions)]
 use specta_typescript::Typescript;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
@@ -169,10 +169,6 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
         ])
         .events(app_events())
         .constant("METRIC_WINDOW_SECS", crate::utils::metrics::METRIC_WINDOW_SECS)
-        .typ::<EventStreamStatus>()
-        .typ::<ImagePullLayerProgress>()
-        .typ::<AppError>()
-        .typ::<AppErrorKind>()
 }
 
 #[cfg(debug_assertions)]

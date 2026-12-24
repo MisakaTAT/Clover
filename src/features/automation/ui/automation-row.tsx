@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Bell,
-  Boxes,
+  Eraser,
   CircleCheck,
   CircleX,
   GitBranch,
@@ -22,7 +22,7 @@ import type { NotificationChannelSummary, ScheduledJob } from '@/types/app-bindi
 
 const jobIcons: Record<string, LucideIcon> = {
   image_update_check: PackageSearch,
-  docker_prune: Boxes,
+  docker_prune: Eraser,
   git_sync: GitBranch,
   activity_cleanup: History,
 }

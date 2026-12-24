@@ -1,15 +1,9 @@
 import {
   Activity,
   ArrowLeftRight,
-  Box,
-  Database,
   GitBranch,
   History,
-  Layers,
-  Layers3,
   LayoutDashboard,
-  Network,
-  Package,
   PanelsTopLeft,
   Server,
   Settings2,
@@ -18,6 +12,7 @@ import {
   Timer,
   Workflow,
 } from 'lucide-react'
+import { ContainerIcon, ImageIcon, NetworkIcon, RegistryIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 import { APP_PATHS } from '@/shared/lib/app-router'
 
 export const ENVIRONMENT_NAV = [
@@ -25,17 +20,17 @@ export const ENVIRONMENT_NAV = [
   {
     title: 'ui.nav.workloads',
     items: [
-      { section: 'stacks', icon: Layers3, title: 'ui.nav.stacks' },
-      { section: 'containers', icon: Box, title: 'ui.workspace.tabContainers' },
+      { section: 'stacks', icon: StackIcon, title: 'ui.nav.stacks' },
+      { section: 'containers', icon: ContainerIcon, title: 'ui.workspace.tabContainers' },
       { section: 'templates', icon: PanelsTopLeft, title: 'ui.nav.templates' },
     ],
   },
   {
     title: 'ui.nav.resources',
     items: [
-      { section: 'images', icon: Layers, title: 'ui.workspace.tabImages' },
-      { section: 'volumes', icon: Database, title: 'ui.workspace.tabVolumes' },
-      { section: 'networks', icon: Network, title: 'ui.workspace.tabNetworks' },
+      { section: 'images', icon: ImageIcon, title: 'ui.workspace.tabImages' },
+      { section: 'volumes', icon: VolumeIcon, title: 'ui.workspace.tabVolumes' },
+      { section: 'networks', icon: NetworkIcon, title: 'ui.workspace.tabNetworks' },
     ],
   },
   {
@@ -59,7 +54,7 @@ export function sectionTitle(section: string) {
 export const PLATFORM_NAV = [
   { path: APP_PATHS.environments, icon: Server, title: 'ui.nav.environments' },
   { path: APP_PATHS.gitops, icon: GitBranch, title: 'ui.nav.gitops' },
-  { path: APP_PATHS.registries, icon: Package, title: 'ui.nav.registries' },
+  { path: APP_PATHS.registries, icon: RegistryIcon, title: 'ui.nav.registries' },
   { path: APP_PATHS.automation, icon: Timer, title: 'ui.nav.automation' },
   { path: APP_PATHS.portForward, icon: ArrowLeftRight, title: 'ui.nav.portForward' },
   { path: APP_PATHS.activity, icon: History, title: 'ui.nav.activity' },

@@ -1,7 +1,8 @@
 import { lazy, memo, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDashboard } from '@/features/engine/api/use-dashboard'
-import { ArrowUpRight, ChevronRight, Copy, Database, Layers3, Package } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Copy } from 'lucide-react'
+import { ImageIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 import { useLocation } from 'wouter'
 import type { DockerDiskUsage, DockerEngineInfo } from '@/types/app-bindings'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
@@ -229,7 +230,7 @@ function WorkloadOverview({
   const rows = [
     {
       section: 'stacks',
-      icon: Layers3,
+      icon: StackIcon,
       label: t('ui.nav.stacks'),
       count: stackCount,
       size: undefined,
@@ -237,7 +238,7 @@ function WorkloadOverview({
     },
     {
       section: 'images',
-      icon: Package,
+      icon: ImageIcon,
       label: t('ui.overview.images'),
       count: info?.images,
       size: usage?.images.size_bytes,
@@ -245,7 +246,7 @@ function WorkloadOverview({
     },
     {
       section: 'volumes',
-      icon: Database,
+      icon: VolumeIcon,
       label: t('ui.workspace.tabVolumes'),
       count: usage?.volumes.count,
       size: usage?.volumes.size_bytes,

@@ -1,7 +1,7 @@
-import { Box, Database, Layers3, Network } from 'lucide-react'
+import { ContainerIcon, NetworkIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 export const resources = {
-  stack: ['stacks', 'ui.nav.stacks', Layers3, 'var(--chart-2)'],
-  container: ['containers', 'ui.workspace.tabContainers', Box, 'var(--chart-3)'],
-  network: ['networks', 'ui.workspace.tabNetworks', Network, 'var(--chart-1)'],
-  volume: ['volumes', 'ui.workspace.tabVolumes', Database, 'var(--chart-4)'],
+  stack: ['stacks', 'ui.nav.stacks', StackIcon, 'var(--chart-2)'],
+  container: ['containers', 'ui.workspace.tabContainers', ContainerIcon, 'var(--chart-3)'],
+  network: ['networks', 'ui.workspace.tabNetworks', NetworkIcon, 'var(--chart-1)'],
+  volume: ['volumes', 'ui.workspace.tabVolumes', VolumeIcon, 'var(--chart-4)'],
 } as const

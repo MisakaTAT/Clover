@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Package } from 'lucide-react'
+import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { commands, type RegistrySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { qk } from '@/shared/api/query-keys'
@@ -30,7 +30,7 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
       open
       onOpenChange={close}
       disableClose={save.isPending}
-      icon={Package}
+      icon={RegistryIcon}
       title={row ? t('ui.registries.edit') : t('ui.registries.add')}
       footer={
         <div className="flex justify-end gap-2">

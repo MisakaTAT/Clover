@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Database, FolderOpen, ScanSearch } from 'lucide-react'
+import { FolderOpen, ScanSearch } from 'lucide-react'
+import { VolumeIcon } from '@/shared/lib/resource-icons'
 import type { Volume } from '@/types/app-bindings'
 import { VolumeTransfers } from '@/features/files/ui/volume-transfers'
 import { AttachmentTable, ContainerLink, DetailError, ResourceSummary } from '@/features/resources/ui/resource-detail'
@@ -38,7 +39,7 @@ export default function VolumeDetailDialog({
         if (!open) onClose()
       }}
       title={t('ui.volumes.details')}
-      icon={Database}
+      icon={VolumeIcon}
       widthClassName="w-[min(720px,94vw)]"
       headerActions={
         v && !error && !pending ? (

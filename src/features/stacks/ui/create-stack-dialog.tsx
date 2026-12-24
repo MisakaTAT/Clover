@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { Layers3 } from 'lucide-react'
+import { StackIcon } from '@/shared/lib/resource-icons'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
@@ -56,7 +56,7 @@ export function CreateStackDialog({
       open
       onOpenChange={onClose}
       title={t('ui.stacks.create')}
-      icon={Layers3}
+      icon={StackIcon}
       widthClassName="w-[min(780px,95vw)] min-w-0"
       disableClose={create.isPending}
       footer={

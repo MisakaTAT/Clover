@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Box, CircleDot, Database, Layers, Share2 } from 'lucide-react'
+import { ArrowUpRight, CircleDot } from 'lucide-react'
+import { ContainerIcon, ImageIcon, NetworkIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 import type { DockerEvent } from '@/types/app-bindings'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
@@ -11,10 +12,10 @@ interface Props {
 }
 
 const icons = {
-  container: Box,
-  image: Layers,
-  network: Share2,
-  volume: Database,
+  container: ContainerIcon,
+  image: ImageIcon,
+  network: NetworkIcon,
+  volume: VolumeIcon,
 } as const
 
 export function EventDetailDialog({ event, onClose, onOpenResource }: Props) {

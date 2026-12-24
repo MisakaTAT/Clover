@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Boxes, Eye, EyeOff, Globe, Loader2, Stone, Zap } from 'lucide-react'
+import { Eye, EyeOff, Globe, Loader2, Stone, Zap } from 'lucide-react'
+import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { useNetworkSettings } from '@/features/network-settings/api/use-network-settings'
 import { SettingsActionRow, SettingsGroup } from '@/pages/settings/settings-panel-shell'
 import { FilterSelect, LoadingState } from '@/shared/components'
@@ -71,7 +72,7 @@ export function NetworkSettingsPanel() {
   const modules = [
     {
       key: 'registries',
-      icon: Boxes,
+      icon: RegistryIcon,
       title: t('ui.settings.network.registries'),
       description: t('ui.settings.network.registriesDesc'),
     },

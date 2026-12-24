@@ -4,7 +4,8 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Cable, Network, Unplug } from 'lucide-react'
+import { Cable, Unplug } from 'lucide-react'
+import { NetworkIcon } from '@/shared/lib/resource-icons'
 import { AttachmentTable, ContainerLink, DetailError, ResourceSummary } from '@/features/resources/ui/resource-detail'
 import { NetworkAttributes } from '@/features/networks/ui/network-table-cells'
 import { NetworkConnectForm } from '@/features/networks/ui/network-connect-form'
@@ -56,7 +57,7 @@ export default function NetworkDetailDialog({
         if (!open) onClose()
       }}
       title={t('ui.networks.details')}
-      icon={Network}
+      icon={NetworkIcon}
       widthClassName="w-[min(780px,94vw)]"
       disableClose={change.isPending}
     >

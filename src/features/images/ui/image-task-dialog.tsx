@@ -4,7 +4,8 @@ import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
 import type { ImageOperation, ImageUpdateCheckResult } from '@/types/app-bindings'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Ban, Package, RotateCcw } from 'lucide-react'
+import { Ban, RotateCcw } from 'lucide-react'
+import { ImageIcon } from '@/shared/lib/resource-icons'
 import { isActive } from '@/features/tasks/model/tasks'
 import { type ImageTask } from '@/features/images/model/image-tasks'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
@@ -192,7 +193,7 @@ export function ImageTaskDialog({ task, close, retry }: Props) {
     <StandardDialog
       open
       onOpenChange={close}
-      icon={Package}
+      icon={ImageIcon}
       title={t(titles[task.request.kind])}
       widthClassName="w-[min(600px,94vw)]"
       headerActions={

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Box, Loader2, Monitor, Network, Pencil, Server, Star, Terminal, Trash2, Zap } from 'lucide-react'
+import { ArrowUpRight, Loader2, Monitor, Network, Pencil, Server, Star, Terminal, Trash2, Zap } from 'lucide-react'
+import { ContainerIcon } from '@/shared/lib/resource-icons'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { useTestEnvironmentConnection } from '@/features/environments/api/use-environments'
 import { environmentAddress, type Environment } from '@/features/environments/model/environment-schema'
@@ -93,7 +94,7 @@ export function EnvironmentRow({
         className="col-start-1 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums @4xl:col-auto"
         title={t('ui.env.containerCounts')}
       >
-        <Box className="size-3.5 shrink-0" aria-hidden />
+        <ContainerIcon className="size-3.5 shrink-0" aria-hidden />
         <span className="sr-only">{t('ui.env.containerCounts')}</span>
         <span className="hidden @sm:inline" aria-hidden>
           {t('ui.workspace.tabContainers')}

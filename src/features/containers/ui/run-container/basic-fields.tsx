@@ -1,4 +1,5 @@
-import { Box, Container, ArrowDownToLine } from 'lucide-react'
+import { ArrowDownToLine } from 'lucide-react'
+import { ContainerIcon, ImageIcon } from '@/shared/lib/resource-icons'
 import { useMemo } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Controller, type UseFormReturn } from 'react-hook-form'
@@ -34,7 +35,7 @@ export function BasicFields({
   return (
     <div className="space-y-5">
       <div className="space-y-4">
-        <SettingRow label={t('ui.run.image') + ' *'} htmlFor="run-image" icon={Box}>
+        <SettingRow label={t('ui.run.image') + ' *'} htmlFor="run-image" icon={ImageIcon}>
           <div className="grid items-center gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
             <Controller
               control={control}
@@ -113,7 +114,7 @@ export function BasicFields({
           </div>
           {images.isError && <p className="text-xs text-destructive">{t('ui.run.loadImagesFailed')}</p>}
         </SettingRow>
-        <SettingRow icon={Container} label={t('ui.run.containerName')} htmlFor="run-ctr-name">
+        <SettingRow icon={ContainerIcon} label={t('ui.run.containerName')} htmlFor="run-ctr-name">
           <div className="grid items-center gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
             <Controller
               control={control}

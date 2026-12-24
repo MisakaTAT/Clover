@@ -1,4 +1,5 @@
-import { ArrowRight, ArrowLeftRight, Box, Container, HardDrive, Network, TriangleAlert } from 'lucide-react'
+import { ArrowRight, ArrowLeftRight, HardDrive, TriangleAlert } from 'lucide-react'
+import { ContainerIcon, ImageIcon, NetworkIcon } from '@/shared/lib/resource-icons'
 import { useTranslation } from 'react-i18next'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
 import { cn } from '@/shared/lib/utils'
@@ -27,18 +28,18 @@ export function CommandPreview({ values }: { values: RunContainerFormValues }) {
     >
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b pb-2.5">
         <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-          <Container aria-hidden className="size-4 shrink-0 text-primary" />
+          <ContainerIcon aria-hidden className="size-4 shrink-0 text-primary" />
           <span className="sr-only">{t('ui.run.containerName')}</span>
           <span className="wrap-anywhere">{values.name || t('ui.run.generatedName')}</span>
         </h2>
         <div className="flex min-w-0 items-center gap-1.5 font-mono text-[13px] text-muted-foreground">
-          <Box className="size-3.5 shrink-0" aria-hidden />
+          <ImageIcon className="size-3.5 shrink-0" aria-hidden />
           <span className="sr-only">{t('ui.run.image')}</span>
           <span className="wrap-anywhere">{values.image}</span>
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
           <span className="flex min-w-0 items-center gap-1.5">
-            <Network className="size-3.5 shrink-0" aria-hidden />
+            <NetworkIcon className="size-3.5 shrink-0" aria-hidden />
             <span className="sr-only">{t('ui.run.network')}</span>
             <span className="wrap-anywhere">{values.network}</span>
           </span>

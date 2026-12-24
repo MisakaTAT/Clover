@@ -1,31 +1,17 @@
 import type { ParseKeys } from 'i18next'
-import {
-  type LucideIcon,
-  ArrowLeftRight,
-  Bell,
-  Box,
-  Clock3,
-  Container,
-  FileText,
-  GitBranch,
-  HardDrive,
-  Layers,
-  Network,
-  Package,
-  Server,
-  ShieldCheck,
-} from 'lucide-react'
+import { type LucideIcon, ArrowLeftRight, Bell, Clock3, FileText, GitBranch, Server, ShieldCheck } from 'lucide-react'
+import { ContainerIcon, ImageIcon, NetworkIcon, RegistryIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 
 export const resourceTypes = new Map<string, { label: ParseKeys; icon: LucideIcon }>([
   ['port_forward', { label: 'ui.activity.types.port_forward', icon: ArrowLeftRight }],
   ['file', { label: 'ui.activity.types.file', icon: FileText }],
   ['environment', { label: 'ui.activity.types.environment', icon: Server }],
-  ['container', { label: 'ui.activity.types.container', icon: Container }],
-  ['image', { label: 'ui.activity.types.image', icon: Box }],
-  ['network', { label: 'ui.activity.types.network', icon: Network }],
-  ['volume', { label: 'ui.activity.types.volume', icon: HardDrive }],
-  ['stack', { label: 'ui.activity.types.stack', icon: Layers }],
-  ['registry', { label: 'ui.activity.types.registry', icon: Package }],
+  ['container', { label: 'ui.activity.types.container', icon: ContainerIcon }],
+  ['image', { label: 'ui.activity.types.image', icon: ImageIcon }],
+  ['network', { label: 'ui.activity.types.network', icon: NetworkIcon }],
+  ['volume', { label: 'ui.activity.types.volume', icon: VolumeIcon }],
+  ['stack', { label: 'ui.activity.types.stack', icon: StackIcon }],
+  ['registry', { label: 'ui.activity.types.registry', icon: RegistryIcon }],
   ['git_repository', { label: 'ui.activity.types.git_repository', icon: GitBranch }],
   ['scheduled_job', { label: 'ui.activity.types.scheduled_job', icon: Clock3 }],
   ['notification_channel', { label: 'ui.activity.types.notification_channel', icon: Bell }],

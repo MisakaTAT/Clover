@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Boxes, Copy, Loader2, Pencil, Star, Trash2, UserRound, Zap } from 'lucide-react'
+import { Copy, Loader2, Pencil, Star, Trash2, UserRound, Zap } from 'lucide-react'
+import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { siDocker, siGithub, siGitlab } from 'simple-icons'
 import { toast } from '@/shared/components'
 import { toastAppError } from '@/shared/lib/errors'
@@ -14,7 +15,7 @@ const providers = new Map([
   ['registry.gitlab.com', siGitlab],
 ])
 
-function RegistryIcon({ address }: { address: string }) {
+function RegistryLogo({ address }: { address: string }) {
   const host = address
     .toLowerCase()
     .replace(/^https?:\/\//, '')
@@ -32,7 +33,7 @@ function RegistryIcon({ address }: { address: string }) {
           <path d={provider.path} />
         </svg>
       ) : (
-        <Boxes className="size-5 text-muted-foreground" />
+        <RegistryIcon className="size-5 text-muted-foreground" />
       )}
     </div>
   )
@@ -62,7 +63,7 @@ export function RegistryCard({ row, busy, testing, onDefault, onTest, onEdit, on
   return (
     <li aria-label={row.name} className="min-w-0 rounded-xl border border-border bg-card">
       <div className="flex items-center gap-3 p-4">
-        <RegistryIcon address={row.server_address} />
+        <RegistryLogo address={row.server_address} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold" title={row.name}>
             {row.name}

@@ -8,7 +8,8 @@ import {
   volumeCreateFormSchema,
   type VolumeCreateFormValues,
 } from '@/features/volumes/model/volume-create-schema'
-import { Database, Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
+import { VolumeIcon } from '@/shared/lib/resource-icons'
 import { FormFieldRow } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
@@ -75,7 +76,7 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
         onOpenChange(next)
       }}
       title={t('ui.volumes.createTitle')}
-      icon={Database}
+      icon={VolumeIcon}
       disableClose={submitting}
       footer={
         <div className="flex justify-end gap-2">

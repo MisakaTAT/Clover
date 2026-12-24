@@ -9,7 +9,8 @@ import {
   type NetworkCreateFormValues,
 } from '@/features/networks/model/network-create-schema'
 import type { NetworkCreate } from '@/types/app-bindings'
-import { Share2, Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
+import { NetworkIcon } from '@/shared/lib/resource-icons'
 import { FormFieldHint, FormFieldRow } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
@@ -76,7 +77,7 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
         onOpenChange(next)
       }}
       title={t('ui.networks.createTitle')}
-      icon={Share2}
+      icon={NetworkIcon}
       disableClose={submitting}
       footer={
         <div className="flex justify-end gap-2">

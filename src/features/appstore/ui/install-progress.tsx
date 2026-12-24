@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { composeDetail } from '@/features/stacks/model/compose-output'
-import { CheckCircle2, Circle, Copy, Layers3, Loader2, Terminal, XCircle } from 'lucide-react'
+import { CheckCircle2, Circle, Copy, Loader2, Terminal, XCircle } from 'lucide-react'
+import { StackIcon } from '@/shared/lib/resource-icons'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/shared/components/toast'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
@@ -99,7 +100,7 @@ export function InstallProgress({ name, version, step, output, error, success }:
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-sm">
-        <Layers3 className="size-4 shrink-0 text-muted-foreground" />
+        <StackIcon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate font-medium" title={name}>
           {name}
         </span>

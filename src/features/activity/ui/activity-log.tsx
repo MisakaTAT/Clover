@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Details } from '@/shared/components/expandable'
 import { useTranslation } from 'react-i18next'
-import { CalendarDays, ChevronRight, Copy, Database, Globe, Server, UserRound } from 'lucide-react'
+import { CalendarDays, ChevronRight, CircleDot, Copy, Globe, Server, UserRound } from 'lucide-react'
 import { resourceTypes } from '@/features/activity/ui/activity-labels'
 import { ToneBadge, toast } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
@@ -29,7 +29,7 @@ function describeDetail(detail: string | null) {
 
 function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
   const { t } = useTranslation()
-  const Icon = resourceTypes.get(entry.resource_type)?.icon ?? Database
+  const Icon = resourceTypes.get(entry.resource_type)?.icon ?? CircleDot
   const Scope = entry.environment_id ? Server : Globe
   const success = entry.status === 'ok'
   const detail = describeDetail(entry.detail)

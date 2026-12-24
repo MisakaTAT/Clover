@@ -2,7 +2,8 @@ import { DialogAction } from '@/shared/components/dialog-action'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { Check, Info, Layers3, RefreshCw, ScanSearch } from 'lucide-react'
+import { Check, Info, RefreshCw, ScanSearch } from 'lucide-react'
+import { StackIcon } from '@/shared/lib/resource-icons'
 import { EmptyState, LoadingState, SearchInput, StatusLabel } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
@@ -192,7 +193,7 @@ function ProjectHeading({ project }: { project: DiscoveredExternalStack }) {
   const { running_containers: running, total_containers: total } = project
   return (
     <div className="flex min-h-8 items-center gap-2">
-      <Layers3 className="size-4 shrink-0 text-muted-foreground" />
+      <StackIcon className="size-4 shrink-0 text-muted-foreground" />
       <h3 className="min-w-0 flex-1 truncate text-base font-semibold" title={project.project_name}>
         {project.project_name}
       </h3>

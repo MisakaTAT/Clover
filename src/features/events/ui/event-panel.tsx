@@ -3,7 +3,8 @@ import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, Box, CircleDot, Database, Layers, Pause, Play, Share2, Trash2 } from 'lucide-react'
+import { Activity, CircleDot, Pause, Play, Trash2 } from 'lucide-react'
+import { ContainerIcon, ImageIcon, NetworkIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 import type { DockerEvent, EventStreamStatus } from '@/types/app-bindings'
 import { useLocation } from 'wouter'
 import { EventDetailDialog } from '@/features/events/ui/event-detail-dialog'
@@ -39,10 +40,10 @@ type TypeFilterLabelKey = `ui.events.filter${'All' | 'Container' | 'Image' | 'Ne
 
 const TYPE_FILTERS: { key: TypeFilter; labelKey: TypeFilterLabelKey; icon: React.ReactNode }[] = [
   { key: 'all', labelKey: 'ui.events.filterAll', icon: <Activity className="size-3.5" /> },
-  { key: 'container', labelKey: 'ui.events.filterContainer', icon: <Box className="size-3.5" /> },
-  { key: 'image', labelKey: 'ui.events.filterImage', icon: <Layers className="size-3.5" /> },
-  { key: 'network', labelKey: 'ui.events.filterNetwork', icon: <Share2 className="size-3.5" /> },
-  { key: 'volume', labelKey: 'ui.events.filterVolume', icon: <Database className="size-3.5" /> },
+  { key: 'container', labelKey: 'ui.events.filterContainer', icon: <ContainerIcon className="size-3.5" /> },
+  { key: 'image', labelKey: 'ui.events.filterImage', icon: <ImageIcon className="size-3.5" /> },
+  { key: 'network', labelKey: 'ui.events.filterNetwork', icon: <NetworkIcon className="size-3.5" /> },
+  { key: 'volume', labelKey: 'ui.events.filterVolume', icon: <VolumeIcon className="size-3.5" /> },
   { key: 'other', labelKey: 'ui.events.filterOther', icon: <CircleDot className="size-3.5" /> },
 ]
 

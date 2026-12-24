@@ -1,4 +1,4 @@
-import { Box } from 'lucide-react'
+import { ImageIcon } from '@/shared/lib/resource-icons'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
 import {
@@ -40,7 +40,7 @@ export function SecurityImagePicker({ images, value, onSelect, loading }: Props)
         aria-label={t('ui.run.selectImage') + (value ? ' · ' + value : '')}
         title={value || undefined}
       >
-        <Box aria-hidden className="text-muted-foreground" />
+        <ImageIcon aria-hidden className="text-muted-foreground" />
         <span className="flex-1 truncate text-left">
           {value || t(loading ? 'ui.security.image' : 'ui.images.empty')}
         </span>

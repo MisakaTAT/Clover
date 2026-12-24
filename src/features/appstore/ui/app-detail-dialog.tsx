@@ -329,7 +329,7 @@ function FormFieldInput({
     field.rule === 'runtime'
       ? t(runtimeLabels[field.envKey] ?? 'ui.appstore.runtimeVersion')
       : pickFieldLabel(field, i18n.language)
-  const select = field.type === 'select' || (field.values?.length ?? 0) > 0
+  const options = field.type === 'password' ? [] : (field.values ?? []).filter(({ value }) => value.trim() !== '')
   const wide = label.length > 30 || ['CODE_DIR', 'EXEC_SCRIPT', 'CUSTOM_SCRIPT'].includes(field.envKey)
   const id = `template-field-${field.envKey}`
   return (
@@ -346,7 +346,7 @@ function FormFieldInput({
         defaultValue={defaultValue}
         rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
         render={({ field: formField }) =>
-          select ? (
+          options.length > 0 ? (
             <FilterSelect
               id={id}
               size="default"
@@ -354,10 +354,7 @@ function FormFieldInput({
               label={label}
               value={formField.value || ''}
               onValueChange={formField.onChange}
-              options={[
-                { value: '', label: t('ui.common.selectPlaceholder') },
-                ...(field.values ?? []).filter((v) => v.value !== ''),
-              ]}
+              options={[{ value: '', label: t('ui.common.selectPlaceholder') }, ...options]}
             />
           ) : (
             <Input

@@ -14,6 +14,7 @@ import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import {
   commands,
+  type FormField,
   type StackSummary,
   type DeploymentFrame,
   type AppError,
@@ -443,19 +444,21 @@ it('cancels navigation, preserves drafts on save failure, then leaves after a su
 
 function renderTemplate(
   environment: Environment,
-  defaults: Record<string, string> = {},
+  defaults: Record<string, string> | FormField[] = {},
   multiple = false,
   mode: 'readme' | 'install' = 'install'
 ) {
-  const fields = Object.entries(defaults).map(([envKey, value]) => ({
-    envKey,
-    default: value,
-    required: true,
-    type: 'text',
-    rule: 'runtime',
-    label: {},
-    values: [],
-  }))
+  const fields = Array.isArray(defaults)
+    ? defaults
+    : Object.entries(defaults).map(([envKey, value]) => ({
+        envKey,
+        default: value,
+        required: true,
+        type: 'text',
+        rule: 'runtime',
+        label: {},
+        values: [],
+      }))
   client.setQueryData(qk.appDetail('custom', '_My.App'), {
     source_id: 'custom',
     key: '_My.App',
@@ -570,6 +573,39 @@ it('keeps the configuration on early failure and removes fields belonging to a p
   )
   expect(document.querySelector('pre')).toBeNull()
   expect(document.querySelector('[role=alert]')).toBeNull()
+})
+
+it('accepts manual template values only when no usable options exist and keeps passwords masked', async () => {
+  const install = installed()
+  const field = { type: 'select', required: true, label: {} }
+  const valid = { value: 'dev', label: 'Development' }
+  renderTemplate(env, [
+    { ...field, envKey: 'EMPTY', values: [] },
+    { ...field, envKey: 'BLANK', values: [{ value: '  ', label: 'Blank' }], default: 'fallback' },
+    { ...field, envKey: 'MODE', type: 'text', values: [valid], default: 'dev' },
+    { ...field, envKey: 'SECRET', type: 'password', values: [valid] },
+  ])
+  const empty = document.querySelector<HTMLInputElement>('#template-field-EMPTY')!
+  const password = document.querySelector<HTMLInputElement>('#template-field-SECRET')!
+  expect(empty.type).toBe('text')
+  expect(password.type).toBe('password')
+  expect(document.querySelector('#template-field-MODE')?.getAttribute('data-slot')).toBe('select-trigger')
+  input(password, 'test')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).not.toHaveBeenCalled()
+  input(empty, 'manual')
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).toHaveBeenCalledWith(
+    env.id,
+    expect.objectContaining({
+      input: expect.objectContaining({
+        env_values: expect.objectContaining({ EMPTY: 'manual', BLANK: 'fallback', MODE: 'dev', SECRET: 'test' }),
+      }),
+    }),
+    expect.anything()
+  )
 })
 
 it('requires the host directory and startup command before installing a runtime template', async () => {

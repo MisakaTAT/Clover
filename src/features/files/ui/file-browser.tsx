@@ -2,7 +2,7 @@ import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { qk } from '@/shared/api/query-keys'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -49,7 +49,7 @@ type Props = {
   volume: boolean
   onDirtyChange?: (dirty: boolean) => void
 }
-type OpenFile = { entry: FileEntry; result: FileReadResult; draft: string }
+type OpenFile = { entry: FileEntry; result: FileReadResult }
 const icons = { directory: Folder, file: File, symlink: Link2, other: FileQuestion }
 
 function scrollToCurrentFolder(el: HTMLElement | null) {
@@ -149,9 +149,32 @@ function FilePath({
   )
 }
 
+function FileEditor({ file, busy, onChange }: { file: OpenFile; busy: boolean; onChange: (value: string) => void }) {
+  const light = useIsLightMode()
+  const [value, setValue] = useState(file.result.content)
+  return (
+    <CodeViewer
+      value={value}
+      language={fileLanguage(file.entry.name)}
+      theme={light ? 'vs' : 'vs-dark'}
+      options={{
+        automaticLayout: true,
+        readOnly: busy,
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        fontSize: 13,
+      }}
+      onChange={(value) => {
+        if (value === undefined || busy) return
+        setValue(value)
+        onChange(value)
+      }}
+    />
+  )
+}
+
 export function FileBrowser({ active = true, envId, target, volume, onDirtyChange }: Props) {
   const { t } = useTranslation()
-  const light = useIsLightMode()
   const [dir, setDir] = useState('/')
   const [input, setInput] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
@@ -165,7 +188,8 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   const [remove, setRemove] = useState<FileEntry | null>(null)
   const [open, setOpen] = useState<OpenFile | null>(null)
   const requestLeave = useRequestLeave()
-  const dirty = !!open && open.draft !== open.result.content
+  const draft = useRef('')
+  const [dirty, setDirty] = useState(false)
   const list = useQuery({
     enabled: active,
     queryKey: qk.files(envId, volume ? 'volume' : 'container', target, dir),
@@ -176,10 +200,16 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   })
   const entries = useMemo(() => visibleEntries(list.data ?? [], filter), [list.data, filter])
   const editable = open && !open.result.is_binary && !open.result.truncated
+  function updateDirty(next: boolean) {
+    if (next === dirty) return
+    setDirty(next)
+    onDirtyChange?.(next)
+  }
   function change(file: OpenFile | null) {
     setOpen(file)
     if (!file) setExpanded(false)
-    onDirtyChange?.(!!file && file.draft !== file.result.content)
+    draft.current = file?.result.content ?? ''
+    updateDirty(false)
   }
   function navigate(path: string) {
     const parts = breadcrumbs(path)
@@ -207,7 +237,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   function load(entry: FileEntry) {
     return run(async () => {
       const result = await (volume ? commands.readVolumeFile : commands.readContainerFile)(envId, target, entry.path)
-      change({ entry, result, draft: result.content })
+      change({ entry, result })
     })
   }
   function choose(entry: FileEntry) {
@@ -216,13 +246,14 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   }
   function save(leave?: () => void) {
     if (!open || !editable || !dirty) return
-    const { entry, draft } = open
+    const { entry } = open
+    const content = draft.current
     return run(async () => {
       await (volume ? commands.writeVolumeFile : commands.writeContainerFile)(envId, target, {
         path: entry.path,
-        content: draft,
+        content,
       })
-      change({ ...open, result: { ...open.result, content: draft, size: new TextEncoder().encode(draft).length } })
+      change({ ...open, result: { ...open.result, content, size: new TextEncoder().encode(content).length } })
       toast.success(t('ui.files.saved'))
       if (leave) await leave()
       else void list.refetch()
@@ -465,20 +496,13 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
             </header>
             {editable ? (
               <div className="min-h-0 flex-1">
-                <CodeViewer
+                <FileEditor
                   key={open.entry.path}
-                  value={open.draft}
-                  language={fileLanguage(open.entry.name)}
-                  theme={light ? 'vs' : 'vs-dark'}
-                  options={{
-                    automaticLayout: true,
-                    readOnly: busy,
-                    minimap: { enabled: false },
-                    scrollBeyondLastLine: false,
-                    fontSize: 13,
-                  }}
+                  file={open}
+                  busy={busy}
                   onChange={(value) => {
-                    if (value !== undefined && !busy) change({ ...open, draft: value })
+                    draft.current = value
+                    updateDirty(value !== open.result.content)
                   }}
                 />
               </div>

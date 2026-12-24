@@ -13,7 +13,7 @@ import { FileBrowser } from '@/features/files/ui/file-browser'
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }))
 vi.mock('@/shared/components/code-viewer', () => ({
   CodeViewer: ({ value, onChange, language }: { value: string; onChange: (v: string) => void; language: string }) => (
-    <button data-language={language} onClick={() => onChange('edited')}>
+    <button data-language={language} onClick={() => onChange(value === 'edited' ? 'second edit' : 'edited')}>
       {value}
     </button>
   ),
@@ -93,6 +93,29 @@ it('navigates to a folder, edits a text file and saves with Ctrl+S', async () =>
   })
   expect(write).toHaveBeenCalledWith('dev', 'one', { path: '/etc/app.yml', content: 'edited' })
   expect(el.textContent).not.toContain(i18n.t('ui.files.dirty'))
+})
+
+it('keeps subsequent edits local while saving the latest draft', async () => {
+  const file = { ...entry('/app.txt'), modified_at: '2026-01-01' }
+  vi.spyOn(commands, 'listContainerFiles').mockResolvedValue([file])
+  vi.spyOn(commands, 'readContainerFile').mockResolvedValue({
+    path: file.path,
+    content: 'original',
+    size: 8,
+    is_binary: false,
+    truncated: false,
+  })
+  const write = vi.spyOn(commands, 'writeContainerFile').mockResolvedValue(null)
+  const format = vi.spyOn(Date.prototype, 'toLocaleString')
+  const { click } = await mount()
+  await click(file.name)
+  await click('original')
+  expect(format).toHaveBeenCalled()
+  format.mockClear()
+  await click('edited')
+  expect(format).not.toHaveBeenCalled()
+  await click(i18n.t('ui.common.save'))
+  expect(write).toHaveBeenCalledWith('dev', 'one', { path: file.path, content: 'second edit' })
 })
 
 it.each([true, false])('keeps binary or truncated volume files download-only (binary=%s)', async (binary) => {

@@ -1,5 +1,6 @@
 pub(crate) mod commands;
 pub(crate) mod types;
+use crate::features::support::docker_client;
 use crate::{AppState, runtime::ContainerSnapshot};
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -63,11 +64,7 @@ pub(super) async fn container_summaries(ctx: &AppState, env_id: &str) -> AppResu
 pub async fn start_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<()> {
     let result = async {
         info!(target: "clover_lib::features::containers", "starting container; env_id={} container_id={}", env_id, container_id);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .start_container(&container_id, None::<StartContainerOptions>)
             .await
             .map(|_| ())
@@ -83,11 +80,7 @@ pub async fn start_container(ctx: &Arc<AppState>, env_id: String, container_id: 
 pub async fn stop_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<()> {
     let result = async {
         info!(target: "clover_lib::features::containers", "stopping container; env_id={} container_id={}", env_id, container_id);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .stop_container(&container_id, None::<StopContainerOptions>)
             .await
             .map(|_| ())
@@ -103,11 +96,7 @@ pub async fn stop_container(ctx: &Arc<AppState>, env_id: String, container_id: S
 pub async fn restart_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<()> {
     let result = async {
         info!(target: "clover_lib::features::containers", "restarting container; env_id={} container_id={}", env_id, container_id);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .restart_container(&container_id, None::<RestartContainerOptions>)
             .await
             .map_err(map_bollard_error)
@@ -122,11 +111,7 @@ pub async fn restart_container(ctx: &Arc<AppState>, env_id: String, container_id
 pub async fn remove_container(ctx: &Arc<AppState>, env_id: String, container_id: String, force: bool) -> AppResult<()> {
     let result = async {
         info!(target: "clover_lib::features::containers", "removing container; env_id={} container_id={} force={}", env_id, container_id, force);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .remove_container(
                 &container_id,
                 Some(RemoveContainerOptions {
@@ -156,11 +141,7 @@ pub(super) async fn prune_locked(
 ) -> AppResult<CleanupResult> {
     let result = async {
         info!(target: "clover_lib::features::containers", "pruning containers; env_id={}", env_id);
-        let response = ctx
-            .environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
+        let response = docker_client(ctx, &env_id)
             .await?
             .prune_containers(None::<PruneContainersOptions>)
             .await?;
@@ -533,7 +514,7 @@ fn build_run_container_body(params: &RunContainer) -> ContainerCreateBody {
 
 pub async fn run_container(ctx: &Arc<AppState>, env_id: String, params: RunContainer) -> AppResult<String> {
     let result = async {
-        let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+        let docker = docker_client(ctx, &env_id).await?;
         let id = create(&docker, &params).await?;
         if let Err(error) = docker.start_container(&id, None::<StartContainerOptions>).await {
             // A duplicate may conflict with an occupied port. Free its name for

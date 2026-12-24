@@ -1,7 +1,7 @@
 pub(crate) mod commands;
 mod repository;
 pub(crate) mod types;
-use super::{activity, containers, gitops, images, networks, notifications::dispatch_alert};
+use super::{activity, containers, gitops, images, networks, notifications::dispatch_alert, support::docker_client};
 use crate::{
     AppError, AppResult, AppState, db, features::images::types::ImageUpdateStatus, features::scheduler::types::*,
 };
@@ -134,11 +134,7 @@ async fn execute(
             let id = target()?;
             let refs = match config.images {
                 Some(images) => images,
-                None => ctx
-                    .environment_context(id)
-                    .await?
-                    .docker
-                    .docker()
+                None => docker_client(ctx, id)
                     .await?
                     .list_images(None::<bollard::query_parameters::ListImagesOptions>)
                     .await?

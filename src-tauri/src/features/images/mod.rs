@@ -6,7 +6,7 @@ pub(super) use pull::pull_options;
 mod build;
 mod task;
 mod updates;
-use super::registries::ImageReference;
+use super::{registries::ImageReference, support::docker_client};
 use crate::AppState;
 use crate::features::images::types::ImageTagInput;
 use std::sync::Arc;
@@ -31,7 +31,7 @@ use crate::utils::sort::sort_by_created_desc_then_id;
 
 pub async fn list_images(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Image>> {
     debug!(target: "clover_lib::features::images", "listing images; env_id={}", env_id);
-    let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+    let docker = docker_client(ctx, &env_id).await?;
     let (api_result, containers_result) = tokio::join!(
         docker.list_images(None::<ListImagesOptions>),
         containers::container_summaries(ctx, &env_id)
@@ -65,11 +65,7 @@ pub async fn list_images(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<I
 
 pub async fn inspect_image(ctx: &Arc<AppState>, env_id: String, image_id: String) -> AppResult<String> {
     debug!(target: "clover_lib::features::images", "inspecting image; env_id={} image_id={}", env_id, image_id);
-    let resp: ImageInspect = ctx
-        .environment_context(&env_id)
-        .await?
-        .docker
-        .docker()
+    let resp: ImageInspect = docker_client(ctx, &env_id)
         .await?
         .inspect_image(&image_id, None::<bollard::query_parameters::InspectImageOptions>)
         .await?;
@@ -82,14 +78,7 @@ pub async fn get_image_history(
     image_id: String,
 ) -> AppResult<Vec<crate::features::images::types::ImageLayer>> {
     debug!(target: "clover_lib::features::images", "fetching image history; env_id={} image_id={}", env_id, image_id);
-    let api: Vec<ImageHistoryResponseItem> = ctx
-        .environment_context(&env_id)
-        .await?
-        .docker
-        .docker()
-        .await?
-        .image_history(&image_id)
-        .await?;
+    let api: Vec<ImageHistoryResponseItem> = docker_client(ctx, &env_id).await?.image_history(&image_id).await?;
     let layers: Vec<crate::features::images::types::ImageLayer> = api
         .into_iter()
         .map(|l| crate::features::images::types::ImageLayer {
@@ -107,11 +96,7 @@ pub async fn get_image_history(
 pub async fn remove_image(ctx: &Arc<AppState>, env_id: String, image_id: String, force: bool) -> AppResult<()> {
     let result = async {
         info!(target: "clover_lib::features::images", "removing image; env_id={} image_id={} force={}", env_id, image_id, force);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .remove_image(
                 &image_id,
                 Some(RemoveImageOptionsBuilder::default().force(force).build()),
@@ -141,11 +126,7 @@ pub async fn prune_unused_images(ctx: &Arc<AppState>, env_id: String) -> AppResu
 pub async fn prune_builder_cache(ctx: &Arc<AppState>, env_id: String) -> AppResult<CleanupResult> {
     let result = async {
         info!(target: "clover_lib::features::images", "pruning builder cache; env_id={}", env_id);
-        let response: BuildPruneResponse = ctx
-            .environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
+        let response: BuildPruneResponse = docker_client(ctx, &env_id)
             .await?
             .prune_build(Some(PruneBuildOptionsBuilder::default().all(true).build()))
             .await?;
@@ -165,7 +146,7 @@ async fn prune_images(ctx: &Arc<AppState>, env_id: String, dangling_only: bool) 
     let result = async {
         let action = if dangling_only { "dangling" } else { "unused" };
         info!(target: "clover_lib::features::images", "pruning images; env_id={} action={}", env_id, action);
-        let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+        let docker = docker_client(ctx, &env_id).await?;
         let filters = if dangling_only {
             std::collections::HashMap::from([(String::from("dangling"), vec![String::from("true")])])
         } else {
@@ -211,7 +192,7 @@ pub async fn tag_image(ctx: &AppState, env_id: String, input: ImageTagInput) -> 
             return Err(AppError::validation("image.invalid_reference"));
         }
         ImageReference::parse(&input.source_image)?;
-        let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+        let docker = docker_client(ctx, &env_id).await?;
         let opts = TagImageOptionsBuilder::default()
             .repo(&input.repo)
             .tag(&input.tag)

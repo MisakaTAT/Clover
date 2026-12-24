@@ -2,6 +2,7 @@ use crate::{
     AppResult, AppState, db,
     features::images::types::{ImageUpdateCheckResult, ImageUpdateStatus},
     features::registries::{ImageReference, RegistryClient},
+    features::support::docker_client,
 };
 use futures_util::{StreamExt, stream};
 use tokio::sync::broadcast::{self, error::TryRecvError};
@@ -103,7 +104,7 @@ pub async fn check_image_updates(
     images: Vec<String>,
     mut progress: impl FnMut(u32),
 ) -> AppResult<Vec<ImageUpdateCheckResult>> {
-    let docker = ctx.environment_context(env_id).await?.docker.docker().await?;
+    let docker = docker_client(ctx, env_id).await?;
     let registry = RegistryClient::new(ctx).await?;
     let mut changes = ctx.runtime.image_changes.0.subscribe();
     let mut results = Vec::with_capacity(images.len());

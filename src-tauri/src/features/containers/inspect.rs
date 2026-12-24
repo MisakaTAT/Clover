@@ -3,10 +3,7 @@ use bollard::models::{ContainerInspectResponse, PortMap};
 use std::collections::BTreeMap;
 
 pub(super) async fn inspect(ctx: &AppState, env_id: &str, id: &str) -> AppResult<ContainerInspectResponse> {
-    ctx.environment_context(env_id)
-        .await?
-        .docker
-        .docker()
+    docker_client(ctx, env_id)
         .await?
         .inspect_container(id, None)
         .await

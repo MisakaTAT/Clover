@@ -24,6 +24,10 @@ pub(super) fn stop_managed_stream(ctx: &AppState, stream_id: &str, code: &'stati
     ctx.runtime.stop_stream(stream_id, code)
 }
 
+pub(super) async fn docker_client(ctx: &AppState, id: &str) -> AppResult<bollard::Docker> {
+    ctx.environment_context(id).await?.docker.docker().await
+}
+
 pub(super) async fn streaming_client(ctx: &AppState, id: &str) -> AppResult<bollard::Docker> {
     ctx.environment_context(id).await?.docker.docker_streaming().await
 }

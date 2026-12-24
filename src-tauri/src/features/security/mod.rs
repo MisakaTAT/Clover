@@ -3,7 +3,7 @@ mod report;
 mod repository;
 pub(crate) mod types;
 
-use super::{activity, registries::ImageReference};
+use super::{activity, registries::ImageReference, support::docker_client};
 use crate::transport::EnvironmentContext;
 use crate::{AppError, AppResult, AppState, features::security::types::*};
 
@@ -177,7 +177,7 @@ pub async fn import_security_report(
     let result = async {
         repository::ensure_environment(&ctx.db, env).await?;
         let report = report::parse(&input.report_json)?;
-        let docker = ctx.environment_context(env).await?.docker.docker().await?;
+        let docker = docker_client(ctx, env).await?;
         let id = docker
             .inspect_image(image, None::<bollard::query_parameters::InspectImageOptions>)
             .await?

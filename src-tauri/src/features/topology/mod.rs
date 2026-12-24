@@ -1,7 +1,7 @@
 pub(crate) mod types;
 use crate::{
     AppResult, AppState, db::stacks, docker::mapping::api_container_to_dto, features::networks::types::Network,
-    features::stacks::types::StackStatus, features::topology::types::*,
+    features::stacks::types::StackStatus, features::support::docker_client, features::topology::types::*,
 };
 use bollard::models::{ContainerSummary, Volume};
 use bollard::query_parameters::{ListNetworksOptions, ListVolumesOptions};
@@ -11,7 +11,7 @@ use std::{
 };
 
 pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResult<TopologyGraph> {
-    let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+    let docker = docker_client(ctx, &env_id).await?;
     let (stacks, containers, networks, volumes) = tokio::join!(
         stacks::identities(&ctx.db, &env_id),
         super::containers::container_summaries(ctx, &env_id),

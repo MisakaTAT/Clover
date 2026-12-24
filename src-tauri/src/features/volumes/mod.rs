@@ -1,6 +1,7 @@
 pub(crate) mod commands;
 pub(crate) mod types;
 use crate::AppState;
+use crate::features::support::docker_client;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -18,7 +19,7 @@ use crate::utils::sort::sort_by_created_desc_then_id;
 
 pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<VolumeDto>> {
     debug!(target: "clover_lib::features::volumes", "listing volumes; env_id={}", env_id);
-    let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+    let docker = docker_client(ctx, &env_id).await?;
     let (api_result, containers_result) = tokio::join!(
         docker.list_volumes(None::<ListVolumesOptions>),
         containers::container_summaries(ctx, &env_id)
@@ -102,24 +103,14 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
 
 pub async fn inspect_volume(ctx: &Arc<AppState>, env_id: String, name: String) -> AppResult<String> {
     debug!(target: "clover_lib::features::volumes", "inspecting volume; env_id={} volume={}", env_id, name);
-    let response = ctx
-        .environment_context(&env_id)
-        .await?
-        .docker
-        .docker()
-        .await?
-        .inspect_volume(&name)
-        .await?;
+    let response = docker_client(ctx, &env_id).await?.inspect_volume(&name).await?;
     pretty_json(&response)
 }
 
 pub async fn remove_volume(ctx: &Arc<AppState>, env_id: String, name: String) -> AppResult<()> {
     let result = async {
         info!(target: "clover_lib::features::volumes", "removing volume; env_id={} volume={}", env_id, name);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
+        docker_client(ctx, &env_id)
             .await?
             .remove_volume(&name, None::<RemoveVolumeOptions>)
             .await
@@ -134,11 +125,7 @@ pub async fn remove_volume(ctx: &Arc<AppState>, env_id: String, name: String) ->
 pub async fn prune_unused_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<CleanupResult> {
     let result = async {
         info!(target: "clover_lib::features::volumes", "pruning volumes; env_id={}", env_id);
-        let response: VolumePruneResponse = ctx
-            .environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
+        let response: VolumePruneResponse = docker_client(ctx, &env_id)
             .await?
             .prune_volumes(None::<PruneVolumesOptions>)
             .await?;
@@ -172,11 +159,7 @@ pub async fn create_volume(
             ..Default::default()
         };
         info!(target: "clover_lib::features::volumes", "creating volume; env_id={} volume={} driver={}", env_id, name, driver);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .create_volume(body)
             .await?;
         Ok(())

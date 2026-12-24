@@ -4,6 +4,7 @@ use crate::AppState;
 use crate::features::networks::types::{
     Network, NetworkConnectInput, NetworkConnectedContainer, NetworkCreate, NetworkDetail, NetworkDisconnectInput,
 };
+use crate::features::support::docker_client;
 use bollard::models::{EndpointIpamConfig, EndpointSettings, NetworkConnectRequest, NetworkDisconnectRequest};
 use bollard::models::{Ipam, IpamConfig, Network as BollardNetwork, NetworkCreateRequest};
 use bollard::query_parameters::{InspectNetworkOptions, ListNetworksOptions, PruneNetworksOptions};
@@ -58,7 +59,7 @@ pub(crate) fn api_network_to_dto(n: BollardNetwork) -> Network {
 
 pub async fn list_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Network>> {
     debug!(target: "clover_lib::features::networks", "listing networks; env_id={}", env_id);
-    let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+    let docker = docker_client(ctx, &env_id).await?;
     let mut api: Vec<BollardNetwork> = docker.list_networks(None::<ListNetworksOptions>).await?;
     sort_by_created_desc_then_id(
         &mut api,
@@ -73,11 +74,7 @@ pub async fn list_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec
 pub async fn remove_network(ctx: &Arc<AppState>, env_id: String, network_id: String) -> AppResult<()> {
     let result = async {
         info!(target: "clover_lib::features::networks", "removing network; env_id={} network_id={}", env_id, network_id);
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .remove_network(&network_id)
             .await
             .map_err(map_bollard_error)
@@ -91,11 +88,7 @@ pub async fn remove_network(ctx: &Arc<AppState>, env_id: String, network_id: Str
 pub async fn prune_unused_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<CleanupResult> {
     let result = async {
         info!(target: "clover_lib::features::networks", "pruning networks; env_id={}", env_id);
-        let response = ctx
-            .environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
+        let response = docker_client(ctx, &env_id)
             .await?
             .prune_networks(None::<PruneNetworksOptions>)
             .await?;
@@ -142,11 +135,7 @@ pub async fn create_network(ctx: &Arc<AppState>, env_id: String, params: Network
             ..Default::default()
         };
         info!(target: "clover_lib::features::networks", "creating network; env_id={} name={} driver={}", env_id, body.name, body.driver.as_deref().unwrap_or_default());
-        ctx.environment_context(&env_id)
-            .await?
-            .docker
-            .docker()
-            .await?
+        docker_client(ctx, &env_id).await?
             .create_network(body)
             .await?;
         Ok(())
@@ -158,7 +147,7 @@ pub async fn create_network(ctx: &Arc<AppState>, env_id: String, params: Network
 }
 
 pub async fn get_network_detail(ctx: &Arc<AppState>, env_id: String, network_id: String) -> AppResult<NetworkDetail> {
-    let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+    let docker = docker_client(ctx, &env_id).await?;
     let result = docker
         .inspect_network(&network_id, None::<InspectNetworkOptions>)
         .await
@@ -214,7 +203,7 @@ pub async fn connect_container_to_network(
 ) -> AppResult<()> {
     let container_id = input.container_id.clone();
     let result = async {
-        let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+        let docker = docker_client(ctx, &env_id).await?;
         let clean = |s: String| s.trim().to_owned();
         let ipv4_address = input.ipv4_address.map(clean).filter(|s| !s.is_empty());
         let ipv6_address = input.ipv6_address.map(clean).filter(|s| !s.is_empty());
@@ -267,7 +256,7 @@ pub async fn disconnect_container_from_network(
 ) -> AppResult<()> {
     let container_id = input.container_id.clone();
     let result = async {
-        let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+        let docker = docker_client(ctx, &env_id).await?;
         docker
             .disconnect_network(
                 &network_id,

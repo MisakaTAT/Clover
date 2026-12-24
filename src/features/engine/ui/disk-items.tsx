@@ -90,7 +90,7 @@ export function DiskItems({
         accessorKey: 'size_bytes',
         header: t('ui.images.colSize'),
         ...fixed(112),
-        sortingFn: 'basic',
+        sortFn: 'basic',
         cell: ({ row }) => (
           <span className="tabular-nums">
             {row.original.size_bytes == null ? '—' : formatBytes(row.original.size_bytes)}

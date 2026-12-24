@@ -1,5 +1,6 @@
+import type { Features } from '@/shared/components/data-table/table-features'
 import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react'
-import { flexRender, type Cell, type Row } from '@tanstack/react-table'
+import { flexRender, type RowData, type Cell, type Row } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { cn } from '@/shared/lib/utils'
@@ -9,8 +10,8 @@ export interface RowLayout {
   spacer: number
 }
 
-interface RowsProps<T> {
-  rows: Row<T>[]
+interface RowsProps<T extends RowData> {
+  rows: Row<Features, T>[]
   layout: RowLayout
   rowHeight?: number
   estimatedRowHeight?: number
@@ -18,17 +19,17 @@ interface RowsProps<T> {
   onVisibleRowsChange?: (ids: string[]) => void
 }
 
-interface RowProps<T> {
-  cells: Cell<T, unknown>[]
+interface RowProps<T extends RowData> {
+  cells: Cell<Features, T, unknown>[]
   layout: RowLayout
   index: number
-  row: Row<T>
+  row: Row<Features, T>
   height?: number
   measure?: (el: HTMLTableRowElement | null) => void
   onClick?: (row: T) => void
 }
 
-function DataRow<T>({ row, cells, layout, index, height, measure, onClick }: RowProps<T>) {
+function DataRow<T extends RowData>({ row, cells, layout, index, height, measure, onClick }: RowProps<T>) {
   // Column sizing only changes the wrappers. Keep menus and other cell components intact.
   const content = useMemo(() => cells.map((cell) => flexRender(cell.column.columnDef.cell, cell.getContext())), [cells])
   const nodes = cells.map((cell, i) => (
@@ -59,7 +60,7 @@ function DataRow<T>({ row, cells, layout, index, height, measure, onClick }: Row
 }
 const MemoRow = memo(DataRow) as typeof DataRow
 
-export function TableRows<T>({
+export function TableRows<T extends RowData>({
   rows,
   layout,
   rowHeight,

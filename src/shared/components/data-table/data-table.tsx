@@ -1,3 +1,4 @@
+import { features, type ColumnDef } from '@/shared/components/data-table/table-features'
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { ColumnHeading } from '@/shared/components/data-table/column-header'
 import { columnLayout } from '@/shared/components/data-table/column-sizing'
@@ -5,11 +6,9 @@ import type { TableView } from '@/shared/components/data-table/preferences'
 import { TableRows } from '@/shared/components/data-table/table-rows'
 import { useTableViewport } from '@/shared/components/data-table/use-table-viewport'
 import {
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
+  useTable,
   functionalUpdate,
-  type ColumnDef,
+  type RowData,
   type ColumnPinningState,
   type ColumnSizingState,
 } from '@tanstack/react-table'
@@ -26,7 +25,7 @@ interface ColumnResize {
   viewport: number
 }
 
-interface DataTableProps<TData> {
+interface DataTableProps<TData extends RowData> {
   label: string
   columns: ColumnDef<TData>[]
   data: TData[]
@@ -35,7 +34,7 @@ interface DataTableProps<TData> {
   rowHeight?: number
   estimatedRowHeight?: number
   rowLimit?: number
-  pinning?: ColumnPinningState
+  pinning?: Partial<ColumnPinningState>
   onVisibleRowsChange?: (ids: string[]) => void
   loading?: boolean
   error?: unknown
@@ -45,7 +44,7 @@ interface DataTableProps<TData> {
   onRowClick?: (row: TData) => void
 }
 
-export function DataTable<TData>({
+export function DataTable<TData extends RowData>({
   label,
   columns,
   data,
@@ -63,26 +62,25 @@ export function DataTable<TData>({
   tableClassName,
   onRowClick,
 }: DataTableProps<TData>) {
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data,
     columns,
-    defaultColumn: { size: 0, minSize: 0, maxSize: 960, sortDescFirst: false, sortingFn: 'alphanumeric' },
+    defaultColumn: { size: 0, minSize: 0, maxSize: 960, sortDescFirst: false, sortFn: 'alphanumeric' },
     state: {
-      columnPinning: pinning ?? {},
+      columnPinning: { start: [], end: [], ...pinning },
       columnVisibility: view?.visibility ?? {},
       ...(view && { sorting: view.sorting }),
     },
     ...(view && { onSortingChange: (updater) => view.update({ sorting: functionalUpdate(updater, view.sorting) }) }),
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     enableMultiSort: false,
     getRowId,
   })
   const sorted = table.getRowModel().rows
   const rows = useMemo(() => (rowLimit ? sorted.slice(0, rowLimit) : sorted), [sorted, rowLimit])
-  const left = table.getLeftVisibleLeafColumns()
+  const left = table.getStartVisibleLeafColumns()
   const center = table.getCenterVisibleLeafColumns()
-  const right = table.getRightVisibleLeafColumns()
+  const right = table.getEndVisibleLeafColumns()
   const leaves = useMemo(() => [...left, ...center, ...right], [left, center, right])
   const [preview, setPreview] = useState<ColumnResize | null>(null)
   const [anchor, setAnchor] = useState<ColumnResize | null>(null)
@@ -113,17 +111,17 @@ export function DataTable<TData>({
       const pinned = column.getIsPinned()
       const kind = column.columnDef.meta?.layout
       return {
-        pinned: pinned === 'right',
+        pinned: pinned === 'end',
         style: {
           minWidth: autoLayout ? `var(--col-width-${index})` : undefined,
-          ...(pinned && { [pinned]: `var(--col-offset-${index})` }),
+          ...(pinned && { [pinned === 'start' ? 'left' : 'right']: `var(--col-offset-${index})` }),
         },
         className: cn(
           'px-3 py-2.5 text-muted-foreground tabular-nums first:pl-4',
-          (pinned === 'right' || kind === 'compact') && 'px-2',
-          pinned !== 'right' && kind !== 'content' && 'truncate',
+          (pinned === 'end' || kind === 'compact') && 'px-2',
+          pinned !== 'end' && kind !== 'content' && 'truncate',
           autoLayout && kind !== 'content' && 'max-w-0',
-          pinned === 'left' && 'sticky z-1 bg-inherit'
+          pinned === 'start' && 'sticky z-1 bg-inherit'
         ),
       }
     })

@@ -329,7 +329,7 @@ it('sorts only value columns and keeps the same actions mounted through sorting 
       { accessorKey: 'count', header: 'Used by', minSize: 120 },
       { id: 'actions', header: 'Actions', size: 80, cell: () => <button>Open</button> },
     ],
-    pinning: { right: ['actions'] },
+    pinning: { end: ['actions'] },
     onRowClick,
   }
   render(<DataTable {...props} />)
@@ -401,7 +401,7 @@ it('recalculates table width and sticky offsets when metrics are toggled', () =>
       { id: 'cpu', size: 88, header: 'CPU' },
       { id: 'ports', minSize: 152, header: 'Ports' },
     ],
-    pinning: { left: ['select', 'id'] },
+    pinning: { start: ['select', 'id'] },
   }
   render(<DataTable {...props} view={view} />)
   const name = host.querySelector('tbody td:nth-child(2)')

@@ -222,7 +222,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         <DataTable<Network>
           label={t('ui.workspace.tabNetworks')}
           rowHeight={49}
-          pinning={{ right: ['actions'] }}
+          pinning={{ end: ['actions'] }}
           {...controls}
           data={filtered}
           getRowId={(n) => n.id}

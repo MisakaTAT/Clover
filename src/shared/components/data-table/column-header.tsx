@@ -1,13 +1,14 @@
+import type { Features } from '@/shared/components/data-table/table-features'
 import { useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
-import { flexRender, type Header } from '@tanstack/react-table'
+import { flexRender, type RowData, type Header } from '@tanstack/react-table'
 import { TableHead } from '@/shared/components/table'
 import { cn } from '@/shared/lib/utils'
 import { measureColumn } from '@/shared/components/data-table/column-sizing'
 
-interface HeadingProps<T> {
-  header: Header<T, unknown>
+interface HeadingProps<T extends RowData> {
+  header: Header<Features, T, unknown>
   offset?: CSSProperties
   width: number
   onResize?: (width: number) => void
@@ -99,7 +100,7 @@ function ResizeHandle({
   )
 }
 
-export function ColumnHeading<T>({ header, offset, width, onResize, onPreview }: HeadingProps<T>) {
+export function ColumnHeading<T extends RowData>({ header, offset, width, onResize, onPreview }: HeadingProps<T>) {
   const { column } = header
   const pinned = column.getIsPinned()
   const sorted = column.getIsSorted()
@@ -109,13 +110,13 @@ export function ColumnHeading<T>({ header, offset, width, onResize, onPreview }:
   return (
     <TableHead
       data-column={column.id}
-      pinned={pinned === 'right'}
+      pinned={pinned === 'end'}
       style={offset}
       aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
       className={cn(
         'group/heading sticky top-0 z-10 max-w-0 border-b bg-surface-subtle px-3 text-[11px] font-medium tracking-wider uppercase first:pl-4 has-data-dragging:z-30',
         pinned && 'z-20',
-        (pinned === 'right' || column.columnDef.meta?.layout === 'compact') && 'px-2'
+        (pinned === 'end' || column.columnDef.meta?.layout === 'compact') && 'px-2'
       )}
     >
       {column.getCanSort() ? (

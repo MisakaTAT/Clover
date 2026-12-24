@@ -1,3 +1,4 @@
+import type { RowData } from '@tanstack/react-table'
 import { Columns3, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
@@ -13,7 +14,7 @@ import {
 } from '@/shared/ui/dropdown-menu'
 import { columnId, type TableControls } from '@/shared/components/data-table/preferences'
 
-export function ColumnSettings<T>({ columns, view }: TableControls<T>) {
+export function ColumnSettings<T extends RowData>({ columns, view }: TableControls<T>) {
   const { t } = useTranslation()
   const label = t('ui.table.columns')
   return (

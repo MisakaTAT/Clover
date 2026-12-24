@@ -1,4 +1,5 @@
-import type { Column, ColumnSizingState } from '@tanstack/react-table'
+import type { Features } from '@/shared/components/data-table/table-features'
+import type { RowData, Column, ColumnSizingState } from '@tanstack/react-table'
 
 interface Track {
   id: string
@@ -29,30 +30,33 @@ export function distributeWidths(tracks: Track[], available: number) {
   return { widths, unused: Math.max(0, Math.round(space)) }
 }
 
-export function columnLayout<T>(
-  columns: Column<T>[],
+export function columnLayout<T extends RowData>(
+  columns: Column<Features, T>[],
   available: number,
   overrides: ColumnSizingState,
   contentWidths: ColumnSizingState
 ) {
-  const tracks = columns.map(({ id, columnDef: def, getSize }) => ({
-    id,
-    width: Math.max(overrides[id] ?? getSize(), def.meta?.layout === 'content' ? (contentWidths[id] ?? 0) : 0),
-    grow: overrides[id] ? 0 : (def.meta?.grow ?? 0),
-    max: def.maxSize ?? 960,
+  const tracks = columns.map((column) => ({
+    id: column.id,
+    width: Math.max(
+      overrides[column.id] ?? column.getSize(),
+      column.columnDef.meta?.layout === 'content' ? (contentWidths[column.id] ?? 0) : 0
+    ),
+    grow: overrides[column.id] ? 0 : (column.columnDef.meta?.grow ?? 0),
+    max: column.columnDef.maxSize ?? 960,
   }))
   const layout = distributeWidths(tracks, available)
   const offsets: Record<string, { left?: number; right?: number }> = {}
   let left = 0
   let right = 0
   for (const col of columns) {
-    if (col.getIsPinned() !== 'left') continue
+    if (col.getIsPinned() !== 'start') continue
     offsets[col.id] = { left }
     left += layout.widths[col.id]
   }
   for (let i = columns.length - 1; i >= 0; i--) {
     const col = columns[i]
-    if (col.getIsPinned() !== 'right') continue
+    if (col.getIsPinned() !== 'end') continue
     offsets[col.id] = { right }
     right += layout.widths[col.id]
   }

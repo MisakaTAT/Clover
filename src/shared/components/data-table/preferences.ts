@@ -1,5 +1,6 @@
+import type { ColumnDef } from '@/shared/components/data-table/table-features'
 import { z } from 'zod'
-import type { ColumnDef, SortingState, VisibilityState, ColumnSizingState } from '@tanstack/react-table'
+import type { RowData, SortingState, ColumnVisibilityState, ColumnSizingState } from '@tanstack/react-table'
 
 const preferenceSchema = z.object({
   visibility: z.record(z.string(), z.boolean()).catch({}),
@@ -13,30 +14,30 @@ const preferenceSchema = z.object({
 export const tablePreferences = z.record(z.string(), preferenceSchema).catch({})
 export type TablePreferences = z.infer<typeof preferenceSchema>
 export interface TableView {
-  visibility: VisibilityState
+  visibility: ColumnVisibilityState
   widths: ColumnSizingState
   sorting: SortingState
   update: (patch: Partial<TablePreferences>) => void
   reset: () => void
 }
 
-export interface TableControls<T> {
+export interface TableControls<T extends RowData> {
   columns: ColumnDef<T>[]
   view: TableView
 }
 
-export function columnId<T>(column: ColumnDef<T>) {
+export function columnId<T extends RowData>(column: ColumnDef<T>) {
   if (column.id) return column.id
   if ('accessorKey' in column) return String(column.accessorKey)
   throw new Error('Configurable columns require an id or accessorKey')
 }
 
-export function resolvePreferences<T>(
+export function resolvePreferences<T extends RowData>(
   columns: ColumnDef<T>[],
   saved?: TablePreferences,
-  defaults: VisibilityState = {}
+  defaults: ColumnVisibilityState = {}
 ): TablePreferences {
-  const visibility: VisibilityState = {}
+  const visibility: ColumnVisibilityState = {}
   const widths: ColumnSizingState = {}
   const sorting: SortingState = []
   for (const column of columns) {

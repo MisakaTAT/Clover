@@ -21,7 +21,7 @@ export function ContainerTable(props: ContainerTableProps) {
         <DataTable<Container>
           label={t('ui.workspace.tabContainers')}
           estimatedRowHeight={68}
-          pinning={{ left: ['select', 'name'], right: ['actions'] }}
+          pinning={{ start: ['select', 'name'], end: ['actions'] }}
           onVisibleRowsChange={onVisibleRowsChange}
           {...controls}
           data={data}

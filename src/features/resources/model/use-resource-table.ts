@@ -1,14 +1,15 @@
+import type { ColumnDef } from '@/shared/components/data-table/table-features'
 import { useMemo } from 'react'
 import { useAppSettings } from '@/app/settings-store'
-import type { ColumnDef, VisibilityState } from '@tanstack/react-table'
+import type { RowData, ColumnVisibilityState } from '@tanstack/react-table'
 import { resolvePreferences, type TableControls } from '@/shared/components/data-table/preferences'
 
 type ResourceTable = 'containers' | 'images' | 'networks' | 'volumes' | 'events' | 'findings'
 
-export function useResourceTable<T>(
+export function useResourceTable<T extends RowData>(
   key: ResourceTable,
   columns: ColumnDef<T>[],
-  defaults?: VisibilityState
+  defaults?: ColumnVisibilityState
 ): TableControls<T> {
   const { settings, updateTableSettings } = useAppSettings()
   const saved = settings.tables[key]

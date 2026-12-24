@@ -1,3 +1,4 @@
+import { trackTask } from '@/features/tasks/model/tasks'
 import { useState } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -45,41 +46,47 @@ export function useDiskCleanup(envId: string) {
     if (key === 'images' || key === 'build_cache') return images.pruning || !!images.removing.length
     return false
   }
-  function update(step: CleanupStep) {
-    setSteps((steps) => steps.map((row) => (row.key === step.key ? step : row)))
-  }
   const cleanup = useMutation({
     mutationKey,
     retry: false,
     mutationFn: async (keys: DiskCategory[]) => {
       const preview = details.data
       if (!preview) return
-      const latest = await commands.getDockerDiskDetails(envId)
-      if (!sameCandidates(preview, latest, keys)) {
-        qc.setQueryData(qk.dockerDiskDetails(envId), latest)
-        qc.setQueryData(qk.dockerDiskUsage(envId), latest.usage)
-        toast.info(t('ui.dashboard.previewChanged'))
-        return
-      }
-      const selected = order.filter((key) => keys.includes(key))
-      setSteps(selected.map((key) => ({ key, status: 'pending' })))
-      for (const key of selected) {
-        const category = diskCategories.find((c) => c.key === key)!
-        update({ key, status: 'running' })
-        try {
-          const result = await commands[category.method](envId)
-          update({ key, status: 'success', result })
-        } catch (error) {
-          update({ key, status: 'failed', message: getErrorMessage(error) })
+      return trackTask(envId, { kind: 'cleanup', title: 'ui.dashboard.clean', name: '' }, async (publish) => {
+        const latest = await commands.getDockerDiskDetails(envId)
+        if (!sameCandidates(preview, latest, keys)) {
+          qc.setQueryData(qk.dockerDiskDetails(envId), latest)
+          qc.setQueryData(qk.dockerDiskUsage(envId), latest.usage)
+          publish({ state: 'cancelled', error: new Error(t('ui.dashboard.previewChanged')) })
+          toast.info(t('ui.dashboard.previewChanged'))
+          return
         }
-      }
-      const queries: (readonly string[])[] = [qk.dockerDiskUsage(envId), qk.hostDiskUsage(envId), qk.dashboard(envId)]
-      if (keys.includes('images') || keys.includes('containers')) queries.push(qk.images(envId))
-      if (keys.includes('volumes') || keys.includes('containers')) queries.push(qk.volumes(envId))
-      if (keys.includes('containers'))
-        queries.push(qk.containers(envId), qk.networks(envId), qk.stacks(envId), qk.externalStacks(envId))
-      if (keys.some((key) => key !== 'build_cache')) queries.push(qk.topology(envId))
-      for (const queryKey of queries) void qc.invalidateQueries({ queryKey })
+        const selected = order.filter((key) => keys.includes(key))
+        let rows: CleanupStep[] = selected.map((key) => ({ key, status: 'pending' }))
+        function update(step: CleanupStep) {
+          rows = rows.map((row) => (row.key === step.key ? step : row))
+          setSteps(rows)
+          publish({ steps: rows })
+        }
+        for (const key of selected) {
+          const category = diskCategories.find((c) => c.key === key)!
+          update({ key, status: 'running' })
+          try {
+            const result = await commands[category.method](envId)
+            update({ key, status: 'success', result })
+          } catch (error) {
+            update({ key, status: 'failed', message: getErrorMessage(error) })
+          }
+        }
+        const queries: (readonly string[])[] = [qk.dockerDiskUsage(envId), qk.hostDiskUsage(envId), qk.dashboard(envId)]
+        if (keys.includes('images') || keys.includes('containers')) queries.push(qk.images(envId))
+        if (keys.includes('volumes') || keys.includes('containers')) queries.push(qk.volumes(envId))
+        if (keys.includes('containers'))
+          queries.push(qk.containers(envId), qk.networks(envId), qk.stacks(envId), qk.externalStacks(envId))
+        if (keys.some((key) => key !== 'build_cache')) queries.push(qk.topology(envId))
+        for (const queryKey of queries) void qc.invalidateQueries({ queryKey })
+        if (rows.some((row) => row.status === 'failed')) publish({ state: 'failed' })
+      })
     },
   })
   function run(keys: DiskCategory[]) {

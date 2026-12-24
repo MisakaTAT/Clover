@@ -61,7 +61,6 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      disableClose={busy}
       icon={HardDrive}
       widthClassName="w-[min(800px,94vw)]"
       title={t(steps.length ? 'ui.dashboard.cleanupResult' : 'ui.dashboard.usage')}
@@ -88,8 +87,8 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
                 : t('ui.dashboard.selectTypes')}
             </span>
           )}
-          <Button variant="outline" disabled={busy} onClick={onClose}>
-            {t('ui.common.close')}
+          <Button variant="outline" onClick={onClose}>
+            {t(busy ? 'ui.images.background' : 'ui.common.close')}
           </Button>
           {preview && (
             <Button disabled={disabled} onClick={() => setConfirming(true)}>

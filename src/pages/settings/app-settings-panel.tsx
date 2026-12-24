@@ -1,23 +1,21 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
-import { useEffect, useState } from 'react'
+import { Switch } from '@/shared/ui/switch'
 import { useTranslation } from 'react-i18next'
-import { check, type Update } from '@tauri-apps/plugin-updater'
-import { APP_NAME, REPOSITORY_URL, getAppInfo } from '@/shared/lib/app-info'
-import { ArrowUpRight, Check, Download, Languages, Loader2, Palette, RefreshCw, Package } from 'lucide-react'
+import { useAppUpdate } from '@/app/app-updater'
+import { REPOSITORY_URL } from '@/shared/lib/app-info'
+import { ArrowUpRight, Check, Download, Languages, Loader2, Palette, RefreshCw, Package, GitBranch } from 'lucide-react'
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, type LanguageSetting } from '@/app/i18n'
 import { useAppSettings } from '@/app/settings-store'
 import { runThemeTransition, useTheme } from '@/app/theme'
 import { SettingsActionRow, SettingsGroup, SettingsHeading } from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
 import { formatDateTimeString } from '@/shared/lib/datetime'
-import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import { FilterSelect } from '@/shared/components'
-
-type UpdateStatus = 'idle' | 'checking' | 'available' | 'latest' | 'downloading' | 'installed' | 'error'
 
 type AppearanceTheme = 'light' | 'dark' | 'system'
 
@@ -76,7 +74,7 @@ function ThemePreview({ theme }: { theme: AppearanceTheme }) {
 export function GeneralSettingsPanel() {
   const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
-  const { settings, updateLanguage } = useAppSettings()
+  const { settings, updateLanguage, setAutoCheckUpdates, setAutoDownloadUpdates, setUpdateChannel } = useAppSettings()
 
   const formatProgress = (downloadedBytes: number, totalBytes: number | null) => {
     if (!Number.isFinite(downloadedBytes) || downloadedBytes <= 0)
@@ -87,95 +85,18 @@ export function GeneralSettingsPanel() {
     return t('ui.settings.general.update.progressDownloaded', { size: formatBytes(downloadedBytes) })
   }
 
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle')
-  const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null)
-  const [downloadedBytes, setDownloadedBytes] = useState(0)
-  const [totalBytes, setTotalBytes] = useState<number | null>(null)
-  const [currentVersion, setCurrentVersion] = useState<string>('-')
-
-  useEffect(() => {
-    return () => {
-      if (!pendingUpdate) return
-      void pendingUpdate.close().catch(() => undefined)
-    }
-  }, [pendingUpdate])
-
-  useEffect(() => {
-    let cancelled = false
-    void getAppInfo()
-      .then(({ version }) => {
-        if (!cancelled) setCurrentVersion(version)
-      })
-      .catch(() => {
-        if (!cancelled) setCurrentVersion('-')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const handleCheckUpdate = async () => {
-    if (pendingUpdate) {
-      void pendingUpdate.close().catch(() => undefined)
-    }
-
-    setUpdateStatus('checking')
-    setPendingUpdate(null)
-    setDownloadedBytes(0)
-    setTotalBytes(null)
-
-    try {
-      const update = await check()
-      if (!update) {
-        setUpdateStatus('latest')
-        toast.success(t('ui.settings.general.update.toastLatest'))
-        return
-      }
-
-      setPendingUpdate(update)
-      setUpdateStatus('available')
-    } catch (error) {
-      setUpdateStatus('error')
-      toast.error(getErrorMessage(error, t('ui.settings.general.update.toastCheckFailed')), {
-        description: getErrorDescription(error, t('ui.settings.general.update.toastCheckFailedDesc')),
-      })
-    }
-  }
-
-  const handleInstallUpdate = async () => {
-    if (!pendingUpdate) return
-
-    setUpdateStatus('downloading')
-    setDownloadedBytes(0)
-    setTotalBytes(null)
-
-    try {
-      await pendingUpdate.downloadAndInstall((event) => {
-        if (event.event === 'Started') {
-          setDownloadedBytes(0)
-          setTotalBytes(event.data.contentLength ?? null)
-          return
-        }
-        if (event.event === 'Progress') {
-          setDownloadedBytes((current) => current + event.data.chunkLength)
-        }
-      })
-
-      setUpdateStatus('installed')
-      toast.success(
-        t('ui.settings.general.update.toastInstalled', { name: APP_NAME, version: pendingUpdate.version }),
-        {
-          description: t('ui.settings.general.update.toastInstalledDesc'),
-        }
-      )
-    } catch (error) {
-      setUpdateStatus('error')
-      toast.error(getErrorMessage(error, t('ui.settings.general.update.toastInstallFailed')), {
-        description: getErrorDescription(error, t('ui.settings.general.update.toastInstallFailedDesc')),
-      })
-    }
-  }
-
+  const {
+    updateStatus,
+    pendingUpdate,
+    downloadedBytes,
+    totalBytes,
+    currentVersion,
+    handleCheckUpdate,
+    handleInstallUpdate,
+    handleCancelUpdate,
+  } = useAppUpdate()
+  const transferring = updateStatus === 'downloading' || updateStatus === 'installing'
+  const busy = updateStatus === 'checking' || transferring || updateStatus === 'installed'
   const notes = pendingUpdate?.body?.trim()
   const releaseUrl = pendingUpdate
     ? REPOSITORY_URL + '/releases/tag/v' + encodeURIComponent(pendingUpdate.version.replace(/^v/, ''))
@@ -193,45 +114,51 @@ export function GeneralSettingsPanel() {
   )
   const percent = totalBytes && totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : null
   const updateDescription =
-    updateStatus === 'downloading'
-      ? t('ui.settings.general.update.downloadingDesc', { progress: formatProgress(downloadedBytes, totalBytes) })
-      : updateStatus === 'installed'
-        ? t('ui.settings.general.update.installedDesc')
-        : updateStatus === 'latest'
-          ? t('ui.settings.general.update.latestDesc')
-          : pendingUpdate
-            ? pendingUpdate.date
-              ? t('ui.settings.general.update.availableDescWithDate', {
-                  version: pendingUpdate.version,
-                  date: formatDateTimeString(pendingUpdate.date),
-                })
-              : t('ui.settings.general.update.availableDesc', { version: pendingUpdate.version })
-            : t('ui.settings.general.update.description')
+    updateStatus === 'installing'
+      ? t('ui.settings.general.update.installing')
+      : updateStatus === 'downloading'
+        ? t('ui.settings.general.update.downloadingDesc', { progress: formatProgress(downloadedBytes, totalBytes) })
+        : updateStatus === 'installed'
+          ? t('ui.settings.general.update.installedDesc')
+          : updateStatus === 'latest'
+            ? t('ui.settings.general.update.latestDesc')
+            : pendingUpdate
+              ? pendingUpdate.date
+                ? t('ui.settings.general.update.availableDescWithDate', {
+                    version: pendingUpdate.version,
+                    date: formatDateTimeString(pendingUpdate.date),
+                  })
+                : t('ui.settings.general.update.availableDesc', { version: pendingUpdate.version })
+              : t('ui.settings.general.update.description')
 
   const updateActionLabel =
-    updateStatus === 'checking'
-      ? t('ui.settings.general.update.checking')
-      : updateStatus === 'downloading'
-        ? t('ui.settings.general.update.downloadingAction') + (percent == null ? '' : ' ' + percent + '%')
-        : pendingUpdate
-          ? t('ui.settings.general.update.install', { version: pendingUpdate.version })
-          : t('ui.settings.general.update.check')
+    updateStatus === 'installing'
+      ? t('ui.settings.general.update.installing')
+      : updateStatus === 'checking'
+        ? t('ui.settings.general.update.checking')
+        : updateStatus === 'downloading'
+          ? t('ui.settings.general.update.downloadingAction') + (percent == null ? '' : ' ' + percent + '%')
+          : pendingUpdate
+            ? t('ui.settings.general.update.install', { version: pendingUpdate.version })
+            : t('ui.settings.general.update.check')
 
   const currentTheme = (theme ?? 'system') as AppearanceTheme
   const updateSummary =
-    updateStatus === 'checking'
-      ? t('ui.settings.general.version.checking')
-      : updateStatus === 'downloading'
-        ? t('ui.settings.general.version.downloading')
-        : updateStatus === 'installed'
-          ? t('ui.settings.general.version.installed')
-          : updateStatus === 'available'
-            ? t('ui.settings.general.version.available', { version: pendingUpdate?.version ?? '' }).trim()
-            : updateStatus === 'error'
-              ? t('ui.settings.general.version.error')
-              : updateStatus === 'latest'
-                ? t('ui.settings.general.version.latest')
-                : t('ui.settings.general.version.notChecked')
+    updateStatus === 'installing'
+      ? t('ui.settings.general.update.installing')
+      : updateStatus === 'checking'
+        ? t('ui.settings.general.version.checking')
+        : updateStatus === 'downloading'
+          ? t('ui.settings.general.version.downloading')
+          : updateStatus === 'installed'
+            ? t('ui.settings.general.version.installed')
+            : updateStatus === 'available'
+              ? t('ui.settings.general.version.available', { version: pendingUpdate?.version ?? '' }).trim()
+              : updateStatus === 'error'
+                ? t('ui.settings.general.version.error')
+                : updateStatus === 'latest'
+                  ? t('ui.settings.general.version.latest')
+                  : t('ui.settings.general.version.notChecked')
 
   return (
     <>
@@ -314,12 +241,29 @@ export function GeneralSettingsPanel() {
           action={
             <>
               {!notes && releaseLink}
+              {updateStatus === 'downloading' && (
+                <Button variant="ghost" onClick={() => void handleCancelUpdate()}>
+                  {t('ui.common.cancel')}
+                </Button>
+              )}
+              {pendingUpdate && !transferring && updateStatus !== 'installed' && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={busy}
+                  title={t('ui.settings.general.update.check')}
+                  aria-label={t('ui.settings.general.update.check')}
+                  onClick={() => void handleCheckUpdate()}
+                >
+                  <RefreshCw />
+                </Button>
+              )}
               <Button
                 variant={pendingUpdate ? 'default' : 'outline'}
                 onClick={() => void (pendingUpdate ? handleInstallUpdate() : handleCheckUpdate())}
-                disabled={updateStatus === 'checking' || updateStatus === 'downloading' || updateStatus === 'installed'}
+                disabled={busy}
               >
-                {updateStatus === 'checking' || updateStatus === 'downloading' ? (
+                {updateStatus === 'checking' || transferring ? (
                   <Loader2 className="animate-spin" />
                 ) : pendingUpdate ? (
                   <Download />
@@ -347,6 +291,53 @@ export function GeneralSettingsPanel() {
             </div>
           </div>
         )}
+        <SettingsActionRow
+          icon={GitBranch}
+          title={t('ui.settings.general.update.channel')}
+          description={
+            settings.updateChannel === 'preview'
+              ? t('ui.settings.general.update.previewDesc')
+              : t('ui.settings.general.update.stableDesc')
+          }
+          action={
+            <FilterSelect
+              size="default"
+              className="w-48 max-w-full"
+              label={t('ui.settings.general.update.channel')}
+              value={settings.updateChannel}
+              disabled={busy}
+              onValueChange={(value) => setUpdateChannel(value === 'preview' ? 'preview' : 'stable')}
+              options={[
+                { value: 'stable', label: t('ui.settings.general.update.stable') },
+                { value: 'preview', label: t('ui.settings.general.update.preview') },
+              ]}
+            />
+          }
+        />
+        <SettingsActionRow
+          icon={RefreshCw}
+          title={t('ui.settings.general.update.automatic')}
+          action={
+            <Switch
+              aria-label={t('ui.settings.general.update.automatic')}
+              checked={settings.autoCheckUpdates}
+              onCheckedChange={setAutoCheckUpdates}
+            />
+          }
+        />
+        <SettingsActionRow
+          icon={Download}
+          title={t('ui.settings.general.update.autoDownload')}
+          description={t('ui.settings.general.update.autoDownloadDesc')}
+          action={
+            <Switch
+              aria-label={t('ui.settings.general.update.autoDownload')}
+              disabled={!settings.autoCheckUpdates}
+              checked={settings.autoCheckUpdates && settings.autoDownloadUpdates}
+              onCheckedChange={setAutoDownloadUpdates}
+            />
+          }
+        />
       </SettingsGroup>
     </>
   )

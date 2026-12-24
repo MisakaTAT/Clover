@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react'
 import i18n, { isSupportedLanguage, type LanguageSetting } from '@/app/i18n'
 import { DEFAULT_APPSTORE_SOURCES } from '@/shared/lib/appstore-settings'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
+import type { UpdateChannel } from '@/types/app-bindings'
 import { normalizeHotkey } from '@/shared/lib/hotkeys'
 
 export const APP_SETTINGS_STORAGE_KEY = 'clover-settings'
@@ -12,6 +13,9 @@ export type TerminalCursorStyle = 'block' | 'underline' | 'bar'
 export type TerminalThemeName = (typeof XTERM_THEME_NAMES)[number]
 
 interface AppSettings {
+  updateChannel: UpdateChannel
+  autoCheckUpdates: boolean
+  autoDownloadUpdates: boolean
   tables: Record<string, TablePreferences>
   language: LanguageSetting
   hotkeys: {
@@ -40,6 +44,9 @@ interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  updateChannel: 'preview',
+  autoCheckUpdates: true,
+  autoDownloadUpdates: false,
   tables: {},
   language: 'system',
   hotkeys: {
@@ -65,6 +72,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export interface AppSettingsContextValue {
   settings: AppSettings
   updateTableSettings: (key: string, value: TablePreferences | undefined) => void
+  setUpdateChannel: (channel: UpdateChannel) => void
+  setAutoCheckUpdates: (enabled: boolean) => void
+  setAutoDownloadUpdates: (enabled: boolean) => void
   updateLanguage: (language: LanguageSetting) => void
   updateHotkeySettings: (patch: Partial<AppSettings['hotkeys']>) => void
   updateAppStoreSettings: (next: AppSettings['appstore']) => void
@@ -127,6 +137,9 @@ export function normalizeSettings(input: unknown): AppSettings {
   if (!input || typeof input !== 'object') return DEFAULT_SETTINGS
 
   const raw = input as {
+    updateChannel?: unknown
+    autoCheckUpdates?: unknown
+    autoDownloadUpdates?: unknown
     tables?: unknown
     language?: unknown
     hotkeys?: {
@@ -159,6 +172,12 @@ export function normalizeSettings(input: unknown): AppSettings {
       : DEFAULT_SETTINGS.terminal.cursorStyle
 
   return {
+    updateChannel:
+      raw.updateChannel === 'stable' || raw.updateChannel === 'preview'
+        ? raw.updateChannel
+        : DEFAULT_SETTINGS.updateChannel,
+    autoCheckUpdates: normalizeBoolean(raw.autoCheckUpdates, DEFAULT_SETTINGS.autoCheckUpdates),
+    autoDownloadUpdates: normalizeBoolean(raw.autoDownloadUpdates, DEFAULT_SETTINGS.autoDownloadUpdates),
     tables: tablePreferences.parse(raw.tables),
     language: normalizeLanguage(raw.language),
     hotkeys: {

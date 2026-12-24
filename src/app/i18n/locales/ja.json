@@ -84,6 +84,15 @@
         }
       },
       "app": {
+        "update_install_failed": {
+          "message": "更新のインストールに失敗しました"
+        },
+        "update_busy": {
+          "message": "すでに更新をインストール中です"
+        },
+        "update_check_failed": {
+          "message": "アップデートの確認に失敗しました"
+        },
         "main_window_missing": {
           "message": "メインウィンドウが見つかりません"
         }
@@ -1908,6 +1917,17 @@
           "title": "テーマ"
         },
         "update": {
+          "channel": "アップデートチャンネル",
+          "stable": "安定版",
+          "preview": "プレビュー版",
+          "stableDesc": "正式リリースのみ受け取ります",
+          "previewDesc": "正式版とプレリリース版を受け取ります。一部の機能は不安定な場合があります。",
+          "automatic": "アップデートを自動的に確認",
+          "autoDownload": "更新パッケージを自動ダウンロード",
+          "autoDownloadDesc": "新しいバージョンをバックグラウンドでダウンロードし、インストール前に確認します。",
+          "installing": "インストール中…",
+          "changed": "更新内容が変わりました。もう一度確認してください。",
+          "badge": "設定、新しいバージョン {{version}} があります",
           "availableDesc": "新しいバージョン {{version}} があります",
           "availableDescWithDate": "新しいバージョン {{version}} があります（{{date}} 公開）",
           "check": "更新を確認",
@@ -1917,7 +1937,7 @@
           "downloadingDesc": "更新をダウンロードしています。{{progress}}",
           "install": "{{version}} をインストール",
           "installedDesc": "更新の準備が完了しました。アプリを再起動すると適用されます",
-          "latestDesc": "すでに最新バージョンです",
+          "latestDesc": "このチャンネルには利用可能なアップデートがありません",
           "progressDownloaded": "{{size}} をダウンロード済み",
           "progressPreparing": "ダウンロードの準備中…",
           "toastCheckFailed": "更新の確認に失敗しました",
@@ -1927,7 +1947,7 @@
           "toastInstalledDesc": "インストールが完了しました。アプリを再起動して新しいバージョンをご利用ください",
           "toastInstallFailed": "更新のインストールに失敗しました",
           "toastInstallFailedDesc": "インストール中に問題が発生しました。しばらくしてから再試行してください",
-          "toastLatest": "すでに最新バージョンです"
+          "toastLatest": "このチャンネルには利用可能なアップデートがありません"
         },
         "version": {
           "available": "新しいバージョン {{version}} があります",
@@ -1935,7 +1955,7 @@
           "downloading": "更新をダウンロードしています",
           "error": "更新の確認に失敗しました",
           "installed": "再起動待ち",
-          "latest": "最新の状態です",
+          "latest": "アップデートはありません",
           "notChecked": "未確認",
           "title": "バージョン情報"
         }

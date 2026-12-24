@@ -6,6 +6,12 @@ import { STORAGE_KEY } from '@/app/theme'
 import { Toaster } from '@/shared/ui/sonner'
 import { createQueryClient } from '@/shared/api/query-client'
 import { HostKeyGuard } from '@/features/host-keys/ui/host-key-guard'
+import { useAutoUpdates } from '@/app/app-updater'
+
+function AutoUpdateCheck() {
+  useAutoUpdates()
+  return null
+}
 
 interface AppProvidersProps {
   children: ReactNode
@@ -22,6 +28,7 @@ export function AppProviders({ children }: AppProvidersProps) {
       storageKey={STORAGE_KEY}
     >
       <AppSettingsProvider>
+        <AutoUpdateCheck />
         <QueryClientProvider client={queryClient}>
           {children}
           <HostKeyGuard />

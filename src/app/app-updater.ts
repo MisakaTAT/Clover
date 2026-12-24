@@ -1,0 +1,242 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import { Channel } from '@tauri-apps/api/core'
+import { z } from 'zod'
+import { commands, type UpdateChannel, type UpdateProgress } from '@/types/app-bindings'
+import { DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
+import i18n from '@/app/i18n'
+import { APP_NAME } from '@/shared/lib/app-info'
+import { toast } from '@/shared/components/toast'
+import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
+
+const version: string = import.meta.env.VITE_APP_VERSION
+const cacheKey = (channel: UpdateChannel) => 'clover-update-' + channel
+const CHECK_INTERVAL = 6 * 60 * 60_000
+const FIRST_RETRY = 30 * 60_000
+const cacheSchema = z.object({
+  currentVersion: z.literal(version),
+  checkedAt: z.number().nonnegative(),
+  release: z
+    .object({ version: z.string().min(1), body: z.string().optional(), date: z.string().optional() })
+    .nullable(),
+})
+
+type Release = z.infer<typeof cacheSchema>['release']
+interface UpdateState {
+  updateStatus: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'installing' | 'installed' | 'error'
+  pendingUpdate: Release
+  downloadedBytes: number
+  totalBytes: number | null
+}
+
+function readCache(channel: UpdateChannel) {
+  try {
+    const raw = localStorage.getItem(cacheKey(channel))
+    if (!raw) return
+    const cache = cacheSchema.parse(JSON.parse(raw))
+    if (cache.checkedAt <= Date.now()) return cache
+  } catch {
+    // A missing or outdated cache just means we need a fresh check.
+  }
+}
+
+export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updateChannel) {
+  const cache = readCache(channel)
+  let state: UpdateState = {
+    updateStatus: cache?.release ? 'available' : cache ? 'latest' : 'idle',
+    pendingUpdate: cache?.release ?? null,
+    downloadedBytes: 0,
+    totalBytes: null,
+  }
+  const listeners = new Set<() => void>()
+  let nextCheck = Math.max(Date.now() + 30_000, cache ? cache.checkedAt + CHECK_INTERVAL : 0)
+  let retryDelay = FIRST_RETRY
+  let timer: number | undefined
+  let enabled = false
+  let inFlight: Promise<void> | undefined
+  let autoDownload = false
+  let installing: Promise<void> | undefined
+
+  function publish(patch: Partial<UpdateState>) {
+    state = { ...state, ...patch }
+    listeners.forEach((listener) => listener())
+  }
+
+  function schedule() {
+    window.clearTimeout(timer)
+    if (
+      !enabled ||
+      inFlight ||
+      installing ||
+      state.updateStatus === 'installed' ||
+      document.hidden ||
+      !document.hasFocus()
+    )
+      return
+    timer = window.setTimeout(
+      () => {
+        if (!document.hidden && document.hasFocus()) void request('auto')
+      },
+      Math.max(0, nextCheck - Date.now())
+    )
+  }
+
+  function remember(release: Release) {
+    const checkedAt = Date.now()
+    nextCheck = checkedAt + CHECK_INTERVAL
+    retryDelay = FIRST_RETRY
+    try {
+      localStorage.setItem(cacheKey(channel), JSON.stringify({ currentVersion: version, checkedAt, release }))
+    } catch {
+      // Updates still work if storage is unavailable.
+    }
+    publish({ updateStatus: release ? 'available' : 'latest', pendingUpdate: release })
+  }
+
+  async function check() {
+    try {
+      const result = await commands.checkAppUpdate(channel, autoDownload)
+      if (!result && state.updateStatus === 'checking') toast.success(i18n.t('ui.settings.general.update.toastLatest'))
+      remember(result && { version: result.version, date: result.date ?? undefined, body: result.body ?? undefined })
+    } catch (error) {
+      nextCheck = Date.now() + retryDelay
+      retryDelay = Math.min(CHECK_INTERVAL, retryDelay * 2)
+      if (state.updateStatus !== 'checking') return
+      publish({ updateStatus: state.pendingUpdate ? 'available' : 'error' })
+      toast.error(getErrorMessage(error, i18n.t('ui.settings.general.update.toastCheckFailed')), {
+        description: getErrorDescription(error, i18n.t('ui.settings.general.update.toastCheckFailedDesc')),
+      })
+    }
+  }
+
+  function request(action: 'auto' | 'check') {
+    if (installing || state.updateStatus === 'installed') return
+    if (action === 'check') publish({ updateStatus: 'checking' })
+    inFlight ??= check().finally(() => {
+      inFlight = undefined
+      schedule()
+    })
+    return inFlight
+  }
+
+  async function installVersion(selected: string) {
+    if (inFlight) {
+      await inFlight
+      if (state.pendingUpdate?.version !== selected) return
+    }
+    const progress = new Channel<UpdateProgress>()
+    progress.onmessage = (event) => {
+      if (state.updateStatus !== 'downloading') return
+      if (event.status === 'installing') publish({ updateStatus: 'installing' })
+      else publish({ downloadedBytes: event.bytes, totalBytes: event.total })
+    }
+    publish({ updateStatus: 'downloading', downloadedBytes: 0, totalBytes: null })
+    try {
+      const result = await commands.installAppUpdate(channel, selected, progress)
+      if (result.status === 'changed') {
+        const { release } = result
+        remember(
+          release && { version: release.version, date: release.date ?? undefined, body: release.body ?? undefined }
+        )
+        toast.info(i18n.t('ui.settings.general.update.changed'))
+      } else if (result.status === 'cancelled') {
+        publish({ updateStatus: 'available', downloadedBytes: 0, totalBytes: null })
+      } else {
+        publish({ updateStatus: 'installed' })
+        toast.success(i18n.t('ui.settings.general.update.toastInstalled', { name: APP_NAME, version: selected }), {
+          description: i18n.t('ui.settings.general.update.toastInstalledDesc'),
+        })
+      }
+    } catch (error) {
+      publish({ updateStatus: 'available' })
+      toast.error(getErrorMessage(error, i18n.t('ui.settings.general.update.toastInstallFailed')), {
+        description: getErrorDescription(error, i18n.t('ui.settings.general.update.toastInstallFailedDesc')),
+      })
+    } finally {
+      progress.onmessage = () => {}
+    }
+  }
+
+  function install() {
+    if (!state.pendingUpdate || state.updateStatus === 'installed') return
+    installing ??= installVersion(state.pendingUpdate.version).finally(() => {
+      installing = undefined
+      schedule()
+    })
+    return installing
+  }
+
+  async function cancel() {
+    if (state.updateStatus !== 'downloading') return
+    try {
+      await commands.cancelAppUpdate(false)
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
+
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    snapshot: () => state,
+    badge: () => (state.updateStatus === 'installed' ? undefined : state.pendingUpdate?.version),
+    check: () => request('check'),
+    install,
+    cancel,
+    start(download = false) {
+      autoDownload = download
+      enabled = true
+      schedule()
+      window.addEventListener('focus', schedule)
+      window.addEventListener('blur', schedule)
+      document.addEventListener('visibilitychange', schedule)
+      return () => {
+        enabled = false
+        autoDownload = false
+        if (download) void commands.cancelAppUpdate(true).catch(() => undefined)
+        window.clearTimeout(timer)
+        window.removeEventListener('focus', schedule)
+        window.removeEventListener('blur', schedule)
+        document.removeEventListener('visibilitychange', schedule)
+      }
+    },
+  }
+}
+
+const updaters = {
+  stable: createAppUpdater('stable'),
+  preview: createAppUpdater('preview'),
+}
+
+function useChannelUpdater() {
+  return updaters[useAppSettings().settings.updateChannel]
+}
+
+export function useUpdateBadge() {
+  const updater = useChannelUpdater()
+  return useSyncExternalStore(updater.subscribe, updater.badge)
+}
+
+export function useAppUpdate() {
+  const { settings } = useAppSettings()
+  const updater = updaters[settings.updateChannel]
+  const state = useSyncExternalStore(updater.subscribe, updater.snapshot)
+  return {
+    ...state,
+    currentVersion: version,
+    handleCheckUpdate: updater.check,
+    handleInstallUpdate: updater.install,
+    handleCancelUpdate: updater.cancel,
+  }
+}
+
+export function useAutoUpdates() {
+  const { settings } = useAppSettings()
+  const updater = updaters[settings.updateChannel]
+  useEffect(() => {
+    if (import.meta.env.PROD && settings.autoCheckUpdates) return updater.start(settings.autoDownloadUpdates)
+  }, [settings.autoCheckUpdates, settings.autoDownloadUpdates, updater])
+}

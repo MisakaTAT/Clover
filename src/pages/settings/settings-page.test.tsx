@@ -268,3 +268,33 @@ it('tests unsaved proxy credentials and only reuses a saved password for the sam
   await settle()
   expect(save).toHaveBeenLastCalledWith({ ...initial, url: url.value, username: null }, null)
 })
+
+it('persists the selected update channel independently from automatic checks', async () => {
+  render('general')
+  const label = i18n.t('ui.settings.general.update.channel')
+  expect(loadSettings().updateChannel).toBe('preview')
+  expect(document.body.textContent).toContain(i18n.t('ui.settings.general.update.previewDesc'))
+  await (await openFilter(label)).choose(i18n.t('ui.settings.general.update.stable'))
+  expect(loadSettings().updateChannel).toBe('stable')
+  expect(loadSettings().autoCheckUpdates).toBe(true)
+  expect(document.body.textContent).toContain(i18n.t('ui.settings.general.update.stableDesc'))
+  await (await openFilter(label)).choose(i18n.t('ui.settings.general.update.preview'))
+  expect(loadSettings().updateChannel).toBe('preview')
+})
+
+it('defaults to manual downloads and pauses prefetch when automatic checks are off', async () => {
+  render('general')
+  const toggle = (label: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('[role=switch]')).find(
+      (node) => node.getAttribute('aria-label') === label
+    )!
+  const checks = toggle(i18n.t('ui.settings.general.update.automatic'))
+  const downloads = toggle(i18n.t('ui.settings.general.update.autoDownload'))
+  expect(loadSettings().autoDownloadUpdates).toBe(false)
+  await act(async () => downloads.click())
+  expect(loadSettings().autoDownloadUpdates).toBe(true)
+  await act(async () => checks.click())
+  expect(downloads.getAttribute('aria-checked')).toBe('false')
+  await act(async () => checks.click())
+  expect(downloads.getAttribute('aria-checked')).toBe('true')
+})

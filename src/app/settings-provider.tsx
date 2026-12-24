@@ -102,6 +102,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     <AppSettingsContext.Provider
       value={{
         settings,
+        setUpdateChannel: (updateChannel) => setSettings((current) => ({ ...current, updateChannel })),
+        setAutoDownloadUpdates: (autoDownloadUpdates) =>
+          setSettings((current) => ({ ...current, autoDownloadUpdates })),
+        setAutoCheckUpdates: (autoCheckUpdates) => setSettings((current) => ({ ...current, autoCheckUpdates })),
         updateLanguage,
         updateTableSettings,
         updateHotkeySettings,

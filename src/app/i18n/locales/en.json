@@ -84,6 +84,15 @@
         }
       },
       "app": {
+        "update_install_failed": {
+          "message": "Update installation failed"
+        },
+        "update_busy": {
+          "message": "An update is already being installed"
+        },
+        "update_check_failed": {
+          "message": "Update check failed"
+        },
         "main_window_missing": {
           "message": "Main window not found"
         }
@@ -1908,6 +1917,17 @@
           "title": "Theme"
         },
         "update": {
+          "channel": "Update channel",
+          "stable": "Stable",
+          "preview": "Preview",
+          "stableDesc": "Receive stable releases only",
+          "previewDesc": "Receive stable releases and prereleases. Some features may be unstable.",
+          "automatic": "Automatically check for updates",
+          "autoDownload": "Automatically download updates",
+          "autoDownloadDesc": "Download updates in the background and ask before installing.",
+          "installing": "Installing…",
+          "changed": "The available update changed. Review it before installing.",
+          "badge": "Settings, update {{version}} available",
           "availableDesc": "Update {{version}} available",
           "availableDescWithDate": "Update {{version}} available, released {{date}}",
           "check": "Check for updates",
@@ -1917,7 +1937,7 @@
           "downloadingDesc": "Downloading the update, {{progress}}",
           "install": "Install {{version}}",
           "installedDesc": "The update is ready. Restart the app to apply it",
-          "latestDesc": "You're on the latest version",
+          "latestDesc": "No updates available on this channel",
           "progressDownloaded": "Downloaded {{size}}",
           "progressPreparing": "Preparing download…",
           "toastCheckFailed": "Update check failed",
@@ -1927,7 +1947,7 @@
           "toastInstalledDesc": "The update is installed. Restart the app to use the new version",
           "toastInstallFailed": "Update install failed",
           "toastInstallFailedDesc": "Something went wrong during install. Try again later",
-          "toastLatest": "You're on the latest version"
+          "toastLatest": "No updates available on this channel"
         },
         "version": {
           "available": "Update {{version}} available",
@@ -1935,7 +1955,7 @@
           "downloading": "Downloading update",
           "error": "Update check failed",
           "installed": "Restart pending",
-          "latest": "Up to date",
+          "latest": "No updates available",
           "notChecked": "Not checked yet",
           "title": "Version"
         }

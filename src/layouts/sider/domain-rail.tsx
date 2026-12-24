@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { LayoutGrid, Moon, Settings, Sun, type LucideIcon } from 'lucide-react'
+import { ArrowUp, LayoutGrid, Moon, Settings, Sun, type LucideIcon } from 'lucide-react'
 import { siGithub } from 'simple-icons'
 import { useTheme, useIsLightMode, runThemeTransition } from '@/app/theme'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
@@ -11,16 +11,18 @@ import { REPOSITORY_URL } from '@/shared/lib/app-info'
 import { cn } from '@/shared/lib/utils'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { CommandPaletteButton } from '@/features/command-palette/ui/command-palette-button'
+import { useUpdateBadge } from '@/app/app-updater'
 import { Button } from '@/shared/ui/button'
 
 interface RailButtonProps {
   icon: LucideIcon
   label: string
+  updateAvailable?: boolean
   current?: 'true' | 'page'
   onClick: () => void
 }
 
-function RailButton({ icon: Icon, label, current, onClick }: RailButtonProps) {
+function RailButton({ icon: Icon, label, current, updateAvailable, onClick }: RailButtonProps) {
   return (
     <div className="relative flex w-full justify-center">
       <span
@@ -37,12 +39,20 @@ function RailButton({ icon: Icon, label, current, onClick }: RailButtonProps) {
         aria-label={label}
         aria-current={current}
         className={cn(
-          'hover:bg-rail-accent hover:text-rail-accent-foreground',
+          'relative hover:bg-rail-accent hover:text-rail-accent-foreground',
           current && 'bg-primary/10 text-primary'
         )}
         onClick={onClick}
       >
         <Icon className="size-[18px]" />
+        {updateAvailable && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -top-px -right-px grid size-[13px] place-items-center rounded-full bg-primary text-white ring-2 ring-rail"
+          >
+            <ArrowUp className="size-2.5" strokeWidth={2.8} />
+          </span>
+        )}
       </Button>
     </div>
   )
@@ -50,6 +60,7 @@ function RailButton({ icon: Icon, label, current, onClick }: RailButtonProps) {
 
 export function DomainRail({ onNavigate, onClose }: { onNavigate: (path: string) => void; onClose?: () => void }) {
   const { t } = useTranslation()
+  const updateVersion = useUpdateBadge()
   const [location] = useLocation()
   const domain = navigationDomain(location)
   const { active } = useEnvironmentContext()
@@ -97,7 +108,10 @@ export function DomainRail({ onNavigate, onClose }: { onNavigate: (path: string)
         </Button>
         <RailButton
           icon={Settings}
-          label={t('ui.nav.settings')}
+          label={
+            updateVersion ? t('ui.settings.general.update.badge', { version: updateVersion }) : t('ui.nav.settings')
+          }
+          updateAvailable={Boolean(updateVersion)}
           current={domain === 'settings' ? 'true' : undefined}
           onClick={() => onNavigate(APP_PATHS.settings)}
         />

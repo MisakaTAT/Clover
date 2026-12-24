@@ -152,9 +152,16 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
       <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>{t('ui.security.report')}</DialogTitle>
-          <DialogDescription className="break-all">
-            {summary &&
-              `${summary.image_ref} · ${scannerName(summary.scanner)} · ${new Date(summary.scanned_at).toLocaleString()}`}
+          <DialogDescription className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
+            {summary && (
+              <>
+                <code className="mr-auto wrap-anywhere text-foreground">{summary.image_ref}</code>
+                <span>{scannerName(summary.scanner)}</span>
+                <time dateTime={summary.scanned_at} className="tabular-nums">
+                  {new Date(summary.scanned_at).toLocaleString()}
+                </time>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         {report.isPending && <LoadingState className="min-h-32" />}

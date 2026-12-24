@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Details } from '@/shared/components/expandable'
 import { useTranslation } from 'react-i18next'
 import { CalendarDays, ChevronRight, Copy, Database, Globe, Server, UserRound } from 'lucide-react'
@@ -42,12 +43,19 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
       toastAppError(error)
     }
   }
-  const fields = [
+  const fields: [string, ReactNode][] = [
     [t('ui.activity.time'), entry.created_at],
     [t('ui.activity.actor'), entry.actor],
     [
       t('ui.activity.environment'),
-      entry.environment_id ? [entry.environment_name, entry.environment_id].filter(Boolean).join(' · ') : environment,
+      entry.environment_id ? (
+        <>
+          {entry.environment_name && <span className="block font-sans">{entry.environment_name}</span>}
+          <code className="text-muted-foreground">{entry.environment_id}</code>
+        </>
+      ) : (
+        environment
+      ),
     ],
     [t('ui.activity.resource'), entry.resource_type],
     [t('ui.activity.action'), entry.action],
@@ -65,8 +73,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-2 text-[13px]">
             <span className="max-w-[55%] shrink-0 truncate font-medium">{resource}</span>
-            <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-muted-foreground" />
-            <span className="truncate">{action}</span>
+            <span className="truncate text-foreground/80">{action}</span>
             {entry.resource_id && (
               <code
                 className="ml-1 hidden min-w-0 flex-1 truncate text-xs text-muted-foreground @3xl:block"

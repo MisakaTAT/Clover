@@ -57,15 +57,21 @@ export function SshConfigImportDialog({ onSelect, onClose }: Props) {
                   {host.user && host.user + '@'}
                   {host.hostname || host.alias}:{host.port ?? 22}
                 </p>
-                {host.identity_file && (
-                  <p className="text-xs text-muted-foreground">
-                    {t('ui.environmentDialog.keyPath')} · {host.identity_file}
-                  </p>
-                )}
-                {host.proxy_jump && (
-                  <p className="text-xs text-muted-foreground">
-                    {t('ui.env.proxy')} · {host.proxy_jump}
-                  </p>
+                {(host.identity_file || host.proxy_jump) && (
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    {host.identity_file && (
+                      <>
+                        <dt>{t('ui.environmentDialog.keyPath')}</dt>
+                        <dd className="font-mono">{host.identity_file}</dd>
+                      </>
+                    )}
+                    {host.proxy_jump && (
+                      <>
+                        <dt>{t('ui.env.proxy')}</dt>
+                        <dd className="font-mono">{host.proxy_jump}</dd>
+                      </>
+                    )}
+                  </dl>
                 )}
               </div>
               <ChevronRight className="size-4 text-muted-foreground" />

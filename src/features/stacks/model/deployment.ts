@@ -107,7 +107,6 @@ export class Deployment {
         qk.topology,
       ])
         void qc.invalidateQueries({ queryKey: key(env) })
-      if (this.stackId) void qc.invalidateQueries({ queryKey: qk.stackDetail(env, this.stackId) })
     }
     channel.onmessage = (frame) => {
       if (this.finished) return

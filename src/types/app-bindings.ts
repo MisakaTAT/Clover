@@ -50,8 +50,8 @@ export const commands = {
 	pruneStoppedContainers: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<CleanupResult>("prune_stopped_containers", { envId }, options),
 	runContainer: (envId: string, params: RunContainer, options?: InvokeOptions) => __TAURI_INVOKE<string>("run_container", { envId, params }, options),
 	listGitRepositories: (options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary[]>("list_git_repositories", undefined, options),
-	createGitRepository: (input: CreateGitRepositoryInput, options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary>("create_git_repository", { input }, options),
-	updateGitRepository: (id: string, input: UpdateGitRepositoryInput, options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary>("update_git_repository", { id, input }, options),
+	createGitRepository: (input: GitRepositoryInput, options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary>("create_git_repository", { input }, options),
+	updateGitRepository: (id: string, input: GitRepositoryInput, options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary>("update_git_repository", { id, input }, options),
 	deleteGitRepository: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_git_repository", { id }, options),
 	testGitRepository: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<GitRepositoryTestResult>("test_git_repository", { id }, options),
 	createGitStack: (envId: string, input: CreateGitStackInput, options?: InvokeOptions) => __TAURI_INVOKE<StackSummary>("create_git_stack", { envId, input }, options),
@@ -160,8 +160,8 @@ export const commands = {
 	getAppDetail: (sourceId: string, appKey: string, options?: InvokeOptions) => __TAURI_INVOKE<AppDetail>("get_app_detail", { sourceId, appKey }, options),
 	getAppIcon: (sourceId: string, appKey: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_app_icon", { sourceId, appKey }, options),
 	listEnvironments: (options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentSummary[]>("list_environments", undefined, options),
-	createEnvironment: (input: CreateEnvironmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_environment", { input }, options),
-	updateEnvironment: (id: string, input: UpdateEnvironmentInput, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("update_environment", { id, input }, options),
+	createEnvironment: (input: EnvironmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_environment", { input }, options),
+	updateEnvironment: (id: string, input: EnvironmentInput, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("update_environment", { id, input }, options),
 	deleteEnvironment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_environment", { id }, options),
 	testEnvironmentConnection: (input: EnvironmentConnectionTest, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("test_environment_connection", { input }, options),
 	detectLocalSockets: (options?: InvokeOptions) => __TAURI_INVOKE<DetectedLocalSocket[]>("detect_local_sockets", undefined, options),
@@ -258,7 +258,7 @@ export type AppDetail = {
 	name: string,
 	tags: string[],
 	tags_en: string[],
-	description: DescriptionI18n,
+	description: LocalizedText,
 	short_desc_zh: string,
 	short_desc_en: string,
 	website: string,
@@ -292,7 +292,7 @@ export type AppListItem = {
 	type: string,
 	tags: string[],
 	tags_en: string[],
-	description: DescriptionI18n,
+	description: LocalizedText,
 	short_desc_zh: string,
 	short_desc_en: string,
 	website: string,
@@ -474,22 +474,6 @@ export type ContainerStatsPoint = {
 	blk_write_bytes: number,
 };
 
-export type CreateEnvironmentInput = {
-	name: string,
-	group_name?: string | null,
-	tags?: string[],
-	connection: EnvironmentConnection,
-};
-
-export type CreateGitRepositoryInput = {
-	name: string,
-	url: string,
-	default_branch: string,
-	auth_type: GitAuthType,
-	username?: string | null,
-	secret?: string | null,
-};
-
 export type CreateGitStackInput = {
 	name: string,
 	repository_id: string,
@@ -578,19 +562,6 @@ export type DeploymentStep = {
 	/**  词条 key（install.<name>），文案与插值由前端决定 */
 	message_code: string,
 	params: { [key in string]: string },
-};
-
-export type DescriptionI18n = {
-	en?: string,
-	"es-es"?: string,
-	ja?: string,
-	ms?: string,
-	"pt-br"?: string,
-	ru?: string,
-	ko?: string,
-	"zh-Hant"?: string,
-	zh?: string,
-	tr?: string,
 };
 
 export type DetectedLocalSocket = {
@@ -736,6 +707,13 @@ export type EnvironmentConnection = { kind: "local"; socket_path?: string | null
 
 export type EnvironmentConnectionTest = { source: "saved"; id: string } | { source: "draft"; id?: string | null; connection: EnvironmentConnection };
 
+export type EnvironmentInput = {
+	name: string,
+	group_name?: string | null,
+	tags?: string[],
+	connection: EnvironmentConnection,
+};
+
 export type EnvironmentSummary = {
 	id: string,
 	name: string,
@@ -789,25 +767,12 @@ export type FileWriteInput = {
 export type FormField = {
 	envKey: string,
 	default?: string,
-	label: FormFieldLabel,
+	label: LocalizedText,
 	required?: boolean,
 	type?: string,
 	values?: FormFieldValue[],
 	random?: boolean,
 	rule?: string,
-};
-
-export type FormFieldLabel = {
-	en?: string,
-	"es-es"?: string,
-	ja?: string,
-	ms?: string,
-	"pt-br"?: string,
-	ru?: string,
-	ko?: string,
-	"zh-Hant"?: string,
-	zh?: string,
-	tr?: string,
 };
 
 export type FormFieldValue = {
@@ -858,6 +823,15 @@ export type ForwardTraffic = {
 };
 
 export type GitAuthType = "none" | "https_token" | "ssh_key";
+
+export type GitRepositoryInput = {
+	name: string,
+	url: string,
+	default_branch: string,
+	auth_type: GitAuthType,
+	username?: string | null,
+	secret?: string | null,
+};
 
 export type GitRepositorySummary = {
 	id: string,
@@ -1036,6 +1010,19 @@ export type KnownHostEntry = {
 export type LocalAddress = {
 	ip: string,
 	name: string,
+};
+
+export type LocalizedText = {
+	en?: string,
+	"es-es"?: string,
+	ja?: string,
+	ms?: string,
+	"pt-br"?: string,
+	ru?: string,
+	ko?: string,
+	"zh-Hant"?: string,
+	zh?: string,
+	tr?: string,
 };
 
 export type LogFrame = { type: "data"; stream: string; chunk: string } | { type: "done" };
@@ -1383,23 +1370,6 @@ export type TransferProgress = {
 
 export type UpdateChannel = "stable" | "preview";
 
-/**  Full replacement of public fields. An omitted or empty secret keeps its previous value. */
-export type UpdateEnvironmentInput = {
-	name: string,
-	group_name?: string | null,
-	tags?: string[],
-	connection: EnvironmentConnection,
-};
-
-export type UpdateGitRepositoryInput = {
-	name: string,
-	url: string,
-	default_branch: string,
-	auth_type: GitAuthType,
-	username?: string | null,
-	secret?: string | null,
-};
-
 export type UpdateGitStackBindingInput = {
 	branch: string,
 	compose_path: string,
@@ -1587,8 +1557,8 @@ export type MockCommandHandlers = {
     pruneStoppedContainers: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
     runContainer: (args: { envId: string; params: RunContainer }) => string | Promise<string>,
     listGitRepositories: () => GitRepositorySummary[] | Promise<GitRepositorySummary[]>,
-    createGitRepository: (args: { input: CreateGitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
-    updateGitRepository: (args: { id: string; input: UpdateGitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
+    createGitRepository: (args: { input: GitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
+    updateGitRepository: (args: { id: string; input: GitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
     deleteGitRepository: (args: { id: string }) => null | Promise<null>,
     testGitRepository: (args: { id: string }) => GitRepositoryTestResult | Promise<GitRepositoryTestResult>,
     createGitStack: (args: { envId: string; input: CreateGitStackInput }) => StackSummary | Promise<StackSummary>,
@@ -1697,8 +1667,8 @@ export type MockCommandHandlers = {
     getAppDetail: (args: { sourceId: string; appKey: string }) => AppDetail | Promise<AppDetail>,
     getAppIcon: (args: { sourceId: string; appKey: string }) => string | Promise<string>,
     listEnvironments: () => EnvironmentSummary[] | Promise<EnvironmentSummary[]>,
-    createEnvironment: (args: { input: CreateEnvironmentInput }) => string | Promise<string>,
-    updateEnvironment: (args: { id: string; input: UpdateEnvironmentInput }) => boolean | Promise<boolean>,
+    createEnvironment: (args: { input: EnvironmentInput }) => string | Promise<string>,
+    updateEnvironment: (args: { id: string; input: EnvironmentInput }) => boolean | Promise<boolean>,
     deleteEnvironment: (args: { id: string }) => null | Promise<null>,
     testEnvironmentConnection: (args: { input: EnvironmentConnectionTest }) => string | null | Promise<string | null>,
     detectLocalSockets: () => DetectedLocalSocket[] | Promise<DetectedLocalSocket[]>,

@@ -1,16 +1,11 @@
+import { useTheme } from 'next-themes'
+import { flushSync } from 'react-dom'
 import { prefersReducedMotion } from '@/shared/lib/motion'
-import { useTheme as useNextTheme } from 'next-themes'
 
-export const STORAGE_KEY = 'clover-theme'
-
-export function useTheme() {
-  return useNextTheme()
-}
+export { useTheme }
 
 export function useIsLightMode() {
-  const { theme, resolvedTheme } = useNextTheme()
-  const current = theme === 'system' ? resolvedTheme : theme
-  return current !== 'dark'
+  return useTheme().resolvedTheme !== 'dark'
 }
 
 type DocumentWithViewTransition = Document & {
@@ -36,5 +31,5 @@ export function runThemeTransition(origin: { x: number; y: number } | null, appl
   root.style.setProperty('--theme-y', `${y}px`)
   root.style.setProperty('--theme-r', `${radius}px`)
 
-  doc.startViewTransition(apply)
+  doc.startViewTransition(() => flushSync(apply))
 }

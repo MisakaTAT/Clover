@@ -17,15 +17,13 @@ import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import { FilterSelect } from '@/shared/components'
 
-type AppearanceTheme = 'light' | 'dark' | 'system'
-
 const THEME_OPTIONS = [
   { value: 'system', labelKey: 'ui.settings.general.theme.system', descKey: 'ui.settings.general.theme.systemDesc' },
   { value: 'light', labelKey: 'ui.settings.general.theme.light', descKey: 'ui.settings.general.theme.lightDesc' },
   { value: 'dark', labelKey: 'ui.settings.general.theme.dark', descKey: 'ui.settings.general.theme.darkDesc' },
-] as const satisfies ReadonlyArray<{ value: AppearanceTheme; labelKey: string; descKey: string }>
+] as const
 
-function ThemePreview({ theme }: { theme: AppearanceTheme }) {
+function ThemePreview({ theme }: { theme: (typeof THEME_OPTIONS)[number]['value'] }) {
   return (
     <div
       aria-hidden
@@ -142,7 +140,6 @@ export function GeneralSettingsPanel() {
             ? t('ui.settings.general.update.install', { version: pendingUpdate.version })
             : t('ui.settings.general.update.check')
 
-  const currentTheme = (theme ?? 'system') as AppearanceTheme
   const updateSummary =
     updateStatus === 'installing'
       ? t('ui.settings.general.update.installing')
@@ -167,7 +164,7 @@ export function GeneralSettingsPanel() {
           <SettingsHeading title={t('ui.settings.general.theme.title')} icon={Palette} />
           <div className="grid grid-cols-3 gap-2 px-4 pb-4 @lg:gap-4">
             {THEME_OPTIONS.map((option) => {
-              const active = currentTheme === option.value
+              const active = theme === option.value
               return (
                 <button
                   key={option.value}

@@ -21,7 +21,7 @@ pub struct HostKeyPrompt {
 }
 
 /// 主机密钥校验失败时通知前端弹出确认框
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct HostKeyPromptRequired {
     pub prompt: HostKeyPrompt,
 }
@@ -109,7 +109,7 @@ impl KnownHosts {
             known_fingerprint,
         };
         pending.insert(key(host, port), (Instant::now(), prompt.clone()));
-        self.events.emit(HostKeyPromptRequired { prompt });
+        self.events.emit(&HostKeyPromptRequired { prompt });
         Err(AppError::auth(code)
             .param("host", host)
             .param("port", port)

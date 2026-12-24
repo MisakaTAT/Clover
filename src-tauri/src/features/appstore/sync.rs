@@ -33,7 +33,7 @@ pub(super) async fn run(ctx: &AppState) -> AppResult<Vec<Progress>> {
                 percent: None,
                 error: None,
             };
-            ctx.events.emit(status.clone());
+            ctx.events.emit(&status);
             let job = ctx.clone();
             let snapshot = status.clone();
             let result =
@@ -49,7 +49,7 @@ pub(super) async fn run(ctx: &AppState) -> AppResult<Vec<Progress>> {
                     Phase::Failed
                 }
             };
-            ctx.events.emit(status.clone());
+            ctx.events.emit(&status);
             status
         }
     });
@@ -124,7 +124,7 @@ fn sync_source(
     {
         return Err(AppError::validation("appstore.apps_dir_read_failed"));
     }
-    ctx.events.emit(Progress {
+    ctx.events.emit(&Progress {
         phase: Phase::Applying,
         ..status.clone()
     });
@@ -217,7 +217,7 @@ fn build_fetch_options(
     let mut progress = TransferProgress::default();
     callbacks.transfer_progress(move |stats| {
         if let Some(percent) = progress.advance(stats.received_objects(), stats.total_objects()) {
-            events.emit(Progress {
+            events.emit(&Progress {
                 phase: Phase::Downloading,
                 percent: Some(percent as u32),
                 ..status.clone()

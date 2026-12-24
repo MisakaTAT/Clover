@@ -154,10 +154,10 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
             }
             drop(runtime);
             if changed {
-                ctx.events.emit(ForwardStatusChanged {});
+                ctx.events.emit(&ForwardStatusChanged {});
             }
             if !samples.is_empty() {
-                ctx.events.emit(ForwardTraffic { samples });
+                ctx.events.emit(&ForwardTraffic { samples });
             }
         }
     });

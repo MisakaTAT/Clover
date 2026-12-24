@@ -5,13 +5,13 @@ use crate::AppError;
 use crate::features::port_forward::types::ForwardSpeed;
 pub use crate::ssh::known_hosts::HostKeyPromptRequired;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct ForwardRulesChanged {}
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct ForwardStatusChanged {}
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct ForwardTraffic {
     pub samples: Vec<ForwardSpeed>,
 }
@@ -47,19 +47,19 @@ pub struct DockerEventAttribute {
     pub value: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct DockerStreamPayload {
     pub stream_id: String,
     pub event: DockerEvent,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct DockerStreamStatus {
     pub stream_id: String,
     pub status: EventStreamStatus,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct DockerStreamRefresh {
     pub stream_id: String,
     pub resources: Vec<DockerResource>,
@@ -80,7 +80,7 @@ pub struct EventSubscription {
     pub subscription_id: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct DockerStreamError {
     pub stream_id: String,
     pub error: AppError,

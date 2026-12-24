@@ -162,7 +162,7 @@ impl PendingRefresh {
         if self.0.is_empty() {
             return;
         }
-        events.emit(DockerStreamRefresh {
+        events.emit(&DockerStreamRefresh {
             stream_id: id.into(),
             resources: std::mem::take(&mut self.0).into_iter().collect(),
         });
@@ -183,7 +183,7 @@ fn emit_stream_status(
     if let Ok(mut current) = lock_write(status_slot, "docker_events.status_lock_failed") {
         *current = status;
     }
-    ctx.events.emit(DockerStreamStatus {
+    ctx.events.emit(&DockerStreamStatus {
         stream_id: stream_id.to_string(),
         status,
     });
@@ -262,7 +262,7 @@ async fn run_event_stream_task(
                                     ctx.runtime.invalidate_container_summaries(&env_id);
                                 }
                                 attempt = 0;
-                                ctx.events.emit(DockerStreamPayload {
+                                ctx.events.emit(&DockerStreamPayload {
                                     stream_id: stream_id.clone(),
                                     event,
                                 });
@@ -302,7 +302,7 @@ async fn run_event_stream_task(
                 attempt += 1;
                 if let Some(error) = error {
                     warn!(target: "clover_lib::features::docker_events", "event stream scheduling reconnect; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt, error.code, error, error.detail);
-                    ctx.events.emit(DockerStreamError {
+                    ctx.events.emit(&DockerStreamError {
                         stream_id: stream_id.clone(),
                         error,
                     });
@@ -312,7 +312,7 @@ async fn run_event_stream_task(
             }
             Err(error) => {
                 error!(target: "clover_lib::features::docker_events", "event stream loop failed; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt + 1, error.code, error, error.detail);
-                ctx.events.emit(DockerStreamError {
+                ctx.events.emit(&DockerStreamError {
                     stream_id: stream_id.clone(),
                     error,
                 });
@@ -360,7 +360,7 @@ pub(super) async fn subscribe(ctx: &Arc<AppState>, env_id: String, subscriber: O
         if let Some(id) = subscriber {
             let status = *lock_read(&existing.status, "docker_events.status_lock_failed")?;
             existing.subscribers.insert(id);
-            ctx.events.emit(DockerStreamStatus {
+            ctx.events.emit(&DockerStreamStatus {
                 stream_id: existing.stream_id.clone(),
                 status,
             });

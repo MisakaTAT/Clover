@@ -39,7 +39,7 @@ async fn specta_delivers_structured_errors_to_each_listener() {
     let events = AppEvents::mock();
     let mut a = events.listen::<DockerStreamError>();
     let mut b = events.listen::<DockerStreamError>();
-    events.emit(DockerStreamError {
+    events.emit(&DockerStreamError {
         stream_id: "s".into(),
         error: AppError::auth(crate::error::HOST_KEY_CHANGED)
             .param("port", 22)

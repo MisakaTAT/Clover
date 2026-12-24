@@ -64,7 +64,7 @@ pub(crate) enum AppEvents {
 }
 
 impl AppEvents {
-    pub(crate) fn emit<E: Event + serde::Serialize + Clone>(&self, event: E) {
+    pub(crate) fn emit<E: Event + serde::Serialize>(&self, event: &E) {
         let result = match self {
             Self::Tauri(handle) => event.emit(handle),
             #[cfg(test)]

@@ -79,17 +79,7 @@ pub enum EnvironmentConnectionTest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct CreateEnvironmentInput {
-    pub name: String,
-    pub group_name: Option<String>,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    pub connection: EnvironmentConnection,
-}
-
-/// Full replacement of public fields. An omitted or empty secret keeps its previous value.
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct UpdateEnvironmentInput {
+pub struct EnvironmentInput {
     pub name: String,
     pub group_name: Option<String>,
     #[serde(default)]

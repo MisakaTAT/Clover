@@ -1,10 +1,5 @@
 import { z } from 'zod'
-import type {
-  CreateEnvironmentInput,
-  EnvironmentConnection,
-  EnvironmentSummary,
-  SshConfigHost,
-} from '@/types/app-bindings'
+import type { EnvironmentInput, EnvironmentConnection, EnvironmentSummary, SshConfigHost } from '@/types/app-bindings'
 
 export type Environment = EnvironmentSummary
 
@@ -181,7 +176,7 @@ export function environmentToFormValues(env: Environment): EnvironmentFormValues
 
 const secret = (value: string) => (value.trim() ? value : null)
 
-export function toEnvironmentInput(v: EnvironmentFormValues): CreateEnvironmentInput {
+export function toEnvironmentInput(v: EnvironmentFormValues): EnvironmentInput {
   return {
     connection: toEnvironmentConnection(v),
     name: v.name.trim(),

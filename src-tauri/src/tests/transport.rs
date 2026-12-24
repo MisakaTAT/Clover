@@ -208,7 +208,7 @@ async fn context(dir: &tempfile::TempDir) -> AppResult<AppState> {
 async fn create(ctx: &AppState, connection: EnvironmentConnection) -> AppResult<Environment> {
     create_environment(
         ctx,
-        CreateEnvironmentInput {
+        EnvironmentInput {
             name: "test".into(),
             connection,
             group_name: None,
@@ -428,7 +428,7 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
     assert_eq!(mock.samples.load(Ordering::SeqCst), 3);
     assert_eq!(mock.versions.load(Ordering::SeqCst), 2);
 
-    let edit = |connection| UpdateEnvironmentInput {
+    let edit = |connection| EnvironmentInput {
         name: "renamed".into(),
         group_name: None,
         tags: vec![],
@@ -458,7 +458,7 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
     update_environment(
         &ctx,
         id,
-        UpdateEnvironmentInput {
+        EnvironmentInput {
             name: "updated".into(),
             group_name: None,
             tags: vec![],

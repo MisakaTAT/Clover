@@ -8,16 +8,12 @@ pub async fn list_environments(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<E
 }
 
 #[tauri::command]
-pub async fn create_environment(input: CreateEnvironmentInput, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
+pub async fn create_environment(input: EnvironmentInput, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
     Ok(environments::create_environment(ctx.inner(), input).await?.id)
 }
 
 #[tauri::command]
-pub async fn update_environment(
-    id: String,
-    input: UpdateEnvironmentInput,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<bool> {
+pub async fn update_environment(id: String, input: EnvironmentInput, ctx: State<'_, Arc<AppState>>) -> AppResult<bool> {
     environments::update_environment(ctx.inner(), &id, input).await
 }
 

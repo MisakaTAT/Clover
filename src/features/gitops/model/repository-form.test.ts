@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { repositoryError, validGitPath, validBranch } from '@/features/gitops/model/repository-form'
-import type { CreateGitRepositoryInput } from '@/types/app-bindings'
+import type { GitRepositoryInput } from '@/types/app-bindings'
 
-const input: CreateGitRepositoryInput = {
+const input: GitRepositoryInput = {
   name: 'api',
   url: 'https://example.org/api.git',
   default_branch: 'release/stable',

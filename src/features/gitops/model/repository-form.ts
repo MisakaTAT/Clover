@@ -1,4 +1,4 @@
-import type { CreateGitRepositoryInput, GitRepositorySummary, UpdateGitStackBindingInput } from '@/types/app-bindings'
+import type { GitRepositoryInput, GitRepositorySummary, UpdateGitStackBindingInput } from '@/types/app-bindings'
 
 export function validBranch(branch: string) {
   return (
@@ -22,7 +22,7 @@ export function validGitPath(path: string) {
   )
 }
 
-function validRemote({ url, auth_type }: CreateGitRepositoryInput) {
+function validRemote({ url, auth_type }: GitRepositoryInput) {
   if (/[?#\\]/.test(url)) return false
   if (auth_type === 'none' && url.startsWith('/')) return true
   if (auth_type === 'ssh_key' && !url.includes('://')) return /^([\w.-]+@)?[\w.-]+:.+$/.test(url)
@@ -39,7 +39,7 @@ function validRemote({ url, auth_type }: CreateGitRepositoryInput) {
   }
 }
 
-export function repositoryError(input: CreateGitRepositoryInput, existing?: GitRepositorySummary) {
+export function repositoryError(input: GitRepositoryInput, existing?: GitRepositorySummary) {
   if (!input.name.trim() || !validBranch(input.default_branch) || !validRemote(input))
     return 'backend.errors.gitops.invalid.message'
   const keep = existing?.url === input.url && existing.auth_type === input.auth_type

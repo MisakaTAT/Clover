@@ -98,7 +98,7 @@ fn validate(name: &str, connection: &EnvironmentConnection) -> AppResult<()> {
     Ok(())
 }
 
-fn new_environment(input: CreateEnvironmentInput) -> AppResult<Environment> {
+fn new_environment(input: EnvironmentInput) -> AppResult<Environment> {
     validate(&input.name, &input.connection)?;
     let now = db::now();
     let id = Uuid::new_v4().to_string();
@@ -113,7 +113,7 @@ fn new_environment(input: CreateEnvironmentInput) -> AppResult<Environment> {
     })
 }
 
-pub async fn create_environment(ctx: &AppState, input: CreateEnvironmentInput) -> AppResult<Environment> {
+pub async fn create_environment(ctx: &AppState, input: EnvironmentInput) -> AppResult<Environment> {
     let result = async {
         let env = new_environment(input)?;
         let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
@@ -129,7 +129,8 @@ pub async fn create_environment(ctx: &AppState, input: CreateEnvironmentInput) -
     result
 }
 
-pub async fn update_environment(ctx: &AppState, id: &str, input: UpdateEnvironmentInput) -> AppResult<bool> {
+/// Replace public fields, retaining existing secrets when omitted or empty.
+pub async fn update_environment(ctx: &AppState, id: &str, input: EnvironmentInput) -> AppResult<bool> {
     let result = update_environment_inner(ctx, id, input).await;
 
     super::activity::audit(ctx, Some(id), "environment", Some(id), "update", &result).await;
@@ -175,7 +176,7 @@ fn resolve_edit(previous: &EnvironmentConnection, connection: &mut EnvironmentCo
     Ok(())
 }
 
-async fn update_environment_inner(ctx: &AppState, id: &str, input: UpdateEnvironmentInput) -> AppResult<bool> {
+async fn update_environment_inner(ctx: &AppState, id: &str, input: EnvironmentInput) -> AppResult<bool> {
     validate(&input.name, &input.connection)?;
     let _deployment = ctx.runtime.deployments.acquire(id).await;
     let _session = ctx.runtime.sessions.acquire(id).await;
@@ -250,7 +251,7 @@ async fn insert_default(ctx: &AppState, sockets: Vec<DetectedLocalSocket>) -> Ap
     let Some(socket) = sockets.into_iter().find(|s| s.accessible && !s.path.contains("://")) else {
         return Ok(None);
     };
-    let env = new_environment(CreateEnvironmentInput {
+    let env = new_environment(EnvironmentInput {
         name: "Local Docker".into(),
         group_name: None,
         tags: vec![],
@@ -273,7 +274,7 @@ async fn environment_for_test(ctx: &AppState, input: EnvironmentConnectionTest) 
     match input {
         EnvironmentConnectionTest::Saved { id } => get_environment(ctx, &id).await,
         EnvironmentConnectionTest::Draft { id, connection } => {
-            let mut draft = new_environment(CreateEnvironmentInput {
+            let mut draft = new_environment(EnvironmentInput {
                 name: "Connection test".into(),
                 group_name: None,
                 tags: vec![],
@@ -359,7 +360,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let ctx = context(&dir).await?;
         for field in ["password", "passphrase", "client_key_pem"] {
-            let input = CreateEnvironmentInput {
+            let input = EnvironmentInput {
                 name: "env".into(),
                 group_name: Some("a".into()),
                 tags: vec!["dev".into()],
@@ -381,7 +382,7 @@ mod tests {
             assert_eq!(summaries[0].connection, config(field, None));
             assert_eq!(summaries[0].capabilities.host_shell, field != "client_key_pem");
             assert!(!serde_json::to_string(&summaries)?.contains("private-value"));
-            let update = |connection| UpdateEnvironmentInput {
+            let update = |connection| EnvironmentInput {
                 name: "new".into(),
                 group_name: None,
                 tags: vec![],
@@ -432,7 +433,7 @@ mod tests {
 
         let env = create_environment(
             &ctx,
-            CreateEnvironmentInput {
+            EnvironmentInput {
                 name: "test".into(),
                 group_name: None,
                 tags: vec![],

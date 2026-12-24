@@ -28,22 +28,9 @@ pub async fn list_git_repositories(ctx: &AppState) -> AppResult<Vec<GitRepositor
     .await?)
 }
 
-pub async fn create_git_repository(ctx: &AppState, input: CreateGitRepositoryInput) -> AppResult<GitRepositorySummary> {
+pub async fn create_git_repository(ctx: &AppState, input: GitRepositoryInput) -> AppResult<GitRepositorySummary> {
     let id = Uuid::new_v4().to_string();
-    let result = save(
-        ctx,
-        &id,
-        UpdateGitRepositoryInput {
-            name: input.name,
-            url: input.url,
-            default_branch: input.default_branch,
-            auth_type: input.auth_type,
-            username: input.username,
-            secret: input.secret,
-        },
-        false,
-    )
-    .await;
+    let result = save(ctx, &id, input, false).await;
     activity::audit(ctx, None, "git_repository", Some(&id), "create", &result).await;
     result
 }
@@ -51,7 +38,7 @@ pub async fn create_git_repository(ctx: &AppState, input: CreateGitRepositoryInp
 pub async fn update_git_repository(
     ctx: &AppState,
     id: &str,
-    input: UpdateGitRepositoryInput,
+    input: GitRepositoryInput,
 ) -> AppResult<GitRepositorySummary> {
     let _guard = ctx.runtime.git_caches.acquire(id).await;
     let result = save(ctx, id, input, true).await;
@@ -87,12 +74,7 @@ fn valid_url(url: &str, auth: GitAuthType) -> bool {
     }
 }
 
-async fn save(
-    ctx: &AppState,
-    id: &str,
-    input: UpdateGitRepositoryInput,
-    edit: bool,
-) -> AppResult<GitRepositorySummary> {
+async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -> AppResult<GitRepositorySummary> {
     let name = input.name.trim();
     let url = input.url.trim();
     let username = input.username.as_deref().map(str::trim).filter(|s| !s.is_empty());
@@ -317,7 +299,7 @@ mod tests {
             ("ssh", "git@example.org:demo.git", GitAuthType::SshKey),
         ] {
             let secret = "fixture-private-value";
-            let input = CreateGitRepositoryInput {
+            let input = GitRepositoryInput {
                 name: name.into(),
                 url: url.into(),
                 default_branch: "main".into(),
@@ -329,7 +311,7 @@ mod tests {
             let before = load(&ctx, &repo.id).await?.secret_enc.unwrap();
             assert!(!before.contains(secret));
             assert_eq!(crypto::decrypt_string(&key, &before)?, secret);
-            let edit = UpdateGitRepositoryInput {
+            let edit = GitRepositoryInput {
                 name: name.into(),
                 url: url.into(),
                 default_branch: "release".into(),

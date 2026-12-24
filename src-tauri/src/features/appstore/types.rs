@@ -22,8 +22,8 @@ pub struct AppManifest {
     pub additional: AppAdditional,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Type)]
-pub struct DescriptionI18n {
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Type)]
+pub struct LocalizedText {
     #[serde(default)]
     pub en: String,
     #[serde(rename = "es-es", default)]
@@ -66,7 +66,7 @@ pub struct AppAdditional {
 
     pub limit: i32,
     pub architectures: Option<Vec<String>>,
-    pub description: DescriptionI18n,
+    pub description: LocalizedText,
     pub website: Option<String>,
     pub github: Option<String>,
     pub document: Option<String>,
@@ -94,7 +94,7 @@ pub struct FormField {
     pub default: Option<String>,
 
     #[serde(rename = "label")]
-    pub label: FormFieldLabel,
+    pub label: LocalizedText,
 
     #[serde(default)]
     pub required: bool,
@@ -112,31 +112,6 @@ pub struct FormField {
     pub rule: String,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize, Clone, Type)]
-pub struct FormFieldLabel {
-    #[serde(default)]
-    pub en: String,
-
-    #[serde(rename = "es-es", default)]
-    pub es_es: String,
-    #[serde(default)]
-    pub ja: String,
-    #[serde(default)]
-    pub ms: String,
-    #[serde(rename = "pt-br", default)]
-    pub pt_br: String,
-    #[serde(default)]
-    pub ru: String,
-    #[serde(default)]
-    pub ko: String,
-    #[serde(rename = "zh-Hant", default)]
-    pub zh_hant: String,
-    #[serde(rename = "zh", default)]
-    pub zh: String,
-    #[serde(default)]
-    pub tr: String,
-}
-
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]
 pub struct FormFieldValue {
     pub label: String,
@@ -152,7 +127,7 @@ pub struct AppListItem {
     pub app_type: String,
     pub tags: Vec<String>,
     pub tags_en: Vec<String>,
-    pub description: DescriptionI18n,
+    pub description: LocalizedText,
     pub short_desc_zh: String,
     pub short_desc_en: String,
     pub website: String,
@@ -165,7 +140,7 @@ pub struct AppDetail {
     pub name: String,
     pub tags: Vec<String>,
     pub tags_en: Vec<String>,
-    pub description: DescriptionI18n,
+    pub description: LocalizedText,
     pub short_desc_zh: String,
     pub short_desc_en: String,
     pub website: String,

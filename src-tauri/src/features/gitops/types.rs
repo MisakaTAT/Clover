@@ -24,17 +24,7 @@ pub struct GitRepositorySummary {
 }
 
 #[derive(Clone, Serialize, Deserialize, Type)]
-pub struct CreateGitRepositoryInput {
-    pub name: String,
-    pub url: String,
-    pub default_branch: String,
-    pub auth_type: GitAuthType,
-    pub username: Option<String>,
-    pub secret: Option<String>,
-}
-
-#[derive(Clone, Serialize, Deserialize, Type)]
-pub struct UpdateGitRepositoryInput {
+pub struct GitRepositoryInput {
     pub name: String,
     pub url: String,
     pub default_branch: String,

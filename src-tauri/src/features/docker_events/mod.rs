@@ -539,7 +539,7 @@ mod tests {
         use crate::features::environments::types::*;
         let id = super::super::environments::create_environment(
             &ctx,
-            CreateEnvironmentInput {
+            EnvironmentInput {
                 name: "test".into(),
                 tags: vec![],
                 group_name: None,

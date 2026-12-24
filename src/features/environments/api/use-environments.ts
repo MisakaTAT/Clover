@@ -7,12 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
-import {
-  commands,
-  type CreateEnvironmentInput,
-  type EnvironmentConnectionTest,
-  type UpdateEnvironmentInput,
-} from '@/types/app-bindings'
+import { commands, type EnvironmentConnectionTest, type EnvironmentInput } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
@@ -44,7 +39,7 @@ export function useSshEnvironments() {
 
 export function useCreateEnvironment() {
   return useInvalidatingMutation({
-    mutationFn: (input: CreateEnvironmentInput) => commands.createEnvironment(input),
+    mutationFn: (input: EnvironmentInput) => commands.createEnvironment(input),
     invalidate: [qk.environments()],
     gcTime: 0,
   })
@@ -53,7 +48,7 @@ export function useCreateEnvironment() {
 export function useUpdateEnvironment() {
   const client = useQueryClient()
   return useInvalidatingMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateEnvironmentInput }) => commands.updateEnvironment(id, input),
+    mutationFn: ({ id, input }: { id: string; input: EnvironmentInput }) => commands.updateEnvironment(id, input),
     gcTime: 0,
     invalidate: ({ data: changed }) => (changed ? [qk.environments(), qk.portForwards()] : [qk.environments()]),
     onSuccess: (changed, { id }) => {

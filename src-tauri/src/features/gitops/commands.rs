@@ -10,7 +10,7 @@ pub async fn list_git_repositories(ctx: State<'_, Arc<AppState>>) -> AppResult<V
 #[tauri::command]
 pub async fn create_git_repository(
     ctx: State<'_, Arc<AppState>>,
-    input: CreateGitRepositoryInput,
+    input: GitRepositoryInput,
 ) -> AppResult<GitRepositorySummary> {
     gitops::create_git_repository(&ctx, input).await
 }
@@ -19,7 +19,7 @@ pub async fn create_git_repository(
 pub async fn update_git_repository(
     ctx: State<'_, Arc<AppState>>,
     id: String,
-    input: UpdateGitRepositoryInput,
+    input: GitRepositoryInput,
 ) -> AppResult<GitRepositorySummary> {
     gitops::update_git_repository(&ctx, &id, input).await
 }

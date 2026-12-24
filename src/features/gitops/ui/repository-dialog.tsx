@@ -2,12 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GitBranch } from 'lucide-react'
 import { qk } from '@/shared/api/query-keys'
-import {
-  commands,
-  type CreateGitRepositoryInput,
-  type GitAuthType,
-  type GitRepositorySummary,
-} from '@/types/app-bindings'
+import { commands, type GitRepositoryInput, type GitAuthType, type GitRepositorySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { FilterSelect } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
@@ -29,7 +24,7 @@ export function RepositoryDialog({
   const [auth, setAuth] = useState<GitAuthType>(row?.auth_type ?? 'none')
   const [error, setError] = useState<ReturnType<typeof repositoryError>>(null)
   const save = useInvalidatingMutation({
-    mutationFn: (input: CreateGitRepositoryInput) =>
+    mutationFn: (input: GitRepositoryInput) =>
       row ? commands.updateGitRepository(row.id, input) : commands.createGitRepository(input),
     gcTime: 0,
     invalidate: [qk.gitRepositories()],

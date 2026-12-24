@@ -2,7 +2,7 @@ use super::*;
 use crate::events::DeploymentFrame;
 use crate::{
     features::appstore::types::InstallApp,
-    features::environments::types::{CreateEnvironmentInput, Environment, EnvironmentConnection, SshAuthMethod},
+    features::environments::types::{Environment, EnvironmentConnection, EnvironmentInput, SshAuthMethod},
     features::{
         appstore::{install_app, template_cache},
         environments::create_environment,
@@ -127,7 +127,7 @@ async fn context(root: &Path, connection: EnvironmentConnection) -> AppResult<(A
     let ctx = AppState::for_test(root, [17; 32]).await?;
     let env = create_environment(
         &ctx,
-        CreateEnvironmentInput {
+        EnvironmentInput {
             name: "test".into(),
             group_name: None,
             tags: vec![],
@@ -747,7 +747,7 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
     let first = push("one");
     let repo = create_git_repository(
         &ctx,
-        CreateGitRepositoryInput {
+        GitRepositoryInput {
             name: "demo".into(),
             url: url.into(),
             default_branch: "main".into(),

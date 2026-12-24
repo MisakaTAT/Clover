@@ -226,6 +226,7 @@ struct RecordingHost {
     version: u8,
     calls: Mutex<Vec<String>>,
     remove_error: Mutex<Option<AppError>>,
+    allow_broken: std::sync::atomic::AtomicBool,
 }
 #[async_trait::async_trait]
 impl HostExecutor for RecordingHost {
@@ -256,7 +257,9 @@ impl HostExecutor for RecordingHost {
                 exit_code: 0,
             });
         }
-        let failed = cmd.contains("'inspect'") || cmd.contains("'broken'") || cmd.contains("'pull'");
+        let failed = cmd.contains("'inspect'")
+            || (cmd.contains("'broken'") && !self.allow_broken.load(std::sync::atomic::Ordering::Relaxed))
+            || cmd.contains("'pull'");
         Ok(ExecOutput {
             stdout: "chunk".into(),
             stderr: String::new(),
@@ -329,6 +332,7 @@ async fn recording(root: &Path, version: u8) -> AppResult<(AppState, String, Arc
         version,
         calls: Default::default(),
         remove_error: Default::default(),
+        allow_broken: Default::default(),
     });
     ctx.transports = Arc::new(TransportRegistry::new(Factory(host.clone())));
     Ok((ctx, id, host))
@@ -806,13 +810,16 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
         env_path: None,
         auto_sync_interval_secs: Some(60),
     };
-    update_git_stack_binding(&ctx, &env, id, settings).await?;
+    update_git_stack_binding(&ctx, &env, id, settings.clone()).await?;
     sqlx::query("UPDATE git_stack_bindings SET last_sync_at=NULL")
         .execute(&ctx.db)
         .await?;
     let third = push("three");
     crate::features::gitops::poll(&ctx).await?;
-    assert_eq!(get_git_stack_binding(&ctx, id).await?.last_commit_sha, Some(third));
+    assert_eq!(
+        get_git_stack_binding(&ctx, id).await?.last_commit_sha,
+        Some(third.clone())
+    );
     assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=443");
     let audit = db::activity::list(&ctx.db, Some(&env), 50).await?;
     assert!(
@@ -840,6 +847,23 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
     let failed_binding = get_git_stack_binding(&ctx, &failed.id).await?;
     assert_eq!(failed_binding.last_sync_status.as_deref(), Some("deploy_failed"));
     assert!(failed_binding.last_sync_error.is_some());
+    assert!(failed_binding.last_commit_sha.is_none());
+    // An intervening fetch failure must not mark the original commit as deployed.
+    let missing = UpdateGitStackBindingInput {
+        branch: "missing".into(),
+        ..settings.clone()
+    };
+    update_git_stack_binding(&ctx, &env, &failed.id, missing).await?;
+    assert!(sync_git_stack(&ctx, &env, &failed.id, false).await.is_err());
+    let binding = get_git_stack_binding(&ctx, &failed.id).await?;
+    assert_eq!(binding.last_sync_status.as_deref(), Some("error"));
+    assert!(binding.last_commit_sha.is_none());
+    update_git_stack_binding(&ctx, &env, &failed.id, settings).await?;
+    host.allow_broken.store(true, std::sync::atomic::Ordering::Relaxed);
+    let retry = sync_git_stack(&ctx, &env, &failed.id, false).await?;
+    assert!(retry.deployed);
+    assert_eq!(retry.current_commit, third);
+    assert!(!sync_git_stack(&ctx, &env, &failed.id, false).await?.deployed);
     delete_stack(&ctx, &env, &failed.id, DeleteStackOptions::default()).await?;
     broken.name = "deploy-now".into();
     let deployed = create_git_stack(&ctx, &env, broken).await?;

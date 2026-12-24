@@ -61,7 +61,8 @@ pub(super) async fn insert(
     .bind(source.compose_path)
     .bind(source.env_path)
     .bind(source.auto_sync_interval_secs)
-    .bind(commit)
+    // An initial deployment has no synced baseline until Compose succeeds.
+    .bind((!deploy_now).then_some(commit))
     .bind(&row.created_at)
     .bind(if deploy_now { "deploying" } else { "synced" })
     .bind(&row.created_at)

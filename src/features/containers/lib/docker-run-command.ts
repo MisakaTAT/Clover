@@ -23,18 +23,83 @@ const shortOptions: Record<string, string> = {
   c: 'cpu-shares',
   a: 'attach',
 }
-const switches = new Set([
-  'detach',
-  'interactive',
-  'tty',
-  'publish-all',
-  'rm',
-  'privileged',
-  'read-only',
-  'init',
-  'oom-kill-disable',
-  'no-healthcheck',
-])
+
+const switches = new Map(
+  Object.entries({
+    detach: 'detach',
+    'no-healthcheck': 'noHealthcheck',
+    interactive: 'openStdin',
+    tty: 'tty',
+    'publish-all': 'publishAllPorts',
+    rm: 'autoRemove',
+    privileged: 'privileged',
+    'read-only': 'readOnly',
+    init: 'init',
+    'oom-kill-disable': 'oomKillDisable',
+  } as const)
+)
+
+const stringOptions = new Map(
+  Object.entries({
+    name: 'name',
+    user: 'user',
+    workdir: 'workingDir',
+    hostname: 'hostname',
+    domainname: 'domainname',
+    'mac-address': 'macAddress',
+    platform: 'platform',
+    'health-interval': 'healthInterval',
+    'health-timeout': 'healthTimeout',
+    'health-retries': 'healthRetries',
+    'health-start-period': 'healthStartPeriod',
+    'health-start-interval': 'healthStartInterval',
+    'log-driver': 'logDriver',
+    ip: 'ipv4Address',
+    ip6: 'ipv6Address',
+    cpus: 'cpuQuotaCores',
+    'cpu-period': 'cpuPeriodUs',
+    'cpu-quota': 'cpuQuotaUs',
+    'cpu-rt-period': 'cpuRealtimePeriodUs',
+    'cpu-rt-runtime': 'cpuRealtimeRuntimeUs',
+    'cpuset-cpus': 'cpusetCpus',
+    'cpuset-mems': 'cpusetMems',
+    'cpu-shares': 'cpuShares',
+    'blkio-weight': 'blkioWeight',
+    'memory-swappiness': 'memorySwappiness',
+    'pids-limit': 'pidsLimit',
+    'oom-score-adj': 'oomScoreAdj',
+    'stop-signal': 'stopSignal',
+    'stop-timeout': 'stopTimeout',
+    isolation: 'isolation',
+    gpus: 'gpus',
+    'cgroup-parent': 'cgroupParent',
+    runtime: 'runtime',
+    pid: 'pidMode',
+    ipc: 'ipcMode',
+    userns: 'usernsMode',
+    cgroupns: 'cgroupnsMode',
+    'volume-driver': 'volumeDriver',
+    uts: 'utsMode',
+  } as const)
+)
+
+const listOptions = new Map(
+  Object.entries({
+    'network-alias': 'networkAliases',
+    dns: 'dns',
+    'dns-search': 'dnsSearch',
+    'dns-option': 'dnsOptions',
+    'add-host': 'extraHosts',
+    'cap-add': 'capAdd',
+    'cap-drop': 'capDrop',
+    'security-opt': 'securityOpt',
+    'group-add': 'groupAdd',
+    link: 'links',
+    'device-cgroup-rule': 'deviceCgroupRules',
+    'volumes-from': 'volumesFrom',
+    ulimit: 'ulimits',
+  } as const)
+)
 
 function invalid(option: string): never {
   throw new Error(i18n.t('ui.run.invalidOption', { option: '--' + option }))
@@ -76,67 +141,31 @@ export function parseDockerRun(input: string): RunContainerFormValues {
   form.restartPolicy = 'no'
   let hasNetwork = false
   function apply(option: string, inline?: string) {
-    if (switches.has(option)) {
+    const flag = switches.get(option)
+    if (flag) {
       if (inline !== undefined && inline !== 'true' && inline !== 'false') invalid(option)
       const enabled = inline !== 'false'
-      switch (option) {
-        case 'detach':
-          if (!enabled) invalid(option)
-          return
-        case 'interactive':
-          form.openStdin = enabled
-          return
-        case 'tty':
-          form.tty = enabled
-          return
-        case 'publish-all':
-          form.publishAllPorts = enabled
-          return
-        case 'rm':
-          form.autoRemove = enabled
-          return
-        case 'privileged':
-          form.privileged = enabled
-          return
-        case 'read-only':
-          form.readOnly = enabled
-          return
-        case 'init':
-          form.init = enabled
-          return
-        case 'oom-kill-disable':
-          form.oomKillDisable = enabled
-          return
-        case 'no-healthcheck':
-          form.noHealthcheck = enabled
-          if (enabled) form.healthCmd = ''
-          return
+      if (flag === 'detach') {
+        if (!enabled) invalid(option)
+        return
       }
+      form[flag] = enabled
+      if (flag === 'noHealthcheck' && enabled) form.healthCmd = ''
+      return
     }
     const value = inline ?? words[index++]
     if (value === undefined || (!value && option !== 'entrypoint')) invalid(option)
+    const field = stringOptions.get(option)
+    if (field) {
+      form[field] = value
+      return
+    }
+    const list = listOptions.get(option)
+    if (list) {
+      form[list].push(value)
+      return
+    }
     switch (option) {
-      case 'name':
-        form.name = value
-        break
-      case 'user':
-        form.user = value
-        break
-      case 'workdir':
-        form.workingDir = value
-        break
-      case 'hostname':
-        form.hostname = value
-        break
-      case 'domainname':
-        form.domainname = value
-        break
-      case 'mac-address':
-        form.macAddress = value
-        break
-      case 'platform':
-        form.platform = value
-        break
       case 'health-cmd':
         if (value.toLowerCase() === 'none') {
           form.noHealthcheck = true
@@ -146,36 +175,12 @@ export function parseDockerRun(input: string): RunContainerFormValues {
           form.healthCmd = value
         }
         break
-      case 'health-interval':
-        form.healthInterval = value
-        break
-      case 'health-timeout':
-        form.healthTimeout = value
-        break
-      case 'health-retries':
-        form.healthRetries = value
-        break
-      case 'health-start-period':
-        form.healthStartPeriod = value
-        break
-      case 'health-start-interval':
-        form.healthStartInterval = value
-        break
-      case 'log-driver':
-        form.logDriver = value
-        break
       case 'log-opt': {
         const entry = splitEntry(value)
         if (!entry.key.trim()) invalid(option)
         form.logOptions.push(entry)
         break
       }
-      case 'ip':
-        form.ipv4Address = value
-        break
-      case 'ip6':
-        form.ipv6Address = value
-        break
       case 'net':
       case 'network':
         if (hasNetwork || value.includes('=')) invalid(option)
@@ -255,9 +260,6 @@ export function parseDockerRun(input: string): RunContainerFormValues {
         form.entrypointMode = 'args'
         form.entrypointArgs = [{ value }, ...form.entrypointArgs]
         break
-      case 'network-alias':
-        form.networkAliases.push(value)
-        break
       case 'restart': {
         const [policy, retry, ...rest] = value.split(':')
         if (policy !== 'always' && policy !== 'unless-stopped' && policy !== 'no' && policy !== 'on-failure')
@@ -271,33 +273,6 @@ export function parseDockerRun(input: string): RunContainerFormValues {
         if (value !== 'missing' && value !== 'never' && value !== 'always') invalid(option)
         form.pullPolicy = value
         break
-      case 'cpus':
-        form.cpuQuotaCores = value
-        break
-      case 'cpu-period':
-        form.cpuPeriodUs = value
-        break
-      case 'cpu-quota':
-        form.cpuQuotaUs = value
-        break
-      case 'cpu-rt-period':
-        form.cpuRealtimePeriodUs = value
-        break
-      case 'cpu-rt-runtime':
-        form.cpuRealtimeRuntimeUs = value
-        break
-      case 'cpuset-cpus':
-        form.cpusetCpus = value
-        break
-      case 'cpuset-mems':
-        form.cpusetMems = value
-        break
-      case 'cpu-shares':
-        form.cpuShares = value
-        break
-      case 'blkio-weight':
-        form.blkioWeight = value
-        break
       case 'memory':
         form.memoryMb = memoryMb(value)
         break
@@ -307,29 +282,8 @@ export function parseDockerRun(input: string): RunContainerFormValues {
       case 'memory-swap':
         form.memorySwapMb = value === '-1' ? value : memoryMb(value)
         break
-      case 'memory-swappiness':
-        form.memorySwappiness = value
-        break
-      case 'pids-limit':
-        form.pidsLimit = value
-        break
-      case 'oom-score-adj':
-        form.oomScoreAdj = value
-        break
       case 'shm-size':
         form.shmSizeMb = memoryMb(value)
-        break
-      case 'dns':
-        form.dns.push(value)
-        break
-      case 'dns-search':
-        form.dnsSearch.push(value)
-        break
-      case 'dns-option':
-        form.dnsOptions.push(value)
-        break
-      case 'add-host':
-        form.extraHosts.push(value)
         break
       case 'sysctl': {
         const entry = splitEntry(value)
@@ -337,54 +291,9 @@ export function parseDockerRun(input: string): RunContainerFormValues {
         form.sysctls.push(entry)
         break
       }
-      case 'cap-add':
-        form.capAdd.push(value)
-        break
-      case 'cap-drop':
-        form.capDrop.push(value)
-        break
-      case 'security-opt':
-        form.securityOpt.push(value)
-        break
-      case 'stop-signal':
-        form.stopSignal = value
-        break
-      case 'stop-timeout':
-        form.stopTimeout = value
-        break
       case 'attach':
         if (!['stdin', 'stdout', 'stderr'].includes(value)) invalid(option)
         form.attach.push(value)
-        break
-      case 'isolation':
-        form.isolation = value
-        break
-      case 'gpus':
-        form.gpus = value
-        break
-      case 'cgroup-parent':
-        form.cgroupParent = value
-        break
-      case 'runtime':
-        form.runtime = value
-        break
-      case 'pid':
-        form.pidMode = value
-        break
-      case 'ipc':
-        form.ipcMode = value
-        break
-      case 'userns':
-        form.usernsMode = value
-        break
-      case 'cgroupns':
-        form.cgroupnsMode = value
-        break
-      case 'group-add':
-        form.groupAdd.push(value)
-        break
-      case 'link':
-        form.links.push(value)
         break
       case 'device': {
         const [hostPath, target, mode, ...rest] = value.split(':')
@@ -402,27 +311,12 @@ export function parseDockerRun(input: string): RunContainerFormValues {
         form.devices.push({ hostPath, containerPath, permissions })
         break
       }
-      case 'device-cgroup-rule':
-        form.deviceCgroupRules.push(value)
-        break
       case 'storage-opt': {
         const entry = splitEntry(value)
         if (!entry.key.trim()) invalid(option)
         form.storageOpt.push(entry)
         break
       }
-      case 'volume-driver':
-        form.volumeDriver = value
-        break
-      case 'volumes-from':
-        form.volumesFrom.push(value)
-        break
-      case 'ulimit':
-        form.ulimits.push(value)
-        break
-      case 'uts':
-        form.utsMode = value
-        break
       default:
         throw new Error(i18n.t('ui.run.unsupportedOption', { option: '--' + option }))
     }

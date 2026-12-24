@@ -22,6 +22,24 @@ describe('parseDockerRun', () => {
     })
   })
 
+  it('applies repeated flags in order and stops option parsing at the image', () => {
+    const form = parseDockerRun(
+      'docker run -ditw/app --tty=false --workdir /data --dns 1.1.1.1 --dns=8.8.8.8 --health-cmd true --no-healthcheck alpine --privileged'
+    )
+    expect(form).toMatchObject({
+      workingDir: '/data',
+      openStdin: true,
+      tty: false,
+      dns: ['1.1.1.1', '8.8.8.8'],
+      noHealthcheck: true,
+      healthCmd: '',
+      privileged: false,
+      commandArgs: [{ value: '--privileged' }],
+    })
+    expect(() => parseDockerRun('docker run --detach=false alpine')).toThrow()
+    expect(() => parseDockerRun('docker run --constructor=value alpine')).toThrow()
+  })
+
   it('rejects host shell operators and unknown options', () => {
     expect(() => parseDockerRun('docker run nginx | sh')).toThrow()
     expect(() => parseDockerRun('docker run --unknown nginx')).toThrow()

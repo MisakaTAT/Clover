@@ -1,4 +1,4 @@
-use chrono::{Local, TimeZone, Utc};
+use chrono::{DateTime, Local, TimeDelta, Utc};
 
 const KB: f64 = 1024.0;
 const MB: f64 = KB * 1024.0;
@@ -35,54 +35,30 @@ fn format_bytes(bytes: f64) -> String {
     format!("{:.0} B", bytes)
 }
 
+fn unix_time(ts: i64) -> Option<DateTime<Utc>> {
+    if ts <= 0 { None } else { DateTime::from_timestamp(ts, 0) }
+}
+
+fn format_local_time(ts: i64, format: &str) -> String {
+    match unix_time(ts) {
+        Some(dt) => dt.with_timezone(&Local).format(format).to_string(),
+        None => "-".into(),
+    }
+}
+
 pub fn format_unix_seconds(ts: i64) -> String {
-    if ts <= 0 {
-        return "-".to_string();
-    }
-    match Local.timestamp_opt(ts, 0).single() {
-        Some(dt) => dt.format("%Y/%m/%d %H:%M:%S").to_string(),
-        None => "-".to_string(),
-    }
+    format_local_time(ts, "%Y/%m/%d %H:%M:%S")
 }
 
 pub fn format_unix_seconds_time(ts: i64) -> String {
-    if ts <= 0 {
-        return "-".to_string();
-    }
-    match Local.timestamp_opt(ts, 0).single() {
-        Some(dt) => dt.format("%H:%M:%S").to_string(),
-        None => "-".to_string(),
-    }
+    format_local_time(ts, "%H:%M:%S")
 }
 
 pub fn format_time_ago_from_unix(ts: i64) -> String {
-    if ts <= 0 {
-        return "-".to_string();
+    match unix_time(ts) {
+        Some(dt) => format_relative_time(Utc::now().signed_duration_since(dt)),
+        None => "-".into(),
     }
-    let Some(dt) = Utc.timestamp_opt(ts, 0).single() else {
-        return "-".to_string();
-    };
-    let diff = Utc::now().signed_duration_since(dt);
-    let secs = diff.num_seconds().max(0);
-    if secs < 60 {
-        return "just now".to_string();
-    }
-    let mins = diff.num_minutes();
-    if mins < 60 {
-        return format!("{mins} minutes ago");
-    }
-    let hours = diff.num_hours();
-    if hours < 24 {
-        return format!("{hours} hours ago");
-    }
-    let days = diff.num_days();
-    if days < 30 {
-        return format!("{days} days ago");
-    }
-    if days < 365 {
-        return format!("{} months ago", days / 30);
-    }
-    format!("{} years ago", days / 365)
 }
 
 pub fn format_datetime_string(raw: &str) -> String {
@@ -90,7 +66,7 @@ pub fn format_datetime_string(raw: &str) -> String {
     if trimmed.is_empty() {
         return "-".to_string();
     }
-    match chrono::DateTime::parse_from_rfc3339(trimmed) {
+    match DateTime::parse_from_rfc3339(trimmed) {
         Ok(dt) => dt.with_timezone(&Local).format("%Y/%m/%d %H:%M:%S").to_string(),
         Err(_) => trimmed.to_string(),
     }
@@ -101,12 +77,14 @@ pub fn format_time_ago_from_datetime_string(raw: &str) -> String {
     if trimmed.is_empty() {
         return "-".to_string();
     }
-    let Ok(dt) = chrono::DateTime::parse_from_rfc3339(trimmed) else {
+    let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) else {
         return trimmed.to_string();
     };
-    let diff = Utc::now().signed_duration_since(dt.with_timezone(&Utc));
-    let secs = diff.num_seconds().max(0);
-    if secs < 60 {
+    format_relative_time(Utc::now().signed_duration_since(dt))
+}
+
+fn format_relative_time(diff: TimeDelta) -> String {
+    if diff.num_seconds() < 60 {
         return "just now".to_string();
     }
     let mins = diff.num_minutes();
@@ -125,4 +103,30 @@ pub fn format_time_ago_from_datetime_string(raw: &str) -> String {
         return format!("{} months ago", days / 30);
     }
     format!("{} years ago", days / 365)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timestamp_formats_keep_their_own_fallbacks() {
+        assert_eq!(format_unix_seconds(0), "-");
+        assert_eq!(format_unix_seconds_time(i64::MAX), "-");
+        assert_eq!(format_time_ago_from_unix(-1), "-");
+        assert_eq!(format_time_ago_from_datetime_string("  invalid  "), "invalid");
+        assert_eq!(format_datetime_string("  "), "-");
+        assert_eq!(
+            format_datetime_string("1970-01-01T01:00:01+01:00"),
+            format_unix_seconds(1)
+        );
+    }
+
+    #[test]
+    fn relative_time_thresholds() {
+        assert_eq!(format_relative_time(TimeDelta::seconds(-1)), "just now");
+        assert_eq!(format_relative_time(TimeDelta::days(29)), "29 days ago");
+        assert_eq!(format_relative_time(TimeDelta::days(364)), "12 months ago");
+        assert_eq!(format_relative_time(TimeDelta::days(730)), "2 years ago");
+    }
 }

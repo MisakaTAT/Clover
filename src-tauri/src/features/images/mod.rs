@@ -39,19 +39,19 @@ pub async fn list_images(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<I
     let mut api = api_result.map_err(map_bollard_error)?;
     let containers = containers_result?;
 
-    let mut used_by: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
-    for c in containers {
+    let mut used_by: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
+    for c in containers.iter() {
         let id = c.image_id.as_deref().unwrap_or_default().trim();
         if id.is_empty() {
             continue;
         }
-        *used_by.entry(id.to_string()).or_insert(0) += 1;
+        *used_by.entry(id).or_insert(0) += 1;
     }
 
     sort_by_created_desc_then_id(&mut api, |x| x.created, |x| x.id.clone());
     let mut images = Vec::new();
     for img in api {
-        let count = used_by.get(&img.id).copied().unwrap_or_default();
+        let count = used_by.get(img.id.as_str()).copied().unwrap_or_default();
         if img.repo_tags.is_empty() {
             images.push(api_image_to_dto(&img, "<none>:<none>", count));
         }

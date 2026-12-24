@@ -33,9 +33,9 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
         |x| x.name.clone(),
     );
 
-    let mut mounts: HashMap<String, Vec<VolumeMount>> = HashMap::new();
-    for c in containers {
-        let id = c.id.unwrap_or_default();
+    let mut mounts: HashMap<&str, Vec<VolumeMount>> = HashMap::new();
+    for c in containers.iter() {
+        let id = c.id.as_deref().unwrap_or_default();
         let name = c
             .names
             .as_deref()
@@ -43,20 +43,20 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
             .map(|n| n.trim_start_matches('/').to_string())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| id.chars().take(12).collect());
-        for m in c.mounts.unwrap_or_default() {
+        for m in c.mounts.as_deref().unwrap_or_default() {
             if m.typ.as_deref() != Some("volume") {
                 continue;
             }
-            let Some(volume_name) = m.name else {
+            let Some(volume_name) = m.name.as_deref() else {
                 continue;
             };
             if volume_name.is_empty() {
                 continue;
             }
             mounts.entry(volume_name).or_default().push(VolumeMount {
-                container_id: id.clone(),
+                container_id: id.to_owned(),
                 container_name: name.clone(),
-                destination: m.destination.unwrap_or_default(),
+                destination: m.destination.clone().unwrap_or_default(),
                 read_only: m.rw.map(|rw| !rw),
             });
         }
@@ -65,7 +65,7 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
     let volumes: Vec<VolumeDto> = list
         .into_iter()
         .map(|v: Volume| {
-            let mut mounts = mounts.remove(&v.name).unwrap_or_default();
+            let mut mounts = mounts.remove(v.name.as_str()).unwrap_or_default();
             mounts.sort_by(|a, b| {
                 a.container_name
                     .cmp(&b.container_name)

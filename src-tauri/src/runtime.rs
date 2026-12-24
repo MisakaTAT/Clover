@@ -37,7 +37,8 @@ pub(crate) struct EventStreamHandle {
     pub(crate) status: Arc<RwLock<EventStreamStatus>>,
 }
 
-type TimedListCache<T> = Mutex<HashMap<String, (Instant, Arc<Vec<T>>)>>;
+pub(crate) type ContainerSnapshot = Arc<Vec<bollard::models::ContainerSummary>>;
+type ContainerSlot = tokio::sync::OnceCell<(Instant, AppResult<ContainerSnapshot>)>;
 
 #[derive(Default)]
 pub struct RuntimeRegistry {
@@ -54,7 +55,7 @@ pub struct RuntimeRegistry {
     terminals: RwLock<HashMap<String, TerminalHandle>>,
     streams: Mutex<HashMap<String, StreamHandle>>,
     pub(crate) event_streams: RwLock<HashMap<String, EventStreamHandle>>,
-    container_summaries: TimedListCache<bollard::models::ContainerSummary>,
+    container_summaries: Mutex<HashMap<String, Arc<ContainerSlot>>>,
     pub(crate) appstore_sync: tokio::sync::Mutex<()>,
     pub(crate) appstore_files: tokio::sync::RwLock<()>,
     appstore_apps: Mutex<HashMap<String, Arc<Vec<AppListItem>>>>,
@@ -65,17 +66,30 @@ pub struct RuntimeRegistry {
 }
 
 impl RuntimeRegistry {
-    pub(crate) fn cached_container_summaries(&self, env_id: &str) -> Option<Vec<bollard::models::ContainerSummary>> {
-        let cache = self.container_summaries.lock().unwrap_or_else(|e| e.into_inner());
-        let (at, rows) = cache.get(env_id)?;
-        (at.elapsed() < Duration::from_secs(2)).then(|| rows.as_ref().clone())
-    }
-
-    pub(crate) fn cache_container_summaries(&self, env_id: &str, rows: Vec<bollard::models::ContainerSummary>) {
-        self.container_summaries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(env_id.to_owned(), (Instant::now(), Arc::new(rows)));
+    pub(crate) async fn container_snapshot(
+        &self,
+        env_id: &str,
+        load: impl Future<Output = AppResult<Vec<bollard::models::ContainerSummary>>>,
+    ) -> AppResult<ContainerSnapshot> {
+        let slot = {
+            let mut cache = self.container_summaries.lock().unwrap_or_else(|e| e.into_inner());
+            let slot = cache.entry(env_id.to_owned()).or_default();
+            if slot
+                .get()
+                .is_some_and(|(at, rows)| rows.is_err() || at.elapsed() >= Duration::from_secs(2))
+            {
+                *slot = Arc::default();
+            }
+            slot.clone()
+        };
+        // Invalidating removes the entire slot. A late response can only fill its own detached slot.
+        let (_, rows) = slot
+            .get_or_init(|| async {
+                let result = load.await.map(Arc::new);
+                (Instant::now(), result)
+            })
+            .await;
+        rows.clone()
     }
 
     pub(crate) fn invalidate_container_summaries(&self, env_id: &str) {
@@ -248,6 +262,7 @@ impl RuntimeRegistry {
     }
 
     fn close_sessions(&self, env_id: &str) {
+        self.invalidate_container_summaries(env_id);
         self.clear_metric_history(env_id);
         self.terminals
             .write()
@@ -300,6 +315,35 @@ impl<K: Eq + std::hash::Hash> Drop for OperationGuard<'_, K> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn snapshots_share_inflight_work_and_do_not_repopulate_after_invalidation() -> AppResult<()> {
+        let runtime = RuntimeRegistry::default();
+        let release = tokio::sync::Notify::new();
+        let first = runtime.container_snapshot("a", async {
+            release.notified().await;
+            Ok(vec![Default::default()])
+        });
+        let second = runtime.container_snapshot("a", async { panic!("duplicate Docker query") });
+        tokio::pin!(first, second);
+        assert!(futures_util::poll!(&mut first).is_pending());
+        assert!(futures_util::poll!(&mut second).is_pending());
+        runtime.invalidate_container_summaries("a");
+        let current = runtime.container_snapshot("a", async { Ok(vec![]) }).await?;
+        release.notify_one();
+        let old = first.await?;
+        assert!(Arc::ptr_eq(&old, &second.await?));
+        let cached = runtime.container_snapshot("a", async { panic!("cache miss") }).await?;
+        assert!(Arc::ptr_eq(&current, &cached));
+        runtime.environment_deleted("a");
+        let error = runtime
+            .container_snapshot("a", async { Err(AppError::internal("test")) })
+            .await;
+        assert!(error.is_err());
+        let retry = runtime.container_snapshot("a", async { Ok(vec![]) }).await?;
+        assert!(!Arc::ptr_eq(&current, &retry));
+        Ok(())
+    }
 
     #[tokio::test]
     async fn changing_one_environment_only_closes_its_sessions() -> AppResult<()> {

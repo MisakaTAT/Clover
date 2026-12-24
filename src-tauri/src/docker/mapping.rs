@@ -1,7 +1,7 @@
 use crate::features::containers::types::Container;
 use crate::features::images::types::Image;
 use crate::utils::formatting::{format_bytes_i64, format_time_ago_from_unix, format_unix_seconds};
-use bollard::models::{ContainerSummary, ImageSummary, MountPoint, PortSummary};
+use bollard::models::{ContainerSummary, ImageSummary, PortSummary};
 
 pub(crate) const SAFE_PULL_SOURCE: &str = "com.clover.safe-pull.source";
 
@@ -54,7 +54,7 @@ pub(crate) fn container_name(names: Option<&[String]>) -> String {
         .unwrap_or_default()
 }
 
-pub fn api_container_to_dto(c: ContainerSummary) -> Container {
+pub fn api_container_to_dto(c: &ContainerSummary) -> Container {
     let name = container_name(c.names.as_deref());
     let ip = c
         .network_settings
@@ -69,11 +69,13 @@ pub fn api_container_to_dto(c: ContainerSummary) -> Container {
 
     let mut volumes: Vec<String> = c
         .mounts
+        .as_deref()
         .unwrap_or_default()
-        .into_iter()
-        .filter(|m: &MountPoint| m.typ.as_deref() == Some("volume"))
-        .filter_map(|m| m.name)
+        .iter()
+        .filter(|m| m.typ.as_deref() == Some("volume"))
+        .filter_map(|m| m.name.as_ref())
         .filter(|s| !s.is_empty())
+        .cloned()
         .collect();
     volumes.sort();
     volumes.dedup();
@@ -91,9 +93,9 @@ pub fn api_container_to_dto(c: ContainerSummary) -> Container {
     Container {
         id: short_container_id(c.id.as_deref().unwrap_or_default()),
         name,
-        image: source_image(c.image.unwrap_or_default(), c.labels.as_ref()),
+        image: source_image(c.image.clone().unwrap_or_default(), c.labels.as_ref()),
         state: c.state.map(|v| v.to_string()).unwrap_or_default(),
-        status: c.status.unwrap_or_default(),
+        status: c.status.clone().unwrap_or_default(),
         stack,
         ip,
         ports: format_ports(c.ports.as_deref().unwrap_or(&[])),

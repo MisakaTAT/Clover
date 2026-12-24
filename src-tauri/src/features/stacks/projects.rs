@@ -21,7 +21,7 @@ struct Project {
 
 type Projects = BTreeMap<String, Project>;
 
-fn group(rows: Vec<ContainerSummary>) -> Projects {
+fn group(rows: &[ContainerSummary]) -> Projects {
     let mut projects = Projects::new();
     for row in rows {
         let Some(labels) = row.labels.as_ref() else {
@@ -80,7 +80,7 @@ fn external(projects: &Projects, managed: &[Stack]) -> Vec<DiscoveredExternalSta
 
 pub async fn discover_external_stacks(ctx: &AppState, env_id: &str) -> AppResult<Vec<DiscoveredExternalStack>> {
     let managed = stacks::list(&ctx.db, env_id).await?;
-    let docker = container_summaries(ctx, env_id).await.map(group);
+    let docker = container_summaries(ctx, env_id).await.map(|rows| group(&rows));
     let mut found = docker.as_ref().map(|p| external(p, &managed)).unwrap_or_default();
     // A failed first deployment may have configuration files but no container labels.
     let scan = discover_directories(ctx, env_id, &managed, &mut found).await;
@@ -142,7 +142,7 @@ async fn snapshot(ctx: &AppState, env_id: &str) -> Option<Projects> {
         .await
         .inspect_err(|err| log::debug!("stack snapshot unavailable: {}", err.code))
         .ok()
-        .map(group)
+        .map(|rows| group(&rows))
 }
 
 fn summary(row: &Stack, projects: Option<&Projects>) -> AppResult<StackSummary> {
@@ -246,7 +246,7 @@ mod tests {
             created_at: String::new(),
             updated_at: String::new(),
         };
-        let mut projects = group(vec![
+        let mut projects = group(&[
             container("managed", "web", "running"),
             container("legacy", "web", "running"),
             container("legacy", "web", "exited"),

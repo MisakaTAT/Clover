@@ -1,6 +1,6 @@
 pub(crate) mod commands;
 pub(crate) mod types;
-use crate::AppState;
+use crate::{AppState, runtime::ContainerSnapshot};
 use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -38,29 +38,26 @@ pub use stats::{get_container_stats_history, list_containers_inline_stats};
 pub async fn list_containers(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Container>> {
     debug!(target: "clover_lib::features::containers", "listing containers; env_id={}", env_id);
     let api = container_summaries(ctx, &env_id).await?;
-    let containers: Vec<Container> = api.into_iter().map(api_container_to_dto).collect();
+    let containers: Vec<Container> = api.iter().map(api_container_to_dto).collect();
     info!(target: "clover_lib::features::containers", "listed containers; env_id={} count={}", env_id, containers.len());
     Ok(containers)
 }
 
-pub(super) async fn container_summaries(
-    ctx: &AppState,
-    env_id: &str,
-) -> AppResult<Vec<bollard::models::ContainerSummary>> {
-    if let Some(cached) = ctx.runtime.cached_container_summaries(env_id) {
-        return Ok(cached);
-    }
-    let env = ctx.environment_context(env_id).await?;
-    let docker = env.docker.docker_streaming().await?;
-    let options = ListContainersOptionsBuilder::default().all(true).build();
-    let mut api = docker.list_containers(Some(options)).await.map_err(map_bollard_error)?;
-    sort_by_created_desc_then_id(
-        &mut api,
-        |x| x.created.unwrap_or_default(),
-        |x| x.id.clone().unwrap_or_default(),
-    );
-    ctx.runtime.cache_container_summaries(env_id, api.clone());
-    Ok(api)
+pub(super) async fn container_summaries(ctx: &AppState, env_id: &str) -> AppResult<ContainerSnapshot> {
+    ctx.runtime
+        .container_snapshot(env_id, async {
+            let env = ctx.environment_context(env_id).await?;
+            let docker = env.docker.docker_streaming().await?;
+            let options = ListContainersOptionsBuilder::default().all(true).build();
+            let mut api = docker.list_containers(Some(options)).await.map_err(map_bollard_error)?;
+            sort_by_created_desc_then_id(
+                &mut api,
+                |x| x.created.unwrap_or_default(),
+                |x| x.id.clone().unwrap_or_default(),
+            );
+            Ok(api)
+        })
+        .await
 }
 
 pub async fn start_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<()> {

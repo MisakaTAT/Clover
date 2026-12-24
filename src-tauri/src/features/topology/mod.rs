@@ -26,7 +26,7 @@ pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResul
     network_rows.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     Ok(build(
         stacks?,
-        containers?,
+        containers?.as_slice(),
         network_rows
             .into_iter()
             .map(super::networks::api_network_to_dto)
@@ -73,7 +73,7 @@ impl TopologyGraph {
 
 fn build(
     stacks: impl IntoIterator<Item = (String, String)>,
-    containers: Vec<ContainerSummary>,
+    containers: &[ContainerSummary],
     networks: Vec<Network>,
     volumes: Vec<Volume>,
 ) -> TopologyGraph {
@@ -97,25 +97,25 @@ fn build(
             graph.node(Volume, v.name.clone(), v.name, String::new(), v.driver),
         );
     }
-    for mut raw in containers {
-        let Some(id) = raw.id.take() else { continue };
-        let endpoints = raw.network_settings.take().and_then(|s| s.networks).unwrap_or_default();
+    for raw in containers {
+        let Some(id) = raw.id.as_ref() else { continue };
+        let endpoints = raw.network_settings.as_ref().and_then(|s| s.networks.as_ref());
         let c = api_container_to_dto(raw);
         let running = c.state == "running";
-        let node = graph.node(Container, id, c.name, c.state, c.image);
+        let node = graph.node(Container, id.clone(), c.name, c.state, c.image);
         if let Some((stack, active, total)) = projects.get_mut(&c.stack) {
             *active += u32::from(running);
             *total += 1;
             graph.edge(&format!("stack:{stack}"), &node, "contains", String::new());
         }
-        for (name, endpoint) in endpoints {
-            let target = endpoint.network_id.map(|s| format!("network:{s}"));
+        for (name, endpoint) in endpoints.into_iter().flatten() {
+            let target = endpoint.network_id.as_ref().map(|s| format!("network:{s}"));
             if let Some(network) = target
                 .as_ref()
                 .filter(|id| network_ids.contains(*id))
-                .or_else(|| network_names.get(&name))
+                .or_else(|| network_names.get(name))
             {
-                let ip = [endpoint.ip_address, endpoint.global_ipv6_address]
+                let ip = [endpoint.ip_address.as_deref(), endpoint.global_ipv6_address.as_deref()]
                     .into_iter()
                     .flatten()
                     .filter(|s| !s.is_empty())
@@ -153,7 +153,7 @@ mod tests {
             (vec!["running", "exited"], "partial"),
             (vec!["running", "running"], "running"),
         ] {
-            let containers = states
+            let containers: Vec<_> = states
                 .into_iter()
                 .enumerate()
                 .map(|(i, state)| {
@@ -163,7 +163,7 @@ mod tests {
                     .unwrap()
                 })
                 .collect();
-            let graph = build([("s".into(), "shop".into())], containers, vec![], vec![]);
+            let graph = build([("s".into(), "shop".into())], &containers, vec![], vec![]);
             assert_eq!(
                 graph.nodes.iter().find(|node| node.id == "stack:s").unwrap().status,
                 expected
@@ -194,7 +194,7 @@ mod tests {
         };
         let g = build(
             [("s".into(), "shop".into())],
-            vec![container],
+            &[container],
             vec![network],
             vec![
                 Volume {

@@ -15,7 +15,7 @@ pub async fn get_dashboard_summary(ctx: &Arc<AppState>, env_id: String) -> AppRe
     );
     Ok(DashboardSummary {
         info: info?,
-        problem_count: summaries?.into_iter().filter(is_problem).count() as u32,
+        problem_count: summaries?.iter().filter(|c| is_problem(c)).count() as u32,
         stack_count: stack_count? as u32,
     })
 }

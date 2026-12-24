@@ -1129,3 +1129,26 @@ it('shows image tasks across environments and global pages and opens their origi
     act(() => discardTasks(local.id))
   }
 })
+
+it('opens historical task output in the read-only stack log drawer', async () => {
+  const { beginTask, discardTasks } = await import('@/features/tasks/model/tasks')
+  const op = { kind: 'stack', title: 'ui.stacks.up', name: 'web', stackId: 'web' } as const
+  beginTask(local.id, op).update({ state: 'failed', output: 'old output', error: new Error('old error') })
+  beginTask(local.id, op).update({ state: 'completed', output: 'new output' })
+  mount('/env/remote/dashboard', [local, tls])
+  try {
+    await click(bar, i18n.t('ui.tasks.title'))
+    const rows = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot=popover-content] button')).filter(
+      (b) => b.textContent?.includes('web')
+    )
+    await act(async () => rows[1].click())
+    const log = document.querySelector('[role=log]')!
+    expect(log.textContent).toContain('old output')
+    expect(log.textContent).not.toContain('new output')
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(local.name)
+    expect(labeled('[role=dialog]', i18n.t('ui.common.retry'))).toBeNull()
+    expect(currentPath().pathname).toBe('/env/remote/dashboard')
+  } finally {
+    act(() => discardTasks(local.id))
+  }
+})

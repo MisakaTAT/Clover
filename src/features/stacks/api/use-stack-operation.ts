@@ -145,6 +145,10 @@ class StackOperation {
   }
 }
 
+export function latestStackTask(qc: QueryClient, envId: string) {
+  return qc.getQueryData<StackOperation>(qk.stackOperation(envId))?.getLog()?.taskId
+}
+
 export function discardStackOperation(qc: QueryClient, envId: string) {
   qc.getQueryData<StackOperation>(qk.stackOperation(envId))?.clear()
 }

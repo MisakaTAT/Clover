@@ -21,7 +21,8 @@ import { ReportDialog } from '@/features/security/ui/report-dialog'
 import { CleanupResults } from '@/features/engine/ui/disk-cleanup-dialog'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
-import { qk } from '@/shared/api/query-keys'
+import { StackLogDrawer } from '@/features/stacks/ui/stack-op-log-drawer'
+import { latestStackTask } from '@/features/stacks/api/use-stack-operation'
 import { formatBytes } from '@/shared/lib/format'
 import { getErrorMessage, getErrorDescription } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
@@ -43,6 +44,18 @@ function TaskDetail({ task, environment, close }: { task: OperationTask; environ
   const { t } = useTranslation()
   if (task.kind === 'report' && task.reportId && task.envId)
     return <ReportDialog envId={task.envId} scanId={task.reportId} close={close} />
+  if (task.kind === 'stack')
+    return (
+      <StackLogDrawer
+        open
+        setOpen={close}
+        name={[environment, task.name].join(' · ')}
+        action={t(task.title)}
+        status={task.state === 'failed' ? 'failed' : 'success'}
+        text={task.output ?? ''}
+        error={task.error}
+      />
+    )
   return (
     <StandardDialog
       open
@@ -88,11 +101,6 @@ function TaskDetail({ task, environment, close }: { task: OperationTask; environ
           </p>
         )}
         {task.kind === 'cleanup' && task.steps && <CleanupResults steps={task.steps} />}
-        {task.kind === 'stack' && task.output && (
-          <pre className="max-h-[45vh] overflow-auto bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
-            {task.output}
-          </pre>
-        )}
         {task.error != null && (
           <p role="alert" className="text-xs whitespace-pre-wrap text-destructive">
             {[getErrorMessage(task.error), getErrorDescription(task.error)].filter(Boolean).join('\n')}
@@ -125,11 +133,8 @@ export function WorkspaceTasks() {
   function select(task: Task) {
     setOpen(false)
     if (task.kind === 'image') return go(environmentPath(task.envId, 'images'), task.id)
-    if (task.kind === 'stack' && task.envId) {
-      const stream = client.getQueryData<{ getLog: () => { taskId: string } | null }>(qk.stackOperation(task.envId))
-      if (stream?.getLog()?.taskId === task.id)
-        return go(environmentPath(task.envId, 'stacks', task.stackId), task.stackId)
-    }
+    if (task.kind === 'stack' && task.envId && latestStackTask(client, task.envId) === task.id)
+      return go(environmentPath(task.envId, 'stacks', task.stackId), task.stackId)
     setSelected(task.id)
   }
   const title = t('ui.tasks.title')

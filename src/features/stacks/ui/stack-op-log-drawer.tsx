@@ -1,9 +1,9 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RotateCcw, Terminal, X } from 'lucide-react'
-import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
+import type { useStackOperation, OperationLog } from '@/features/stacks/api/use-stack-operation'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
-import { Button } from '@/shared/ui/button'
+import { DialogAction } from '@/shared/components/dialog-action'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { LoadingState } from '@/shared/components/loading-state'
 import { resolveAppError } from '@/shared/lib/errors'
@@ -11,18 +11,44 @@ import { composeDetail } from '@/features/stacks/model/compose-output'
 
 export function StackOpLogDrawer({ log, open, setOpen, retry, stream }: ReturnType<typeof useStackOperation>) {
   const { t } = useTranslation()
+  const text = useSyncExternalStore(stream.subscribe, () => (open ? stream.getOutput() : ''))
+  if (!log) return null
+  return (
+    <StackLogDrawer
+      open={open}
+      setOpen={setOpen}
+      retry={retry}
+      name={log.stack.name}
+      action={t(log.action === 'restart' ? 'ui.containers.restart' : `ui.stacks.${log.action}`)}
+      text={text}
+      status={log.status}
+      error={log.error}
+    />
+  )
+}
+
+interface LogProps {
+  open: boolean
+  setOpen: (open: boolean) => void
+  retry?: () => void
+  name: string
+  action: string
+  text: string
+  status: OperationLog['status']
+  error?: unknown
+}
+export function StackLogDrawer({ open, setOpen, retry, name, action, text, status, error: failure }: LogProps) {
+  const { t } = useTranslation()
   const output = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
-  const text = useSyncExternalStore(stream.subscribe, () => (open ? stream.getOutput() : ''))
-  const running = log?.status === 'inProgress'
+  const running = status === 'inProgress'
   useEffect(() => {
     if (running || !open) follow.current = true
   }, [open, running])
   useEffect(() => {
     if (follow.current && output.current) output.current.scrollTop = output.current.scrollHeight
   }, [text, open])
-  const error = log?.error != null ? resolveAppError(log.error) : null
-  if (!log) return null
+  const error = failure != null ? resolveAppError(failure) : null
   const detail = composeDetail(error?.detail)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -34,31 +60,25 @@ export function StackOpLogDrawer({ log, open, setOpen, retry, stream }: ReturnTy
         <header className="flex items-center gap-2">
           <Terminal className="size-4" />
           <DialogTitle className="truncate">
-            {t('ui.stacks.operation')} · {log.stack.name} /{' '}
-            {t(log.action === 'restart' ? 'ui.containers.restart' : `ui.stacks.${log.action}`)}
+            {t('ui.stacks.operation')} · {name} / {action}
           </DialogTitle>
           <ToneBadge
             dot
-            pulse={log.status === 'inProgress'}
-            tone={log.status === 'failed' ? 'danger' : log.status === 'success' ? 'success' : 'pending'}
+            pulse={status === 'inProgress'}
+            tone={status === 'failed' ? 'danger' : status === 'success' ? 'success' : 'pending'}
           >
-            {t(`ui.stacks.${log.status}`)}
+            {t(`ui.stacks.${status}`)}
           </ToneBadge>
-          {log.status === 'failed' && retry && (
-            <Button size="sm" variant="outline" onClick={retry}>
-              <RotateCcw />
-              {t('ui.common.retry')}
-            </Button>
-          )}
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="ml-auto"
-            aria-label={t('ui.common.close')}
-            onClick={() => setOpen(false)}
-          >
-            <X />
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            {status === 'failed' && retry && (
+              <DialogAction label={t('ui.common.retry')} onClick={retry}>
+                <RotateCcw />
+              </DialogAction>
+            )}
+            <DialogAction label={t('ui.common.close')} onClick={() => setOpen(false)}>
+              <X />
+            </DialogAction>
+          </div>
         </header>
         {text || error ? (
           <pre
@@ -80,7 +100,7 @@ export function StackOpLogDrawer({ log, open, setOpen, retry, stream }: ReturnTy
               </span>
             )}
           </pre>
-        ) : log.status === 'inProgress' ? (
+        ) : status === 'inProgress' ? (
           <LoadingState />
         ) : (
           <div className="grid flex-1 place-items-center text-sm text-muted-foreground">{t('ui.stacks.noOutput')}</div>

@@ -115,7 +115,7 @@ pub async fn scan_image(ctx: &AppState, env: &str, image_ref: &str) -> AppResult
         let report = report::parse(&output.stdout)?;
         let docker = env_ctx.docker.docker().await?;
         let inspected_id = docker
-            .inspect_image(image_ref)
+            .inspect_image(image_ref, None::<bollard::query_parameters::InspectImageOptions>)
             .await
             .map_err(crate::docker::client::map_bollard_error)?
             .id;
@@ -180,7 +180,7 @@ pub async fn import_security_report(
         let report = report::parse(&input.report_json)?;
         let docker = ctx.environment_context(env).await?.docker.docker().await?;
         let id = docker
-            .inspect_image(image)
+            .inspect_image(image, None::<bollard::query_parameters::InspectImageOptions>)
             .await
             .map_err(crate::docker::client::map_bollard_error)?
             .id;
@@ -246,7 +246,7 @@ pub(super) async fn safe_pull(
     let result = async {
         validate_image_ref(image)?;
         let digest = docker
-            .inspect_image(image)
+            .inspect_image(image, None::<bollard::query_parameters::InspectImageOptions>)
             .await
             .map_err(crate::docker::client::map_bollard_error)?
             .id

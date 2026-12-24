@@ -104,17 +104,22 @@ fn primary_interface(networks: &sysinfo::Networks) -> Option<String> {
             networks
                 .iter()
                 .find(|(_, net)| net.ip_networks().iter().any(|n| n.addr == ip))
-                .map(|(name, _)| name.clone())
+                .and_then(|(name, _)| name.to_str().map(str::to_owned))
         })
 }
 
 impl Interfaces {
     pub(super) fn local() -> Self {
         let mut interfaces = Self::default();
-        let networks = sysinfo::Networks::new_with_refreshed_list();
+        let Ok(networks) = sysinfo::Networks::new_with_refreshed_list() else {
+            return interfaces;
+        };
         let primary = primary_interface(&networks);
         let at_ms = chrono::Utc::now().timestamp_millis();
         for (name, data) in &networks {
+            let Some(name) = name.to_str() else {
+                continue;
+            };
             if !candidate(name) {
                 continue;
             }
@@ -123,14 +128,14 @@ impl Interfaces {
                 .iter()
                 .map(|net| net.addr)
                 .filter(|ip| !ip.is_loopback() && !ip.is_unspecified());
-            let is_default = primary.as_ref() == Some(name);
+            let is_default = primary.as_deref() == Some(name);
             let address = addresses.min_by_key(address_rank);
             // Ignore inactive adapters and macOS discovery-only links.
             if (!is_default && address.is_none()) || name.starts_with("awdl") || name.starts_with("llw") {
                 continue;
             }
             interfaces.0.insert(
-                name.clone(),
+                name.to_owned(),
                 Interface {
                     address,
                     is_default,

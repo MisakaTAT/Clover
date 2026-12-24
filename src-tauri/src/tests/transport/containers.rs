@@ -98,7 +98,9 @@ async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io:
         json!({"Id":"new","Warnings":[]}).to_string()
     } else if path.contains("/images/create") {
         "{\"status\":\"done\"}\n".into()
-    } else if path.contains("/logs?") {
+    } else if path.ends_with("/containers/non-tty/json") {
+        json!({"Config":{"Tty":false}}).to_string()
+    } else if path.contains("/containers/non-tty/logs?") {
         "\x01\0\0\0\0\0\0\x04out\n\x02\0\0\0\0\0\0\x04err\n".into()
     } else if path.contains("/stats?") {
         let n = engine.samples.fetch_add(1, Ordering::SeqCst) + 1;
@@ -233,7 +235,7 @@ async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
     let lines = get_container_logs_structured(
         &ctx,
         env,
-        "old".into(),
+        "non-tty".into(),
         ContainerLogsQuery {
             tail: 12,
             timestamps: true,
@@ -248,7 +250,10 @@ async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
     assert_eq!((&*lines[0].stream, &*lines[0].line), ("stdout", "out"));
     assert_eq!((&*lines[1].stream, &*lines[1].line), ("stderr", "err"));
     let calls = engine.calls.lock().unwrap();
-    let path = calls.last().unwrap();
+    let path = calls
+        .iter()
+        .find(|path| path.contains("/containers/non-tty/logs?"))
+        .unwrap();
     assert!(
         path.contains("since=20")
             && path.contains("until=40")

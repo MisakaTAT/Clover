@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use crate::crypto::SecretProvider;
-use aes_gcm::aead::OsRng;
+use aes_gcm::{Aes256Gcm, Key, aead::Generate};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use log::info;
 
@@ -21,12 +21,6 @@ fn decode_key(encoded: &str) -> Option<[u8; 32]> {
     BASE64.decode(encoded).ok()?.try_into().ok()
 }
 
-fn generate_key() -> [u8; 32] {
-    let mut key = [0u8; 32];
-    aes_gcm::aead::rand_core::RngCore::fill_bytes(&mut OsRng, &mut key);
-    key
-}
-
 impl SecretProvider for KeyringSecretProvider {
     fn master_key(&self) -> AppResult<[u8; 32]> {
         if let Some(key) = MASTER_KEY.get() {
@@ -39,7 +33,7 @@ impl SecretProvider for KeyringSecretProvider {
             Ok(encoded) => decode_key(&encoded)
                 .ok_or_else(|| AppError::internal("config.master_key_invalid").param("account", KEYRING_ACCOUNT))?,
             Err(keyring::Error::NoEntry) => {
-                let key = generate_key();
+                let key: [u8; 32] = Key::<Aes256Gcm>::generate().into();
                 entry
                     .set_password(&BASE64.encode(key))
                     .map_err(|e| keyring_error("config.keyring_write_failed", e))?;

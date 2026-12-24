@@ -152,7 +152,7 @@ pub(super) async fn overview(pool: &SqlitePool, env: &str) -> AppResult<Vulnerab
     })
 }
 
-fn push_filters(builder: &mut QueryBuilder<'_, Sqlite>, env: &str, query: &VulnerabilityScanQuery) {
+fn push_filters(builder: &mut QueryBuilder<Sqlite>, env: &str, query: &VulnerabilityScanQuery) {
     builder.push(" WHERE environment_id=").push_bind(env.to_owned());
     if query.latest_per_image {
         builder.push(

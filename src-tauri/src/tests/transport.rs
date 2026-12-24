@@ -12,7 +12,7 @@ use crate::{AppResult, AppState, db};
 use bollard::{BollardRequest, body_full};
 use http_body_util::BodyExt;
 use hyper::{Method, Request};
-use rustls::{RootCertStore, ServerConfig, crypto::ring, server::WebPkiClientVerifier};
+use rustls::{RootCertStore, ServerConfig, crypto::aws_lc_rs, server::WebPkiClientVerifier};
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -103,6 +103,8 @@ async fn serve(stream: impl AsyncRead + AsyncWrite + Unpin, mock: Arc<Mock>) {
             socket.write_all(&input).await.unwrap();
             socket.shutdown().await.unwrap();
             return;
+        } else if path.ends_with("/containers/test/json") {
+            json!({"Config":{"Tty":true}}).to_string()
         } else if path.contains("/containers/test/logs") {
             "sample log\n".to_string()
         } else if path == "/exec" {
@@ -387,7 +389,7 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
 async fn tls_custom_ca_client_certificate_and_verification_modes() {
     let server = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
     let client = rcgen::generate_simple_self_signed(vec!["client".into()]).unwrap();
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(aws_lc_rs::default_provider());
     let mut roots = RootCertStore::empty();
     roots.add(client.cert.der().clone()).unwrap();
     let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone())

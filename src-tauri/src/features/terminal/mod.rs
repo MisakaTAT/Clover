@@ -309,9 +309,11 @@ async fn run_terminal_io_loop(
             msg = channel.wait() => {
                 match msg {
                     Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) => {
-                        if output.send(TerminalEvent::Data { bytes: data.to_vec() }).is_err() { return Ok(()); }
+                        let event = TerminalEvent::Data { bytes: data.to_vec() };
+                        if output.send(event).is_err() {
+                            return Ok(());
+                        }
                     }
-                    Some(ChannelMsg::ExitStatus { .. }) => {}
                     Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => {
                         return Ok(());
                     }

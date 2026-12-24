@@ -56,12 +56,14 @@ pub(super) async fn export_image(
         return Err(AppError::conflict("image.export_exists"));
     }
     let total = docker
-        .inspect_image(image_id)
+        .inspect_image(image_id, None::<bollard::query_parameters::InspectImageOptions>)
         .await
         .map_err(map_bollard_error)?
         .size
         .and_then(|n| u64::try_from(n).ok());
-    let stream = docker.export_image(image_id).map_err(map_bollard_error);
+    let stream = docker
+        .export_image(image_id, None::<bollard::query_parameters::ExportImageOptions>)
+        .map_err(map_bollard_error);
     save_archive(&destination, stream, |bytes| progress(output, bytes, total)).await
 }
 

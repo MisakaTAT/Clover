@@ -73,6 +73,7 @@ pub async fn start_container(ctx: &Arc<AppState>, env_id: String, container_id: 
             .await?
             .start_container(&container_id, None::<StartContainerOptions>)
             .await
+            .map(|_| ())
             .map_err(map_bollard_error)
     }
     .await;
@@ -92,6 +93,7 @@ pub async fn stop_container(ctx: &Arc<AppState>, env_id: String, container_id: S
             .await?
             .stop_container(&container_id, None::<StopContainerOptions>)
             .await
+            .map(|_| ())
             .map_err(map_bollard_error)
     }
     .await;

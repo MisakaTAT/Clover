@@ -98,8 +98,8 @@ fn sync_source(
     let mut remote = repo.find_remote("origin").map_err(err)?;
     let local = remote
         .url()
-        .is_some_and(|url| url.starts_with("file://") || Path::new(url).is_absolute());
-    let mut options = build_fetch_options(proxy, ctx.events.clone(), status.clone());
+        .is_ok_and(|url| url.starts_with("file://") || Path::new(url).is_absolute());
+    let mut options = build_fetch_options(proxy, ctx.events.clone(), status.clone())?;
     if !local {
         options.depth(1);
     }
@@ -211,7 +211,7 @@ fn build_fetch_options(
     proxy: Option<&str>,
     events: crate::state::AppEvents,
     status: Progress,
-) -> FetchOptions<'static> {
+) -> AppResult<FetchOptions<'static>> {
     let mut fetch_options = FetchOptions::new();
     let mut callbacks = git2::RemoteCallbacks::new();
     let mut progress = TransferProgress::default();
@@ -228,12 +228,12 @@ fn build_fetch_options(
     fetch_options.remote_callbacks(callbacks);
     if let Some(url) = proxy {
         let mut proxy_options = ProxyOptions::new();
-        proxy_options.url(url);
+        proxy_options.url(url).map_err(|e| sync_error(e, proxy))?;
         fetch_options.proxy_options(proxy_options);
     }
     fetch_options.download_tags(AutotagOption::None);
 
-    fetch_options
+    Ok(fetch_options)
 }
 
 #[cfg(test)]
@@ -290,7 +290,7 @@ mod tests {
         let repo = Repository::open(&cache).unwrap();
         let mut cfg = repo.config().unwrap();
         cfg.set_str("url.https://mirror.invalid/.insteadOf", &url).unwrap();
-        assert_ne!(repo.find_remote("origin").unwrap().url(), Some(url.as_str()));
+        assert_ne!(repo.find_remote("origin").unwrap().url().unwrap(), url.as_str());
         assert!(reusable(&cache, &url).is_some());
         settings.sources[0].repo_url = settings.sources[1].repo_url.clone();
         AppstoreRepo::new(&ctx).save_settings(settings).await?;

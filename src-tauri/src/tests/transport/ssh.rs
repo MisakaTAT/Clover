@@ -31,8 +31,14 @@ impl server::Handler for Loopback {
         }
     }
 
-    async fn channel_open_session(&mut self, _: Channel<Msg>, _: &mut Session) -> Result<bool, Self::Error> {
-        Ok(true)
+    async fn channel_open_session(
+        &mut self,
+        _: Channel<Msg>,
+        reply: server::ChannelOpenHandle,
+        _: &mut Session,
+    ) -> Result<(), Self::Error> {
+        reply.accept().await;
+        Ok(())
     }
 
     async fn exec_request(&mut self, id: ChannelId, cmd: &[u8], session: &mut Session) -> Result<(), Self::Error> {
@@ -72,13 +78,15 @@ impl server::Handler for Loopback {
         &mut self,
         channel: Channel<Msg>,
         path: &str,
+        reply: server::ChannelOpenHandle,
         _: &mut Session,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         if path != "/custom.sock" {
-            return Ok(false);
+            return Ok(());
         }
         tokio::spawn(serve(channel.into_stream(), self.docker.clone()));
-        Ok(true)
+        reply.accept().await;
+        Ok(())
     }
 
     async fn channel_open_direct_tcpip(
@@ -88,10 +96,11 @@ impl server::Handler for Loopback {
         port: u32,
         _: &str,
         _: u32,
+        reply: server::ChannelOpenHandle,
         _: &mut Session,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         if !matches!(host, "127.0.0.1" | "destination") {
-            return Ok(false);
+            return Ok(());
         }
         if port == 2375 {
             tokio::spawn(serve(channel.into_stream(), self.docker.clone()));
@@ -101,9 +110,10 @@ impl server::Handler for Loopback {
                 let _ = tokio::io::copy_bidirectional(&mut stream, &mut channel.into_stream()).await;
             });
         } else {
-            return Ok(false);
+            return Ok(());
         }
-        Ok(true)
+        reply.accept().await;
+        Ok(())
     }
 }
 
@@ -113,11 +123,10 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
     let port = listener.local_addr()?.port();
     let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
     let fingerprint = key.public_key().fingerprint(HashAlg::Sha256).to_string();
-    let config = Arc::new(server::Config {
-        keys: vec![key],
-        auth_rejection_time: Duration::ZERO,
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.keys = vec![key];
+    config.auth_rejection_time = Duration::ZERO;
+    let config = Arc::new(config);
     let state = Loopback {
         port,
         logins: Arc::default(),

@@ -1,6 +1,6 @@
 use aes_gcm::{
     Aes256Gcm, KeyInit, Nonce,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, Generate},
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
@@ -13,7 +13,7 @@ pub trait SecretProvider: Send + Sync {
 pub fn encrypt_string(key: &[u8; 32], plaintext: &str) -> AppResult<String> {
     let cipher = Aes256Gcm::new_from_slice(key)
         .map_err(|e| AppError::internal("config.cipher_encrypt_init_failed").with_source(e))?;
-    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let nonce = Nonce::generate();
     let ciphertext = cipher
         .encrypt(&nonce, plaintext.as_bytes())
         .map_err(|e| AppError::internal("config.encrypt_failed").with_source(e))?;
@@ -32,7 +32,7 @@ pub fn decrypt_string(key: &[u8; 32], encoded: &str) -> AppResult<String> {
     let (nonce_bytes, ciphertext) = data.split_at(12);
     let cipher = Aes256Gcm::new_from_slice(key)
         .map_err(|e| AppError::internal("config.cipher_decrypt_init_failed").with_source(e))?;
-    let nonce = Nonce::from_slice(nonce_bytes);
+    let nonce = <&Nonce<_>>::try_from(nonce_bytes).map_err(|_| AppError::internal("config.encrypted_data_invalid"))?;
     let plaintext = cipher
         .decrypt(nonce, ciphertext)
         .map_err(|e| AppError::internal("config.decrypt_failed").with_source(e))?;

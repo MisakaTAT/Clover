@@ -69,7 +69,12 @@ impl HostSampler {
             HostKind::Unsupported => None,
             HostKind::Local => {
                 let system = self.system.take();
-                let (system, reading) = tokio::task::spawn_blocking(move || local(system.unwrap_or_default())).await?;
+                let Some((system, reading)) =
+                    tokio::task::spawn_blocking(move || system.or_else(|| System::new().ok()).map(local)).await?
+                else {
+                    self.latest = None;
+                    return Ok(None);
+                };
                 self.system = Some(system);
                 reading
             }
@@ -120,13 +125,14 @@ fn local(mut system: System) -> (System, Option<Reading>) {
     system.refresh_cpu_usage();
     system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
     let mem_total_bytes = system.total_memory();
-    let load = System::load_average();
     let reading = (mem_total_bytes > 0).then(|| Reading {
         cpu_percent: Some(f64::from(system.global_cpu_usage()).clamp(0., 100.)),
         mem_total_bytes,
         mem_used_bytes: system.used_memory(),
-        load_avg: Some([load.one, load.five, load.fifteen]),
-        uptime_secs: Some(System::uptime()),
+        load_avg: System::load_average()
+            .ok()
+            .map(|load| [load.one, load.five, load.fifteen]),
+        uptime_secs: System::uptime().ok(),
         interfaces: Interfaces::local(),
     });
     (system, reading)
@@ -217,7 +223,7 @@ fn disk_usage(used_bytes: u64, total_bytes: u64) -> Option<HostDiskUsage> {
 }
 
 fn local_disk() -> Option<HostDiskUsage> {
-    let disks = Disks::new_with_refreshed_list();
+    let disks = Disks::new_with_refreshed_list().ok()?;
     let root = std::env::var_os("SystemDrive")
         .map(|mut d| {
             d.push("\\");

@@ -69,7 +69,7 @@ pub async fn clear(
     Ok(query.build().execute(db).await?.rows_affected())
 }
 
-fn filtered<'a>(select: &'static str, query: &'a ActivityLogQuery) -> QueryBuilder<'a, Sqlite> {
+fn filtered(select: &'static str, query: &ActivityLogQuery) -> QueryBuilder<Sqlite> {
     let mut sql = QueryBuilder::new(select);
     sql.push(" FROM activity_logs a LEFT JOIN environments e ON e.id = a.environment_id WHERE 1=1");
     for (column, value) in [

@@ -143,7 +143,10 @@ pub(super) struct Handler {
 impl client::Handler for Handler {
     type Error = HandshakeError;
 
-    async fn check_server_key(&mut self, key: &PublicKey) -> Result<bool, Self::Error> {
+    async fn check_server_key(&mut self, key: &keys::PublicKeyOrCertificate) -> Result<bool, Self::Error> {
+        let keys::PublicKeyOrCertificate::PublicKey { key, .. } = key else {
+            return Ok(false);
+        };
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
         let Some(hosts) = &self.known_hosts else {
             // A probe ends here, before user authentication or any change to trust.
@@ -320,12 +323,11 @@ async fn authenticate(handle: &mut Handle, user: &str, auth: SshAuthMethod) -> A
 
 async fn connect_hop(target: Target, outer: Option<&Handle>, hosts: Arc<KnownHosts>) -> AppResult<Handle> {
     let Target { host, port, user, auth } = target;
-    let config = Arc::new(client::Config {
-        inactivity_timeout: Some(SSH_SOCKET_IO_TIMEOUT),
-        keepalive_interval: Some(SSH_KEEPALIVE_INTERVAL),
-        keepalive_max: 4,
-        ..Default::default()
-    });
+    let mut config = client::Config::default();
+    config.inactivity_timeout = Some(SSH_SOCKET_IO_TIMEOUT);
+    config.keepalive_interval = Some(SSH_KEEPALIVE_INTERVAL);
+    config.keepalive_max = 4;
+    let config = Arc::new(config);
     let handler = Handler {
         host: host.clone(),
         port,
@@ -466,7 +468,12 @@ mod tests {
         impl server::Handler for AcceptSecond {
             type Error = russh::Error;
 
-            async fn auth_publickey(&mut self, _: &str, key: &PublicKey) -> Result<Auth, Self::Error> {
+            async fn auth_publickey(
+                &mut self,
+                _: &str,
+                key: server::VerifiedPublicKey<'_>,
+            ) -> Result<Auth, Self::Error> {
+                let key = key.public_key;
                 if self.0.as_ref().is_some_and(|first| first != key) {
                     return Ok(Auth::Accept);
                 }
@@ -489,11 +496,10 @@ mod tests {
         hosts
             .trust("test", 22, &key.public_key().fingerprint(HashAlg::Sha256).to_string())
             .await?;
-        let config = Arc::new(server::Config {
-            keys: vec![key],
-            auth_rejection_time: std::time::Duration::ZERO,
-            ..Default::default()
-        });
+        let mut config = server::Config::default();
+        config.keys = vec![key];
+        config.auth_rejection_time = std::time::Duration::ZERO;
+        let config = Arc::new(config);
         let (socket, peer) = tokio::io::duplex(8192);
         tokio::spawn(async move {
             let session = server::run_stream(config, peer, AcceptSecond(None)).await.unwrap();

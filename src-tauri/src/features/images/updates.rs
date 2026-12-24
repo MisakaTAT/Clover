@@ -59,7 +59,10 @@ async fn check_one(
     };
     let check: AppResult<()> = async {
         let target = ImageReference::parse(&result.image)?;
-        let local = docker.inspect_image(&result.image).await.map_err(map_bollard_error)?;
+        let local = docker
+            .inspect_image(&result.image, None::<bollard::query_parameters::InspectImageOptions>)
+            .await
+            .map_err(map_bollard_error)?;
         // An image can be tagged in several registries. Never compare an unrelated repository's digest.
         let digests: Vec<_> = local
             .repo_digests

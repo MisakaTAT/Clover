@@ -2,11 +2,9 @@ use super::{Target, invalid, types::*};
 use crate::{AppResult, db};
 use sqlx::SqlitePool;
 use uuid::Uuid;
-const PUBLIC: &str =
-    "SELECT id,name,provider,events_json AS events,enabled,created_at,updated_at FROM notification_channels";
 
 pub(super) async fn list(pool: &SqlitePool) -> AppResult<Vec<NotificationChannelSummary>> {
-    Ok(sqlx::query_as(&format!("{PUBLIC} ORDER BY name"))
+    Ok(sqlx::query_as("SELECT id,name,provider,events_json AS events,enabled,created_at,updated_at FROM notification_channels ORDER BY name")
         .fetch_all(pool)
         .await?)
 }
@@ -30,7 +28,7 @@ pub(super) async fn save(
             .bind(&id).bind(input.name.trim()).bind(&input.provider).bind(endpoint.ok_or_else(invalid)?).bind(events).bind(input.enabled).bind(&now).bind(&now).execute(&mut *tx).await?;
         id
     };
-    let row = sqlx::query_as(&format!("{PUBLIC} WHERE id=?"))
+    let row = sqlx::query_as("SELECT id,name,provider,events_json AS events,enabled,created_at,updated_at FROM notification_channels WHERE id=?")
         .bind(&id)
         .fetch_one(&mut *tx)
         .await?;

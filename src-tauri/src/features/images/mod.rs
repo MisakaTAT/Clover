@@ -71,7 +71,7 @@ pub async fn inspect_image(ctx: &Arc<AppState>, env_id: String, image_id: String
         .docker
         .docker()
         .await?
-        .inspect_image(&image_id)
+        .inspect_image(&image_id, None::<bollard::query_parameters::InspectImageOptions>)
         .await
         .map_err(map_bollard_error)?;
     pretty_json(&resp)

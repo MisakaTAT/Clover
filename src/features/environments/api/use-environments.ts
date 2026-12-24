@@ -17,8 +17,8 @@ import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
 import { discardTasks } from '@/features/tasks/model/tasks'
-import { dockerAccessOptions } from '@/features/engine/api/use-docker-access'
-import { getErrorCode, toastAppError } from '@/shared/lib/errors'
+import { dockerAccessOptions, dockerHealthInterval } from '@/features/engine/api/use-docker-access'
+import { toastAppError } from '@/shared/lib/errors'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
 const environmentOptions = {
@@ -109,19 +109,13 @@ export interface EnvironmentHealth {
   counts?: string
 }
 
-function healthInterval(error: unknown, failures: number) {
-  if (!error) return 30_000
-  if (getErrorCode(error).startsWith('ssh.host_key')) return false
-  return Math.min(300_000, 30_000 * 2 ** Math.max(0, failures - 1))
-}
-
 export function prefetchEnvironmentHealth(client: QueryClient, id: string) {
   const options = dockerAccessOptions(id)
-  const state = client.getQueryState(options.queryKey)
+  const query = client.getQueryCache().find({ queryKey: options.queryKey })
   // Failed queries have no fresh data. Respect the same retry delay as the management page.
-  if (state?.status === 'error') {
-    const interval = healthInterval(state.error, state.fetchFailureCount)
-    if (!interval || Date.now() - state.errorUpdatedAt < interval) return
+  if (query?.state.status === 'error') {
+    const interval = dockerHealthInterval(query)
+    if (!interval || Date.now() - query.state.errorUpdatedAt < interval) return
   }
   void client.prefetchQuery(options)
 }
@@ -132,7 +126,7 @@ export function useEnvironmentHealth(environments: Environment[], manage = false
       queryOptions({
         ...dockerAccessOptions(id),
         enabled: manage,
-        refetchInterval: ({ state }) => manage && healthInterval(state.error, state.fetchFailureCount),
+        refetchInterval: manage && dockerHealthInterval,
       })
     ),
   })

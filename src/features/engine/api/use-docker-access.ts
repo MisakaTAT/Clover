@@ -8,14 +8,33 @@ import { qk } from '@/shared/api/query-keys'
 
 type DockerStatus = 'checking' | 'ok' | 'no_permission' | 'no_docker' | 'error'
 
+// TanStack resets fetchFailureCount on each new poll. Keep the streak for the lifetime of this query.
+const failedProbes = new WeakMap<object, number>()
+
+export function dockerHealthInterval(query: { state: { error: unknown } }) {
+  const { error } = query.state
+  if (!error) return 30_000
+  if (getErrorCode(error).startsWith('ssh.host_key')) return false
+  return Math.min(300_000, 30_000 * 2 ** ((failedProbes.get(query) ?? 1) - 1))
+}
+
 // Initial checks and recovery run full diagnostics. Healthy probes reuse the pooled transport.
 export function dockerAccessOptions(envId: string) {
   return queryOptions({
     queryKey: qk.dockerAccess(envId),
-    queryFn: ({ client, queryKey }) =>
-      client.getQueryState(queryKey)?.status === 'success'
-        ? commands.getDockerInfo(envId)
-        : commands.checkDockerAccess(envId),
+    queryFn: async ({ client, queryKey }) => {
+      const query = client.getQueryCache().find({ queryKey })!
+      if (!query.state.errorUpdateCount || query.state.status === 'success') failedProbes.delete(query)
+      const check = query.state.status === 'success' ? commands.getDockerInfo : commands.checkDockerAccess
+      try {
+        const info = await check(envId)
+        failedProbes.delete(query)
+        return info
+      } catch (error) {
+        failedProbes.set(query, (failedProbes.get(query) ?? 0) + 1)
+        throw error
+      }
+    },
     staleTime: 30_000,
     retry: false,
   })

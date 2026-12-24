@@ -5,6 +5,7 @@ import { it, expect, vi, onTestFinished } from 'vitest'
 import i18n from '@/app/i18n'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
+import { toast } from '@/shared/components/toast'
 import { commands } from '@/types/app-bindings'
 import { RegistriesPage } from '@/features/registries/ui/registries-page'
 
@@ -34,9 +35,7 @@ async function renderRegistries(empty = false) {
   const rows = empty ? [] : [other, row]
   client.setQueryData(qk.registries(), rows)
   const list = vi.spyOn(commands, 'listRegistries').mockResolvedValue(rows)
-  const test = vi
-    .spyOn(commands, 'testRegistryConnection')
-    .mockResolvedValue({ ok: true, message: 'registry.connected' })
+  const test = vi.spyOn(commands, 'testRegistryConnection').mockResolvedValue(null)
   const update = vi.spyOn(commands, 'updateRegistry').mockResolvedValue(row)
   const remove = vi.spyOn(commands, 'deleteRegistry').mockResolvedValue(null)
   const click = async (label: string, scope: ParentNode = document) => {
@@ -129,4 +128,17 @@ it('switches the only default star without reordering cards or writing twice', a
   expect(states()).toEqual(['true', 'false'])
   expect(update).toHaveBeenCalledTimes(1)
   expect(update).toHaveBeenLastCalledWith('hub', expect.objectContaining({ is_default: true, password: null }))
+})
+
+it('shows the failing endpoint and HTTP status when a registry test is rejected', async () => {
+  const { click, test } = await renderRegistries()
+  const detail = 'Username must be lowercase\nhttps://auth.docker.io — HTTP 400 Bad Request'
+  test.mockRejectedValueOnce({ kind: 'auth', code: 'registry.auth_failed', detail })
+  const error = vi.spyOn(toast, 'error').mockReturnValue(1)
+  const success = vi.spyOn(toast, 'success')
+  await click(i18n.t('ui.registries.test'))
+  expect(error).toHaveBeenCalledWith(i18n.t('backend.errors.registry.auth_failed.message'), {
+    description: detail,
+  })
+  expect(success).not.toHaveBeenCalled()
 })

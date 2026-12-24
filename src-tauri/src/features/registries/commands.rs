@@ -32,6 +32,6 @@ pub async fn delete_registry(id: String, ctx: State<'_, Arc<AppState>>) -> AppRe
 
 #[tauri::command]
 #[specta::specta]
-pub async fn test_registry_connection(id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<RegistryTestResult> {
+pub async fn test_registry_connection(id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::test_registry_connection(ctx.inner(), id).await
 }

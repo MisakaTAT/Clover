@@ -41,9 +41,15 @@ function ResultRows({ results }: { results: ImageUpdateCheckResult[] }) {
       {results.map((row) => (
         <div key={row.image} className="flex items-center justify-between gap-3 py-2">
           <span className="min-w-0 font-mono wrap-anywhere">{row.image}</span>
-          <span className={row.error ? 'max-w-1/2 text-right text-destructive' : 'shrink-0 text-muted-foreground'}>
+          <span
+            className={
+              row.error
+                ? 'max-w-2/3 text-right wrap-anywhere whitespace-pre-wrap text-destructive'
+                : 'shrink-0 text-muted-foreground'
+            }
+          >
             {row.error
-              ? t(`backend.errors.${row.error}.message`, { defaultValue: row.error })
+              ? (row.error_detail ?? t(`backend.errors.${row.error}.message`, { defaultValue: row.error }))
               : t(updateBadges[row.status].label)}
           </span>
         </div>

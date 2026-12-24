@@ -29,9 +29,3 @@ pub struct UpdateRegistryInput {
     pub password: Option<String>,
     pub is_default: bool,
 }
-
-#[derive(Serialize, Deserialize, Type)]
-pub struct RegistryTestResult {
-    pub ok: bool,
-    pub message: String,
-}

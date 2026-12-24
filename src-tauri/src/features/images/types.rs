@@ -45,6 +45,7 @@ pub struct ImageUpdateCheckResult {
     pub status: ImageUpdateStatus,
     pub checked_at: String,
     pub error: Option<String>,
+    pub error_detail: Option<String>,
 }
 
 #[derive(Deserialize, Type)]

@@ -10,6 +10,7 @@ it('matches docker hub aliases, ports and implicit latest but preserves distinct
       local_digest: 'sha256:1',
       checked_at: 'now',
       error: null,
+      error_detail: null,
     },
   ])
   for (const image of [

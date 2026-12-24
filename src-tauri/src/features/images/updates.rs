@@ -55,6 +55,7 @@ async fn check_one(
         status: ImageUpdateStatus::Unknown,
         checked_at: db::now(),
         error: None,
+        error_detail: None,
     };
     let check: AppResult<()> = async {
         let target = ImageReference::parse(&result.image)?;
@@ -90,6 +91,7 @@ async fn check_one(
     if let Err(error) = check {
         result.status = ImageUpdateStatus::Error;
         result.error = Some(error.code);
+        result.error_detail = error.detail;
     }
     result
 }
@@ -178,6 +180,7 @@ mod tests {
                 status: ImageUpdateStatus::Unknown,
                 checked_at: String::new(),
                 error: None,
+                error_detail: None,
             })
             .collect();
         changes.0.send(("b".into(), None)).unwrap();

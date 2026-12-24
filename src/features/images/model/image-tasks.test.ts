@@ -75,12 +75,16 @@ it('keeps partial check results and refreshes only update badges after a batch f
     remote_digest: 'b',
     checked_at: '',
     error: null,
+    error_detail: null,
   }
   channels[0]({
     type: 'checked',
-    payload: [row, { ...row, image: 'other:v1', status: 'error', error: 'registry.rate_limited' }],
+    payload: [
+      row,
+      { ...row, image: 'other:v1', status: 'error', error: 'registry.request_failed', error_detail: 'quota exceeded' },
+    ],
   })
-  channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.rate_limited' } })
+  channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.request_failed', detail: 'quota exceeded' } })
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.imageUpdates('a') }))
   expect(imageTasks('a')[0].state).toBe('partial')
   const task = imageTasks('a')[0]
@@ -90,7 +94,7 @@ it('keeps partial check results and refreshes only update badges after a batch f
     summary: i18n.t('ui.tasks.updates_one', { count: 1 }),
     failure: i18n.t('ui.tasks.failures', { total: 1 }),
   })
-  expect(toast.warning).toHaveBeenCalledOnce()
+  expect(toast.warning).toHaveBeenCalledWith(i18n.t('ui.tasks.checkPartial'), { description: 'quota exceeded' })
   expect(toast.error).not.toHaveBeenCalled()
   clearFinished()
   expect(imageTasks('a')).toHaveLength(0)
@@ -155,15 +159,15 @@ it('discards late frames when an environment target changes, even before the str
 
 it('does not count missing digests as successful checks', async () => {
   startImageTask(client, 'a', { kind: 'check', images: ['api', 'redis'] })
-  const row = { local_digest: null, remote_digest: null, checked_at: '' }
+  const row = { local_digest: null, remote_digest: null, checked_at: '', error_detail: null }
   channels[0]({
     type: 'checked',
     payload: [
       { ...row, image: 'api', status: 'unknown', error: null },
-      { ...row, image: 'redis', status: 'error', error: 'registry.rate_limited' },
+      { ...row, image: 'redis', status: 'error', error: 'registry.request_failed', error_detail: 'quota exceeded' },
     ],
   })
-  channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.rate_limited' } })
+  channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.request_failed', detail: 'quota exceeded' } })
   await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('failed'))
   expect(toast.error).toHaveBeenCalledOnce()
   expect(toast.warning).not.toHaveBeenCalled()

@@ -826,10 +826,19 @@
       },
       "registry": {
         "request_failed": {
-          "message": "Registry request failed. Check the address and network connection."
+          "message": "Registry request failed"
         },
         "auth_failed": {
-          "message": "Registry authentication failed. Check the account, token and permissions."
+          "message": "Registry authentication failed"
+        },
+        "invalid_challenge": {
+          "message": "The registry did not provide a valid Basic or Bearer challenge. Check the address and reverse proxy configuration."
+        },
+        "untrusted_realm": {
+          "message": "The registry specified an untrusted authentication endpoint. Credentials were withheld."
+        },
+        "invalid_token_response": {
+          "message": "The authentication service did not return a valid access token."
         },
         "not_found": {
           "message": "Registry not found."
@@ -841,22 +850,10 @@
           "message": "Credentials for this registry already exist."
         },
         "timeout": {
-          "message": "The registry request timed out. Check your connection or proxy."
+          "message": "Registry request timed out"
         },
         "connect_failed": {
-          "message": "Cannot connect to the registry. Check the network, proxy or certificate."
-        },
-        "rate_limited": {
-          "message": "Registry rate limit reached. Try again later."
-        },
-        "proxy_auth_failed": {
-          "message": "Proxy authentication failed. Check your network settings."
-        },
-        "endpoint_not_found": {
-          "message": "Registry returned 404. Check the registry address, image name and tag."
-        },
-        "server_error": {
-          "message": "Registry service unavailable. Try again later."
+          "message": "Registry connection failed"
         }
       },
       "gitops": {

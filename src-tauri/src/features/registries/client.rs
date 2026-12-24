@@ -5,7 +5,7 @@ use reqwest::{
     Client, Method, RequestBuilder, Response, StatusCode, Url,
     header::{ACCEPT, WWW_AUTHENTICATE},
 };
-use std::time::Duration;
+use std::{error::Error, time::Duration};
 
 const MANIFESTS: &str = concat!(
     "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, ",
@@ -57,28 +57,60 @@ fn basic(req: RequestBuilder, auth: &DockerCredentials) -> RequestBuilder {
     req.basic_auth(auth.username.as_deref().unwrap_or_default(), auth.password.as_deref())
 }
 
-async fn send(req: RequestBuilder) -> AppResult<Response> {
-    req.send().await.map_err(|error| {
-        if error.is_timeout() {
-            AppError::timeout("registry.timeout")
-        } else if error.is_connect() {
-            AppError::unavailable("registry.connect_failed")
-        } else {
-            failed()
-        }
-    })
+fn request_error(error: reqwest::Error) -> AppError {
+    let kind = if error.is_timeout() {
+        AppError::timeout("registry.timeout")
+    } else if error.is_connect() {
+        AppError::unavailable("registry.connect_failed")
+    } else {
+        failed()
+    };
+    let origin = error.url().map(|url| url.origin().ascii_serialization());
+    let error = error.without_url();
+    let mut cause: &dyn Error = &error;
+    while let Some(source) = cause.source() {
+        cause = source;
+    }
+    match origin {
+        Some(origin) => kind.with_detail(format!("{origin} — {cause}")),
+        None => kind.with_source(cause),
+    }
 }
 
-fn success(response: Response) -> AppResult<Response> {
-    match response.status() {
-        status if status.is_success() => Ok(response),
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(denied()),
-        StatusCode::PROXY_AUTHENTICATION_REQUIRED => Err(AppError::auth("registry.proxy_auth_failed")),
-        StatusCode::TOO_MANY_REQUESTS => Err(AppError::unavailable("registry.rate_limited")),
-        StatusCode::NOT_FOUND => Err(AppError::not_found("registry.endpoint_not_found")),
-        status if status.is_server_error() => Err(AppError::unavailable("registry.server_error")),
-        _ => Err(failed()),
+async fn send(req: RequestBuilder) -> AppResult<Response> {
+    req.send().await.map_err(request_error)
+}
+
+async fn checked(mut response: Response, authentication: bool) -> AppResult<Response> {
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
     }
+    let origin = response.url().origin().ascii_serialization();
+    let error = if authentication || matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+        denied()
+    } else {
+        failed()
+    };
+    // Keep the response as text, including unknown registry and proxy formats.
+    const LIMIT: usize = 4096;
+    let mut bytes = Vec::new();
+    while let Ok(Some(chunk)) = response.chunk().await {
+        bytes.extend_from_slice(&chunk[..chunk.len().min(LIMIT + 1 - bytes.len())]);
+        if bytes.len() > LIMIT {
+            break;
+        }
+    }
+    let body = String::from_utf8_lossy(&bytes[..bytes.len().min(LIMIT)]);
+    let mut detail = format!("{origin} — HTTP {status}");
+    if !body.trim().is_empty() {
+        detail = format!(
+            "{}{}\n{detail}",
+            body.trim(),
+            if bytes.len() > LIMIT { "…" } else { "" }
+        );
+    }
+    Err(error.param("status", status.as_u16()).with_detail(detail))
 }
 
 impl RegistryClient {
@@ -90,7 +122,7 @@ impl RegistryClient {
             .await?
             .build()
             .map(Self)
-            .map_err(|_| failed())
+            .map_err(request_error)
     }
 
     async fn token(
@@ -100,8 +132,8 @@ impl RegistryClient {
         auth: Option<&DockerCredentials>,
         repo: Option<&str>,
     ) -> AppResult<String> {
-        let realm = Url::parse(&challenge.realm).map_err(|_| denied())?;
-        let origin = Url::parse(&address.origin).map_err(|_| denied())?;
+        let realm = Url::parse(&challenge.realm).map_err(|_| AppError::auth("registry.invalid_challenge"))?;
+        let origin = Url::parse(&address.origin).map_err(|_| super::invalid())?;
         // Do not forward a saved password to an arbitrary challenge endpoint.
         let same_origin = realm.origin() == origin.origin();
         let hub_auth = address.host == HUB && realm.origin().ascii_serialization() == "https://auth.docker.io";
@@ -109,8 +141,9 @@ impl RegistryClient {
             || !realm.username().is_empty()
             || realm.password().is_some()
         {
-            return Err(denied());
+            return Err(AppError::auth("registry.untrusted_realm").with_detail(realm.origin().ascii_serialization()));
         }
+        let endpoint = format!("Bearer {}", realm.origin().ascii_serialization());
         let mut request = self.0.get(realm);
         if let Some(service) = challenge.service {
             request = request.query(&[("service", service)]);
@@ -126,11 +159,19 @@ impl RegistryClient {
             token: Option<String>,
             access_token: Option<String>,
         }
-        let body: Token = success(send(request).await?)?.json().await.map_err(|_| denied())?;
+        let response = checked(send(request).await?, true).await?;
+        let invalid_token = || AppError::auth("registry.invalid_token_response").with_detail(endpoint.clone());
+        let body: Token = response.json().await.map_err(|error| {
+            if error.is_decode() {
+                invalid_token()
+            } else {
+                request_error(error)
+            }
+        })?;
         body.token
             .or(body.access_token)
             .filter(|s| !s.is_empty())
-            .ok_or_else(denied)
+            .ok_or_else(invalid_token)
     }
 
     async fn request(
@@ -147,12 +188,12 @@ impl RegistryClient {
         let request = || self.0.request(method.clone(), &url).header(ACCEPT, MANIFESTS);
         let response = send(request()).await?;
         if response.status() != StatusCode::UNAUTHORIZED {
-            let response = success(response)?;
+            let response = checked(response, false).await?;
             // Some registries allow anonymous discovery but reject invalid Basic credentials.
             if image.is_none()
                 && let Some(auth) = auth
             {
-                return success(send(basic(request(), auth)).await?);
+                return checked(send(basic(request(), auth)).await?, false).await;
             }
             return Ok(response);
         }
@@ -172,11 +213,14 @@ impl RegistryClient {
                 .next()
                 .is_some_and(|v| v.eq_ignore_ascii_case("basic"))
         }) {
-            basic(request(), auth.ok_or_else(denied)?)
+            let Some(auth) = auth else {
+                return checked(response, true).await;
+            };
+            basic(request(), auth)
         } else {
-            return Err(denied());
+            return checked(response, true).await;
         };
-        success(send(retry).await?)
+        checked(send(retry).await?, false).await
     }
 
     pub(super) async fn test(&self, addr: &Address, auth: &DockerCredentials) -> AppResult<()> {
@@ -189,7 +233,12 @@ impl RegistryClient {
         let response = if image.host == HUB {
             let addr = Address::parse(HUB)?;
             match self.request(&addr, None, Some(image)).await {
-                Err(err) if matches!(err.code.as_str(), "registry.auth_failed" | "registry.rate_limited") => {
+                Err(err)
+                    if matches!(
+                        err.params.get("status").map(String::as_str),
+                        Some("401" | "403" | "429")
+                    ) =>
+                {
                     let (_, auth) = resolve(ctx, HUB).await?;
                     let auth = auth.ok_or(err)?;
                     self.request(&addr, Some(&auth), Some(image)).await?

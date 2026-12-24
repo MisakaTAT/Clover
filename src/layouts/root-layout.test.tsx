@@ -1071,7 +1071,7 @@ it('keeps an image update check visible across pages and shows the finished batc
     await act(async () => task.click())
     expect(currentPath().pathname).toBe('/env/local/images')
     await act(async () => {
-      const row = { local_digest: 'a', remote_digest: 'a', checked_at: '', error: null }
+      const row = { local_digest: 'a', remote_digest: 'a', checked_at: '', error: null, error_detail: null }
       emit({
         type: 'checked',
         payload: [

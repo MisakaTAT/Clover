@@ -72,7 +72,7 @@ export function useImageTable(envId: string) {
             <span
               title={
                 result.error
-                  ? t(`backend.errors.${result.error}.message`, { defaultValue: result.error })
+                  ? (result.error_detail ?? t(`backend.errors.${result.error}.message`, { defaultValue: result.error }))
                   : t(badge.label) + (result.checked_at ? ' · ' + result.checked_at : '')
               }
             >

@@ -826,10 +826,19 @@
       },
       "registry": {
         "request_failed": {
-          "message": "仓库请求失败，请检查地址和网络连接。"
+          "message": "镜像仓库请求失败"
         },
         "auth_failed": {
-          "message": "仓库认证失败，请检查账号、令牌和权限。"
+          "message": "镜像仓库认证失败"
+        },
+        "invalid_challenge": {
+          "message": "仓库未提供有效的 Basic 或 Bearer 认证方式，请检查仓库地址和反向代理配置。"
+        },
+        "untrusted_realm": {
+          "message": "仓库指定的认证地址不受信任，已停止发送凭据。"
+        },
+        "invalid_token_response": {
+          "message": "认证服务未返回有效的访问令牌。"
         },
         "not_found": {
           "message": "找不到该镜像仓库。"
@@ -841,22 +850,10 @@
           "message": "此仓库已有凭据。"
         },
         "timeout": {
-          "message": "仓库请求超时，请检查网络或代理。"
+          "message": "镜像仓库请求超时"
         },
         "connect_failed": {
-          "message": "无法连接到仓库，请检查网络、代理或证书。"
-        },
-        "rate_limited": {
-          "message": "仓库请求已达限额，请稍后重试。"
-        },
-        "proxy_auth_failed": {
-          "message": "代理认证失败，请检查网络设置中的账号和密码。"
-        },
-        "endpoint_not_found": {
-          "message": "仓库返回 404，请检查仓库地址、镜像名称和标签。"
-        },
-        "server_error": {
-          "message": "仓库服务暂时不可用，请稍后重试。"
+          "message": "镜像仓库连接失败"
         }
       },
       "gitops": {

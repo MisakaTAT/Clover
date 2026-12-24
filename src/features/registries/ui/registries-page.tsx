@@ -30,9 +30,8 @@ export function RegistriesPage() {
   const remove = useInvalidatingMutation({ mutationFn: (id: string) => commands.deleteRegistry(id), invalidate })
   const test = useInvalidatingMutation({
     mutationFn: (id: string) => commands.testRegistryConnection(id),
-    onSuccess: ({ ok, message }) => {
-      if (ok) toast.success(t('backend.registry.connected'))
-      else toast.error(t(`backend.errors.${message}.message`, { defaultValue: message }))
+    onSuccess: () => {
+      toast.success(t('backend.registry.connected'))
     },
   })
   const busy = makeDefault.isPending || remove.isPending || test.isPending

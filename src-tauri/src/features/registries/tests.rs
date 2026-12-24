@@ -96,6 +96,23 @@ async fn registry_crud_keeps_encrypted_password_and_one_default() -> AppResult<(
 }
 
 #[tokio::test]
+async fn only_hub_credentials_use_lowercase_docker_ids() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+    create_registry(&ctx, input("https://index.docker.io/v1/", "HubUser")).await?;
+    create_registry(&ctx, input("localhost:5000", "TeamUser")).await?;
+    for (image, expected) in [
+        ("nginx", "hubuser"),
+        ("docker.io/library/nginx", "hubuser"),
+        ("localhost:5000/team/app", "TeamUser"),
+    ] {
+        let auth = resolve_credentials_for_image(&ctx, image).await?.unwrap();
+        assert_eq!(auth.username.as_deref(), Some(expected));
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppResult<()> {
     use crate::features::network_settings::{self as proxy, NetworkSettings, ProxyMode};
     use tokio::{
@@ -192,6 +209,57 @@ async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppRes
             ..Default::default()
         }
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn registry_test_passes_through_token_service_errors() -> AppResult<()> {
+    use crate::features::network_settings::{self, NetworkSettings, ProxyMode};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+    network_settings::save(
+        &ctx,
+        NetworkSettings {
+            mode: ProxyMode::Direct,
+            ..Default::default()
+        },
+        None,
+    )
+    .await?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let origin = format!("http://{}", listener.local_addr()?);
+    let row = create_registry(&ctx, input(&origin, "alice")).await?;
+    let serve = async {
+        for reply in [
+            format!(
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer realm=\"{origin}/auth?key=private\"\r\nConnection: close\r\n\r\n"
+            ),
+            "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n{\"error_description\":\"Username must be lowercase\"}"
+                .to_owned(),
+        ] {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buf = [0; 2048];
+            stream.read_exact(&mut buf[..4]).await.unwrap();
+            stream.write_all(reply.as_bytes()).await.unwrap();
+        }
+    };
+    let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        tokio::join!(test_registry_connection(&ctx, row.id), serve)
+    })
+    .await
+    .expect("registry test should reach the token endpoint");
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "registry.auth_failed");
+    let detail = error.detail.as_deref().unwrap();
+    assert!(detail.contains("HTTP 403") && detail.contains(&origin));
+    assert!(detail.contains(r#"{"error_description":"Username must be lowercase"}"#));
+    let payload = serde_json::to_string(&error)?;
+    assert!(!payload.contains("private") && !payload.contains("alice-secret"));
     Ok(())
 }
 

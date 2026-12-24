@@ -161,7 +161,7 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
             const partial = outcome === 'partial'
             const notify = partial ? toast.warning : toast.error
             notify(i18n.t(partial ? 'ui.tasks.checkPartial' : 'ui.images.checkFailed'), {
-              description: getErrorMessage(error),
+              description: results.find((row) => row.error)?.error_detail ?? getErrorMessage(error),
             })
           } else {
             transition('failed', error)

@@ -68,7 +68,7 @@ export const commands = {
 	createRegistry: (input: CreateRegistryInput) => __TAURI_INVOKE<RegistrySummary>("create_registry", { input }),
 	updateRegistry: (id: string, input: UpdateRegistryInput) => __TAURI_INVOKE<RegistrySummary>("update_registry", { id, input }),
 	deleteRegistry: (id: string) => __TAURI_INVOKE<null>("delete_registry", { id }),
-	testRegistryConnection: (id: string) => __TAURI_INVOKE<RegistryTestResult>("test_registry_connection", { id }),
+	testRegistryConnection: (id: string) => __TAURI_INVOKE<null>("test_registry_connection", { id }),
 	tagImage: (envId: string, input: ImageTagInput) => __TAURI_INVOKE<null>("tag_image", { envId, input }),
 	getCachedImageUpdates: (envId: string) => __TAURI_INVOKE<ImageUpdateCheckResult[]>("get_cached_image_updates", { envId }),
 	listImages: (envId: string) => __TAURI_INVOKE<Image[]>("list_images", { envId }),
@@ -1071,6 +1071,7 @@ export type ImageUpdateCheckResult = {
 	status: ImageUpdateStatus,
 	checked_at: string,
 	error: string | null,
+	error_detail: string | null,
 };
 
 export type ImageUpdateStatus = "up_to_date" | "update_available" | "unknown" | "error";
@@ -1222,11 +1223,6 @@ export type RegistrySummary = {
 	is_default: boolean,
 	created_at: string,
 	updated_at: string,
-};
-
-export type RegistryTestResult = {
-	ok: boolean,
-	message: string,
 };
 
 export type RunContainer = {

@@ -84,9 +84,13 @@ async fn run(
                 let _ = output.send(ImageTaskFrame::Checking(count));
             })
             .await?;
-            let error = rows.iter().find_map(|row| row.error.clone());
+            let error = rows.iter().find_map(|row| {
+                let mut error = AppError::unavailable(row.error.as_ref()?);
+                error.detail.clone_from(&row.error_detail);
+                Some(error)
+            });
             let _ = output.send(ImageTaskFrame::Checked(rows));
-            error.map_or(Ok(()), |code| Err(AppError::unavailable(code)))
+            error.map_or(Ok(()), Err)
         }
         ImageOperation::Pull { image, platform } => pull::run(ctx, &docker().await?, &image, platform, output).await,
         ImageOperation::Import { path } => transfer::import_image(&docker().await?, &path, output).await,

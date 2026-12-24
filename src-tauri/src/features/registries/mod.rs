@@ -145,8 +145,14 @@ pub async fn delete_registry(ctx: &AppState, id: String) -> AppResult<()> {
 }
 
 fn credentials(ctx: &AppState, row: &Registry, host: &str) -> AppResult<DockerCredentials> {
+    // Docker Hub stores Docker IDs in lowercase. Private registries may be case-sensitive.
+    let username = if host == reference::HUB {
+        row.username.to_ascii_lowercase()
+    } else {
+        row.username.clone()
+    };
     Ok(DockerCredentials {
-        username: Some(row.username.clone()),
+        username: Some(username),
         password: Some(crypto::decrypt_string(&ctx.secrets.master_key()?, &row.password_enc)?),
         serveraddress: Some(host.into()),
         ..Default::default()
@@ -169,18 +175,11 @@ pub async fn resolve_credentials_for_image(ctx: &AppState, image_ref: &str) -> A
     Ok(resolve(ctx, &reference.host).await?.1)
 }
 
-pub async fn test_registry_connection(ctx: &AppState, id: String) -> AppResult<RegistryTestResult> {
+pub async fn test_registry_connection(ctx: &AppState, id: String) -> AppResult<()> {
     let row = registries::get(&ctx.db, &id).await?.ok_or_else(missing)?;
     let addr = Address::parse(&row.server_address)?;
     let auth = credentials(ctx, &row, &addr.host)?;
-    let result = RegistryClient::new(ctx).await?.test(&addr, &auth).await;
-    Ok(RegistryTestResult {
-        ok: result.is_ok(),
-        message: result
-            .err()
-            .map(|e| e.code)
-            .unwrap_or_else(|| "registry.connected".into()),
-    })
+    RegistryClient::new(ctx).await?.test(&addr, &auth).await
 }
 
 #[cfg(test)]

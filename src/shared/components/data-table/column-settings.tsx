@@ -1,4 +1,4 @@
-import { Columns3, RotateCcw } from 'lucide-react'
+import { Columns3, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
 import {
@@ -45,7 +45,7 @@ export function ColumnSettings<T>({ columns, view }: TableControls<T>) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={view.reset}>
-          <RotateCcw />
+          <Undo2 />
           {t('ui.table.reset')}
         </DropdownMenuItem>
       </DropdownMenuContent>

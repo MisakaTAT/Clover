@@ -7,7 +7,7 @@ import {
   FileText,
   Folder,
   Play,
-  RotateCcw,
+  RotateCw,
   ScanSearch,
   Square,
   Terminal,
@@ -73,7 +73,7 @@ export function ContainerActionsMenu({
         {t(canStop ? 'ui.containers.stop' : 'ui.containers.start')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onAction('restart')} disabled={disabled}>
-        <RotateCcw />
+        <RotateCw />
         {t('ui.containers.restart')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onDetails('logs')}>

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Ellipsis, GitBranch, CircleHelp, RefreshCw, RotateCw, Rocket, Settings2 } from 'lucide-react'
+import { Ellipsis, GitBranch, CircleHelp, RefreshCw, RotateCcw, Rocket, Settings2 } from 'lucide-react'
 import { Link } from 'wouter'
 import { statusLabels } from '@/features/gitops/model/sync-status'
 import { ToneBadge } from '@/shared/components'
@@ -76,7 +76,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
   const failed = status === 'deploy_failed' || status === 'error'
   const timestamp = Date.parse(last_sync_at ?? '')
   const action = t(syncing ? 'ui.gitops.syncing' : failed ? 'ui.gitops.retrySync' : 'ui.gitops.sync')
-  const SyncIcon = failed && !syncing ? RotateCw : RefreshCw
+  const SyncIcon = failed && !syncing ? RotateCcw : RefreshCw
   const statusText = status ? t(statusLabels[status] ?? status, { defaultValue: status }) : t('ui.gitops.error')
   return (
     <TableRow>

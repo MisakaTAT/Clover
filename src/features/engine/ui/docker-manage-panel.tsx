@@ -21,7 +21,7 @@ import {
 } from '@/features/engine/api/use-docker-access'
 import { DaemonChanges } from '@/features/engine/ui/daemon-changes'
 import DockerSudoPasswordDialog from '@/features/engine/ui/docker-sudo-password-dialog'
-import { Loader2, RotateCcw, Save, Undo2 } from 'lucide-react'
+import { Loader2, RefreshCw, RotateCw, Save, Undo2 } from 'lucide-react'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
@@ -148,7 +148,7 @@ export default function DockerManagePanel({ envId }: Props) {
             disabled={busy || dirty}
             title={dirty ? t('ui.daemon.saveFirst') : undefined}
           >
-            {restarting ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+            {restarting ? <Loader2 className="animate-spin" /> : recovering ? <RefreshCw /> : <RotateCw />}
             {recovering ? t('ui.daemon.recheck') : t(restarting ? 'ui.daemon.restarting' : 'ui.daemon.restart')}
           </Button>
         }

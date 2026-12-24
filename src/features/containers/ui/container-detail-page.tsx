@@ -14,7 +14,7 @@ import {
   LayoutGrid,
   Play,
   ArrowDownToLine,
-  RotateCcw,
+  RotateCw,
   ScanSearch,
   Square,
   Terminal,
@@ -180,7 +180,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                 />
                 {canStop && (
                   <ToolbarButton
-                    icon={RotateCcw}
+                    icon={RotateCw}
                     label={t('ui.containers.restart')}
                     disabled={busy}
                     busy={action.isPending && action.variables.action === 'restart'}

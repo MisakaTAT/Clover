@@ -2,7 +2,7 @@ import { Expandable } from '@/shared/components/expandable'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, RefreshCw, Search, Unplug, ShieldAlert, Terminal as TerminalIcon } from 'lucide-react'
+import { ChevronDown, RotateCcw, Search, Unplug, ShieldAlert, Terminal as TerminalIcon } from 'lucide-react'
 import { useTerminalSession } from '@/features/terminal/ui/use-terminal-session'
 import { useTerminalRenderer } from '@/features/terminal/ui/use-terminal-renderer'
 import { TerminalSearch } from '@/features/terminal/ui/terminal-search'
@@ -268,7 +268,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
                     {t('ui.common.back')}
                   </Button>
                   <Button type="button" onClick={connect}>
-                    <RefreshCw />
+                    <RotateCcw />
                     {t('ui.common.retry')}
                   </Button>
                 </div>

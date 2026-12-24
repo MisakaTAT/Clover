@@ -11,6 +11,7 @@ import {
   Loader2,
   Pencil,
   Play,
+  RotateCcw,
   RotateCw,
   Square,
   Trash2,
@@ -194,7 +195,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const starting = r.status === 'starting'
   const retry = r.status === 'failed' || r.status === 'transfer_failed' || r.status === 'reconnecting'
   const primary = retry && active ? 'restart' : active || starting ? 'stop' : 'start'
-  const Icon = retry ? RotateCw : icons[primary]
+  const Icon = retry ? RotateCcw : icons[primary]
   const action = t(retry ? 'ui.common.retry' : actionLabels[primary])
   const error = r.last_error
   const rates = <Rates tx={speed?.tx ?? 0} rx={speed?.rx ?? 0} />

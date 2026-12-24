@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RotateCcw, type LucideIcon } from 'lucide-react'
+import { Undo2, type LucideIcon } from 'lucide-react'
 import { ConfirmDialog, PageShell, PageContent } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 
@@ -79,7 +79,7 @@ export function SettingsResetCard({
   return (
     <SettingsGroup>
       <SettingsActionRow
-        icon={RotateCcw}
+        icon={Undo2}
         title={description}
         action={
           <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(true)} disabled={disabled}>

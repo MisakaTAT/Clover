@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react'
+import { RotateCw } from 'lucide-react'
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -53,7 +53,7 @@ export function RestartFields({ form }: { form: UseFormReturn<RunContainerFormVa
   const restartPolicy = useWatch({ control, name: 'restartPolicy' })
   const remove = useWatch({ control, name: 'autoRemove' })
   return (
-    <SettingRow label={t('ui.run.restartTitle')} icon={RefreshCw} htmlFor="run-restart">
+    <SettingRow label={t('ui.run.restartTitle')} icon={RotateCw} htmlFor="run-restart">
       <div className="grid items-center gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
         <div className="flex flex-wrap gap-2">
           <Controller

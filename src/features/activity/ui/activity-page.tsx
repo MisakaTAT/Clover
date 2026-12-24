@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hashKey, useQuery } from '@tanstack/react-query'
-import { CircleCheck, CircleX, ListFilter, RotateCcw, Trash2 } from 'lucide-react'
+import { CircleCheck, CircleX, ListFilter, Undo2, Trash2 } from 'lucide-react'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { actionLabels, resourceTypes } from '@/features/activity/ui/activity-labels'
 import { ActivityLog } from '@/features/activity/ui/activity-log'
@@ -86,7 +86,7 @@ export function ActivityPage() {
   })
   const resetButton = (
     <Button variant="outline" size="sm" onClick={reset}>
-      <RotateCcw />
+      <Undo2 />
       {t('ui.activity.reset')}
     </Button>
   )

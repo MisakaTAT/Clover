@@ -3,7 +3,7 @@ import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { Plus, RotateCcw, X } from 'lucide-react'
+import { Plus, Undo2, X } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import {
@@ -270,7 +270,7 @@ export default function PortForwardPage() {
             title={t('ui.common.noMatch')}
             action={
               <Button variant="outline" onClick={() => reset()}>
-                <RotateCcw />
+                <Undo2 />
                 {t('ui.activity.reset')}
               </Button>
             }

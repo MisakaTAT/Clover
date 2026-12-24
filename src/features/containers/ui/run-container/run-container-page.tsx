@@ -4,7 +4,7 @@ import { useLocation } from 'wouter'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ListChecks, Play, RotateCcw, Terminal, TriangleAlert } from 'lucide-react'
+import { ListChecks, Play, Replace, RotateCcw, Terminal, TriangleAlert } from 'lucide-react'
 import { commands, type RunContainer } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { PageShell, PageContent } from '@/shared/components/page-shell'
@@ -304,7 +304,7 @@ function Editor({
                 </Tabs>
               )}
               <Button type="submit" form="run-container-builder-form" disabled={cli && !command.trim()}>
-                {recreate ? <RotateCcw /> : <Play />}
+                {recreate ? <Replace /> : <Play />}
                 {recreate ? t('ui.run.rebuild') : t('ui.run.run')}
               </Button>
             </>

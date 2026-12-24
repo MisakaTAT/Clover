@@ -30,8 +30,7 @@ it('separates traffic from rule invalidation and keeps keyboard focus across sam
   const client = createQueryClient()
   const refresh = vi.spyOn(client, 'invalidateQueries')
   const unlisten = vi.fn()
-  const rules = vi.spyOn(events.forwardRulesChanged, 'listen').mockResolvedValue(unlisten)
-  const status = vi.spyOn(events.forwardStatusChanged, 'listen').mockResolvedValue(unlisten)
+  const changes = vi.spyOn(events.portForwardsChanged, 'listen').mockResolvedValue(unlisten)
   const traffic = vi.spyOn(events.forwardTraffic, 'listen').mockResolvedValue(unlisten)
   try {
     await act(async () =>
@@ -52,8 +51,9 @@ it('separates traffic from rule invalidation and keeps keyboard focus across sam
     expect(button.textContent).toBe('234')
     expect(document.activeElement).toBe(button)
     expect(refresh).not.toHaveBeenCalled()
-    rules.mock.calls[0][0]({ event: 'forward-rules-changed', id: 1, payload: {} })
-    status.mock.calls[0][0]({ event: 'forward-status-changed', id: 2, payload: {} })
+    const notify = changes.mock.calls[0][0]
+    notify({ event: 'port-forwards-changed', id: 1, payload: null })
+    notify({ event: 'port-forwards-changed', id: 2, payload: null })
     await vi.advanceTimersByTimeAsync(50)
     expect(refresh).toHaveBeenCalledTimes(1)
     act(() => {
@@ -66,7 +66,7 @@ it('separates traffic from rule invalidation and keeps keyboard focus across sam
     client.clear()
     node.remove()
   }
-  expect(unlisten).toHaveBeenCalledTimes(3)
+  expect(unlisten).toHaveBeenCalledTimes(2)
 })
 
 it('releases subscriptions that finish registering after unmount', async () => {
@@ -78,8 +78,7 @@ it('releases subscriptions that finish registering after unmount', async () => {
   const pending = new Promise<() => void>((resolve) => {
     finish = () => resolve(unlisten)
   })
-  vi.spyOn(events.forwardRulesChanged, 'listen').mockReturnValue(pending)
-  vi.spyOn(events.forwardStatusChanged, 'listen').mockReturnValue(pending)
+  vi.spyOn(events.portForwardsChanged, 'listen').mockReturnValue(pending)
   vi.spyOn(events.forwardTraffic, 'listen').mockReturnValue(pending)
   act(() =>
     root.render(
@@ -92,6 +91,32 @@ it('releases subscriptions that finish registering after unmount', async () => {
   finish()
   await vi.advanceTimersByTimeAsync(100)
   expect(refresh).not.toHaveBeenCalled()
-  expect(unlisten).toHaveBeenCalledTimes(3)
+  expect(unlisten).toHaveBeenCalledTimes(2)
   client.clear()
+})
+
+it('polls when the change listener fails and stops polling on unmount', async () => {
+  const client = createQueryClient()
+  const root = createRoot(document.createElement('div'))
+  const refresh = vi.spyOn(client, 'invalidateQueries')
+  vi.spyOn(events.portForwardsChanged, 'listen').mockRejectedValue(new Error('unavailable'))
+  vi.spyOn(events.forwardTraffic, 'listen').mockResolvedValue(vi.fn())
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Probe />
+        </QueryClientProvider>
+      )
+    )
+    await vi.advanceTimersByTimeAsync(50)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(refresh).toHaveBeenCalledTimes(2)
+  } finally {
+    act(() => root.unmount())
+    client.clear()
+  }
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(refresh).toHaveBeenCalledTimes(2)
 })

@@ -62,7 +62,7 @@ export function useForwardAction() {
 }
 
 // Subscribe once for the layout. Refetch after registration so that a change
-// between the initial read and the asynchronous listeners cannot be lost.
+// between the initial read and listener registration cannot be lost.
 export function useForwardEvents() {
   const client = useQueryClient()
   useEffect(() => {
@@ -78,23 +78,26 @@ export function useForwardEvents() {
         if (!closed) void client.invalidateQueries(filters)
       }, 40)
     }
-    const subscriptions = [events.forwardRulesChanged.listen(refresh), events.forwardStatusChanged.listen(refresh)]
-    void Promise.allSettled(subscriptions).then((results) => {
-      if (closed) return
-      if (results.some((r) => r.status === 'rejected')) fallback = setInterval(refresh, 5000)
-      refresh()
-    })
+    let unlisten: (() => void) | undefined
+    void events.portForwardsChanged.listen(refresh).then(
+      (off) => {
+        if (closed) return off()
+        unlisten = off
+        refresh()
+      },
+      () => {
+        if (closed) return
+        fallback = setInterval(refresh, 5000)
+        refresh()
+      }
+    )
     document.addEventListener('visibilitychange', refresh)
     return () => {
       closed = true
       clearTimeout(timer)
       clearInterval(fallback)
       document.removeEventListener('visibilitychange', refresh)
-      for (const pending of subscriptions)
-        void pending.then(
-          (unlisten) => unlisten(),
-          () => {}
-        )
+      unlisten?.()
     }
   }, [client])
 }

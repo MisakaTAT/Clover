@@ -173,10 +173,9 @@ export const events = {
 	dockerStreamPayload: makeEvent<DockerStreamPayload, DockerStreamPayload>("docker-stream-payload"),
 	dockerStreamRefresh: makeEvent<DockerStreamRefresh, DockerStreamRefresh>("docker-stream-refresh"),
 	dockerStreamStatus: makeEvent<DockerStreamStatus, DockerStreamStatus>("docker-stream-status"),
-	forwardRulesChanged: makeEvent<ForwardRulesChanged, ForwardRulesChanged>("forward-rules-changed"),
-	forwardStatusChanged: makeEvent<ForwardStatusChanged, ForwardStatusChanged>("forward-status-changed"),
 	forwardTraffic: makeEvent<ForwardTraffic, ForwardTraffic>("forward-traffic"),
 	hostKeyPromptRequired: makeEvent<HostKeyPromptRequired, HostKeyPromptRequired>("host-key-prompt-required"),
+	portForwardsChanged: makeEvent<PortForwardsChanged, PortForwardsChanged>("port-forwards-changed"),
 };
 
 /** Built-in Tauri events */
@@ -851,8 +850,6 @@ export type ForwardOutcome = {
 	error?: AppError | null,
 };
 
-export type ForwardRulesChanged = Record<string, never>;
-
 export type ForwardSpeed = {
 	id: string,
 	tx: number | null,
@@ -860,8 +857,6 @@ export type ForwardSpeed = {
 };
 
 export type ForwardStatus = "stopped" | "starting" | "listening" | "reconnecting" | "failed" | "transfer_failed";
-
-export type ForwardStatusChanged = Record<string, never>;
 
 export type ForwardTarget = {
 	container_port: number,
@@ -1164,6 +1159,8 @@ export type PortForwardError = {
 	error: AppError,
 	at_ms: number,
 };
+
+export type PortForwardsChanged = null;
 
 export type ProxyMode = "system" | "direct" | "manual";
 

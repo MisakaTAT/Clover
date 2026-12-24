@@ -165,7 +165,7 @@ fn spawn_environment_warmup(ctx: &AppState, environment: Environment, id: String
                 entry.warmup_retrying = failure.is_some();
             }
             // A complete restart can fall between two traffic ticks.
-            events.emit(&crate::events::ForwardStatusChanged {});
+            events.emit(&crate::events::PortForwardsChanged);
             let Some(error) = failure else { return };
             let delay = DOCKER_EVENT_RECONNECT_DELAYS_SECS[attempt.min(DOCKER_EVENT_RECONNECT_DELAYS_SECS.len() - 1)];
             warn!(target:LOG_TARGET,"port forward warmup retry; env_id={} delay_secs={} code={} detail={}",environment.id,delay,error.code,error_message(&error));

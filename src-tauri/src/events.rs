@@ -6,10 +6,7 @@ use crate::features::port_forward::types::ForwardSpeed;
 pub use crate::ssh::known_hosts::HostKeyPromptRequired;
 
 #[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct ForwardRulesChanged {}
-
-#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct ForwardStatusChanged {}
+pub struct PortForwardsChanged;
 
 #[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct ForwardTraffic {

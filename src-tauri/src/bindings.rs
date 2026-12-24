@@ -194,8 +194,7 @@ pub(crate) fn app_events() -> tauri_specta::Events {
         DockerStreamError,
         AppstoreSyncProgress,
         HostKeyPromptRequired,
-        ForwardRulesChanged,
-        ForwardStatusChanged,
+        PortForwardsChanged,
         ForwardTraffic,
     ]
 }

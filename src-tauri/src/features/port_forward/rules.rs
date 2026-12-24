@@ -8,7 +8,7 @@ use super::{
 use crate::{
     AppError, AppResult, AppState,
     db::port_forwards as db,
-    events::{ForwardRulesChanged, ForwardStatusChanged},
+    events::PortForwardsChanged,
     features::activity,
     runtime::{lock_read, lock_write},
     utils::id::generate_id,
@@ -115,7 +115,7 @@ pub(super) async fn save(
             Some(p) => runtime::install(ctx, &id, p).await?,
             None => runtime::remove(ctx, &id).await?,
         }
-        ctx.events.emit(&ForwardRulesChanged {});
+        ctx.events.emit(&PortForwardsChanged);
         let registry = lock_read(&ctx.runtime.port_forwards, LOCK_ERROR)?;
         Ok(runtime_state_to_port_forward(
             &rule,
@@ -149,7 +149,7 @@ impl Start {
             .entry(rule.id.clone())
             .or_default()
             .pending = Some(token.clone());
-        ctx.events.emit(&ForwardStatusChanged {});
+        ctx.events.emit(&PortForwardsChanged);
         Ok(Self { rule, token })
     }
     async fn run(self, ctx: &AppState) -> AppResult<()> {
@@ -188,7 +188,7 @@ impl Start {
                 state.last_error = Some(PortForwardError::now(error.clone()))
             }
         }
-        ctx.events.emit(&ForwardStatusChanged {});
+        ctx.events.emit(&PortForwardsChanged);
         result
     }
 }
@@ -220,11 +220,7 @@ async fn perform(ctx: &AppState, id: &str, action: ForwardAction) -> AppResult<b
                     db::delete(&ctx.db, id).await?;
                 }
                 runtime::remove(ctx, id).await?;
-                if action == ForwardAction::Delete {
-                    ctx.events.emit(&ForwardRulesChanged {})
-                } else {
-                    ctx.events.emit(&ForwardStatusChanged {})
-                }
+                ctx.events.emit(&PortForwardsChanged);
                 drop(guard);
                 Ok(())
             }
@@ -319,7 +315,7 @@ pub(crate) async fn environment_changed(
         }
     }
     schedule(ctx, starts);
-    ctx.events.emit(&ForwardRulesChanged {});
+    ctx.events.emit(&PortForwardsChanged);
     Ok(())
 }
 #[cfg(test)]

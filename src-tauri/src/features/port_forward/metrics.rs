@@ -9,7 +9,7 @@ use tokio::time::MissedTickBehavior;
 use super::types::{ForwardSpeed, ForwardStatus};
 use crate::config::timeouts::PORT_FORWARD_SPEED_TICK;
 use crate::error::{AppError, AppResult};
-use crate::events::{ForwardStatusChanged, ForwardTraffic};
+use crate::events::{ForwardTraffic, PortForwardsChanged};
 use crate::features::port_forward::types::{LocalAddress, PortForward, PortForwardRule};
 use crate::runtime::{PortForwardRuntimeState, lock_write};
 
@@ -154,7 +154,7 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
             }
             drop(runtime);
             if changed {
-                ctx.events.emit(&ForwardStatusChanged {});
+                ctx.events.emit(&PortForwardsChanged);
             }
             if !samples.is_empty() {
                 ctx.events.emit(&ForwardTraffic { samples });

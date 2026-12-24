@@ -270,27 +270,17 @@ async fn run_terminal_io_loop(
     initial_cols: u32,
     initial_rows: u32,
 ) -> AppResult<()> {
-    let mut input_buf = Vec::<u8>::new();
     let mut last_cols = initial_cols;
     let mut last_rows = initial_rows;
     let mut writer = channel.make_writer();
 
     loop {
-        if !input_buf.is_empty() {
-            writer.write_all(&input_buf).await?;
-            input_buf.clear();
-        }
-
         tokio::select! {
             maybe_msg = rx.recv() => {
                 match maybe_msg {
-                    Some(TerminalMsg::Data(data)) => input_buf.extend_from_slice(&data),
+                    Some(TerminalMsg::Data(data)) => writer.write_all(&data).await?,
                     Some(TerminalMsg::Resize { cols, rows }) => {
                         if cols != last_cols || rows != last_rows {
-                            if !input_buf.is_empty() {
-                                writer.write_all(&input_buf).await?;
-                                input_buf.clear();
-                            }
                             last_cols = cols;
                             last_rows = rows;
                             let _ = channel.window_change(cols, rows, 0, 0).await;

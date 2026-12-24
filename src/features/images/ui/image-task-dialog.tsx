@@ -4,7 +4,7 @@ import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
 import type { ImageOperation, ImageUpdateCheckResult } from '@/types/app-bindings'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleStop, Package, RotateCcw } from 'lucide-react'
+import { Ban, Package, RotateCcw } from 'lucide-react'
 import { isActive } from '@/features/tasks/model/tasks'
 import { type ImageTask } from '@/features/images/model/image-tasks'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
@@ -178,7 +178,7 @@ export function ImageTaskDialog({ task, close, retry }: Props) {
           <ImageTaskStatus task={task} />
           {task.state === 'running' && (
             <DialogAction label={t('ui.tasks.cancel')} onClick={task.cancel}>
-              <CircleStop />
+              <Ban />
             </DialogAction>
           )}
           {(task.state === 'failed' || task.state === 'partial' || task.state === 'cancelled') && (

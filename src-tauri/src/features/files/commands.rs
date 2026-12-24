@@ -39,7 +39,6 @@ async fn save(app: &AppHandle, path: String, download: FileDownload) -> AppResul
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_container_files(
     env_id: String,
     container_id: String,
@@ -50,7 +49,6 @@ pub async fn list_container_files(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn read_container_file(
     env_id: String,
     container_id: String,
@@ -61,7 +59,6 @@ pub async fn read_container_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn write_container_file(
     env_id: String,
     container_id: String,
@@ -72,7 +69,6 @@ pub async fn write_container_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_container_path(
     env_id: String,
     container_id: String,
@@ -83,7 +79,6 @@ pub async fn delete_container_path(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn mkdir_container_dir(
     env_id: String,
     container_id: String,
@@ -94,7 +89,6 @@ pub async fn mkdir_container_dir(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn upload_container_file(
     env_id: String,
     container_id: String,
@@ -111,7 +105,6 @@ pub async fn upload_container_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn download_container_file(
     env_id: String,
     container_id: String,
@@ -132,7 +125,6 @@ pub async fn download_container_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_volume_files(
     env_id: String,
     name: String,
@@ -143,7 +135,6 @@ pub async fn list_volume_files(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn read_volume_file(
     env_id: String,
     name: String,
@@ -154,7 +145,6 @@ pub async fn read_volume_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn write_volume_file(
     env_id: String,
     name: String,
@@ -165,7 +155,6 @@ pub async fn write_volume_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_volume_path(
     env_id: String,
     name: String,
@@ -176,7 +165,6 @@ pub async fn delete_volume_path(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn mkdir_volume_dir(
     env_id: String,
     name: String,
@@ -187,7 +175,6 @@ pub async fn mkdir_volume_dir(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn upload_volume_file(
     env_id: String,
     name: String,
@@ -204,7 +191,6 @@ pub async fn upload_volume_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn download_volume_file(
     env_id: String,
     name: String,
@@ -225,7 +211,6 @@ pub async fn download_volume_file(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn backup_volume_tar_gz(
     env_id: String,
     name: String,
@@ -243,7 +228,6 @@ pub async fn backup_volume_tar_gz(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn restore_volume_archive(
     env_id: String,
     name: String,
@@ -257,7 +241,6 @@ pub async fn restore_volume_archive(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn save_text_file(path: String, content: String, app: AppHandle) -> AppResult<()> {
     let target = super::local_file::checked_file_path(&app, &path).await?;
     tokio::fs::write(target, content)

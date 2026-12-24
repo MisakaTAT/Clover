@@ -45,7 +45,7 @@ export async function streamImageTask(envId: string, operation: ImageOperation, 
         break
       case 'done':
         finished = true
-        finish(frame.payload)
+        finish(frame.payload ?? null)
         break
     }
   })

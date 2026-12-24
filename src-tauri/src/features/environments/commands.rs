@@ -3,19 +3,16 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_environments(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<EnvironmentSummary>> {
     environments::list_environments(ctx.inner()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn create_environment(input: CreateEnvironmentInput, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
     Ok(environments::create_environment(ctx.inner(), input).await?.id)
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_environment(
     id: String,
     input: UpdateEnvironmentInput,
@@ -25,13 +22,11 @@ pub async fn update_environment(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_environment(id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     environments::delete_environment(ctx.inner(), &id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn test_environment_connection(
     input: EnvironmentConnectionTest,
     ctx: State<'_, Arc<AppState>>,
@@ -41,13 +36,11 @@ pub async fn test_environment_connection(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn detect_local_sockets() -> AppResult<Vec<DetectedLocalSocket>> {
     Ok(tokio::task::spawn_blocking(environments::detect_local_sockets).await?)
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_ssh_config_hosts() -> AppResult<Vec<SshConfigHost>> {
     environments::list_ssh_config_hosts().await
 }

@@ -3,19 +3,16 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn scanner_availability(ctx: State<'_, Arc<AppState>>, env_id: String) -> AppResult<ScannerAvailability> {
     security::scanner_availability(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_security_policy(ctx: State<'_, Arc<AppState>>, env_id: String) -> AppResult<SecurityPolicy> {
     security::get_security_policy(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_security_policy(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -25,7 +22,6 @@ pub async fn update_security_policy(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_vulnerability_scans(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -35,7 +31,6 @@ pub async fn list_vulnerability_scans(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_vulnerability_scan_overview(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -44,7 +39,6 @@ pub async fn get_vulnerability_scan_overview(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_vulnerability_scan_detail(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -54,7 +48,6 @@ pub async fn get_vulnerability_scan_detail(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn import_security_report(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -64,7 +57,6 @@ pub async fn import_security_report(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn scan_image(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,

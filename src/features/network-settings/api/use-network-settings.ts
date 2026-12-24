@@ -6,7 +6,7 @@ import { qk } from '@/shared/api/query-keys'
 export function useNetworkSettings() {
   const client = useQueryClient()
   const queryKey = qk.networkSettings()
-  const query = useQuery({ queryKey, queryFn: commands.getNetworkSettings })
+  const query = useQuery({ queryKey, queryFn: () => commands.getNetworkSettings() })
   const update = useInvalidatingMutation({
     mutationFn: ({ settings, password }: ProxyInput) => commands.updateNetworkSettings(settings, password),
     gcTime: 0,

@@ -12,7 +12,6 @@ use crate::features;
 use crate::{AppError, AppResult};
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_system_fonts() -> AppResult<Vec<String>> {
     debug!(target: "clover_lib::features::system", "listing system fonts");
     let source = SystemSource::new();
@@ -26,25 +25,21 @@ pub async fn list_system_fonts() -> AppResult<Vec<String>> {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn check_docker_access(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerEngineInfo> {
     super::check_docker_access(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_docker_info(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerEngineInfo> {
     super::get_docker_info(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_docker_daemon_settings(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DaemonSettings> {
     super::get_docker_daemon_settings(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_docker_daemon_settings(
     env_id: String,
     params: DaemonUpdate,
@@ -54,7 +49,6 @@ pub async fn update_docker_daemon_settings(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn restart_docker_daemon(
     env_id: String,
     sudo_password: Option<String>,
@@ -64,7 +58,6 @@ pub async fn restart_docker_daemon(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn open_devtools(app: AppHandle) -> AppResult<()> {
     let webview = app
         .get_webview_window("main")
@@ -75,7 +68,6 @@ pub async fn open_devtools(app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn check_app_update(
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
@@ -86,7 +78,6 @@ pub async fn check_app_update(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn install_app_update(
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
@@ -98,67 +89,56 @@ pub async fn install_app_update(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn cancel_app_update(app: AppHandle, ctx: State<'_, Arc<AppState>>, background: bool) -> AppResult<()> {
     ctx.runtime.updates.cancel(&app, background).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_log_level(app: AppHandle) -> AppResult<String> {
     app_settings::get_log_level(&app)
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_log_level(app: AppHandle, level: String) -> AppResult<String> {
     app_settings::update_log_level(&app, level)
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_dependency_log_level(app: AppHandle) -> AppResult<String> {
     app_settings::get_dependency_log_level(&app)
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_dependency_log_level(app: AppHandle, level: String) -> AppResult<String> {
     app_settings::update_dependency_log_level(&app, level)
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_dashboard_summary(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DashboardSummary> {
     super::get_dashboard_summary(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_host_metrics(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Option<HostMetrics>> {
     super::get_host_metrics(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_host_disk_usage(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Option<HostDiskUsage>> {
     super::get_host_disk_usage(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_docker_disk_usage(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerDiskUsage> {
     super::get_docker_disk_usage(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_docker_disk_details(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<DockerDiskDetails> {
     super::disk_usage::get_docker_disk_details(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_topology_graph(
     env_id: String,
     ctx: State<'_, Arc<AppState>>,

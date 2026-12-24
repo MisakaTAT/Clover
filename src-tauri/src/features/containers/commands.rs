@@ -7,31 +7,26 @@ use crate::AppResult;
 use crate::features::cleanup::CleanupResult;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_containers(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<Container>> {
     super::list_containers(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn start_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::start_container(ctx.inner(), env_id, container_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn stop_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::stop_container(ctx.inner(), env_id, container_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn restart_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::restart_container(ctx.inner(), env_id, container_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn remove_container(
     env_id: String,
     container_id: String,
@@ -42,19 +37,16 @@ pub async fn remove_container(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn prune_stopped_containers(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<CleanupResult> {
     super::prune_stopped_containers(ctx.inner(), env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn run_container(env_id: String, params: RunContainer, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
     super::run_container(ctx.inner(), env_id, params).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_container_detail(
     env_id: String,
     container_id: String,
@@ -64,7 +56,6 @@ pub async fn get_container_detail(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_container_recreate_spec(
     env_id: String,
     container_id: String,
@@ -74,7 +65,6 @@ pub async fn get_container_recreate_spec(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn recreate_container(
     env_id: String,
     container_id: String,
@@ -86,7 +76,6 @@ pub async fn recreate_container(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn batch_container_action(
     env_id: String,
     container_ids: Vec<String>,
@@ -97,7 +86,6 @@ pub async fn batch_container_action(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_container_logs_structured(
     env_id: String,
     container_id: String,
@@ -108,7 +96,6 @@ pub async fn get_container_logs_structured(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_container_stats_history(
     env_id: String,
     container_id: String,
@@ -118,7 +105,6 @@ pub async fn get_container_stats_history(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_containers_inline_stats(
     env_id: String,
     container_ids: Vec<String>,

@@ -30,7 +30,7 @@ export function DockerAccessGuide({
   }
   const sshHint = {
     ssh_error: t('ui.accessGuide.sshBody'),
-    no_permission: t('ui.accessGuide.permBody', { username: connection.username }),
+    no_permission: t('ui.accessGuide.permBody', { username: connection.kind === 'ssh' ? connection.username : '' }),
     no_docker: t('ui.accessGuide.notReadyBody'),
     error: t('ui.accessGuide.failedBody'),
   }

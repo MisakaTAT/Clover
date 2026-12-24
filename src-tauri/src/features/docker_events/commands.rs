@@ -5,7 +5,6 @@ use tauri::State;
 use crate::AppResult;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn start_event_stream(
     env_id: String,
     ctx: State<'_, Arc<AppState>>,
@@ -14,7 +13,6 @@ pub async fn start_event_stream(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn stop_event_stream(
     env_id: String,
     subscription_id: String,

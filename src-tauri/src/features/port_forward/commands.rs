@@ -4,19 +4,16 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_local_addresses(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<LocalAddress>> {
     metrics::list_local_addresses(ctx.inner()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_port_forwards_all(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<PortForward>> {
     rules::list_all_port_forwards(ctx.inner()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn forward_targets(
     env_id: String,
     container_id: String,
@@ -26,7 +23,6 @@ pub async fn forward_targets(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn save_port_forward(
     id: Option<String>,
     input: ForwardInput,
@@ -37,7 +33,6 @@ pub async fn save_port_forward(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn apply_port_forward_action(
     ids: Vec<String>,
     action: ForwardAction,

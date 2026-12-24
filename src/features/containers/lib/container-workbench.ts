@@ -94,7 +94,7 @@ export function runFormFromSpec(spec: RunContainer, duplicate: boolean): RunCont
     entrypointArgs: (spec.entrypoint ?? []).map((value) => ({ value })),
     ports: (spec.ports ?? []).map((p) => ({
       hostIp: p.host_ip,
-      hostPort: p.host_port,
+      hostPort: p.host_port ?? null,
       containerPort: p.container_port,
       protocol: p.protocol === 'udp' || p.protocol === 'sctp' ? p.protocol : 'tcp',
     })),

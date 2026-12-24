@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import type { EnvironmentConnection_Serialize } from '@/types/app-bindings'
+import type { EnvironmentConnection } from '@/types/app-bindings'
 
 export const fullScreenDialogContent =
   'flex! fixed! inset-0! top-0! left-0! h-dvh max-h-dvh w-full max-w-full translate-x-0! translate-y-0! flex-col gap-0 overflow-hidden rounded-none border-0 p-0 shadow-none sm:max-w-full'
@@ -42,7 +42,7 @@ export const environmentTypeTone = {
   local: 'success',
   ssh: 'info',
   tcp_tls: 'pending',
-} as const satisfies Record<EnvironmentConnection_Serialize['kind'], BadgeTone>
+} as const satisfies Record<EnvironmentConnection['kind'], BadgeTone>
 
 export const toneDotColor = cva('', {
   variants: {

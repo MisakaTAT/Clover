@@ -6,13 +6,11 @@ use tauri::State;
 use crate::AppResult;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn stop_log_stream(stream_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::stop_log_stream(ctx.inner(), stream_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn start_log_stream_filtered(
     env_id: String,
     container_id: String,

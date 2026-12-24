@@ -19,7 +19,7 @@ import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
-import type { FormField_Serialize } from '@/types/app-bindings'
+import type { FormField } from '@/types/app-bindings'
 import type { ParseKeys } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { CodeViewer } from '@/shared/components/code-viewer'
@@ -34,7 +34,7 @@ function buildDefaultContainerName(appKey: string) {
   return `clover-${appKey}-${shortId}`
 }
 
-const CONTAINER_NAME_FIELD: FormField_Serialize = {
+const CONTAINER_NAME_FIELD: FormField = {
   envKey: 'CONTAINER_NAME',
   default: '',
   label: {
@@ -295,7 +295,7 @@ function ComposePreview({ yaml }: { yaml: string }) {
   )
 }
 
-function pickFieldLabel(field: FormField_Serialize, language: string) {
+function pickFieldLabel(field: FormField, language: string) {
   const localized = language.startsWith('ja')
     ? field.label?.ja
     : language.startsWith('zh')
@@ -319,7 +319,7 @@ function FormFieldInput({
   defaultValue,
   error,
 }: {
-  field: FormField_Serialize
+  field: FormField
   defaultValue: string
   control: ReturnType<typeof useForm<Record<string, string>>>['control']
   error: { message?: string } | undefined
@@ -329,7 +329,7 @@ function FormFieldInput({
     field.rule === 'runtime'
       ? t(runtimeLabels[field.envKey] ?? 'ui.appstore.runtimeVersion')
       : pickFieldLabel(field, i18n.language)
-  const select = field.type === 'select' || field.values?.length > 0
+  const select = field.type === 'select' || (field.values?.length ?? 0) > 0
   const wide = label.length > 30 || ['CODE_DIR', 'EXEC_SCRIPT', 'CUSTOM_SCRIPT'].includes(field.envKey)
   const id = `template-field-${field.envKey}`
   return (
@@ -356,7 +356,7 @@ function FormFieldInput({
               onValueChange={formField.onChange}
               options={[
                 { value: '', label: t('ui.common.selectPlaceholder') },
-                ...field.values.filter((v) => v.value !== ''),
+                ...(field.values ?? []).filter((v) => v.value !== ''),
               ]}
             />
           ) : (

@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import type {
-  CreateEnvironmentInput_Deserialize,
-  EnvironmentConnection_Deserialize,
-  EnvironmentSummary_Serialize,
+  CreateEnvironmentInput,
+  EnvironmentConnection,
+  EnvironmentSummary,
   SshConfigHost,
 } from '@/types/app-bindings'
 
-export type Environment = EnvironmentSummary_Serialize
+export type Environment = EnvironmentSummary
 
 const fields = z.object({
   name: z.string().trim().min(1, 'ui.env.requiredName'),
@@ -64,12 +64,13 @@ const certificates = /^(?:-----BEGIN CERTIFICATE-----\s+[a-zA-Z0-9+/=\s]+-----EN
 const privateKey = /^-----BEGIN ((?:RSA |EC )?PRIVATE KEY)-----\s+[a-zA-Z0-9+/=\s]+-----END \1-----$/
 
 export function environmentFormSchema(previous?: Environment['connection']) {
+  const previousCert = previous?.kind === 'tcp_tls' && previous.client_cert_pem
   return fields.superRefine((v, ctx) => {
     const issue = (field: keyof EnvironmentFormValues, message: string) =>
       ctx.addIssue({ code: 'custom', path: [field], message })
     switch (v.kind) {
       case 'local':
-        if (!v.socket_path && previous?.socket_path === null) break
+        if (!v.socket_path && previous?.kind === 'local' && previous.socket_path === null) break
         if (!unixSocket.test(v.socket_path) && !namedPipe.test(v.socket_path))
           issue('socket_path', 'ui.env.invalidSocket')
         break
@@ -78,7 +79,11 @@ export function environmentFormSchema(previous?: Environment['connection']) {
         if (!validPort(v.port)) issue('port', 'ui.validation.portRange')
         if (!v.username || /\s/.test(v.username)) issue('username', 'ui.validation.username')
         if (v.auth_type === 'key_file' && !v.key_path) issue('key_path', 'ui.validation.keyPath')
-        if (v.auth_type === 'password' && !v.password.trim() && previous?.auth?.type !== 'password')
+        if (
+          v.auth_type === 'password' &&
+          !v.password.trim() &&
+          (previous?.kind !== 'ssh' || previous.auth.type !== 'password')
+        )
           issue('password', 'ui.validation.password')
         if (v.proxy_jump !== null && !validJump(v.proxy_jump)) issue('proxy_jump', 'ui.env.invalidJump')
         if (
@@ -96,9 +101,8 @@ export function environmentFormSchema(previous?: Environment['connection']) {
         }
         if (v.client_key_pem && !privateKey.test(v.client_key_pem)) issue('client_key_pem', 'ui.env.invalidPem')
         // The list exposes the certificate, but never its matching key.
-        if (v.client_cert_pem && !v.client_key_pem && !previous?.client_cert_pem) issue('client_key_pem', 'ui.env.pair')
-        if (!v.client_cert_pem && (v.client_key_pem || previous?.client_cert_pem))
-          issue('client_cert_pem', 'ui.env.pair')
+        if (v.client_cert_pem && !v.client_key_pem && !previousCert) issue('client_key_pem', 'ui.env.pair')
+        if (!v.client_cert_pem && (v.client_key_pem || previousCert)) issue('client_cert_pem', 'ui.env.pair')
     }
   })
 }
@@ -160,7 +164,7 @@ export function environmentToFormValues(env: Environment): EnvironmentFormValues
         port: String(c.port),
         username: c.username,
         auth_type: c.auth.type,
-        key_path: c.auth.key_path ?? '',
+        key_path: c.auth.type === 'key_file' ? c.auth.key_path : '',
         proxy_jump: c.proxy_jump || null,
         docker_host_override: c.docker_host_override ?? '',
       }
@@ -177,7 +181,7 @@ export function environmentToFormValues(env: Environment): EnvironmentFormValues
 
 const secret = (value: string) => (value.trim() ? value : null)
 
-export function toEnvironmentInput(v: EnvironmentFormValues): CreateEnvironmentInput_Deserialize {
+export function toEnvironmentInput(v: EnvironmentFormValues): CreateEnvironmentInput {
   return {
     connection: toEnvironmentConnection(v),
     name: v.name.trim(),
@@ -193,7 +197,7 @@ export function toEnvironmentInput(v: EnvironmentFormValues): CreateEnvironmentI
   }
 }
 
-export function toEnvironmentConnection(v: EnvironmentFormValues): EnvironmentConnection_Deserialize {
+export function toEnvironmentConnection(v: EnvironmentFormValues): EnvironmentConnection {
   const kind = v.kind
   switch (kind) {
     case 'local':

@@ -133,7 +133,7 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     try {
       const result = await commands.installAppUpdate(channel, selected, progress)
       if (result.status === 'changed') {
-        const { release } = result
+        const { release = null } = result
         remember(
           release && { version: release.version, date: release.date ?? undefined, body: release.body ?? undefined }
         )

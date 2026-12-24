@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { assert, describe, expect, it } from 'vitest'
 import {
   defaultEnvironmentFormValues,
   environmentFormSchema,
@@ -55,13 +55,16 @@ describe('environment form', () => {
       auth: { type: 'agent' },
       proxy_jump: 'alice@jump:2222, [::1]',
     })
-    expect(
-      toEnvironmentInput(schema.parse({ ...ssh, auth_type: 'password', password: ' secret ' })).connection.auth
-    ).toEqual({ type: 'password', password: ' secret ' })
-    expect(
-      toEnvironmentInput(schema.parse({ ...ssh, auth_type: 'key_file', key_path: ' /id ', passphrase: 'abc' }))
-        .connection.auth
-    ).toEqual({ type: 'key_file', key_path: '/id', passphrase: 'abc' })
+    const password = toEnvironmentInput(
+      schema.parse({ ...ssh, auth_type: 'password', password: ' secret ' })
+    ).connection
+    assert(password.kind === 'ssh')
+    expect(password.auth).toEqual({ type: 'password', password: ' secret ' })
+    const keyFile = toEnvironmentInput(
+      schema.parse({ ...ssh, auth_type: 'key_file', key_path: ' /id ', passphrase: 'abc' })
+    ).connection
+    assert(keyFile.kind === 'ssh')
+    expect(keyFile.auth).toEqual({ type: 'key_file', key_path: '/id', passphrase: 'abc' })
   })
 
   it('validates TCP/TLS authorities and optional PEM pairs', () => {
@@ -119,9 +122,12 @@ describe('environment form', () => {
       expect(edit).toMatchObject({ password: '', passphrase: '', client_key_pem: '' })
       const next = toEnvironmentInput(environmentFormSchema(connection).parse(edit)).connection
       if (connection.kind === 'tcp_tls') expect(next).toMatchObject({ client_key_pem: null, client_cert_pem: cert })
-      else if (connection.auth?.type === 'key_file')
-        expect(next.auth).toEqual({ type: 'key_file', key_path: '/id', passphrase: null })
-      else expect(next.auth).toEqual({ type: 'password', password: null })
+      else {
+        assert(connection.kind === 'ssh' && next.kind === 'ssh')
+        if (connection.auth.type === 'key_file')
+          expect(next.auth).toEqual({ type: 'key_file', key_path: '/id', passphrase: null })
+        else expect(next.auth).toEqual({ type: 'password', password: null })
+      }
     }
   })
 

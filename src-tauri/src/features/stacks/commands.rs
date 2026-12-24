@@ -3,19 +3,16 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn detect_compose_cli(ctx: State<'_, Arc<AppState>>, env_id: String) -> AppResult<ComposeCliInfo> {
     stacks::detect_compose_cli(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_stacks(ctx: State<'_, Arc<AppState>>, env_id: String) -> AppResult<Vec<StackSummary>> {
     stacks::list_stacks(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_stack_detail(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -25,7 +22,6 @@ pub async fn get_stack_detail(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn create_stack(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -35,7 +31,6 @@ pub async fn create_stack(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_stack(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -46,7 +41,6 @@ pub async fn update_stack(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_stack(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -57,7 +51,6 @@ pub async fn delete_stack(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn discover_external_stacks(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -66,7 +59,6 @@ pub async fn discover_external_stacks(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn adopt_stack(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -76,7 +68,6 @@ pub async fn adopt_stack(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn start_deployment(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
@@ -86,13 +77,11 @@ pub async fn start_deployment(
     super::deployment::start(ctx.inner(), env_id, request, output)
 }
 #[tauri::command]
-#[specta::specta]
 pub async fn cancel_deployment(ctx: State<'_, Arc<AppState>>, task_id: String) -> AppResult<()> {
     super::deployment::cancel(ctx.inner(), &task_id)
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_stack_logs(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,

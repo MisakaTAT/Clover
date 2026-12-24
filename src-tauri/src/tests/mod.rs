@@ -14,7 +14,10 @@ impl AppState {
 impl AppEvents {
     pub(crate) fn mock() -> Self {
         let app = tauri::test::mock_app();
-        Builder::new().events(app_events()).mount_events(&app);
+        Builder::new()
+            .events(app_events())
+            .mount_events(&app)
+            .expect("mount Specta events");
         Self::Mock(app.handle().clone())
     }
 

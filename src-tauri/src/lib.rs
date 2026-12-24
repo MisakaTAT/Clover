@@ -58,7 +58,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(invoke_handler)
         .setup(move |app| {
-            specta_builder.mount_events(app);
+            specta_builder.mount_events(app)?;
             let data_dir = app.path().app_data_dir()?;
             let state = tauri::async_runtime::block_on(async {
                 let ctx = AppState::init(

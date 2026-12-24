@@ -6,25 +6,21 @@ use super::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings};
 use crate::AppResult;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn sync_appstore(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<crate::events::AppstoreSyncProgress>> {
     super::sync::run(ctx.inner()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_apps(source_id: Option<String>, ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<AppListItem>> {
     super::list_apps(ctx.inner(), source_id.as_deref()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_appstore_settings(ctx: State<'_, Arc<AppState>>) -> AppResult<AppstoreSettings> {
     super::get_appstore_settings(ctx.inner()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_appstore_settings(
     settings: AppstoreSettings,
     ctx: State<'_, Arc<AppState>>,
@@ -33,25 +29,21 @@ pub async fn update_appstore_settings(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_appstore_cache_info(ctx: State<'_, Arc<AppState>>) -> AppResult<AppstoreCacheInfo> {
     super::get_appstore_cache_info(ctx.inner()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn clear_appstore_cache(ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::clear_appstore_cache(ctx.inner()).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_app_detail(source_id: String, app_key: String, ctx: State<'_, Arc<AppState>>) -> AppResult<AppDetail> {
     super::get_app_detail(ctx.inner(), &source_id, &app_key).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_app_icon(source_id: String, app_key: String, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
     super::get_app_icon(ctx.inner(), &source_id, &app_key).await
 }

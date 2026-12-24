@@ -77,7 +77,7 @@ export function useAppIcon(sourceId: string, appKey: string) {
 export function useAppStoreSettings() {
   return useQuery({
     queryKey: qk.appstoreSettings(),
-    queryFn: commands.getAppstoreSettings,
+    queryFn: () => commands.getAppstoreSettings(),
   })
 }
 
@@ -96,13 +96,13 @@ export function useUpdateAppStoreSettings(onSaved: (settings: AppstoreSettings) 
 export function useAppStoreCacheInfo() {
   return useQuery({
     queryKey: qk.appstoreCacheInfo(),
-    queryFn: commands.getAppstoreCacheInfo,
+    queryFn: () => commands.getAppstoreCacheInfo(),
   })
 }
 
 export function useClearAppStoreCache() {
   return useInvalidatingMutation({
-    mutationFn: commands.clearAppstoreCache,
+    mutationFn: () => commands.clearAppstoreCache(),
     invalidate: [qk.appstoreCacheInfo(), ['appstore']],
   })
 }

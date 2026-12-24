@@ -201,7 +201,7 @@ export function EnvironmentFormDialog({ environment, initialValues, onClose }: P
               {field(
                 'socket_path',
                 t('ui.env.socket'),
-                previous?.socket_path === null ? t('ui.env.autoSocket') : undefined
+                previous?.kind === 'local' && previous.socket_path === null ? t('ui.env.autoSocket') : undefined
               )}
             </>
           )}
@@ -230,7 +230,7 @@ export function EnvironmentFormDialog({ environment, initialValues, onClose }: P
                 field(
                   'password',
                   t('ui.environmentDialog.password'),
-                  previous?.auth?.type === auth ? t('ui.env.keep') : undefined
+                  previous?.kind === 'ssh' && previous.auth.type === auth ? t('ui.env.keep') : undefined
                 )}
               {auth === 'key_file' && (
                 <>
@@ -238,7 +238,7 @@ export function EnvironmentFormDialog({ environment, initialValues, onClose }: P
                   {field(
                     'passphrase',
                     t('ui.env.passphrase'),
-                    previous?.auth?.type === auth ? t('ui.env.keep') : undefined
+                    previous?.kind === 'ssh' && previous.auth.type === auth ? t('ui.env.keep') : undefined
                   )}
                 </>
               )}

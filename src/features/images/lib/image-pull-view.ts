@@ -9,7 +9,7 @@ import type { ImagePullProgress } from '@/types/app-bindings'
 const PREPARING = 'image_pull.preparing'
 const DONE = 'image_pull.done'
 
-function localizePullStatus(value: string | null): string {
+function localizePullStatus(value: string | null | undefined): string {
   if (!value) return ''
   const key = `backend.${value}`
   return value.startsWith('image_pull.') && i18n.exists(key) ? i18n.t(key, { defaultValue: value }) : value
@@ -39,9 +39,9 @@ export function toImagePullViewModel(progress: ImagePullProgress): ImagePullView
     .map((layer) => ({
       id: layer.id,
       status: layer.status,
-      current: layer.current,
-      total: layer.total,
-      percent: layer.percent,
+      current: layer.current ?? null,
+      total: layer.total ?? null,
+      percent: layer.percent ?? null,
       done:
         layer.status === 'Pull complete' || layer.status === 'Already exists' || layer.status === 'Download complete',
     }))

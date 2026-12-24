@@ -4,7 +4,16 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
-import { clearFinished, isActive, useTasks, type Task, type OperationTask } from '@/features/tasks/model/tasks'
+import {
+  taskStateLabels,
+  clearFinished,
+  isActive,
+  useTasks,
+  type Task,
+  type OperationTask,
+} from '@/features/tasks/model/tasks'
+import { statusButton } from '@/layouts/topbar/status-button'
+import { TaskIndicator } from '@/layouts/topbar/task-indicator'
 import { TaskStatus } from '@/features/tasks/ui/task-status'
 import { TaskState } from '@/features/images/ui/image-task-row'
 import { titles, label, checkSummary } from '@/features/images/model/image-task-labels'
@@ -124,19 +133,33 @@ export function WorkspaceTasks() {
     setSelected(task.id)
   }
   const title = t('ui.topbar.tasks')
+  const latest = tasks[0]
+  const tone = active
+    ? 'busy'
+    : latest.state === 'failed'
+      ? 'error'
+      : latest.state === 'completed'
+        ? 'success'
+        : 'neutral'
+  const summary = t(taskStateLabels[latest.state]) + (active ? ' · ' + active : '')
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           data-tasks=""
-          title={title}
+          title={title + ' · ' + summary}
           aria-label={title}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground tabular-nums hover:bg-muted data-popup-open:bg-muted"
+          aria-description={summary}
+          className={statusButton({ tone })}
         >
-          <ListTodo className="size-4" />
-          {active > 0 && <span className="font-medium text-primary">{active}</span>}
+          <TaskIndicator task={latest} active={active} />
+          {active > 0 && active}
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-[28rem] max-w-(--available-width) gap-0 overflow-hidden p-0">
+        <PopoverContent
+          align="end"
+          sideOffset={8}
+          className="w-[28rem] max-w-(--available-width) gap-0 overflow-hidden p-0"
+        >
           <div className="flex h-11 items-center justify-between border-b px-3">
             <PopoverTitle>{title}</PopoverTitle>
             {active < tasks.length && (

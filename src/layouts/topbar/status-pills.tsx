@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/
 import { EventStatusContext } from '@/pages/workspace/event-status-context'
 import { APP_PATHS, environmentPath } from '@/shared/lib/app-router'
 import { cn } from '@/shared/lib/utils'
+import { statusButton } from '@/layouts/topbar/status-button'
 import { toneDotColor } from '@/shared/styles/variants'
 
 const streamLabels = {
@@ -17,9 +18,6 @@ const streamLabels = {
   disconnected: { label: 'ui.topbar.eventsReconnecting', tone: 'pending' },
   stopped: { label: 'ui.topbar.eventsOffline', tone: 'danger' },
 } as const
-
-const statusButton =
-  'inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs sm:gap-1.5 sm:px-2 font-medium tabular-nums transition-colors hover:bg-muted'
 
 export function WorkspaceStatus({ id }: { id: string }) {
   const { t } = useTranslation()
@@ -33,7 +31,7 @@ export function WorkspaceStatus({ id }: { id: string }) {
       {stream && (
         <button
           type="button"
-          className={cn(statusButton, 'text-muted-foreground')}
+          className={statusButton()}
           title={t(stream.label)}
           aria-label={t(stream.label)}
           onClick={() => navigate(environmentPath(id, 'events'))}
@@ -46,12 +44,12 @@ export function WorkspaceStatus({ id }: { id: string }) {
       {count > 0 && (
         <button
           type="button"
-          className={cn(statusButton, 'text-amber-700 dark:text-amber-400')}
+          className={statusButton({ tone: 'warning' })}
           title={problems}
           aria-label={problems}
           onClick={() => navigate(environmentPath(id, 'containers') + '?state=problem')}
         >
-          <TriangleAlert className="size-3.5" />
+          <TriangleAlert aria-hidden />
           {count}
         </button>
       )}
@@ -64,12 +62,8 @@ function EngineWarnings({ warnings }: { warnings: string[] }) {
   const label = t('ui.topbar.engineWarnings', { count: warnings.length })
   return (
     <Popover>
-      <PopoverTrigger
-        aria-label={label}
-        title={label}
-        className={cn(statusButton, 'text-muted-foreground hover:text-foreground data-popup-open:bg-muted')}
-      >
-        <Info className="size-3.5" />
+      <PopoverTrigger aria-label={label} title={label} className={statusButton()}>
+        <Info aria-hidden />
         {warnings.length}
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="w-[26rem] max-w-(--available-width) gap-0 p-0">
@@ -106,22 +100,26 @@ export function ForwardStatus() {
   return (
     <button
       type="button"
-      className={cn(statusButton, 'text-sky-700 dark:text-sky-400')}
+      className={statusButton({ tone: issues && !count && !starting ? 'warning' : 'link' })}
       title={label}
       aria-label={label}
       onClick={() => navigate(APP_PATHS.portForward)}
     >
-      <ArrowLeftRight className="size-3.5" />
-      {count > 0 && count}
+      {count > 0 && (
+        <>
+          <ArrowLeftRight aria-hidden />
+          {count}
+        </>
+      )}
       {starting > 0 && (
         <>
-          <Loader2 className="size-3 animate-spin" />
+          <Loader2 aria-hidden className="motion-safe:animate-spin" />
           {starting}
         </>
       )}
       {issues > 0 && (
         <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
-          <TriangleAlert className="size-3.5" />
+          <TriangleAlert aria-hidden />
           {issues}
         </span>
       )}

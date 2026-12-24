@@ -1,14 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Ban, CheckCircle2, CircleAlert, Loader2 } from 'lucide-react'
-import { isActive, type TaskState } from '@/features/tasks/model/tasks'
-const states = {
-  running: 'ui.images.running',
-  cancelling: 'ui.images.cancelling',
-  cancelled: 'ui.images.cancelled',
-  failed: 'ui.images.failed',
-  completed: 'ui.images.completed',
-} as const
-
+import { isActive, taskStateLabels, type TaskState } from '@/features/tasks/model/tasks'
 export function TaskStatus({ state, progress }: { state: TaskState; progress?: string }) {
   const { t } = useTranslation()
   const active = isActive({ state })
@@ -26,7 +18,7 @@ export function TaskStatus({ state, progress }: { state: TaskState; progress?: s
                 : 'size-3.5 text-muted-foreground'
         }
       />
-      {state === 'running' && progress ? progress : t(states[state])}
+      {state === 'running' && progress ? progress : t(taskStateLabels[state])}
     </span>
   )
 }

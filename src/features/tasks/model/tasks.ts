@@ -5,6 +5,14 @@ import type { CleanupStep } from '@/features/engine/api/use-disk-cleanup'
 import type { AppstoreSyncProgress, GitSyncResult } from '@/types/app-bindings'
 
 export type TaskState = 'running' | 'cancelling' | 'cancelled' | 'failed' | 'completed'
+export const taskStateLabels = {
+  running: 'ui.images.running',
+  cancelling: 'ui.images.cancelling',
+  cancelled: 'ui.images.cancelled',
+  failed: 'ui.images.failed',
+  completed: 'ui.images.completed',
+} as const
+
 export function isActive(task: { state: TaskState }) {
   return task.state === 'running' || task.state === 'cancelling'
 }

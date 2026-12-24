@@ -486,6 +486,24 @@ fn clone_repo_blocking(
     Ok(())
 }
 
+// libgit2 keeps reporting 100% received while it indexes the pack. Publish
+// each transfer milestone only once so indexing cannot flood the webview.
+#[derive(Default)]
+struct TransferProgress {
+    last_percent: usize,
+}
+
+impl TransferProgress {
+    fn advance(&mut self, received: usize, total: usize) -> Option<usize> {
+        let percent = received.saturating_mul(100).checked_div(total)?.min(100);
+        if percent < (self.last_percent + 5).min(100) || self.last_percent == 100 {
+            return None;
+        }
+        self.last_percent = percent;
+        Some(percent)
+    }
+}
+
 fn build_fetch_options(
     phase: &'static str,
     proxy: Option<&str>,
@@ -494,18 +512,12 @@ fn build_fetch_options(
     let mut fetch_options = FetchOptions::new();
 
     let mut callbacks = git2::RemoteCallbacks::new();
-    let mut last_percent: usize = 0;
+    let mut progress = TransferProgress::default();
     callbacks.transfer_progress(move |stats| {
         let total = stats.total_objects();
         let received = stats.received_objects();
         let indexed = stats.indexed_objects();
-        if total == 0 {
-            return true;
-        }
-
-        let percent = received.saturating_mul(100) / total;
-        if percent >= last_percent + 5 || percent == 100 {
-            last_percent = percent;
+        if let Some(percent) = progress.advance(received, total) {
             debug!(
                 target: "clover_lib::features::appstore_repo",
                 "appstore {} progress; received={}/{} indexed={} percent={}%",
@@ -735,6 +747,16 @@ async fn is_directory(path: &Path) -> AppResult<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indexing_does_not_repeat_transfer_completion() {
+        let mut progress = TransferProgress::default();
+        assert_eq!(progress.advance(0, 0), None);
+        assert_eq!(progress.advance(98, 100), Some(98));
+        assert_eq!(progress.advance(99, 100), None);
+        assert_eq!(progress.advance(100, 100), Some(100));
+        assert!((0..10_000).all(|_| progress.advance(100, 100).is_none()));
+    }
 
     #[test]
     fn rejects_path_traversal_components() {

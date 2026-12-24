@@ -1258,7 +1258,24 @@ it('shares template sync progress across page changes without opening another po
     await act(async () => appLocation.navigate('/env/local/templates'))
     expect(node.textContent?.match(/70%/g)).toHaveLength(1)
     expect(listen).toHaveBeenCalledOnce()
-    expect(document.querySelector('[data-slot=popover-content]')).toBeNull()
+    const popup = () => document.querySelector('[data-slot=popover-content]')
+    expect(popup()).toBeNull()
+    await click(bar, i18n.t('ui.tasks.title'))
+    expect(popup()?.textContent).toContain('70%')
+    act(() =>
+      listen.mock.calls[0][0]({
+        event: 'appstore-sync-progress',
+        id: 1,
+        payload: { phase: 'clone', received_objects: 10, total_objects: 10, indexed_objects: 4, percent: 100 },
+      })
+    )
+    await click(bar, i18n.t('ui.tasks.title'))
+    expect(popup()).toBeNull()
+    await click(bar, i18n.t('ui.tasks.title'))
+    expect(popup()?.textContent).toContain('100%')
+    await keyDown('Escape')
+    expect(popup()).toBeNull()
+    expect(stop).not.toHaveBeenCalled()
     await act(async () => finish())
     expect(stop).toHaveBeenCalledOnce()
     expect(toast.success).toHaveBeenCalledWith(i18n.t('ui.appstore.syncDone'))

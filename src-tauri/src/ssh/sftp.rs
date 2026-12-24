@@ -118,24 +118,48 @@ impl SshSftpSession {
             permissions: Some(0o600),
             ..FileAttributes::empty()
         };
+        let (dir, _) = path.rsplit_once('/').ok_or_else(invalid)?;
+        let temp = format!("{dir}/.clover-{}.tmp", uuid::Uuid::new_v4());
         let mut file = self
             .session
             .open_with_flags_and_attributes(
-                &path,
-                OpenFlags::CREATE | OpenFlags::WRITE | OpenFlags::TRUNCATE,
+                &temp,
+                OpenFlags::CREATE | OpenFlags::WRITE | OpenFlags::EXCLUDE,
                 private.clone(),
             )
             .await
             .map_err(map_sftp_error_at("sftp.create_file_failed", &path))?;
-        file.set_metadata(private)
-            .await
-            .map_err(map_sftp_error("sftp.write_failed"))?;
-        file.write_all(bytes)
-            .await
-            .map_err(|e| AppError::internal("sftp.write_failed").with_source(e))?;
-        file.shutdown()
-            .await
-            .map_err(|e| AppError::internal("sftp.shutdown_failed").with_source(e))
+        let result = async {
+            file.set_metadata(private)
+                .await
+                .map_err(map_sftp_error("sftp.write_failed"))?;
+            file.write_all(bytes)
+                .await
+                .map_err(|e| AppError::internal("sftp.write_failed").with_source(e))?;
+            file.shutdown()
+                .await
+                .map_err(|e| AppError::internal("sftp.shutdown_failed").with_source(e))?;
+            // SFTP v3 rename can create a new target but must refuse to replace an existing one.
+            // Never unlink the original to emulate a missing POSIX rename extension.
+            if !self
+                .session
+                .posix_rename(&temp, &path)
+                .await
+                .map_err(map_sftp_error_at("sftp.write_failed", &path))?
+            {
+                self.session
+                    .rename(&temp, &path)
+                    .await
+                    .map_err(map_sftp_error_at("sftp.write_failed", &path))?;
+            }
+            Ok(())
+        }
+        .await;
+        if result.is_err() {
+            drop(file);
+            let _ = self.session.remove_file(temp).await;
+        }
+        result
     }
 
     pub async fn upload_file(
@@ -335,6 +359,20 @@ mod tests {
                 & 0o777,
             0o600
         );
+        // A failed write on the remote server must leave the original intact.
+        let mut blocked = tokio::process::Command::new(binary)
+            .args(["-P", "write"])
+            .current_dir(dir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let stream = tokio::io::join(blocked.stdout.take().unwrap(), blocked.stdin.take().unwrap());
+        let denied = SshSftpSession::from_session(SftpSession::new(stream).await.unwrap()).await?;
+        assert!(denied.write_file("dir/sub/data", b"replacement").await.is_err());
+        assert_eq!(session.read_file("dir/sub/data").await?, b"long string");
+        assert_eq!(std::fs::read_dir(dir.path().join("dir/sub"))?.count(), 1);
+        blocked.kill().await?;
         session.write_file("dir/sub/data", b"x\0y").await?;
         assert_eq!(session.read_file("~/dir/sub/data").await?, b"x\0y");
         session.mkdir_all("keep").await?;

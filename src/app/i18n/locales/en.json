@@ -318,6 +318,9 @@
         "metrics_timeout": {
           "message": "Timed out reading host metrics."
         },
+        "command_output_too_large": {
+          "message": "Host command output exceeded 2 MiB."
+        },
         "command_failed": {
           "message": "Host command exited with status {{status}}"
         }
@@ -1074,7 +1077,6 @@
       "runtimeCommand": "Startup command (runs in /app)",
       "runtimeCustomScript": "Custom startup command (1 on, 0 off)",
       "containerNamePlaceholder": "Enter a container name",
-      "defaultSourceName": "App store {{index}}",
       "fieldRequired": "Enter {{label}}",
       "installFailed": "Check the install settings and try again",
       "markdownFailed": "Couldn't render the Markdown",

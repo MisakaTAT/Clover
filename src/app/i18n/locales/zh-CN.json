@@ -318,6 +318,9 @@
         "metrics_timeout": {
           "message": "读取宿主机监控数据超时"
         },
+        "command_output_too_large": {
+          "message": "宿主机命令输出超过 2 MiB 限制"
+        },
         "command_failed": {
           "message": "宿主机命令执行失败，退出码为 {{status}}"
         }
@@ -1074,7 +1077,6 @@
       "runtimeCommand": "启动命令（在 /app 中执行）",
       "runtimeCustomScript": "使用自定义启动命令（1 开启，0 关闭）",
       "containerNamePlaceholder": "请填写容器名称",
-      "defaultSourceName": "应用商店 {{index}}",
       "fieldRequired": "请填写 {{label}}",
       "installFailed": "请检查应用安装配置后重试",
       "markdownFailed": "Markdown 渲染失败",

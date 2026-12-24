@@ -318,6 +318,9 @@
         "metrics_timeout": {
           "message": "ホストのメトリクスの読み取りがタイムアウトしました。"
         },
+        "command_output_too_large": {
+          "message": "ホストコマンドの出力が 2 MiB を超えました。"
+        },
         "command_failed": {
           "message": "ホストコマンドが終了コード {{status}} で終了しました"
         }
@@ -1074,7 +1077,6 @@
       "runtimeCommand": "起動コマンド（/app で実行）",
       "runtimeCustomScript": "カスタム起動コマンド（1 有効、0 無効）",
       "containerNamePlaceholder": "コンテナ名を入力してください",
-      "defaultSourceName": "アプリストア {{index}}",
       "fieldRequired": "{{label}} を入力してください",
       "installFailed": "インストール設定を確認して再試行してください",
       "markdownFailed": "Markdown を表示できませんでした",

@@ -1,9 +1,10 @@
+import { useTranslation } from 'react-i18next'
 import { AutoHeight } from '@/shared/components/expandable'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
-import { Button } from '@/shared/ui/button'
+import { DialogAction } from '@/shared/components/dialog-action'
 import { modalDialogContent } from '@/shared/styles/variants'
 import { cn } from '@/shared/lib/utils'
 
@@ -34,6 +35,7 @@ export function StandardDialog({
   disableClose = false,
   showCloseButton = true,
 }: StandardDialogProps) {
+  const { t } = useTranslation()
   return (
     <Dialog
       open={open}
@@ -57,15 +59,9 @@ export function StandardDialog({
           {headerActions}
 
           {showCloseButton ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => onOpenChange(false)}
-              disabled={disableClose}
-            >
-              <X className="size-4" />
-            </Button>
+            <DialogAction label={t('ui.common.close')} onClick={() => onOpenChange(false)} disabled={disableClose}>
+              <X />
+            </DialogAction>
           ) : null}
         </div>
 

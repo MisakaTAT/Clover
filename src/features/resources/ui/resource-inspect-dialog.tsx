@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { Check, Copy, RefreshCw, ScanSearch } from 'lucide-react'
-import { Button } from '@/shared/ui/button'
+import { DialogAction } from '@/shared/components/dialog-action'
 import { StandardFullScreenDialog } from '@/shared/components/standard-fullscreen-dialog'
 import { toastAppError } from '@/shared/lib/errors'
 import { useResourceInspect, type InspectKind } from '@/features/resources/api/use-resource-inspect'
@@ -63,21 +63,12 @@ export default function ResourceInspectDialog({ envId, kind, targetId, targetLab
       icon={ScanSearch}
       headerActions={
         <>
-          <Button
-            type="button"
-            variant="default"
-            disabled={loading}
-            title={t('ui.common.reload')}
-            onClick={() => void inspectQuery.refetch()}
-          >
-            <RefreshCw className={`${loading ? 'animate-spin' : ''}`} />
-            {t('ui.common.refresh')}
-          </Button>
-
-          <Button type="button" variant="outline" disabled={!json} title={t('ui.common.copyJson')} onClick={handleCopy}>
+          <DialogAction disabled={loading} label={t('ui.common.reload')} onClick={() => void inspectQuery.refetch()}>
+            <RefreshCw className={loading ? 'animate-spin' : undefined} />
+          </DialogAction>
+          <DialogAction disabled={!json} label={t('ui.common.copyJson')} onClick={handleCopy}>
             {copied ? <Check className="text-green-500" /> : <Copy />}
-            {t('ui.common.copy')}
-          </Button>
+          </DialogAction>
         </>
       }
     >

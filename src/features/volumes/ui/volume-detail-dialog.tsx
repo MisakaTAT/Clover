@@ -7,8 +7,7 @@ import { LoadingState } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { TableHead, TableCell, TableRow } from '@/shared/components/table'
 import { getErrorMessage } from '@/shared/lib/errors'
-import { Button } from '@/shared/ui/button'
-import { ButtonGroup } from '@/shared/ui/button-group'
+import { DialogAction } from '@/shared/components/dialog-action'
 
 interface Props {
   envId: string
@@ -43,16 +42,15 @@ export default function VolumeDetailDialog({
       widthClassName="w-[min(720px,94vw)]"
       headerActions={
         v && !error && !pending ? (
-          <ButtonGroup>
-            <Button size="sm" variant="outline" onClick={() => onBrowse(v.name)}>
+          <>
+            <DialogAction label={t('ui.files.browse')} onClick={() => onBrowse(v.name)}>
               <FolderOpen />
-              {t('ui.files.browse')}
-            </Button>
-            <VolumeTransfers name={v.name} />
-            <Button size="icon-sm" variant="outline" title={t('ui.workbench.inspect')} onClick={() => onInspect(v)}>
+            </DialogAction>
+            <VolumeTransfers compact name={v.name} />
+            <DialogAction label={t('ui.workbench.inspect')} onClick={() => onInspect(v)}>
               <ScanSearch />
-            </Button>
-          </ButtonGroup>
+            </DialogAction>
+          </>
         ) : undefined
       }
     >

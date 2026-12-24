@@ -5,7 +5,7 @@ import { EmptyState, SearchInput } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { toast } from '@/shared/components/toast'
 import { toastAppError } from '@/shared/lib/errors'
-import { Button } from '@/shared/ui/button'
+import { DialogAction } from '@/shared/components/dialog-action'
 import type { DockerEngineInfo } from '@/types/app-bindings'
 
 const groups = [
@@ -139,10 +139,9 @@ export function EngineDetailsDialog({ info, onClose }: { info: DockerEngineInfo;
       icon={Server}
       widthClassName="w-[min(760px,94vw)]"
       headerActions={
-        <Button type="button" variant="ghost" size="sm" onClick={copy}>
+        <DialogAction label={t('ui.common.copyJson')} onClick={copy}>
           <Copy />
-          {t('ui.common.copyJson')}
-        </Button>
+        </DialogAction>
       }
     >
       <div className="flex h-[min(64vh,620px)] flex-col gap-3">

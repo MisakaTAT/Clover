@@ -451,7 +451,9 @@ it('shows searchable engine details and copies the complete JSON on a read-only 
       expect(getValue('network_plugins')).toContain('overlay')
       expect(getValue('server_version')).toBeUndefined()
     }
-    const copy = [...dialog.querySelectorAll('button')].find((b) => b.textContent === i18n.t('ui.common.copyJson'))!
+    const copy = [...dialog.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === i18n.t('ui.common.copyJson')
+    )!
     await act(async () => copy.click())
     expect(JSON.parse(writeText.mock.calls[0][0])).toEqual(info)
   } finally {

@@ -40,28 +40,27 @@ export function StackChanges({
       title={t('ui.stacks.compare')}
       icon={FileDiff}
       widthClassName="w-[min(1140px,94vw)]"
-      headerActions={
-        <ButtonGroup aria-label={t('ui.stacks.compare')}>
-          {(['compose', 'env'] as const).map(
-            (key) =>
-              dirty[key] && (
-                <Button
-                  key={key}
-                  size="sm"
-                  variant={file === key ? 'secondary' : 'outline'}
-                  aria-pressed={file === key}
-                  onClick={() => setFile(key)}
-                >
-                  {key === 'compose' ? detail.summary.compose_file : '.env'}
-                </Button>
-              )
-          )}
-        </ButtonGroup>
-      }
     >
-      <div className="mb-2 flex justify-between text-xs text-muted-foreground">
+      <div className="mb-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs text-muted-foreground">
         <span>{t('ui.stacks.savedVersion')}</span>
-        <span>{t('ui.stacks.draftVersion')}</span>
+        {dirty.compose && dirty.env ? (
+          <ButtonGroup aria-label={t('ui.stacks.compare')}>
+            {(['compose', 'env'] as const).map((key) => (
+              <Button
+                key={key}
+                size="sm"
+                variant={file === key ? 'secondary' : 'outline'}
+                aria-pressed={file === key}
+                onClick={() => setFile(key)}
+              >
+                {key === 'compose' ? detail.summary.compose_file : '.env'}
+              </Button>
+            ))}
+          </ButtonGroup>
+        ) : (
+          <span className="font-mono">{file === 'compose' ? detail.summary.compose_file : '.env'}</span>
+        )}
+        <span className="text-right">{t('ui.stacks.draftVersion')}</span>
       </div>
       <div className="h-[60vh] overflow-hidden rounded-lg border">
         <Suspense fallback={<LoadingState />}>

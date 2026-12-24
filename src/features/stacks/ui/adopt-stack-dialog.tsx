@@ -1,3 +1,4 @@
+import { DialogAction } from '@/shared/components/dialog-action'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -74,16 +75,13 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
       widthClassName={multiple ? 'w-[min(960px,95vw)] min-w-0' : 'w-[min(680px,95vw)] min-w-0'}
       disableClose={busy}
       headerActions={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('ui.common.refresh')}
-          title={t('ui.common.refresh')}
+        <DialogAction
+          label={t('ui.common.refresh')}
           disabled={busy || projects.isFetching}
           onClick={() => void projects.refetch()}
         >
           <RefreshCw className={projects.isFetching ? 'animate-spin' : undefined} />
-        </Button>
+        </DialogAction>
       }
       footer={
         candidates.length > 0 &&

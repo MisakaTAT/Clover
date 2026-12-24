@@ -3,7 +3,10 @@ use crate::events::DeploymentFrame;
 use crate::{
     features::appstore::types::InstallApp,
     features::environments::types::{CreateEnvironmentInput, Environment, EnvironmentConnection, SshAuthMethod},
-    features::{appstore::install_app, environments::create_environment},
+    features::{
+        appstore::{install_app, template_cache},
+        environments::create_environment,
+    },
     transport::{
         EnvironmentContext, LocalDockerTransport, LocalHostExecutor, SshTransportFactory, TransportRegistry,
         executor::{ChunkCallback, DirectoryScan, ExecOutput, HostKind},
@@ -514,7 +517,7 @@ async fn lifecycle_streams_and_audits_success_and_failure() -> AppResult<()> {
 async fn installation_records_actual_source_and_preserves_template() -> AppResult<()> {
     let temp = tempfile::tempdir()?;
     let (ctx, id, host) = recording(temp.path(), 2).await?;
-    let dir = temp.path().join("appstore_cache/okxlin/apps/My.App/1");
+    let dir = template_cache(&ctx, "okxlin").await?.join("My.App/1");
     fs::create_dir_all(dir.join("data/sub")).await?;
     fs::write(dir.join("data/sub/config"), "payload").await?;
     let template = "services:\n  web:\n    image: nginx\n    environment:\n      TOKEN: ${TOKEN}\nnetworks:\n  1panel-network: {external: true}\n";
@@ -644,7 +647,7 @@ async fn discovers_and_adopts_unregistered_files_without_containers() -> AppResu
 async fn failed_template_registration_rolls_back_config_before_start() -> AppResult<()> {
     let temp = tempfile::tempdir()?;
     let (ctx, id, host) = recording(temp.path(), 2).await?;
-    let template = temp.path().join("appstore_cache/okxlin/apps/demo/1");
+    let template = template_cache(&ctx, "okxlin").await?.join("demo/1");
     fs::create_dir_all(&template).await?;
     fs::write(template.join(DEFAULT_FILE), YAML).await?;
     let request: InstallApp = serde_json::from_value(json!({
@@ -884,7 +887,7 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
 async fn runtime_template_install_and_adopted_stack_repair() -> AppResult<()> {
     let temp = tempfile::tempdir()?;
     let (ctx, id, host) = recording(temp.path(), 2).await?;
-    let app = temp.path().join("appstore_cache/1panel/apps/dotnet");
+    let app = template_cache(&ctx, "1panel").await?.join("dotnet");
     let version = app.join("10.0");
     fs::create_dir_all(&version).await?;
     fs::write(

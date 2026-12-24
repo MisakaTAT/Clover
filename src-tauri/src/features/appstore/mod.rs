@@ -24,6 +24,14 @@ use catalog::AppstoreRepo;
 
 const DATA_UPLOAD_PROGRESS_BYTES: u64 = 4 * 1024 * 1024;
 
+#[cfg(test)]
+pub(crate) async fn template_cache(ctx: &AppState, source_id: &str) -> AppResult<std::path::PathBuf> {
+    let repo = AppstoreRepo::new(ctx);
+    let sources = repo.load_settings().await?.sources;
+    let source = sources.iter().find(|s| s.id == source_id).unwrap();
+    Ok(repo.cache_dir_for_source(source).join("apps"))
+}
+
 pub async fn list_apps(ctx: &AppState, source_id: Option<&str>) -> AppResult<Vec<AppListItem>> {
     let _read = ctx.runtime.appstore_files.read().await;
     let cache_key = source_id.unwrap_or("*");

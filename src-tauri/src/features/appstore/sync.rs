@@ -299,7 +299,7 @@ mod tests {
             assert_eq!(source.next_back().unwrap().phase, result.phase);
         }
         assert!(frames.iter().any(|frame| matches!(frame.phase, Phase::Applying)));
-        let cache = temp.path().join("appstore_cache/1panel");
+        let cache = AppstoreRepo::new(&ctx).cache_dir_for_source(&settings.sources[0]);
         let disconnected = Channel::new(|_| Err(tauri::Error::FailedToReceiveMessage));
         let cached = run(&ctx, &disconnected).await?;
         assert!(cached.iter().any(|r| r.phase == Phase::Unchanged));
@@ -313,9 +313,16 @@ mod tests {
         cfg.set_str("url.https://mirror.invalid/.insteadOf", &url).unwrap();
         assert_ne!(repo.find_remote("origin").unwrap().url().unwrap(), url.as_str());
         assert!(reusable(&cache, &url).is_some());
+        let version = cache.join("apps/demo/1");
+        fs::create_dir_all(&version)?;
+        let repo = AppstoreRepo::new(&ctx);
+        assert_eq!(repo.resolve_version_dir("1panel", "demo", "1").await?.1, version);
         settings.sources[0].repo_url = settings.sources[1].repo_url.clone();
         AppstoreRepo::new(&ctx).save_settings(settings).await?;
+        assert!(repo.resolve_version_dir("1panel", "demo", "1").await.is_err());
         let failed = run(&ctx, &output).await?;
+        assert!(repo.resolve_version_dir("1panel", "demo", "1").await.is_err());
+        assert!(repo.get_app_icon("1panel", "demo").await.is_err());
         assert!(failed.iter().all(|r| r.phase == Phase::Failed));
         assert_eq!(fs::read_to_string(cache.join("apps/test"))?, "v2");
         Ok(())

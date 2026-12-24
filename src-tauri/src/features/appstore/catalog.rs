@@ -1,6 +1,7 @@
 use crate::{AppState, db::kv};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use log::debug;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use tokio::fs;
 use tokio::task;
@@ -46,7 +47,10 @@ impl AppstoreRepo {
     }
 
     pub(super) fn cache_dir_for_source(&self, source: &AppstoreSource) -> PathBuf {
-        self.cache_root_dir.join(&source.id)
+        // Editing a source keeps its ID. Never expose a previous repository under the new URL.
+        let digest = Sha256::digest(source.repo_url.trim().as_bytes());
+        let suffix = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest);
+        self.cache_root_dir.join(format!("{}-{suffix}", source.id))
     }
 
     async fn source(&self, id: &str) -> AppResult<AppstoreSource> {
@@ -489,7 +493,7 @@ mod tests {
         });
         repo.save_settings(settings.clone()).await?;
         for id in ["1panel", "okxlin", "custom"] {
-            let app = repo.cache_root_dir.join(id).join("apps/demo");
+            let app = repo.cache_dir_for_source(&repo.source(id).await?).join("apps/demo");
             fs::create_dir_all(app.join("shared")).await?;
             fs::create_dir_all(app.join(id)).await?;
             fs::write(

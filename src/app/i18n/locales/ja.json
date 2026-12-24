@@ -1379,11 +1379,6 @@
       "noCache": "キャッシュを使わない",
       "pullBase": "最新のベースイメージを取得",
       "background": "バックグラウンドで続行",
-      "running": "実行中",
-      "cancelling": "キャンセル中",
-      "cancelled": "キャンセル済み",
-      "failed": "失敗",
-      "completed": "完了",
       "busy": "現在の操作が完了してから再試行してください",
       "uploadContext": "コンテキストの転送",
       "checkCount": "{{total}} 件のイメージ",
@@ -1401,13 +1396,11 @@
       "timestamps": "タイムスタンプ"
     },
     "topbar": {
-      "tasks": "バックグラウンドタスク",
       "eventsReconnecting": "再接続中",
       "eventsOffline": "オフライン",
       "engineWarnings": "Docker エンジンの警告（{{count}} 件）",
       "problemContainers": "問題のあるコンテナ（{{count}} 件）",
-      "activeForwards": "待ち受け中のポート転送（{{count}} 件）",
-      "clearFinished": "終了したタスクを消去"
+      "activeForwards": "待ち受け中のポート転送（{{count}} 件）"
     },
     "nav": {
       "workspace": "ワークスペース",
@@ -2643,6 +2636,28 @@
       "templates": "アプリテンプレートを検索",
       "forwards": "コンテナ、環境、ポートを検索",
       "hostKeys": "ホスト、ポート、フィンガープリント、環境を検索"
+    },
+    "tasks": {
+      "title": "バックグラウンドタスク",
+      "clearFinished": "終了済みをクリア",
+      "running": "実行中",
+      "cancelling": "キャンセル中",
+      "cancelled": "キャンセル済み",
+      "failed": "失敗",
+      "completed": "完了",
+      "partial": "一部失敗",
+      "reveal": "フォルダーに表示",
+      "cancel": "タスクをキャンセル",
+      "syncTemplates": "アプリテンプレートの同期",
+      "checkImages": "イメージの更新確認",
+      "updates": "更新可能 {{total}} 件",
+      "failures": "失敗 {{total}} 件",
+      "skipped": "スキップ {{total}} 件",
+      "cleanup": "ディスクのクリーンアップ",
+      "removed": "{{total}} 件削除",
+      "backup": "ボリュームのバックアップ",
+      "checkDone": "イメージの確認が完了しました",
+      "checkPartial": "一部のイメージの確認に失敗しました"
     }
   }
 }

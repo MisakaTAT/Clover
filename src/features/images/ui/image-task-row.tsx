@@ -17,7 +17,7 @@ export function TaskState({ task, compact = false }: { task: ImageTask; compact?
         : compact
           ? t(titles[task.request.kind])
           : undefined
-  return <TaskStatus state={task.state} progress={progress} />
+  return <TaskStatus state={task.state} label={task.state === 'running' ? progress : undefined} />
 }
 
 export function ImageTaskButton({ task, open }: { task: ImageTask; open: (id: string) => void }) {

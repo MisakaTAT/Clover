@@ -4,14 +4,19 @@ import type { ImageTask } from '@/features/images/model/image-tasks'
 import type { CleanupStep } from '@/features/engine/api/use-disk-cleanup'
 import type { AppstoreSyncProgress, GitSyncResult } from '@/types/app-bindings'
 
-export type TaskState = 'running' | 'cancelling' | 'cancelled' | 'failed' | 'completed'
+export type TaskState = 'running' | 'cancelling' | 'cancelled' | 'failed' | 'partial' | 'completed'
 export const taskStateLabels = {
-  running: 'ui.images.running',
-  cancelling: 'ui.images.cancelling',
-  cancelled: 'ui.images.cancelled',
-  failed: 'ui.images.failed',
-  completed: 'ui.images.completed',
+  running: 'ui.tasks.running',
+  cancelling: 'ui.tasks.cancelling',
+  cancelled: 'ui.tasks.cancelled',
+  failed: 'ui.tasks.failed',
+  completed: 'ui.tasks.completed',
+  partial: 'ui.tasks.partial',
 } as const
+
+export function batchState(successes: number, failures: number) {
+  return failures === 0 ? 'completed' : successes > 0 ? 'partial' : 'failed'
+}
 
 export function isActive(task: { state: TaskState }) {
   return task.state === 'running' || task.state === 'cancelling'
@@ -47,6 +52,14 @@ export function useImageSnapshot() {
 }
 export function useTasks() {
   return useSyncExternalStore(subscribe, getTasks)
+}
+export function useTask<K extends Task['kind']>(kind: K, envId: string | null, id?: string) {
+  return useSyncExternalStore(subscribe, () =>
+    snapshot.find(
+      (task): task is Extract<Task, { kind: K }> =>
+        task.kind === kind && task.envId === envId && (id ? task.id === id : isActive(task))
+    )
+  )
 }
 function publish(next: Task[]) {
   const previous = snapshot
@@ -94,6 +107,7 @@ export function beginTask(envId: string | null, operation: Operation) {
   let task: OperationTask = { ...operation, id, envId, state: 'running' }
   addTask(task)
   function update(patch: Patch) {
+    if (!isActive(task)) return
     task = { ...task, ...patch }
     replaceTask(task)
   }
@@ -102,11 +116,11 @@ export function beginTask(envId: string | null, operation: Operation) {
 export async function trackTask<R>(
   envId: string | null,
   operation: Operation,
-  run: (update: (patch: Patch) => void) => Promise<R>
+  run: (update: (patch: Patch) => void, id: string) => Promise<R>
 ) {
-  const { update } = beginTask(envId, operation)
+  const { update, id } = beginTask(envId, operation)
   try {
-    const result = await run(update)
+    const result = await run(update, id)
     update({ state: 'completed' })
     return result
   } catch (error) {

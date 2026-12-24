@@ -1379,11 +1379,6 @@
       "noCache": "Disable build cache",
       "pullBase": "Pull latest base image",
       "background": "Run in background",
-      "running": "Running",
-      "cancelling": "Cancelling",
-      "cancelled": "Cancelled",
-      "failed": "Failed",
-      "completed": "Completed",
       "busy": "Wait for the current operation to finish and try again",
       "uploadContext": "Context upload",
       "checkCount": "{{total}} images",
@@ -1401,13 +1396,11 @@
       "timestamps": "Timestamps"
     },
     "topbar": {
-      "tasks": "Background tasks",
       "eventsReconnecting": "Reconnecting",
       "eventsOffline": "Offline",
       "engineWarnings": "Docker Engine warnings ({{count}})",
       "problemContainers": "Containers with issues ({{count}})",
-      "activeForwards": "Listening port forwards ({{count}})",
-      "clearFinished": "Clear finished tasks"
+      "activeForwards": "Listening port forwards ({{count}})"
     },
     "nav": {
       "workspace": "Workspace",
@@ -2643,6 +2636,28 @@
       "templates": "Search app templates",
       "forwards": "Search containers, environments or ports",
       "hostKeys": "Search hosts, ports, fingerprints or environments"
+    },
+    "tasks": {
+      "title": "Background tasks",
+      "clearFinished": "Clear finished",
+      "running": "Running",
+      "cancelling": "Cancelling",
+      "cancelled": "Cancelled",
+      "failed": "Failed",
+      "completed": "Completed",
+      "partial": "Partially failed",
+      "reveal": "Show in folder",
+      "cancel": "Cancel task",
+      "syncTemplates": "Sync app templates",
+      "checkImages": "Check image updates",
+      "updates": "Updates available for {{total}}",
+      "failures": "{{total}} failed",
+      "skipped": "{{total}} skipped",
+      "cleanup": "Disk cleanup",
+      "removed": "Removed {{total}}",
+      "backup": "Back up volume",
+      "checkDone": "Image check complete",
+      "checkPartial": "Some image checks failed"
     }
   }
 }

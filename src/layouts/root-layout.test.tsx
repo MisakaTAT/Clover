@@ -535,7 +535,7 @@ it('opens each global page directly from the rail and restores the workspace wit
     expect(labeled(bar, i18n.t('ui.common.search'))).toBeNull()
     expect(labeled(rail, i18n.t('ui.palette.title'))).toBeTruthy()
     expect(labeled(bar, i18n.t('ui.nav.openMenu'))).toBeTruthy()
-    expect(labeled(bar, i18n.t('ui.topbar.tasks'))).toBeNull()
+    expect(labeled(bar, i18n.t('ui.tasks.title'))).toBeNull()
     expect(node.querySelector(`${bar} h1`)?.textContent).toBe(label)
     if (path === '/environments') expect(node.querySelector('main [name=environment-search]')).toBeTruthy()
     expect(node.querySelector('[data-terminal="ssh"]')).toBe(terminal)
@@ -1065,7 +1065,7 @@ it('keeps an image update check visible across pages and shows the finished batc
     expect(document.querySelector('[role=dialog]')).toBeNull()
     await act(async () => appLocation.navigate('/env/local/dashboard'))
     emit({ type: 'checking', payload: 1 })
-    await click(bar, i18n.t('ui.topbar.tasks'))
+    await click(bar, i18n.t('ui.tasks.title'))
     const task = button('1 / 2')
     expect(task.textContent).toContain(i18n.t('ui.images.check'))
     await act(async () => task.click())
@@ -1101,7 +1101,7 @@ it('shows image tasks across environments and global pages and opens their origi
     finish = () => channel.onmessage({ type: 'done', payload: null })
     return 'stream'
   })
-  const label = i18n.t('ui.topbar.tasks')
+  const label = i18n.t('ui.tasks.title')
   mount('/env/local/dashboard', [local, tls])
   try {
     expect(labeled(bar, label)).toBeNull()
@@ -1124,7 +1124,7 @@ it('shows image tasks across environments and global pages and opens their origi
     expect(currentPath().searchParams.has('task')).toBe(false)
     expect(document.querySelector('[role=dialog]')?.textContent).toContain('demo:v1')
     await act(async () => finish())
-    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.images.completed'))
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.tasks.completed'))
   } finally {
     act(() => discardTasks(local.id))
   }

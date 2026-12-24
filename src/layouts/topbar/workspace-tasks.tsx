@@ -49,7 +49,7 @@ function TaskDetail({ task, environment, close }: { task: OperationTask; environ
       onOpenChange={close}
       icon={ListTodo}
       title={t(task.title)}
-      headerActions={<TaskStatus state={task.state} progress={progress(task)} />}
+      headerActions={<TaskStatus state={task.state} label={task.state === 'running' ? progress(task) : undefined} />}
       widthClassName="w-[min(600px,94vw)]"
       footer={
         <div className="flex justify-end">
@@ -132,15 +132,17 @@ export function WorkspaceTasks() {
     }
     setSelected(task.id)
   }
-  const title = t('ui.topbar.tasks')
+  const title = t('ui.tasks.title')
   const latest = tasks[0]
   const tone = active
     ? 'busy'
     : latest.state === 'failed'
       ? 'error'
-      : latest.state === 'completed'
-        ? 'success'
-        : 'neutral'
+      : latest.state === 'partial'
+        ? 'warning'
+        : latest.state === 'completed'
+          ? 'success'
+          : 'neutral'
   const summary = t(taskStateLabels[latest.state]) + (active ? ' · ' + active : '')
   return (
     <>
@@ -171,7 +173,7 @@ export function WorkspaceTasks() {
                   if (!active) setOpen(false)
                 }}
               >
-                {t('ui.topbar.clearFinished')}
+                {t('ui.tasks.clearFinished')}
               </Button>
             )}
           </div>
@@ -207,7 +209,7 @@ export function WorkspaceTasks() {
                   {task.kind === 'image' ? (
                     <TaskState task={task} />
                   ) : (
-                    <TaskStatus state={task.state} progress={progress(task)} />
+                    <TaskStatus state={task.state} label={task.state === 'running' ? progress(task) : undefined} />
                   )}
                   <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
                 </button>

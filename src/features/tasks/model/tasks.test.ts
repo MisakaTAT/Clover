@@ -22,10 +22,10 @@ it('orders by completion across environments and drops stale updates after a tar
 it('keeps active tasks outside the bounded history and preserves partial failures', async () => {
   const a = beginTask('a', report)
   for (let i = 0; i < 22; i++) await trackTask('b', report, async () => i)
-  await trackTask('b', { kind: 'cleanup', title: 'ui.dashboard.clean', name: '' }, async (publish) =>
-    publish({ state: 'failed' })
+  await trackTask('b', { kind: 'cleanup', title: 'ui.tasks.cleanup', name: '' }, async (publish) =>
+    publish({ state: 'partial' })
   )
   expect(getTasks()).toHaveLength(21)
   expect(getTasks()[0].id).toBe(a.id)
-  expect(getTasks()[1].state).toBe('failed')
+  expect(getTasks()[1].state).toBe('partial')
 })

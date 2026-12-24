@@ -42,6 +42,7 @@ type TimedListCache<T> = Mutex<HashMap<String, (Instant, Arc<Vec<T>>)>>;
 #[derive(Default)]
 pub struct RuntimeRegistry {
     revisions: Mutex<HashMap<String, u32>>,
+    pub(crate) updates: crate::features::system::app_update::Updates,
     pub(crate) image_changes: crate::features::images::ImageChanges,
     pub(crate) active_jobs: ActiveOperations<String>,
     pub(crate) scheduler_environments: KeyedLocks,

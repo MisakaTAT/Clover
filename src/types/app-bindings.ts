@@ -135,6 +135,13 @@ export const commands = {
 	updateDockerDaemonSettings: (envId: string, params: DaemonUpdate) => __TAURI_INVOKE<null>("update_docker_daemon_settings", { envId, params }),
 	restartDockerDaemon: (envId: string, sudoPassword: string | null) => __TAURI_INVOKE<null>("restart_docker_daemon", { envId, sudoPassword }),
 	openDevtools: () => __TAURI_INVOKE<null>("open_devtools"),
+	checkAppUpdate: (channel: UpdateChannel, autoDownload: boolean) => __TAURI_INVOKE<{
+	version: string,
+	date: string | null,
+	body: string | null,
+} | null>("check_app_update", { channel, autoDownload }),
+	installAppUpdate: (channel: UpdateChannel, version: string, progress: Channel<UpdateProgress>) => __TAURI_INVOKE<InstallOutcome>("install_app_update", { channel, version, progress }),
+	cancelAppUpdate: (background: boolean) => __TAURI_INVOKE<null>("cancel_app_update", { background }),
 	getLogLevel: () => __TAURI_INVOKE<string>("get_log_level"),
 	updateLogLevel: (level: string) => __TAURI_INVOKE<string>("update_log_level", { level }),
 	getDependencyLogLevel: () => __TAURI_INVOKE<string>("get_dependency_log_level"),
@@ -301,6 +308,12 @@ export type AppListItem = {
 	/**  Kept empty in list responses. Cards load the icon through `get_app_icon` on demand. */
 	icon: string,
 	versions: string[],
+};
+
+export type AppUpdate = {
+	version: string,
+	date: string | null,
+	body: string | null,
 };
 
 export type AppVersionInfo = AppVersionInfo_Serialize | AppVersionInfo_Deserialize;
@@ -1094,6 +1107,8 @@ export type InstallApp = {
 	env_values: { [key in string]: string },
 };
 
+export type InstallOutcome = { status: "installed" } | { status: "cancelled" } | { status: "changed"; release: AppUpdate | null };
+
 export type KnownHostEntry = {
 	host: string,
 	port: number,
@@ -1450,6 +1465,8 @@ export type TransferProgress = {
 	total: number | null,
 };
 
+export type UpdateChannel = "stable" | "preview";
+
 /**  Full replacement of public fields. An omitted or empty secret keeps its previous value. */
 export type UpdateEnvironmentInput = UpdateEnvironmentInput_Serialize | UpdateEnvironmentInput_Deserialize;
 
@@ -1492,6 +1509,8 @@ export type UpdateNotificationChannelInput = {
 	events: string[],
 	enabled: boolean,
 };
+
+export type UpdateProgress = { status: "downloading"; bytes: number; total: number | null } | { status: "installing" };
 
 export type UpdateRegistryInput = {
 	name: string,

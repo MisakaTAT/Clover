@@ -1,3 +1,4 @@
+pub(crate) mod app_update;
 pub(crate) mod commands;
 pub(crate) mod daemon_types;
 pub(crate) mod dashboard_types;

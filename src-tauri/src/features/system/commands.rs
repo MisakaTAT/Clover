@@ -76,6 +76,35 @@ pub async fn open_devtools(app: AppHandle) -> AppResult<()> {
 
 #[tauri::command]
 #[specta::specta]
+pub async fn check_app_update(
+    app: AppHandle,
+    ctx: State<'_, Arc<AppState>>,
+    channel: super::app_update::UpdateChannel,
+    auto_download: bool,
+) -> AppResult<Option<super::app_update::AppUpdate>> {
+    super::app_update::check(&app, ctx.runtime.clone(), channel, auto_download).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn install_app_update(
+    app: AppHandle,
+    ctx: State<'_, Arc<AppState>>,
+    channel: super::app_update::UpdateChannel,
+    version: String,
+    progress: tauri::ipc::Channel<super::app_update::UpdateProgress>,
+) -> AppResult<super::app_update::InstallOutcome> {
+    ctx.runtime.updates.install(&app, channel, &version, progress).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_app_update(app: AppHandle, ctx: State<'_, Arc<AppState>>, background: bool) -> AppResult<()> {
+    ctx.runtime.updates.cancel(&app, background).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn get_log_level(app: AppHandle) -> AppResult<String> {
     app_settings::get_log_level(&app)
 }

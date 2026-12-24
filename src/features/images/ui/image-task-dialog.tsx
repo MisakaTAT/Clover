@@ -1,9 +1,10 @@
-import { titles, label } from '@/features/images/model/image-task-labels'
-import { TaskState, ImageTaskRow } from '@/features/images/ui/image-task-row'
+import { titles, label, checkSummary } from '@/features/images/model/image-task-labels'
+import { updateBadges } from '@/features/images/lib/image-updates'
+import { TaskState } from '@/features/images/ui/image-task-row'
 import type { ImageOperation } from '@/types/app-bindings'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ListTodo, RotateCw } from 'lucide-react'
+import { Package, RotateCw } from 'lucide-react'
 import { isActive, type ImageTask } from '@/features/images/model/image-tasks'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
 import { StandardDialog } from '@/shared/components/standard-dialog'
@@ -40,14 +41,45 @@ function Output({ text }: { text: string }) {
 function Detail({ task }: { task: ImageTask }) {
   const { t } = useTranslation()
   const { request, error } = task
-  const { pull, log, transfer } = useSyncExternalStore(task.progress.subscribe, task.progress.read)
+  const {
+    pull,
+    log,
+    transfer,
+    checked = 0,
+    results,
+  } = useSyncExternalStore(task.progress.subscribe, task.progress.read)
   return (
     <div className="min-w-0 space-y-3">
-      <div className="flex items-center justify-between gap-3 text-sm font-medium">
-        {t(titles[request.kind])}
-        <TaskState task={task} />
-      </div>
-      {pull ? (
+      {request.kind === 'check' ? (
+        <div className="space-y-3 text-xs">
+          {results ? (
+            <>
+              <p className="text-muted-foreground">{checkSummary(results, request.images.length)}</p>
+              <div className="max-h-[38vh] divide-y overflow-auto select-text">
+                {results.map((row) => (
+                  <div key={row.image} className="flex items-center justify-between gap-3 py-2">
+                    <span className="min-w-0 font-mono wrap-anywhere">{row.image}</span>
+                    <span
+                      className={row.error ? 'max-w-1/2 text-right text-destructive' : 'shrink-0 text-muted-foreground'}
+                    >
+                      {row.error
+                        ? t(`backend.errors.${row.error}.message`, { defaultValue: row.error })
+                        : t(updateBadges[row.status].label)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-primary motion-safe:transition-[width]"
+                style={{ width: (checked / request.images.length) * 100 + '%' }}
+              />
+            </div>
+          )}
+        </div>
+      ) : pull ? (
         <ImagePullProgressPanel progress={pull} />
       ) : (
         <div className="space-y-1 font-mono text-xs wrap-anywhere select-text">
@@ -73,10 +105,10 @@ function Detail({ task }: { task: ImageTask }) {
         </div>
       )}
       {log && <Output text={log} />}
-      {!log && !pull && !transfer && task.state === 'running' && (
+      {request.kind !== 'check' && !log && !pull && !transfer && task.state === 'running' && (
         <p className="text-xs text-muted-foreground">{t('ui.common.preparing')}</p>
       )}
-      {task.state === 'failed' && (
+      {task.state === 'failed' && !results && (
         <div
           role="alert"
           className="max-h-36 overflow-auto rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-destructive select-text"
@@ -89,63 +121,39 @@ function Detail({ task }: { task: ImageTask }) {
 }
 
 interface Props {
-  tasks: ImageTask[]
-  selected: string
-  select: (id: string) => void
+  task: ImageTask
   close: () => void
-  clear: () => void
   retry: (request: ImageOperation) => void
 }
-export function ImageTaskDialog({ tasks, selected, select, close, clear, retry }: Props) {
+
+export function ImageTaskDialog({ task, close, retry }: Props) {
   const { t } = useTranslation()
-  const task = tasks.find((item) => item.id === selected)
   return (
     <StandardDialog
       open
       onOpenChange={close}
-      icon={ListTodo}
-      title={t('ui.images.tasks')}
+      icon={Package}
+      title={t(titles[task.request.kind])}
       widthClassName="w-[min(600px,94vw)]"
-      headerActions={
-        !task && tasks.some((item) => !isActive(item)) ? (
-          <Button size="sm" variant="ghost" onClick={clear}>
-            {t('ui.images.clearFinished')}
-          </Button>
-        ) : null
-      }
+      headerActions={<TaskState task={task} />}
       footer={
-        task && (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={() => select('')}>
-              <ArrowLeft />
-              {t('ui.images.allTasks')}
+        <div className="flex items-center justify-end gap-2">
+          {isActive(task) && (
+            <Button variant="outline" disabled={task.state === 'cancelling'} onClick={task.cancel}>
+              {t('ui.common.cancel')}
             </Button>
-            <div className="flex-1" />
-            {isActive(task) && (
-              <Button variant="outline" disabled={task.state === 'cancelling'} onClick={task.cancel}>
-                {t('ui.common.cancel')}
-              </Button>
-            )}
-            {(task.state === 'failed' || task.state === 'cancelled') && (
-              <Button variant="outline" onClick={() => retry(task.request)}>
-                <RotateCw />
-                {t('ui.common.retry')}
-              </Button>
-            )}
-            <Button onClick={close}>{isActive(task) ? t('ui.images.background') : t('ui.common.close')}</Button>
-          </div>
-        )
+          )}
+          {(task.state === 'failed' || task.state === 'cancelled') && (
+            <Button variant="outline" onClick={() => retry(task.request)}>
+              <RotateCw />
+              {t('ui.common.retry')}
+            </Button>
+          )}
+          <Button onClick={close}>{isActive(task) ? t('ui.images.background') : t('ui.common.close')}</Button>
+        </div>
       }
     >
-      {task ? (
-        <Detail key={task.id} task={task} />
-      ) : (
-        <div className="-mx-1 -my-2 divide-y">
-          {tasks.map((item) => (
-            <ImageTaskRow key={item.id} item={item} select={select} />
-          ))}
-        </div>
-      )}
+      <Detail key={task.id} task={task} />
     </StandardDialog>
   )
 }

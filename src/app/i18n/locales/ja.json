@@ -1378,9 +1378,6 @@
       "target": "ビルドステージ",
       "noCache": "キャッシュを使わない",
       "pullBase": "最新のベースイメージを取得",
-      "tasks": "イメージタスク",
-      "allTasks": "すべてのタスク",
-      "clearFinished": "終了したタスクを消去",
       "background": "バックグラウンドで続行",
       "running": "実行中",
       "cancelling": "キャンセル中",
@@ -1388,7 +1385,9 @@
       "failed": "失敗",
       "completed": "完了",
       "busy": "現在の操作が完了してから再試行してください",
-      "uploadContext": "コンテキストの転送"
+      "uploadContext": "コンテキストの転送",
+      "checkCount": "{{total}} 件のイメージ",
+      "checkSummary": "全 {{total}} 件 · 更新 {{updates}} · スキップ {{skipped}} · 失敗 {{failed}}"
     },
     "logs": {
       "connecting": "ログストリームに接続中…",
@@ -1407,7 +1406,8 @@
       "eventsOffline": "オフライン",
       "engineWarnings": "Docker エンジンの警告（{{count}} 件）",
       "problemContainers": "問題のあるコンテナ（{{count}} 件）",
-      "activeForwards": "待ち受け中のポート転送（{{count}} 件）"
+      "activeForwards": "待ち受け中のポート転送（{{count}} 件）",
+      "clearFinished": "終了したタスクを消去"
     },
     "nav": {
       "workspace": "ワークスペース",

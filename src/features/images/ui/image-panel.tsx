@@ -8,21 +8,19 @@ import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { usePageIntent } from '@/shared/hooks/use-page-intent'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useQueryClient } from '@tanstack/react-query'
-import { commands, type Image, type ImageOperation, type VulnerabilityScanSummary } from '@/types/app-bindings'
-import { qk } from '@/shared/api/query-keys'
-import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
+import type { Image, ImageOperation, VulnerabilityScanSummary } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import { imageRefLabel, listSelectableImageRefs } from '@/shared/lib/docker-image-ref'
 import { ImageTagDialog } from '@/features/images/ui/image-tag-dialog'
 import { useImageUpdates, hasUpdate } from '@/features/images/api/use-image-updates'
 import { imageUpdateKey } from '@/features/images/lib/image-updates'
-import { clearFinished, isActive, startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
+import { isActive, startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
 import { exportRequest } from '@/features/images/model/image-export-schema'
 import { ImageBuildDialog } from '@/features/images/ui/image-build-dialog'
 import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Hammer, ListTodo, Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
+import { Hammer, Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
 import { usePendingReports } from '@/features/security/model/use-pending-reports'
 import { useReports } from '@/features/security/ui/use-reports'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
@@ -54,7 +52,7 @@ import {
 import { ImageActionsMenu } from '@/features/images/ui/image-actions-menu'
 
 type TaskForm =
-  | Exclude<ImageOperation, { kind: 'pull' | 'build' }>
+  | Exclude<ImageOperation, { kind: 'pull' | 'build' | 'check' }>
   | { kind: 'pull' }
   | { kind: 'build'; initial?: Extract<ImageOperation, { kind: 'build' }> }
 
@@ -80,11 +78,6 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const position = useListPosition(!isPending)
   const openEditor = useOpenContainerEditor(envId, position.capture)
   const refs = useMemo(() => listSelectableImageRefs(images), [images])
-  const check = useInvalidatingMutation({
-    mutationKey: [...qk.images(envId), 'check'],
-    mutationFn: () => commands.checkImageUpdates(envId, refs),
-    invalidate: [qk.imageUpdates(envId)],
-  })
   const removeImage = useRemoveImage(envId)
   const pruneDanglingImages = usePruneDanglingImages(envId)
   const pruneUnusedImages = usePruneUnusedImages(envId)
@@ -93,7 +86,8 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const [search, setSearch] = usePageSearch()
   const tasks = useImageTasks(envId)
   const active = useMemo(() => new Map(tasks.filter(isActive).map((task) => [task.key, task])), [tasks])
-  const { removing, pruning, checking } = useImageMutations(envId)
+  const { removing, pruning } = useImageMutations(envId)
+  const checking = tasks.some((task) => task.request.kind === 'check' && isActive(task))
   const pendingReports = usePendingReports(envId)
   const locked = new Set([...removing, ...pendingReports].map(imageUpdateKey))
   function isBusy(image: string) {
@@ -102,14 +96,17 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   }
   const [form, setForm] = useState<TaskForm | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  usePageIntent('task', (id) => {
-    if (tasks.some((task) => task.id === id)) setSelected(id)
-  })
+  const selectedTask = tasks.find((task) => task.id === selected)
+  usePageIntent('task', setSelected)
   useCreateIntent(() => setForm({ kind: 'pull' }))
   function closeForm() {
     setForm(null)
   }
   function start(request: ImageOperation) {
+    if (request.kind === 'check') {
+      setSelected(startImageTask(qc, envId, request))
+      return
+    }
     const duplicatePull = request.kind === 'pull' && active.get(imageUpdateKey(request.image))?.request.kind === 'pull'
     if (pruning || (request.kind !== 'import' && !duplicatePull && isBusy(request.image))) {
       toast.warning(t('ui.images.busy'))
@@ -120,6 +117,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     setSelected(id)
   }
   function retry(request: ImageOperation) {
+    if (request.kind === 'check') return start(refs.length ? { kind: 'check', images: refs } : request)
     if (request.kind === 'pull') return start(request)
     setSelected(null)
     setForm(request.kind === 'build' ? { kind: 'build', initial: request } : request)
@@ -201,25 +199,12 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
               label={t('ui.images.check')}
               busy={checking}
               disabled={refs.length === 0 || checking}
-              onClick={() => check.mutate()}
+              onClick={() => startImageTask(qc, envId, { kind: 'check', images: refs })}
             />
           </ButtonGroup>
         }
         tools={
           <>
-            {tasks.length > 0 && (
-              <ToolbarButton
-                icon={ListTodo}
-                iconOnly
-                label={t('ui.images.tasks')}
-                onClick={() => setSelected('')}
-                className={active.size ? 'w-auto gap-1 px-2' : undefined}
-              >
-                {active.size > 0 && (
-                  <span className="text-xs font-medium text-primary tabular-nums">{active.size}</span>
-                )}
-              </ToolbarButton>
-            )}
             <DropdownMenu>
               <DropdownMenuTrigger
                 disabled={pruning || active.size > 0 || locked.size > 0}
@@ -334,19 +319,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         {form?.kind === 'build' && <ImageBuildDialog initial={form.initial} start={start} close={closeForm} />}
       </DialogPresence>
       <DialogPresence>
-        {selected !== null && tasks.length > 0 && (
-          <ImageTaskDialog
-            tasks={tasks}
-            selected={selected}
-            select={setSelected}
-            close={() => setSelected(null)}
-            retry={retry}
-            clear={() => {
-              clearFinished(envId)
-              if (!active.size) setSelected(null)
-            }}
-          />
-        )}
+        {selectedTask && <ImageTaskDialog task={selectedTask} close={() => setSelected(null)} retry={retry} />}
       </DialogPresence>
 
       <DialogPresence>

@@ -50,6 +50,7 @@ export const actionLabels = new Map<string, ParseKeys>([
   ['push', 'ui.activity.actions.push'],
   ['build', 'ui.activity.actions.build'],
   ['pull', 'ui.activity.actions.pull'],
+  ['image_update_check', 'ui.images.check'],
   ['prune_builder_cache', 'ui.activity.actions.prune_builder_cache'],
   ['prune_dangling', 'ui.activity.actions.prune_dangling'],
   ['prune_unused', 'ui.activity.actions.prune_unused'],

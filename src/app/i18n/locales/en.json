@@ -1378,9 +1378,6 @@
       "target": "Target stage",
       "noCache": "Disable build cache",
       "pullBase": "Pull latest base image",
-      "tasks": "Image tasks",
-      "allTasks": "All tasks",
-      "clearFinished": "Clear finished tasks",
       "background": "Run in background",
       "running": "Running",
       "cancelling": "Cancelling",
@@ -1388,7 +1385,9 @@
       "failed": "Failed",
       "completed": "Completed",
       "busy": "Wait for the current operation to finish and try again",
-      "uploadContext": "Context upload"
+      "uploadContext": "Context upload",
+      "checkCount": "{{total}} images",
+      "checkSummary": "{{total}} total · {{updates}} updates · {{skipped}} skipped · {{failed}} failed"
     },
     "logs": {
       "connecting": "Connecting to the log stream…",
@@ -1407,7 +1406,8 @@
       "eventsOffline": "Offline",
       "engineWarnings": "Docker Engine warnings ({{count}})",
       "problemContainers": "Containers with issues ({{count}})",
-      "activeForwards": "Listening port forwards ({{count}})"
+      "activeForwards": "Listening port forwards ({{count}})",
+      "clearFinished": "Clear finished tasks"
     },
     "nav": {
       "workspace": "Workspace",

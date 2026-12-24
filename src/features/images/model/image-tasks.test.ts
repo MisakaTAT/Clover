@@ -55,6 +55,35 @@ it('deduplicates canonical tags, keeping other images and environments independe
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledTimes(3))
 })
 
+it('keeps partial check results and refreshes only update badges after a batch fails', async () => {
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  const check = { kind: 'check' as const, images: ['demo:v1', 'other:v1'] }
+  const id = startImageTask(client, 'a', check)
+  expect(startImageTask(client, 'a', check)).toBe(id)
+  expect(imageTasks('b')).toHaveLength(0)
+  channels[0]({ type: 'checking', payload: 1 })
+  expect(imageTasks('a')[0].progress.read().checked).toBe(1)
+  const row = {
+    image: 'demo:v1',
+    status: 'update_available' as const,
+    local_digest: 'a',
+    remote_digest: 'b',
+    checked_at: '',
+    error: null,
+  }
+  channels[0]({
+    type: 'checked',
+    payload: [row, { ...row, image: 'other:v1', status: 'error', error: 'registry.rate_limited' }],
+  })
+  channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.rate_limited' } })
+  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.imageUpdates('a') }))
+  expect(imageTasks('a')[0].state).toBe('failed')
+  expect(imageTasks('a')[0].progress.read().results?.[0]).toEqual(row)
+  expect(toast.error).toHaveBeenCalledOnce()
+  clearFinished('a')
+  expect(imageTasks('a')).toHaveLength(0)
+})
+
 it('queues one early cancellation and waits for its terminal frame', async () => {
   const cancel = vi.spyOn(commands, 'cancelImageTask').mockResolvedValue(null)
   startImageTask(client, 'a', pull)

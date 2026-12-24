@@ -96,19 +96,23 @@ async fn check_one(
 
 pub async fn check_image_updates(
     ctx: &AppState,
-    env_id: String,
+    env_id: &str,
     images: Vec<String>,
+    mut progress: impl FnMut(u32),
 ) -> AppResult<Vec<ImageUpdateCheckResult>> {
-    let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
+    let docker = ctx.environment_context(env_id).await?.docker.docker().await?;
     let registry = RegistryClient::new(ctx).await?;
     let mut changes = ctx.runtime.image_changes.0.subscribe();
-    let mut results: Vec<_> = stream::iter(images)
+    let mut results = Vec::with_capacity(images.len());
+    let mut checks = stream::iter(images)
         .map(|image| check_one(ctx, &docker, &registry, image))
-        .buffered(6)
-        .collect()
-        .await;
+        .buffer_unordered(6);
+    while let Some(row) = checks.next().await {
+        results.push(row);
+        progress(results.len() as u32);
+    }
     let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
-    discard_changed(&env_id, &mut changes, &mut results);
+    discard_changed(env_id, &mut changes, &mut results);
     db::kv::set(
         &mut *tx,
         &format!("image_updates:{env_id}"),

@@ -144,7 +144,7 @@ async fn execute(ctx: &Arc<AppState>, job: &ScheduledJob) -> AppResult<String> {
                     .filter(|s| !s.contains("<none>"))
                     .collect(),
             };
-            let rows = images::check_image_updates(ctx, id.into(), refs).await?;
+            let rows = images::check_image_updates(ctx, id, refs, |_| {}).await?;
             let updates = rows
                 .iter()
                 .filter(|r| r.status == ImageUpdateStatus::UpdateAvailable)

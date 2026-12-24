@@ -25,6 +25,7 @@ pub(super) async fn start(
     output: Channel<ImageTaskFrame>,
 ) -> AppResult<String> {
     let (action, image) = match &operation {
+        ImageOperation::Check { .. } => ("image_update_check", None),
         ImageOperation::Pull { image, .. } => ("pull", Some(image.clone())),
         ImageOperation::Push { image } => ("push", Some(image.clone())),
         ImageOperation::Build { image, .. } => ("build", Some(image.clone())),
@@ -44,7 +45,7 @@ pub(super) async fn start(
                 _ = stopped.changed() => Err(AppError::conflict("image.task_cancelled")),
                 result = run(&state, &env, operation, &output) => result,
             };
-            if result.is_ok() && action != "export" {
+            if result.is_ok() && !matches!(action, "export" | "image_update_check") {
                 invalidate_updates(&state, &env, name.as_deref()).await;
             }
             activity::audit(&state, Some(&env), "image", name.as_deref(), action, &result).await;
@@ -76,21 +77,30 @@ async fn run(
     operation: ImageOperation,
     output: &Channel<ImageTaskFrame>,
 ) -> AppResult<()> {
-    let docker = support::streaming_client(ctx, env_id).await?;
+    let docker = || support::streaming_client(ctx, env_id);
     match operation {
-        ImageOperation::Pull { image, platform } => pull::run(ctx, &docker, &image, platform, output).await,
-        ImageOperation::Import { path } => transfer::import_image(&docker, &path, output).await,
+        ImageOperation::Check { images } => {
+            let rows = super::check_image_updates(ctx, env_id, images, |count| {
+                let _ = output.send(ImageTaskFrame::Checking(count));
+            })
+            .await?;
+            let error = rows.iter().find_map(|row| row.error.clone());
+            let _ = output.send(ImageTaskFrame::Checked(rows));
+            error.map_or(Ok(()), |code| Err(AppError::unavailable(code)))
+        }
+        ImageOperation::Pull { image, platform } => pull::run(ctx, &docker().await?, &image, platform, output).await,
+        ImageOperation::Import { path } => transfer::import_image(&docker().await?, &path, output).await,
         ImageOperation::Export {
             image_id,
             directory,
             file_name,
             ..
-        } => transfer::export_image(&docker, &image_id, &directory, &file_name, output).await,
+        } => transfer::export_image(&docker().await?, &image_id, &directory, &file_name, output).await,
         ImageOperation::Build { image, options } => {
             tagged_reference(&image)?;
-            build::run(&docker, &image, options, output).await
+            build::run(&docker().await?, &image, options, output).await
         }
-        ImageOperation::Push { image } => push(ctx, &docker, &image, output).await,
+        ImageOperation::Push { image } => push(ctx, &docker().await?, &image, output).await,
     }
 }
 

@@ -335,7 +335,7 @@ it('uses the cached update and pulls before recreating from the original spec', 
   vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
   const search = new URLSearchParams({ from: '/env/dev/topology?node=c1&zoom=125' })
   history.replaceState(null, '', '/env/dev/containers/c1?' + search)
-  const check = vi.spyOn(commands, 'checkImageUpdates')
+  const check = vi.spyOn(commands, 'startImageTask')
   const recreate = vi.spyOn(commands, 'recreateContainer').mockResolvedValue('new')
   try {
     await act(async () =>

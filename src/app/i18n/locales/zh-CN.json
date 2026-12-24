@@ -1378,9 +1378,6 @@
       "target": "构建阶段",
       "noCache": "禁用构建缓存",
       "pullBase": "拉取最新基础镜像",
-      "tasks": "镜像任务",
-      "allTasks": "全部任务",
-      "clearFinished": "清除已结束任务",
       "background": "后台运行",
       "running": "进行中",
       "cancelling": "正在取消",
@@ -1388,7 +1385,9 @@
       "failed": "失败",
       "completed": "已完成",
       "busy": "请等待当前操作结束后再试",
-      "uploadContext": "上传构建上下文"
+      "uploadContext": "上传构建上下文",
+      "checkCount": "{{total}} 个镜像",
+      "checkSummary": "共 {{total}} 个 · 可更新 {{updates}} · 跳过 {{skipped}} · 失败 {{failed}}"
     },
     "logs": {
       "connecting": "正在连接日志流...",
@@ -1407,7 +1406,8 @@
       "eventsOffline": "离线",
       "engineWarnings": "Docker 引擎提示（{{count}}）",
       "problemContainers": "异常容器（{{count}}）",
-      "activeForwards": "监听中的端口转发（{{count}}）"
+      "activeForwards": "监听中的端口转发（{{count}}）",
+      "clearFinished": "清除已结束任务"
     },
     "nav": {
       "workspace": "工作台",

@@ -70,7 +70,6 @@ export const commands = {
 	deleteRegistry: (id: string) => __TAURI_INVOKE<null>("delete_registry", { id }),
 	testRegistryConnection: (id: string) => __TAURI_INVOKE<RegistryTestResult>("test_registry_connection", { id }),
 	tagImage: (envId: string, input: ImageTagInput) => __TAURI_INVOKE<null>("tag_image", { envId, input }),
-	checkImageUpdates: (envId: string, images: string[]) => __TAURI_INVOKE<ImageUpdateCheckResult[]>("check_image_updates", { envId, images }),
 	getCachedImageUpdates: (envId: string) => __TAURI_INVOKE<ImageUpdateCheckResult[]>("get_cached_image_updates", { envId }),
 	listImages: (envId: string) => __TAURI_INVOKE<Image[]>("list_images", { envId }),
 	inspectImage: (envId: string, imageId: string) => __TAURI_INVOKE<string>("inspect_image", { envId, imageId }),
@@ -1032,7 +1031,7 @@ export type ImageLayer = {
 	comment: string,
 };
 
-export type ImageOperation = { kind: "pull"; image: string; platform: string | null } | { kind: "push"; image: string } | { kind: "build"; image: string; options: ImageBuildOptions } | { kind: "import"; path: string } | { kind: "export"; image: string; image_id: string; directory: string; file_name: string };
+export type ImageOperation = { kind: "check"; images: string[] } | { kind: "pull"; image: string; platform: string | null } | { kind: "push"; image: string } | { kind: "build"; image: string; options: ImageBuildOptions } | { kind: "import"; path: string } | { kind: "export"; image: string; image_id: string; directory: string; file_name: string };
 
 export type ImagePullLayerProgress = {
 	id: string,
@@ -1057,7 +1056,7 @@ export type ImageTagInput = {
 	tag: string,
 };
 
-export type ImageTaskFrame = { type: "progress"; payload: ImagePullProgress } | { type: "transfer"; payload: ImageTransferProgress } | { type: "output"; payload: string } | { type: "done"; payload: AppError | null };
+export type ImageTaskFrame = { type: "checking"; payload: number } | { type: "checked"; payload: ImageUpdateCheckResult[] } | { type: "progress"; payload: ImagePullProgress } | { type: "transfer"; payload: ImageTransferProgress } | { type: "output"; payload: string } | { type: "done"; payload: AppError | null };
 
 export type ImageTransferProgress = {
 	transferred: string,

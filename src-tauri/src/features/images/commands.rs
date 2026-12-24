@@ -82,16 +82,6 @@ pub async fn tag_image(env_id: String, input: ImageTagInput, ctx: State<'_, Arc<
 
 #[tauri::command]
 #[specta::specta]
-pub async fn check_image_updates(
-    env_id: String,
-    images: Vec<String>,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<Vec<ImageUpdateCheckResult>> {
-    super::check_image_updates(ctx.inner(), env_id, images).await
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn get_cached_image_updates(
     env_id: String,
     ctx: State<'_, Arc<AppState>>,

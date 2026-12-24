@@ -78,7 +78,7 @@ export function WorkspaceTasks({ envId }: { envId: string }) {
                 if (!active) setOpen(false)
               }}
             >
-              {t('ui.images.clearFinished')}
+              {t('ui.topbar.clearFinished')}
             </Button>
           )}
         </div>

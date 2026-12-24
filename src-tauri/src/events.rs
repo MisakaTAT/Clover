@@ -156,6 +156,8 @@ pub enum LogFrame {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum ImageTaskFrame {
+    Checking(u32),
+    Checked(Vec<crate::features::images::types::ImageUpdateCheckResult>),
     Progress(ImagePullProgress),
     Transfer(ImageTransferProgress),
     Output(String),

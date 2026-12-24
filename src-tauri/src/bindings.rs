@@ -67,7 +67,6 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::registries::commands::delete_registry,
             features::registries::commands::test_registry_connection,
             features::images::commands::tag_image,
-            features::images::commands::check_image_updates,
             features::images::commands::get_cached_image_updates,
             features::images::commands::list_images,
             features::images::commands::inspect_image,

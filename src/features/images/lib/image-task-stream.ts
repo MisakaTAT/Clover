@@ -3,12 +3,15 @@ import {
   commands,
   type AppError,
   type ImageOperation,
+  type ImageUpdateCheckResult,
   type ImageTransferProgress,
   type ImagePullProgress,
   type ImageTaskFrame,
 } from '@/types/app-bindings'
 
 interface StreamCallbacks {
+  onChecking?: (count: number) => void
+  onChecked?: (results: ImageUpdateCheckResult[]) => void
   onStreamId: (id: string) => void
   onProgress: (progress: ImagePullProgress) => void
   onTransfer?: (progress: ImageTransferProgress) => void
@@ -25,6 +28,12 @@ export async function streamImageTask(envId: string, operation: ImageOperation, 
   const output = new Channel<ImageTaskFrame>((frame) => {
     if (finished) return
     switch (frame.type) {
+      case 'checking':
+        callbacks.onChecking?.(frame.payload)
+        break
+      case 'checked':
+        callbacks.onChecked?.(frame.payload)
+        break
       case 'progress':
         callbacks.onProgress(frame.payload)
         break

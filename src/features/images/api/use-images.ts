@@ -50,8 +50,7 @@ export function useImageMutations(envId: string) {
     select: ({ state }) => (state.variables as RemoveImageVars).imageId,
   })
   const pruning = useIsMutating({ mutationKey: [...qk.images(envId), 'prune'] }) > 0
-  const checking = useIsMutating({ mutationKey: [...qk.images(envId), 'check'] }) > 0
-  return { removing, pruning, checking }
+  return { removing, pruning }
 }
 
 export function useRemoveImage(envId: string) {

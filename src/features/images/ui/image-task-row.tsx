@@ -6,7 +6,7 @@ import { isActive, type ImageTask } from '@/features/images/model/image-tasks'
 
 export function TaskState({ task, compact = false }: { task: ImageTask; compact?: boolean }) {
   const { t } = useTranslation()
-  const { pull, transfer } = useSyncExternalStore(task.progress.subscribe, task.progress.read)
+  const { pull, transfer, checked = 0 } = useSyncExternalStore(task.progress.subscribe, task.progress.read)
   const percent = pull?.percent ?? (transfer?.percent === 100 ? null : transfer?.percent)
   const active = isActive(task)
   const Icon = active
@@ -30,11 +30,13 @@ export function TaskState({ task, compact = false }: { task: ImageTask; compact?
         }
       />
       <span className="truncate">
-        {task.state === 'running' && percent != null
-          ? Math.round(percent) + '%'
-          : compact && task.state === 'running'
-            ? t(titles[task.request.kind])
-            : t(states[task.state])}
+        {task.state === 'running' && task.request.kind === 'check'
+          ? checked + ' / ' + task.request.images.length
+          : task.state === 'running' && percent != null
+            ? Math.round(percent) + '%'
+            : compact && task.state === 'running'
+              ? t(titles[task.request.kind])
+              : t(states[task.state])}
       </span>
     </span>
   )

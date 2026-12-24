@@ -11,7 +11,7 @@ import { AppSettingsProvider } from '@/app/settings-provider'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
-import { commands, type DockerEngineInfo } from '@/types/app-bindings'
+import { commands, type DockerEngineInfo, type ImageTaskFrame } from '@/types/app-bindings'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import Layout from '@/layouts/root-layout'
 import i18n from '@/app/i18n'
@@ -1041,6 +1041,52 @@ it('finds an image from a task link containing a repository and tag', () => {
     'demo:v1',
   ])
   expect(node.querySelector<HTMLElement>('[data-table-viewport]')?.scrollTop).toBe(240)
+})
+
+it('keeps an image update check visible across pages and shows the finished batch', async () => {
+  const { discardImageTasks } = await import('@/features/images/model/image-tasks')
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  vi.spyOn(toast, 'success').mockReturnValue(1)
+  const base = { repository: 'demo', size: '4 MB', created_at: '', created_ago: '', used_by_count: 0 }
+  client.setQueryData(qk.images(local.id), [
+    { ...base, id: 'a', tag: 'v1' },
+    { ...base, id: 'b', tag: 'v2' },
+  ])
+  vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
+  let emit!: (frame: ImageTaskFrame) => void
+  const start = vi.spyOn(commands, 'startImageTask').mockImplementation(async (_, __, channel) => {
+    emit = (frame) => channel.onmessage(frame)
+    return 'check'
+  })
+  mount('/env/local/images', [local])
+  try {
+    await click('main', i18n.t('ui.images.check'))
+    expect(start).toHaveBeenCalledWith(local.id, { kind: 'check', images: ['demo:v1', 'demo:v2'] }, expect.anything())
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+    await act(async () => appLocation.navigate('/env/local/dashboard'))
+    emit({ type: 'checking', payload: 1 })
+    await click(bar, i18n.t('ui.topbar.tasks'))
+    const task = button('1 / 2')
+    expect(task.textContent).toContain(i18n.t('ui.images.check'))
+    await act(async () => task.click())
+    expect(currentPath().pathname).toBe('/env/local/images')
+    await act(async () => {
+      const row = { local_digest: 'a', remote_digest: 'a', checked_at: '', error: null }
+      emit({
+        type: 'checked',
+        payload: [
+          { ...row, image: 'demo:v1', status: 'up_to_date' },
+          { ...row, image: 'demo:v2', status: 'update_available', remote_digest: 'b' },
+        ],
+      })
+      emit({ type: 'done', payload: null })
+    })
+    const detail = document.querySelector('[role=dialog]')?.textContent
+    expect(detail).toContain('demo:v2')
+    expect(detail).toContain(i18n.t('ui.images.available'))
+  } finally {
+    act(() => discardImageTasks(local.id))
+  }
 })
 
 it('shows image tasks for the active environment and opens their existing progress dialog', async () => {

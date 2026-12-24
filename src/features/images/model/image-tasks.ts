@@ -1,10 +1,16 @@
 import { useSyncExternalStore } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
-import { commands, type ImageTransferProgress, type ImageOperation } from '@/types/app-bindings'
+import {
+  commands,
+  type ImageTransferProgress,
+  type ImageOperation,
+  type ImageUpdateCheckResult,
+} from '@/types/app-bindings'
+import { checkSummary } from '@/features/images/model/image-task-labels'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
-import { getErrorCode, toastAppError } from '@/shared/lib/errors'
+import { getErrorCode, getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { streamImageTask } from '@/features/images/lib/image-task-stream'
 import { imageUpdateKey } from '@/features/images/lib/image-updates'
 import { toImagePullViewModel, type ImagePullViewModel } from '@/features/images/lib/image-pull-view'
@@ -13,6 +19,8 @@ const MAX_FINISHED_TASKS = 20
 const MAX_LOG_CHARS = 65536
 
 interface Progress {
+  checked?: number
+  results?: ImageUpdateCheckResult[]
   pull?: ImagePullViewModel
   transfer?: ImageTransferProgress
   log?: string
@@ -84,8 +92,10 @@ export function clearFinished(envId: string) {
   publish(envId, imageTasks(envId).filter(isActive))
 }
 
-function successMessage(request: ImageOperation) {
+function successMessage(request: ImageOperation, progress: Progress) {
   switch (request.kind) {
+    case 'check':
+      return checkSummary(progress.results ?? [], request.images.length)
     case 'import':
       return i18n.t('ui.images.imported')
     case 'export':
@@ -100,7 +110,12 @@ function successMessage(request: ImageOperation) {
 }
 
 export function startImageTask(client: QueryClient, envId: string, request: ImageOperation) {
-  const key = request.kind === 'import' ? 'file:' + request.path : imageUpdateKey(request.image)
+  const key =
+    request.kind === 'check'
+      ? 'check:'
+      : request.kind === 'import'
+        ? 'file:' + request.path
+        : imageUpdateKey(request.image)
   const existing = imageTasks(envId).find((task) => isActive(task) && task.key === key)
   if (existing) return existing.id
 
@@ -139,6 +154,8 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
   }
 
   void streamImageTask(envId, request, {
+    onChecking: (checked) => progress.update({ checked }),
+    onChecked: (results) => progress.update({ results }),
     onTransfer: (transfer) => progress.update({ transfer }),
     onStreamId(value) {
       streamId = value
@@ -151,20 +168,25 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
       () => {
         if (!attached()) return
         transition('completed')
-        toast.success(successMessage(request))
+        toast.success(successMessage(request, progress.read()))
       },
       (error) => {
         if (!attached()) return
         if (getErrorCode(error) === 'image.task_cancelled') transition('cancelled')
         else {
           transition('failed', error)
-          toastAppError(error)
+          const { results } = progress.read()
+          if (request.kind === 'check' && results)
+            toast.error(checkSummary(results, request.images.length), { description: getErrorMessage(error) })
+          else toastAppError(error)
         }
       }
     )
     .finally(() => {
       progress.flush()
-      if (attached() && request.kind !== 'export') void client.invalidateQueries({ queryKey: qk.images(envId) })
+      if (!attached() || request.kind === 'export') return
+      if (request.kind === 'check' && !progress.read().results) return
+      void client.invalidateQueries({ queryKey: request.kind === 'check' ? qk.imageUpdates(envId) : qk.images(envId) })
     })
   return id
 }

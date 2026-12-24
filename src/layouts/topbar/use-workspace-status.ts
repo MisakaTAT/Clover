@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { hashKey, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { hashKey, subscribeToSnapshot, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
 import { isProblemContainer } from '@/features/containers/lib/container-state'
 import type { Container, DashboardSummary, DockerEngineInfo } from '@/types/app-bindings'
@@ -10,9 +10,14 @@ function useCachedState<T>(key: QueryKey) {
   const hash = hashKey(key)
   const subscribe = useCallback(
     (notify: () => void) =>
-      client.getQueryCache().subscribe(({ query, type }) => {
-        if (query.queryHash === hash && (type === 'updated' || type === 'removed' || type === 'added')) notify()
-      }),
+      // A query can be added while another component is rendering.
+      subscribeToSnapshot(
+        (listener) =>
+          client.getQueryCache().subscribe(({ query, type }) => {
+            if (query.queryHash === hash && (type === 'updated' || type === 'removed' || type === 'added')) listener()
+          }),
+        notify
+      ),
     [client, hash]
   )
   return useSyncExternalStore(subscribe, () => client.getQueryState<T>(key))

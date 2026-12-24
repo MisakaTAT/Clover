@@ -873,22 +873,42 @@ it('shares one live stream with the Events page and follows reconnect and stop t
   expect(labeled(bar, i18n.t('ui.topbar.eventsOffline'))).toBeTruthy()
 })
 
+async function updateStatusCache(update: () => void) {
+  await act(async () => {
+    update()
+    // TanStack Query batches external store notifications on the next tick.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+it('defers status notifications when the stacks page creates the container query during render', async () => {
+  client.setQueryData(qk.stacks(local.id), [])
+  client.setQueryData(qk.externalStacks(local.id), [])
+  client.setQueryData(qk.imageUpdates(local.id), [])
+  mount('/env/local/dashboard', [local])
+  const errors = vi.spyOn(console, 'error')
+  expect(client.getQueryState(qk.containers(local.id))).toBeUndefined()
+  await act(async () => appLocation.navigate('/env/local/stacks'))
+  expect(client.getQueryState(qk.containers(local.id))).toBeDefined()
+  expect(errors).not.toHaveBeenCalled()
+})
+
 it('shows current engine warnings in a popover without reloading the dashboard', async () => {
   const dashboard = vi.spyOn(commands, 'getDashboardSummary')
   mount('/env/local/dashboard', [local, tls])
   const label = i18n.t('ui.topbar.engineWarnings', { count: 1 })
   const time = Date.now()
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(qk.dockerAccess(tls.id), { warning_details: ['remote warning'] })
   })
   expect(labeled(bar, label)).toBeNull()
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(qk.dockerAccess(local.id), { warning_details: ['initial warning'] }, { updatedAt: time })
   })
   await click(bar, label)
   const popup = () => document.querySelector('[data-slot=popover-content]')
   expect(popup()?.textContent).toContain('initial warning')
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(
       qk.dashboard(local.id),
       { problem_count: 2, info: { warning_details: ['updated warning'] } },
@@ -897,7 +917,7 @@ it('shows current engine warnings in a popover without reloading the dashboard',
   })
   expect(popup()?.textContent).toContain('updated warning')
   expect(labeled(bar, i18n.t('ui.topbar.problemContainers', { count: 2 }))).toBeTruthy()
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(qk.dockerAccess(local.id), { warning_details: [] }, { updatedAt: time + 2 })
   })
   expect(labeled(bar, label)).toBeNull()
@@ -912,17 +932,17 @@ it('reacts to the latest cached problems in this environment without requesting 
   const forwards = vi.spyOn(commands, 'listPortForwardsAll')
   mount('/env/local/dashboard', [local, tls])
   const alert = (count: number) => labeled(bar, i18n.t('ui.topbar.problemContainers', { count }))
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(qk.dashboard(tls.id), { problem_count: 1 })
     client.setQueryData(qk.portForwards(), [{ status: 'listening' }])
   })
   expect(alert(1)).toBeNull()
   expect(labeled(bar, i18n.t('ui.topbar.activeForwards', { count: 1 }))).toBeNull()
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(qk.dashboard(local.id), { problem_count: 1 }, { updatedAt: 1 })
   })
   expect(alert(1)).toBeTruthy()
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(
       qk.containers(local.id),
       [
@@ -935,11 +955,11 @@ it('reacts to the latest cached problems in this environment without requesting 
     )
   })
   expect(alert(2)).toBeTruthy()
-  act(() => {
+  await updateStatusCache(() => {
     client.setQueryData(qk.dashboard(local.id), { problem_count: 0 }, { updatedAt: 3 })
   })
   expect(alert(2)).toBeNull()
-  act(() => client.removeQueries({ queryKey: qk.dashboard(local.id) }))
+  await updateStatusCache(() => client.removeQueries({ queryKey: qk.dashboard(local.id) }))
   await click(bar, i18n.t('ui.topbar.problemContainers', { count: 2 }))
   expect(currentPath().pathname + currentPath().search).toBe('/env/local/containers?state=problem')
   expect(containers).not.toHaveBeenCalled()

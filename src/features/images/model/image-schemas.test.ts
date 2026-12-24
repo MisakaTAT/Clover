@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { imageExportFormSchema } from '@/features/images/model/image-export-schema'
-import { imageImportFormSchema } from '@/features/images/model/image-import-schema'
+import { imageArchiveFormSchema } from '@/features/images/model/image-archive-schema'
 
-describe('imageExportFormSchema', () => {
+const exportImage = { kind: 'export', image: 'web:latest', image_id: 'abc', directory: '/tmp' }
+
+describe('export image', () => {
   it('rejects empty file names after trimming', () => {
-    const result = imageExportFormSchema.safeParse({
-      fileName: '   ',
-      directory: '/tmp',
+    const result = imageArchiveFormSchema.safeParse({
+      ...exportImage,
+      file_name: '   ',
     })
 
     expect(result.success).toBe(false)
@@ -14,9 +15,9 @@ describe('imageExportFormSchema', () => {
   })
 
   it('rejects invalid export file names', () => {
-    const result = imageExportFormSchema.safeParse({
-      fileName: '../image.tar',
-      directory: '/tmp',
+    const result = imageArchiveFormSchema.safeParse({
+      ...exportImage,
+      file_name: '../image.tar',
     })
 
     expect(result.success).toBe(false)
@@ -24,18 +25,20 @@ describe('imageExportFormSchema', () => {
   })
 })
 
-describe('imageImportFormSchema', () => {
+describe('import image', () => {
   it('accepts common docker archive file names', () => {
-    const result = imageImportFormSchema.safeParse({
-      filePath: '/tmp/app-image.tar.gz',
+    const result = imageArchiveFormSchema.safeParse({
+      kind: 'import',
+      path: '/tmp/app-image.tar.gz',
     })
 
     expect(result.success).toBe(true)
   })
 
   it('rejects non-archive files', () => {
-    const result = imageImportFormSchema.safeParse({
-      filePath: '/tmp/readme.txt',
+    const result = imageArchiveFormSchema.safeParse({
+      kind: 'import',
+      path: '/tmp/readme.txt',
     })
 
     expect(result.success).toBe(false)

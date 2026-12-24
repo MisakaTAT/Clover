@@ -1,14 +1,21 @@
 import { z } from 'zod'
 import { imageRefLabel } from '@/shared/lib/docker-image-ref'
 import type { Image, ImageOperation } from '@/types/app-bindings'
-import { safeFileNameSchema, trimmedRequiredString } from '@/shared/lib/form-zod'
+import { archiveFilePathSchema, safeFileNameSchema, trimmedRequiredString } from '@/shared/lib/form-zod'
 
-export const imageExportFormSchema = z.object({
-  fileName: safeFileNameSchema('ui.validation.exportFileName', 'ui.validation.fileNameInvalid'),
-  directory: trimmedRequiredString('ui.validation.exportDirectory'),
-})
-
-export type ImageExportFormValues = z.infer<typeof imageExportFormSchema>
+export const imageArchiveFormSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('import'),
+    path: archiveFilePathSchema('ui.validation.imageFile', 'ui.validation.imageArchive'),
+  }),
+  z.object({
+    kind: z.literal('export'),
+    image: z.string(),
+    image_id: z.string(),
+    file_name: safeFileNameSchema('ui.validation.exportFileName', 'ui.validation.fileNameInvalid'),
+    directory: trimmedRequiredString('ui.validation.exportDirectory'),
+  }),
+])
 
 export function exportRequest(image: Image): Extract<ImageOperation, { kind: 'export' }> {
   return {

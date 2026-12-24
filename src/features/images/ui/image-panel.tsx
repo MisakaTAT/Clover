@@ -16,7 +16,7 @@ import { useImageUpdates, hasUpdate } from '@/features/images/api/use-image-upda
 import { imageUpdateKey } from '@/features/images/lib/image-updates'
 import { isActive } from '@/features/tasks/model/tasks'
 import { startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
-import { exportRequest } from '@/features/images/model/image-export-schema'
+import { exportRequest } from '@/features/images/model/image-archive-schema'
 import { ImageBuildDialog } from '@/features/images/ui/image-build-dialog'
 import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
 import { useMemo, useState } from 'react'
@@ -25,8 +25,7 @@ import { Hammer, Eraser, ListChecks, ArrowDownToLine, FolderUp, Trash2, Wrench }
 import { usePendingReports } from '@/features/security/model/use-pending-reports'
 import { useReports } from '@/features/security/ui/use-reports'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
-import ImageExportDialog from '@/features/images/ui/image-export-dialog'
-import ImageImportDialog from '@/features/images/ui/image-import-dialog'
+import ImageArchiveDialog from '@/features/images/ui/image-archive-dialog'
 import ImageLayersDialog from '@/features/images/ui/image-layers-dialog'
 import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
 import { Button } from '@/shared/ui/button'
@@ -311,10 +310,9 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         {form?.kind === 'pull' && <ImagePullDialog start={start} onOpenChange={closeForm} />}
       </DialogPresence>
       <DialogPresence>
-        {form?.kind === 'import' && <ImageImportDialog path={form.path} start={start} onOpenChange={closeForm} />}
-      </DialogPresence>
-      <DialogPresence>
-        {form?.kind === 'export' && <ImageExportDialog initial={form} start={start} onOpenChange={closeForm} />}
+        {(form?.kind === 'import' || form?.kind === 'export') && (
+          <ImageArchiveDialog key={form.kind} initial={form} start={start} onOpenChange={closeForm} />
+        )}
       </DialogPresence>
       <DialogPresence>
         {form?.kind === 'build' && <ImageBuildDialog initial={form.initial} start={start} close={closeForm} />}

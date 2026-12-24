@@ -1090,7 +1090,7 @@ it('keeps an image update check visible across pages and shows the finished batc
   }
 })
 
-it('shows image tasks across environments and global pages and opens their original environment', async () => {
+it('shows tasks only in the workspace and keeps them running across global pages and settings', async () => {
   const { discardTasks } = await import('@/features/tasks/model/tasks')
   const { startImageTask } = await import('@/features/images/model/image-tasks')
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
@@ -1112,9 +1112,16 @@ it('shows image tasks across environments and global pages and opens their origi
     expect(labeled(bar, label)?.textContent).toBe('1')
     await act(async () => appLocation.navigate('/env/remote/dashboard'))
     expect(labeled(bar, label)?.textContent).toBe('1')
-    await act(async () => appLocation.navigate('/settings'))
+    await click(bar, label)
+    expect(document.querySelector('[data-slot=popover-content]')?.textContent).toContain('demo:v1')
+    for (const path of ['/settings', ...globalPages.map(([, path]) => path)]) {
+      await act(async () => appLocation.navigate(path))
+      expect(labeled('main', label), path).toBeNull()
+      expect(document.querySelector('[data-slot=popover-content]'), path).toBeNull()
+    }
+    expect(commands.cancelImageTask).not.toHaveBeenCalled()
+    await act(async () => appLocation.navigate('/env/remote/dashboard'))
     expect(labeled(bar, label)?.textContent).toBe('1')
-    await act(async () => appLocation.navigate('/environments'))
     await click(bar, label)
     const task = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot=popover-content] button')).find(
       (b) => b.textContent?.includes('demo:v1')

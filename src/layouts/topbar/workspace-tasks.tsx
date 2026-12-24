@@ -89,7 +89,6 @@ export function WorkspaceTasks() {
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
-          data-tasks=""
           title={title + ' · ' + summary}
           aria-label={title}
           aria-description={summary}

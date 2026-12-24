@@ -42,7 +42,11 @@ export function StackStatus({ stack }: { stack: StackSummary }) {
     <>
       <StatusLabel tone={tone[stack.status]}>
         {t(statusLabels[stack.status])}
-        {stack.status === 'partial' && ` · ${stack.running_containers}/${stack.total_containers}`}
+        {stack.status === 'partial' && (
+          <span className="font-medium">
+            {stack.running_containers}/{stack.total_containers}
+          </span>
+        )}
       </StatusLabel>
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <Source className="size-3.5" />
@@ -89,9 +93,16 @@ export function StackActions({
       const message = t('ui.workbench.results', { ok: items.length - failed.length, total: items.length })
       if (failed.length)
         toast.error(message, {
-          description: failed
-            .map((item) => item.container_id.slice(0, 12) + (item.error ? ' · ' + getErrorMessage(item.error) : ''))
-            .join(', '),
+          description: (
+            <ul className="max-h-40 space-y-1 overflow-auto">
+              {failed.map((item) => (
+                <li key={item.container_id} className="flex flex-wrap items-baseline gap-x-2 wrap-anywhere">
+                  <code>{item.container_id.slice(0, 12)}</code>
+                  {item.error && <span>{getErrorMessage(item.error)}</span>}
+                </li>
+              ))}
+            </ul>
+          ),
         })
       else toast.success(message)
     },

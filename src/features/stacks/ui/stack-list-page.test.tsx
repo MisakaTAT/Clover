@@ -151,7 +151,7 @@ it('offers configuration-only stacks for adoption without invented service count
   await click(i18n.t('ui.stacks.discover'))
   const dialog = document.querySelector('[role=dialog]')!
   expect(dialog.textContent).toContain(i18n.t('ui.stacks.configOnly'))
-  expect(dialog.textContent).not.toContain(i18n.t('ui.stacks.servicesCount', { count: 0 }))
+  expect(dialog.querySelector('h4')).toBeNull()
   expect(dialog.querySelector('input')?.value).toBe(project.working_dir)
   expect(button(i18n.t('ui.stacks.adopt')).disabled).toBe(false)
 })
@@ -908,7 +908,8 @@ it('opens the Git sync tab from a failed deployment badge and fetches bindings o
   render(<StackListPage environment={env} />)
   await settle()
   expect(bindings).toHaveBeenCalledTimes(1)
-  await click('main · ' + i18n.t('ui.gitops.deploy_failed'))
+  expect(button('main').textContent).toContain(i18n.t('ui.gitops.deploy_failed'))
+  await click('main')
   expect(location.pathname + location.search).toBe('/env/dev/stacks/s1?tab=git')
 })
 

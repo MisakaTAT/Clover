@@ -159,7 +159,10 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
               />
               {project.services.length > 0 && (
                 <div className="space-y-2">
-                  <h4>{t('ui.stacks.servicesCount', { count: project.services.length })}</h4>
+                  <h4 className="flex items-baseline gap-2">
+                    {t('ui.stacks.servicesCount')}
+                    <span className="text-xs text-muted-foreground tabular-nums">{project.services.length}</span>
+                  </h4>
                   <ul className="flex max-h-21 flex-wrap gap-1.5 overflow-y-auto sm:max-h-[clamp(5.25rem,80vh-27rem,10.875rem)]">
                     {project.services.map((service) => (
                       <li

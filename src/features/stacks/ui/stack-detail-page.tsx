@@ -30,10 +30,20 @@ import type { GitStackBinding } from '@/types/app-bindings'
 function AppOrigin({ meta }: { meta: unknown }) {
   if (!meta || typeof meta !== 'object') return null
   const { source_id, app_key, version } = meta as Record<string, unknown>
-  const info = [source_id, app_key, version].filter((value) => typeof value === 'string').join(' · ')
-  return info ? (
-    <span className="truncate" title={info}>
-      · {info}
+  const source = [source_id, app_key].filter((value) => typeof value === 'string' && value).join('/')
+  const release = typeof version === 'string' ? version : ''
+  return source || release ? (
+    <span className="flex min-w-0 items-baseline gap-1.5">
+      {source && (
+        <span className="truncate" title={source}>
+          {source}
+        </span>
+      )}
+      {release && (
+        <span className="max-w-28 truncate text-foreground" title={release}>
+          {release}
+        </span>
+      )}
     </span>
   ) : null
 }
@@ -147,8 +157,8 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                     </button>
                   )}
                   {cli.data && (
-                    <span className="hidden shrink-0 @xl:inline">
-                      · {cli.data.binary} {cli.data.version}
+                    <span className="ml-auto hidden shrink-0 @xl:inline">
+                      {cli.data.binary} {cli.data.version}
                     </span>
                   )}
                 </>
@@ -188,11 +198,6 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                 </TabsList>
                 {(editing || changed) && (
                   <div className="ml-auto flex items-center gap-3 pb-1">
-                    {changed && (
-                      <span className="hidden text-xs text-amber-700 @3xl:inline dark:text-amber-400">
-                        {[dirty.compose && stack?.compose_file, dirty.env && '.env'].filter(Boolean).join(' · ')}
-                      </span>
-                    )}
                     {changed && (
                       <Button
                         size="sm"

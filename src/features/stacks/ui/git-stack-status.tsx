@@ -10,8 +10,18 @@ export function GitStackStatus({ binding }: { binding: GitStackBinding }) {
   const pending = status === 'deploying'
   const label = status && statusLabels[status]
   return (
-    <ToneBadge dot pulse={pending} tone={failed ? 'danger' : pending ? 'pending' : status ? 'success' : 'muted'}>
-      {binding.branch} · {label ? t(label, { defaultValue: status }) : status || t('ui.stacks.gitSync')}
-    </ToneBadge>
+    <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
+      <code className="truncate text-xs text-muted-foreground" title={binding.branch}>
+        {binding.branch}
+      </code>
+      <ToneBadge
+        className="max-w-full"
+        dot
+        pulse={pending}
+        tone={failed ? 'danger' : pending ? 'pending' : status ? 'success' : 'muted'}
+      >
+        {label ? t(label, { defaultValue: status }) : status || t('ui.stacks.gitSync')}
+      </ToneBadge>
+    </span>
   )
 }

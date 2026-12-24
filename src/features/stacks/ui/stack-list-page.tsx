@@ -183,7 +183,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
                       className="relative max-w-52 min-w-0 truncate [&>span]:max-w-full"
                       title={[binding.repository_name, binding.branch, binding.last_commit_sha?.slice(0, 8)]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join('\n')}
                       onClick={() => openStack(stack.id, 'git')}
                     >
                       <GitStackStatus binding={binding} />

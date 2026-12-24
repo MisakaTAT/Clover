@@ -63,8 +63,7 @@ async fn run_log_stream_task(
     };
     let mut stream = docker.logs(&container_id, Some(options));
 
-    let mut output_buffer =
-        TextOutputBuffer::new(LOG_CHUNK_BYTES, Some(MAX_LOG_BYTES), "\r\n[log output truncated]\r\n");
+    let mut output_buffer = TextOutputBuffer::new(LOG_CHUNK_BYTES, MAX_LOG_BYTES, "\r\n[log output truncated]\r\n");
 
     let mut channel = "stdout";
     let emit = |stream: &str, chunks: Vec<String>| {
@@ -182,16 +181,12 @@ pub async fn get_container_logs_structured(
     let mut pending = [String::new(), String::new()];
     let mut total_bytes = 0usize;
     while let Some(item) = logs.next().await {
-        let (stream, message) = decode(item.map_err(map_bollard_error)?);
+        let (stream, message) = decode(item?);
         if lines.len() >= MAX_LOG_LINES || total_bytes >= MAX_LOG_BYTES {
             break;
         }
         let remaining = MAX_LOG_BYTES - total_bytes;
-        let message = if message.len() > remaining {
-            &message[..crate::utils::output::floor_char_boundary(&message, remaining)]
-        } else {
-            &message
-        };
+        let message = &message[..message.floor_char_boundary(remaining)];
         total_bytes += message.len();
         let buffer = &mut pending[usize::from(stream == "stderr")];
         buffer.push_str(message);

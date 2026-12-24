@@ -179,6 +179,41 @@ it('preserves the new event batch when a previous subscription resolves late wit
   }
 })
 
+it('marks unmounted views stale without requesting data until the user returns', async () => {
+  const client = createQueryClient()
+  const root = createRoot(document.createElement('div'))
+  const listen = vi.spyOn(events.dockerStreamEvent, 'listen').mockResolvedValue(vi.fn())
+  vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 's', subscription_id: 'token' })
+  vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
+  function Workspace() {
+    useDockerEventInvalidation('env', true)
+    return null
+  }
+  const images = { queryKey: qk.images('env'), queryFn: vi.fn(async () => ['new']) }
+  try {
+    await client.fetchQuery({ ...images, queryFn: () => ['old'] })
+    client.setQueryData(qk.imageUpdates('env'), [])
+    client.setQueryData(qk.images('other'), [])
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Workspace />
+        </QueryClientProvider>
+      )
+    )
+    listen.mock.calls[0][0](message({ type: 'refresh', payload: ['image'] }))
+    expect(client.getQueryState(images.queryKey)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(qk.imageUpdates('env'))?.isInvalidated).toBe(false)
+    expect(client.getQueryState(qk.images('other'))?.isInvalidated).toBe(false)
+    expect(client.getQueryState(images.queryKey)?.fetchStatus).toBe('idle')
+    expect(await client.fetchQuery(images)).toEqual(['new'])
+    expect(images.queryFn).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+  }
+})
+
 it('drops the previous host and container metrics on environment switch but keeps resource lists for refresh', async () => {
   const client = createQueryClient()
   const root = createRoot(document.createElement('div'))

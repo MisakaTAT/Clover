@@ -28,12 +28,12 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
     onRefresh: (resources) => {
       if (!resources.length) return
       const affected = new Set(refreshKeys(envId, resources).map((key) => key[2]))
-      // Only refresh mounted resource views. Skip stats, Git bindings and image updates.
+      // Mark cached views stale too. Only active views should refetch immediately.
       void qc.invalidateQueries({
         queryKey: qk.environment(envId),
         predicate: (query) => {
           const key = query.queryKey
-          if (!affected.has(String(key[2])) || !query.getObserversCount()) return false
+          if (!affected.has(String(key[2]))) return false
           return (
             key.length === 3 ||
             ['detail', 'inspect'].includes(String(key[4])) ||

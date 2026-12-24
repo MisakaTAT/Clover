@@ -839,6 +839,24 @@
         },
         "duplicate": {
           "message": "此仓库已有凭据。"
+        },
+        "timeout": {
+          "message": "仓库请求超时，请检查网络或代理。"
+        },
+        "connect_failed": {
+          "message": "无法连接到仓库，请检查网络、代理或证书。"
+        },
+        "rate_limited": {
+          "message": "仓库请求已达限额，请稍后重试。"
+        },
+        "proxy_auth_failed": {
+          "message": "代理认证失败，请检查网络设置中的账号和密码。"
+        },
+        "endpoint_not_found": {
+          "message": "仓库返回 404，请检查仓库地址、镜像名称和标签。"
+        },
+        "server_error": {
+          "message": "仓库服务暂时不可用，请稍后重试。"
         }
       },
       "gitops": {

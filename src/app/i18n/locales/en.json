@@ -839,6 +839,24 @@
         },
         "duplicate": {
           "message": "Credentials for this registry already exist."
+        },
+        "timeout": {
+          "message": "The registry request timed out. Check your connection or proxy."
+        },
+        "connect_failed": {
+          "message": "Cannot connect to the registry. Check the network, proxy or certificate."
+        },
+        "rate_limited": {
+          "message": "Registry rate limit reached. Try again later."
+        },
+        "proxy_auth_failed": {
+          "message": "Proxy authentication failed. Check your network settings."
+        },
+        "endpoint_not_found": {
+          "message": "Registry returned 404. Check the registry address, image name and tag."
+        },
+        "server_error": {
+          "message": "Registry service unavailable. Try again later."
         }
       },
       "gitops": {

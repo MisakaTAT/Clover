@@ -72,8 +72,11 @@ async fn check_one(
             })
             .collect();
         result.local_digest = digests.first().cloned();
+        if digests.is_empty() {
+            return Ok(());
+        }
         result.remote_digest = registry.digest(ctx, &target).await?;
-        if let (Some(_), Some(remote)) = (&result.local_digest, &result.remote_digest) {
+        if let Some(remote) = &result.remote_digest {
             result.status = if digests.contains(remote) {
                 result.local_digest = Some(remote.clone());
                 ImageUpdateStatus::UpToDate

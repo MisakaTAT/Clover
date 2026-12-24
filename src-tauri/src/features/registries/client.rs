@@ -58,13 +58,25 @@ fn basic(req: RequestBuilder, auth: &DockerCredentials) -> RequestBuilder {
 }
 
 async fn send(req: RequestBuilder) -> AppResult<Response> {
-    req.send().await.map_err(|_| failed())
+    req.send().await.map_err(|error| {
+        if error.is_timeout() {
+            AppError::timeout("registry.timeout")
+        } else if error.is_connect() {
+            AppError::unavailable("registry.connect_failed")
+        } else {
+            failed()
+        }
+    })
 }
 
 fn success(response: Response) -> AppResult<Response> {
     match response.status() {
         status if status.is_success() => Ok(response),
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(denied()),
+        StatusCode::PROXY_AUTHENTICATION_REQUIRED => Err(AppError::auth("registry.proxy_auth_failed")),
+        StatusCode::TOO_MANY_REQUESTS => Err(AppError::unavailable("registry.rate_limited")),
+        StatusCode::NOT_FOUND => Err(AppError::not_found("registry.endpoint_not_found")),
+        status if status.is_server_error() => Err(AppError::unavailable("registry.server_error")),
         _ => Err(failed()),
     }
 }
@@ -172,8 +184,22 @@ impl RegistryClient {
     }
 
     pub async fn digest(&self, ctx: &AppState, image: &ImageReference) -> AppResult<Option<String>> {
-        let (addr, auth) = resolve(ctx, &image.host).await?;
-        let response = self.request(&addr, auth.as_ref(), Some(image)).await?;
+        // A broken Hub login must not prevent checking public tags. Only request
+        // account access for private repositories or an exhausted anonymous quota.
+        let response = if image.host == HUB {
+            let addr = Address::parse(HUB)?;
+            match self.request(&addr, None, Some(image)).await {
+                Err(err) if matches!(err.code.as_str(), "registry.auth_failed" | "registry.rate_limited") => {
+                    let (_, auth) = resolve(ctx, HUB).await?;
+                    let auth = auth.ok_or(err)?;
+                    self.request(&addr, Some(&auth), Some(image)).await?
+                }
+                result => result?,
+            }
+        } else {
+            let (addr, auth) = resolve(ctx, &image.host).await?;
+            self.request(&addr, auth.as_ref(), Some(image)).await?
+        };
         Ok(response
             .headers()
             .get("docker-content-digest")

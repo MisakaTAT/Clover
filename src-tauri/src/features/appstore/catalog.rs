@@ -51,9 +51,11 @@ impl AppstoreRepo {
             return Err(AppError::validation("appstore.no_enabled_source"));
         }
 
+        let proxies = crate::features::network_settings::appstore_proxy(ctx).await?;
         let mut synced_dirs = Vec::with_capacity(enabled_sources.len());
         for source in enabled_sources {
-            synced_dirs.push(root_repo.sync_with_progress(ctx, source).await?);
+            let proxy = proxies.for_source(&source.repo_url)?;
+            synced_dirs.push(root_repo.sync_with_progress(ctx, source, proxy).await?);
         }
         Ok(synced_dirs)
     }
@@ -111,14 +113,18 @@ impl AppstoreRepo {
             .param("version", version))
     }
 
-    async fn sync_with_progress(&self, ctx: &AppState, source: AppstoreSource) -> AppResult<PathBuf> {
-        let settings = self.load_settings().await?;
+    async fn sync_with_progress(
+        &self,
+        ctx: &AppState,
+        source: AppstoreSource,
+        proxy: Option<String>,
+    ) -> AppResult<PathBuf> {
         let cache_dir = self.cache_dir_for_source(&source);
         info!(target: "clover_lib::features::appstore_repo", "syncing appstore; source_id={} cache_dir={}", source.id, cache_dir.display());
 
         match detect_cache_repo_state(cache_dir.clone(), &source.repo_url).await? {
             CacheRepoState::Ready => {
-                git_sync_existing_repo(cache_dir.clone(), settings.clone(), source.clone(), ctx.events.clone()).await?;
+                git_sync_existing_repo(cache_dir.clone(), proxy, source.clone(), ctx.events.clone()).await?;
                 info!(target: "clover_lib::features::appstore_repo", "appstore sync completed; source_id={} cache_dir={}", source.id, cache_dir.display());
                 return Ok(cache_dir);
             }
@@ -135,7 +141,7 @@ impl AppstoreRepo {
             CacheRepoState::Missing => {}
         }
 
-        git_clone_repo(cache_dir.clone(), settings, source.clone(), ctx.events.clone()).await?;
+        git_clone_repo(cache_dir.clone(), proxy, source.clone(), ctx.events.clone()).await?;
         info!(target: "clover_lib::features::appstore_repo", "appstore clone completed; source_id={} cache_dir={}", source.id, cache_dir.display());
         Ok(cache_dir)
     }
@@ -402,33 +408,42 @@ impl AppstoreRepo {
 
 async fn git_sync_existing_repo(
     cache_dir: PathBuf,
-    settings: AppstoreSettings,
+    proxy: Option<String>,
     source: AppstoreSource,
     events: crate::state::AppEvents,
 ) -> AppResult<()> {
-    task::spawn_blocking(move || sync_existing_repo_blocking(&cache_dir, &settings, &source, events))
+    task::spawn_blocking(move || sync_existing_repo_blocking(&cache_dir, proxy.as_deref(), &source, events))
         .await
         .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))?
 }
 
 async fn git_clone_repo(
     cache_dir: PathBuf,
-    settings: AppstoreSettings,
+    proxy: Option<String>,
     source: AppstoreSource,
     events: crate::state::AppEvents,
 ) -> AppResult<()> {
-    task::spawn_blocking(move || clone_repo_blocking(&cache_dir, &settings, &source, events))
+    task::spawn_blocking(move || clone_repo_blocking(&cache_dir, proxy.as_deref(), &source, events))
         .await
         .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))?
 }
 
+fn sync_error(error: git2::Error, proxy: Option<&str>) -> AppError {
+    let failure = AppError::unavailable("appstore.sync_failed");
+    if proxy.is_some_and(|url| url.contains('@')) {
+        failure
+    } else {
+        failure.with_source(error)
+    }
+}
+
 fn sync_existing_repo_blocking(
     cache_dir: &Path,
-    settings: &AppstoreSettings,
+    proxy: Option<&str>,
     source: &AppstoreSource,
     events: crate::state::AppEvents,
 ) -> AppResult<()> {
-    let repo = Repository::open(cache_dir).map_err(|e| AppError::unavailable("appstore.sync_failed").with_source(e))?;
+    let repo = Repository::open(cache_dir).map_err(|e| sync_error(e, proxy))?;
 
     let current_url = repo
         .find_remote("origin")
@@ -437,45 +452,43 @@ fn sync_existing_repo_blocking(
         .unwrap_or_default();
     if current_url != source.repo_url.trim() {
         repo.remote_set_url("origin", source.repo_url.trim())
-            .map_err(|e| AppError::unavailable("appstore.sync_failed").with_source(e))?;
+            .map_err(|e| sync_error(e, proxy))?;
     }
     let mut remote = repo
         .find_remote("origin")
         .or_else(|_| repo.remote("origin", &source.repo_url))
-        .map_err(|e| AppError::unavailable("appstore.sync_failed").with_source(e))?;
+        .map_err(|e| sync_error(e, proxy))?;
 
-    let mut fetch_options = build_fetch_options("fetch", settings, events);
+    let mut fetch_options = build_fetch_options("fetch", proxy, events);
     remote
         .fetch(&["HEAD"], Some(&mut fetch_options), None)
-        .map_err(|e| AppError::unavailable("appstore.sync_failed").with_source(e))?;
+        .map_err(|e| sync_error(e, proxy))?;
 
-    let target = repo
-        .revparse_single("FETCH_HEAD")
-        .map_err(|e| AppError::unavailable("appstore.sync_failed").with_source(e))?;
+    let target = repo.revparse_single("FETCH_HEAD").map_err(|e| sync_error(e, proxy))?;
 
     repo.reset(&target, ResetType::Hard, None)
-        .map_err(|e| AppError::unavailable("appstore.sync_failed").with_source(e))?;
+        .map_err(|e| sync_error(e, proxy))?;
     Ok(())
 }
 
 fn clone_repo_blocking(
     cache_dir: &Path,
-    settings: &AppstoreSettings,
+    proxy: Option<&str>,
     source: &AppstoreSource,
     events: crate::state::AppEvents,
 ) -> AppResult<()> {
-    let fetch_options = build_fetch_options("clone", settings, events);
+    let fetch_options = build_fetch_options("clone", proxy, events);
     let mut builder = RepoBuilder::new();
     builder.fetch_options(fetch_options);
     builder
         .clone(&source.repo_url, cache_dir)
-        .map_err(|e| AppError::unavailable("appstore.sync_failed").with_source(e))?;
+        .map_err(|e| sync_error(e, proxy))?;
     Ok(())
 }
 
 fn build_fetch_options(
     phase: &'static str,
-    settings: &AppstoreSettings,
+    proxy: Option<&str>,
     events: crate::state::AppEvents,
 ) -> FetchOptions<'static> {
     let mut fetch_options = FetchOptions::new();
@@ -514,9 +527,9 @@ fn build_fetch_options(
         true
     });
     fetch_options.remote_callbacks(callbacks);
-    if settings.proxy_enabled && !settings.proxy_url.trim().is_empty() {
+    if let Some(url) = proxy {
         let mut proxy_options = ProxyOptions::new();
-        proxy_options.url(settings.proxy_url.trim());
+        proxy_options.url(url);
         fetch_options.proxy_options(proxy_options);
     }
     fetch_options.download_tags(AutotagOption::None);
@@ -527,8 +540,6 @@ fn build_fetch_options(
 fn default_appstore_settings() -> AppstoreSettings {
     AppstoreSettings {
         sources: default_appstore_sources(),
-        proxy_enabled: false,
-        proxy_url: "http://127.0.0.1:7890".to_string(),
     }
 }
 
@@ -536,15 +547,7 @@ fn normalize_appstore_settings(settings: AppstoreSettings) -> AppstoreSettings {
     let mut sources: Vec<AppstoreSource> = settings.sources.into_iter().map(normalize_appstore_source).collect();
     dedupe_source_ids(&mut sources);
 
-    AppstoreSettings {
-        sources,
-        proxy_enabled: settings.proxy_enabled,
-        proxy_url: if settings.proxy_url.trim().is_empty() {
-            "http://127.0.0.1:7890".to_string()
-        } else {
-            settings.proxy_url.trim().to_string()
-        },
-    }
+    AppstoreSettings { sources }
 }
 
 fn dir_size(path: &Path) -> AppResult<u64> {

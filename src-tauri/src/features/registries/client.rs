@@ -70,10 +70,12 @@ fn success(response: Response) -> AppResult<Response> {
 }
 
 impl RegistryClient {
-    pub fn new() -> AppResult<Self> {
-        Client::builder()
+    pub async fn new(ctx: &AppState) -> AppResult<Self> {
+        let builder = Client::builder()
             .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
+            .redirect(reqwest::redirect::Policy::none());
+        crate::features::network_settings::registry_client(ctx, builder)
+            .await?
             .build()
             .map(Self)
             .map_err(|_| failed())

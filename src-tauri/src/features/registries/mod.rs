@@ -173,7 +173,7 @@ pub async fn test_registry_connection(ctx: &AppState, id: String) -> AppResult<R
     let row = registries::get(&ctx.db, &id).await?.ok_or_else(missing)?;
     let addr = Address::parse(&row.server_address)?;
     let auth = credentials(ctx, &row, &addr.host)?;
-    let result = RegistryClient::new()?.test(&addr, &auth).await;
+    let result = RegistryClient::new(ctx).await?.test(&addr, &auth).await;
     Ok(RegistryTestResult {
         ok: result.is_ok(),
         message: result

@@ -97,7 +97,7 @@ pub async fn check_image_updates(
     images: Vec<String>,
 ) -> AppResult<Vec<ImageUpdateCheckResult>> {
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
-    let registry = RegistryClient::new()?;
+    let registry = RegistryClient::new(ctx).await?;
     let mut changes = ctx.runtime.image_changes.0.subscribe();
     let mut results: Vec<_> = stream::iter(images)
         .map(|image| check_one(ctx, &docker, &registry, image))

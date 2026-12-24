@@ -9,6 +9,7 @@ pub mod gitops;
 pub mod host_keys;
 pub mod images;
 pub mod log_stream;
+pub mod network_settings;
 pub mod networks;
 pub mod notifications;
 pub mod port_forward;

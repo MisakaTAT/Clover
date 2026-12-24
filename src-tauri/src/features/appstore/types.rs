@@ -208,8 +208,6 @@ pub struct AppstoreSource {
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]
 pub struct AppstoreSettings {
     pub sources: Vec<AppstoreSource>,
-    pub proxy_enabled: bool,
-    pub proxy_url: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]

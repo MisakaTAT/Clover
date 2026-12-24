@@ -94,3 +94,116 @@ async fn registry_crud_keeps_encrypted_password_and_one_default() -> AppResult<(
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppResult<()> {
+    use crate::features::network_settings::{self as proxy, NetworkSettings, ProxyMode};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+    assert_eq!(proxy::load(&ctx).await?, NetworkSettings::default());
+    let origin = TcpListener::bind("127.0.0.1:0").await?;
+    let relay = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}", relay.local_addr()?);
+    let image = ImageReference::parse(&format!("{}/test:latest", origin.local_addr()?))?;
+    for (settings, listener) in [
+        (
+            NetworkSettings {
+                mode: ProxyMode::Manual,
+                url: url.clone(),
+                no_proxy: String::new(),
+                ..Default::default()
+            },
+            &relay,
+        ),
+        (
+            NetworkSettings {
+                mode: ProxyMode::Manual,
+                url,
+                no_proxy: "127.0.0.1".into(),
+                ..Default::default()
+            },
+            &origin,
+        ),
+        (
+            NetworkSettings {
+                mode: ProxyMode::Manual,
+                url: "http://127.0.0.1:1".into(),
+                no_proxy: String::new(),
+                registries: false,
+                appstore: true,
+                username: None,
+            },
+            &origin,
+        ),
+        (
+            NetworkSettings {
+                mode: ProxyMode::Direct,
+                ..Default::default()
+            },
+            &origin,
+        ),
+    ] {
+        proxy::save(&ctx, settings, None).await?;
+        let registry = RegistryClient::new(&ctx).await?;
+        let respond = async {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 2048];
+            let size = stream.read(&mut request).await.unwrap();
+            assert!(request[..size].starts_with(b"HEAD "));
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nDocker-Content-Digest: sha256:test\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        };
+        let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            tokio::join!(registry.digest(&ctx, &image), respond)
+        })
+        .await
+        .expect("request should reach the expected listener");
+        assert_eq!(result?.as_deref(), Some("sha256:test"));
+    }
+    for raw in [
+        "",
+        "proxy:123",
+        "ftp://proxy:22",
+        "http://proxy:0",
+        "http://user:pass@proxy:8080",
+        "https://host/path",
+    ] {
+        let settings = NetworkSettings {
+            mode: ProxyMode::Manual,
+            url: raw.into(),
+            no_proxy: String::new(),
+            ..Default::default()
+        };
+        assert_eq!(
+            proxy::save(&ctx, settings, None).await.unwrap_err().code,
+            "network_settings.proxy_invalid"
+        );
+    }
+    assert_eq!(
+        proxy::load(&ctx).await?,
+        NetworkSettings {
+            mode: ProxyMode::Direct,
+            ..Default::default()
+        }
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker Hub connectivity"]
+async fn system_proxy_fetches_public_manifest() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+    let digest = RegistryClient::new(&ctx)
+        .await?
+        .digest(&ctx, &ImageReference::parse("nginx:latest")?)
+        .await?;
+    assert!(digest.is_some_and(|value| value.starts_with("sha256:")));
+    Ok(())
+}

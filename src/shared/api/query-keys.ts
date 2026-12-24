@@ -31,6 +31,7 @@ export const qk = {
   gitRepositories: () => ['git-repositories'] as const,
   gitBindings: (envId: string) => [...environment(envId), 'stacks', 'git-bindings'] as const,
   gitBinding: (envId: string, stackId: string) => [...environment(envId), 'stacks', stackId, 'git'] as const,
+  networkSettings: () => ['network-settings'] as const,
   registries: () => ['registries'] as const,
   securityPolicy: (envId: string) => [...environment(envId), 'security', 'policy'] as const,
   securityScanners: (envId: string) => [...environment(envId), 'security', 'scanners'] as const,

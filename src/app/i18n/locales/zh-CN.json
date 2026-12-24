@@ -893,6 +893,26 @@
         "stopped": {
           "message": "调度器正在停止。"
         }
+      },
+      "network_settings": {
+        "proxy_invalid": {
+          "message": "请输入有效的 HTTP、HTTPS、SOCKS5 或 SOCKS5H 代理地址，地址中不能包含用户名和密码。"
+        },
+        "git_proxy_unsupported": {
+          "message": "应用商店同步支持 HTTP 和 HTTPS 代理。使用需要认证的代理时，请选择手动设置。"
+        },
+        "username_invalid": {
+          "message": "请输入有效的代理用户名，不能包含冒号或控制字符。"
+        },
+        "password_invalid": {
+          "message": "代理密码不能包含控制字符，SOCKS5 密码最多为 255 字节。"
+        },
+        "password_required": {
+          "message": "请为当前代理地址和用户名输入密码。"
+        },
+        "test_failed": {
+          "message": "无法通过代理连接 Docker Hub，请检查代理地址、认证信息和网络。"
+        }
       }
     },
     "image_pull": {
@@ -1814,13 +1834,7 @@
           "dirTitle": "缓存目录",
           "sizeTitle": "缓存大小"
         },
-        "proxy": {
-          "enableDesc": "同步应用商店时统一走全局代理",
-          "enableTitle": "启用代理",
-          "urlDesc": "支持 HTTP 代理地址，例如 http://127.0.0.1:7890",
-          "urlTitle": "代理地址"
-        },
-        "resetDesc": "将应用源与代理设置还原为初始值",
+        "resetDesc": "恢复默认应用源",
         "sources": {
           "add": "添加源",
           "delete": "删除源",
@@ -1941,7 +1955,8 @@
         "general": "通用",
         "hotkeys": "热键管理",
         "terminal": "终端设置",
-        "sshSecurity": "主机指纹"
+        "sshSecurity": "主机指纹",
+        "network": "网络"
       },
       "reset": {
         "confirmSuffix": "，此操作无法撤销。",
@@ -1993,6 +2008,29 @@
         "toast": {
           "reset": "终端设置已恢复默认"
         }
+      },
+      "network": {
+        "title": "代理模式",
+        "description": "开启代理的模块使用此设置，其他模块直接连接。",
+        "system": "跟随系统代理",
+        "direct": "不使用代理",
+        "manual": "手动设置代理",
+        "url": "代理地址",
+        "bypass": "不使用代理的地址",
+        "bypassHint": "用英文逗号分隔域名、IP 地址或网段",
+        "saved": "网络设置已保存",
+        "registries": "镜像仓库",
+        "registriesDesc": "用于手动和定时检测镜像更新，以及仓库连接测试。拉取和推送由 Docker 引擎处理。",
+        "appstore": "应用商店",
+        "appstoreDesc": "用于同步应用模板，仅支持 HTTP 和 HTTPS 代理。",
+        "auth": "代理认证",
+        "username": "用户名",
+        "password": "密码",
+        "keep": "留空保留原密码",
+        "show": "显示密码",
+        "hide": "隐藏密码",
+        "test": "测试连接",
+        "connected": "已通过代理连接 Docker Hub"
       }
     },
     "stats": {

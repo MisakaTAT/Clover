@@ -61,6 +61,9 @@ export const commands = {
 	getGitStackBinding: (envId: string, stackId: string) => __TAURI_INVOKE<GitStackBinding>("get_git_stack_binding", { envId, stackId }),
 	updateGitStackBinding: (envId: string, stackId: string, input: UpdateGitStackBindingInput) => __TAURI_INVOKE<GitStackBinding>("update_git_stack_binding", { envId, stackId, input }),
 	syncGitStack: (envId: string, stackId: string, forceRedeploy: boolean) => __TAURI_INVOKE<GitSyncResult>("sync_git_stack", { envId, stackId, forceRedeploy }),
+	getNetworkSettings: () => __TAURI_INVOKE<NetworkSettings>("get_network_settings"),
+	updateNetworkSettings: (settings: NetworkSettings, password: string | null) => __TAURI_INVOKE<NetworkSettings>("update_network_settings", { settings, password }),
+	testNetworkProxy: (settings: NetworkSettings, password: string | null) => __TAURI_INVOKE<null>("test_network_proxy", { settings, password }),
 	listRegistries: () => __TAURI_INVOKE<RegistrySummary[]>("list_registries"),
 	createRegistry: (input: CreateRegistryInput) => __TAURI_INVOKE<RegistrySummary>("create_registry", { input }),
 	updateRegistry: (id: string, input: UpdateRegistryInput) => __TAURI_INVOKE<RegistrySummary>("update_registry", { id, input }),
@@ -332,8 +335,6 @@ export type AppstoreCacheInfo = {
 
 export type AppstoreSettings = {
 	sources: AppstoreSource[],
-	proxy_enabled: boolean,
-	proxy_url: string,
 };
 
 export type AppstoreSource = {
@@ -1173,6 +1174,15 @@ export type NetworkSample = {
 	tx_per_sec: number | null,
 };
 
+export type NetworkSettings = {
+	mode: ProxyMode,
+	url: string,
+	no_proxy: string,
+	registries: boolean,
+	appstore: boolean,
+	username: string | null,
+};
+
 export type NotificationChannelSummary = {
 	id: string,
 	name: string,
@@ -1202,6 +1212,8 @@ export type PortForwardError = {
 	error: AppError,
 	at_ms: number,
 };
+
+export type ProxyMode = "system" | "direct" | "manual";
 
 export type RegistrySummary = {
 	id: string,

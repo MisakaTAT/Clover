@@ -1,4 +1,5 @@
 import HostKeys from '@/pages/host-keys'
+import { NetworkSettingsPanel } from '@/pages/settings/network-settings-panel'
 import { GeneralSettingsPanel } from '@/pages/settings/app-settings-panel'
 import { AboutSettingsPanel } from '@/pages/settings/about-settings-panel'
 import { AppStoreSettingsPanel } from '@/pages/settings/appstore-settings-panel'
@@ -10,6 +11,7 @@ import { TerminalSettingsPanel } from '@/pages/settings/terminal-settings-panel'
 
 const panels = {
   general: GeneralSettingsPanel,
+  network: NetworkSettingsPanel,
   terminal: TerminalSettingsPanel,
   appstore: AppStoreSettingsPanel,
   'ssh-security': HostKeys,

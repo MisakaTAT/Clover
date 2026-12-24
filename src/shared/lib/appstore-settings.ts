@@ -9,8 +9,6 @@ export interface LocalAppstoreSource {
 
 export interface LocalAppstoreSettings {
   sources: LocalAppstoreSource[]
-  proxyEnabled: boolean
-  proxyUrl: string
 }
 
 export const DEFAULT_APPSTORE_SOURCES: LocalAppstoreSource[] = [
@@ -36,8 +34,6 @@ export function toCommandAppstoreSettings(settings: LocalAppstoreSettings): Apps
       repo_url: source.repoUrl,
       enabled: source.enabled,
     })),
-    proxy_enabled: settings.proxyEnabled,
-    proxy_url: settings.proxyUrl,
   }
 }
 
@@ -49,7 +45,5 @@ export function fromCommandAppstoreSettings(settings: AppstoreSettings): LocalAp
       repoUrl: source.repo_url,
       enabled: source.enabled,
     })),
-    proxyEnabled: settings.proxy_enabled,
-    proxyUrl: settings.proxy_url,
   }
 }

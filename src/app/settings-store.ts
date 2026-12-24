@@ -25,8 +25,6 @@ interface AppSettings {
       repoUrl: string
       enabled: boolean
     }>
-    proxyEnabled: boolean
-    proxyUrl: string
   }
   terminal: {
     frontend: TerminalFrontend
@@ -50,8 +48,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   appstore: {
     sources: DEFAULT_APPSTORE_SOURCES,
-    proxyEnabled: false,
-    proxyUrl: 'http://127.0.0.1:7890',
   },
   terminal: {
     frontend: 'xterm-webgl',
@@ -214,8 +210,6 @@ function normalizeAppstoreSettings(input: unknown): AppSettings['appstore'] {
       repoUrl?: unknown
       enabled?: unknown
     }>
-    proxyEnabled?: unknown
-    proxyUrl?: unknown
   }
 
   if (!Array.isArray(raw.sources)) {
@@ -237,8 +231,6 @@ function normalizeAppstoreSettings(input: unknown): AppSettings['appstore'] {
 
   return {
     sources,
-    proxyEnabled: normalizeBoolean(raw.proxyEnabled, DEFAULT_SETTINGS.appstore.proxyEnabled),
-    proxyUrl: normalizeString(raw.proxyUrl, DEFAULT_SETTINGS.appstore.proxyUrl),
   }
 }
 

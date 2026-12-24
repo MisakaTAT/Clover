@@ -1,7 +1,7 @@
 import { LoadingState } from '@/shared/components/loading-state'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GitBranch, HardDrive, Loader2, Network, Pencil, Plus, Trash2 } from 'lucide-react'
+import { GitBranch, HardDrive, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
 import {
   SettingsActionRow,
@@ -26,7 +26,6 @@ import {
   useClearAppStoreCache,
   useUpdateAppStoreSettings,
 } from '@/features/appstore/api/use-appstore'
-import { useSavedDraft } from '@/shared/hooks/use-saved-draft'
 
 export function AppStoreSettingsPanel() {
   const { t } = useTranslation()
@@ -41,8 +40,7 @@ export function AppStoreSettingsPanel() {
     () => (query.data ? fromCommandAppstoreSettings(query.data) : settings.appstore),
     [query.data, settings.appstore]
   )
-  const proxy = useSavedDraft(saved.proxyUrl)
-  const { sources, proxyEnabled } = saved
+  const { sources } = saved
   const saving = update.isPending
   useEffect(() => {
     if (!saving && query.data && JSON.stringify(saved) !== JSON.stringify(settings.appstore))
@@ -50,11 +48,11 @@ export function AppStoreSettingsPanel() {
   }, [query.data, saved, saving, settings.appstore, updateAppStoreSettings])
 
   function persist(
-    patch: Partial<LocalAppstoreSettings>,
+    next: LocalAppstoreSettings,
     message = t('ui.settings.appstore.toast.saved'),
     afterSave?: () => void
   ) {
-    update.mutate(toCommandAppstoreSettings({ ...saved, ...patch }), {
+    update.mutate(toCommandAppstoreSettings(next), {
       onSuccess: () => {
         afterSave?.()
         toast.success(message)
@@ -212,45 +210,6 @@ export function AppStoreSettingsPanel() {
       </SettingsGroup>
       <SettingsGroup>
         <SettingsActionRow
-          icon={Network}
-          title={t('ui.settings.appstore.proxy.enableTitle')}
-          description={t('ui.settings.appstore.proxy.enableDesc')}
-          action={
-            <Switch
-              aria-label={t('ui.settings.appstore.proxy.enableTitle')}
-              checked={proxyEnabled}
-              disabled={saving}
-              onCheckedChange={(enabled) => persist({ proxyEnabled: enabled }, undefined, proxy.resetDraft)}
-            />
-          }
-        />
-        {proxyEnabled && (
-          <form
-            className="flex flex-wrap items-end gap-2 px-4 py-3"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (proxy.isDirty && proxy.draft.trim())
-                persist({ proxyUrl: proxy.draft.trim() }, undefined, () => proxy.setDraft(proxy.draft.trim()))
-            }}
-          >
-            <label className="grid min-w-0 flex-1 basis-48 gap-1.5 text-xs text-muted-foreground">
-              {t('ui.settings.appstore.proxy.urlTitle')}
-              <Input
-                value={proxy.draft}
-                disabled={saving}
-                placeholder={DEFAULT_SETTINGS.appstore.proxyUrl}
-                title={t('ui.settings.appstore.proxy.urlDesc')}
-                onChange={(event) => proxy.setDraft(event.target.value)}
-              />
-            </label>
-            <Button type="submit" variant="outline" disabled={saving || !proxy.isDirty || !proxy.draft.trim()}>
-              {t('ui.common.save')}
-            </Button>
-          </form>
-        )}
-      </SettingsGroup>
-      <SettingsGroup>
-        <SettingsActionRow
           icon={HardDrive}
           title={
             <span className="flex items-center gap-2">
@@ -288,9 +247,7 @@ export function AppStoreSettingsPanel() {
       <SettingsResetCard
         disabled={saving || !!editing}
         description={t('ui.settings.appstore.resetDesc')}
-        onReset={() =>
-          persist(DEFAULT_SETTINGS.appstore, t('ui.settings.appstore.toast.reset'), () => proxy.resetDraft())
-        }
+        onReset={() => persist(DEFAULT_SETTINGS.appstore, t('ui.settings.appstore.toast.reset'))}
       />
     </>
   )

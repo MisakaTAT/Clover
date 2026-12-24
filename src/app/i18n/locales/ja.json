@@ -893,6 +893,26 @@
         "stopped": {
           "message": "スケジューラーを停止しています。"
         }
+      },
+      "network_settings": {
+        "proxy_invalid": {
+          "message": "ユーザー名とパスワードを含まない HTTP、HTTPS、SOCKS5、SOCKS5H のプロキシ URL を入力してください。"
+        },
+        "git_proxy_unsupported": {
+          "message": "テンプレートの同期には HTTP と HTTPS プロキシを使用できます。認証が必要な場合は手動で設定してください。"
+        },
+        "username_invalid": {
+          "message": "コロンや制御文字を含まない有効なユーザー名を入力してください。"
+        },
+        "password_invalid": {
+          "message": "制御文字は使用できません。SOCKS5 のパスワードは最大 255 バイトです。"
+        },
+        "password_required": {
+          "message": "このプロキシとユーザー名のパスワードを入力してください。"
+        },
+        "test_failed": {
+          "message": "プロキシ経由で Docker Hub に接続できません。アドレス、認証情報、ネットワークを確認してください。"
+        }
       }
     },
     "image_pull": {
@@ -1814,13 +1834,7 @@
           "dirTitle": "キャッシュディレクトリ",
           "sizeTitle": "キャッシュサイズ"
         },
-        "proxy": {
-          "enableDesc": "アプリストアの同期をグローバルプロキシ経由にします",
-          "enableTitle": "プロキシを使用",
-          "urlDesc": "HTTP プロキシに対応しています。例: http://127.0.0.1:7890",
-          "urlTitle": "プロキシアドレス"
-        },
-        "resetDesc": "アプリソースとプロキシ設定を初期値に戻します",
+        "resetDesc": "テンプレートの取得元を初期設定に戻す",
         "sources": {
           "add": "ソースを追加",
           "delete": "ソースを削除",
@@ -1941,7 +1955,8 @@
         "general": "一般",
         "hotkeys": "ホットキー",
         "terminal": "ターミナル",
-        "sshSecurity": "ホストのフィンガープリント"
+        "sshSecurity": "ホストのフィンガープリント",
+        "network": "ネットワーク"
       },
       "reset": {
         "confirmSuffix": "。この操作は取り消せません。",
@@ -1993,6 +2008,29 @@
         "toast": {
           "reset": "ターミナル設定をデフォルトに戻しました"
         }
+      },
+      "network": {
+        "title": "プロキシモード",
+        "description": "有効にした機能でプロキシを使います。その他の機能は直接接続します。",
+        "system": "システム設定に従う",
+        "direct": "プロキシを使わない",
+        "manual": "手動で設定",
+        "url": "プロキシ URL",
+        "bypass": "プロキシの除外対象",
+        "bypassHint": "ドメイン、IP アドレス、CIDR 範囲を半角カンマで区切ります",
+        "saved": "ネットワーク設定を保存しました",
+        "registries": "イメージレジストリ",
+        "registriesDesc": "手動・定期のイメージ更新確認とレジストリの接続テストに使用します。プルとプッシュは Docker エンジンが処理します。",
+        "appstore": "アプリストア",
+        "appstoreDesc": "テンプレートの同期に使用します。HTTP と HTTPS プロキシのみに対応しています。",
+        "auth": "プロキシ認証",
+        "username": "ユーザー名",
+        "password": "パスワード",
+        "keep": "空欄で保存済みのパスワードを使用",
+        "show": "パスワードを表示",
+        "hide": "パスワードを隠す",
+        "test": "接続テスト",
+        "connected": "プロキシ経由で Docker Hub に接続しました"
       }
     },
     "stats": {

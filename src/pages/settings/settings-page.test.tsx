@@ -9,6 +9,7 @@ import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { toCommandAppstoreSettings } from '@/shared/lib/appstore-settings'
 import { matchHotkey } from '@/shared/lib/hotkeys'
+import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { commands } from '@/types/app-bindings'
 import SettingsPage from '@/pages/settings'
 
@@ -174,4 +175,96 @@ it('keeps the application source in sync when leaving settings during a save', a
   await act(async () => finish())
   await settle()
   expect(loadSettings().appstore.sources[0].enabled).toBe(false)
+})
+
+it('saves module choices separately and preserves them and manual settings across mode changes', async () => {
+  const label = i18n.t('ui.settings.network.title')
+  const initial = {
+    mode: 'system' as const,
+    username: null,
+    url: '',
+    no_proxy: 'localhost',
+    registries: true,
+    appstore: false,
+  }
+  vi.spyOn(commands, 'getNetworkSettings').mockResolvedValue(initial)
+  const update = vi.spyOn(commands, 'updateNetworkSettings').mockImplementation(async (value) => value)
+  render('network')
+  await settle()
+  const [registry, store] = document.querySelectorAll<HTMLElement>('[role=switch]')
+  expect(registry.getAttribute('aria-checked')).toBe('true')
+  expect(store.getAttribute('aria-checked')).toBe('false')
+  await act(async () => store.click())
+  await settle()
+  expect(update).toHaveBeenCalledWith({ ...initial, appstore: true }, null)
+  await (await openFilter(label)).choose(i18n.t('ui.settings.network.manual'))
+  const url = document.querySelector<HTMLInputElement>('input[name="proxy-url"]')!
+  const bypass = document.querySelector<HTMLInputElement>('input[name="proxy-bypass"]')!
+  input(url, ' http://127.0.0.1:7001 ')
+  input(bypass, 'localhost, .local')
+  await act(async () => registry.click())
+  expect(update).toHaveBeenCalledTimes(1)
+  await act(async () => button(i18n.t('ui.common.save')).click())
+  await settle()
+  const expected = {
+    mode: 'manual',
+    username: null,
+    url: 'http://127.0.0.1:7001',
+    no_proxy: 'localhost, .local',
+    registries: false,
+    appstore: true,
+  }
+  expect(client.getQueryData(qk.networkSettings())).toEqual(expected)
+  await (await openFilter(label)).choose(i18n.t('ui.settings.network.direct'))
+  await settle()
+  expect(store.getAttribute('aria-checked')).toBe('false')
+  const saves = update.mock.calls.length
+  await act(async () => store.click())
+  expect(update).toHaveBeenCalledTimes(saves)
+  expect(client.getQueryData(qk.networkSettings())).toEqual({ ...expected, mode: 'direct' })
+  expect(document.querySelector('form')).toBeNull()
+  await (await openFilter(label)).choose(i18n.t('ui.settings.network.system'))
+  await settle()
+  expect(client.getQueryData(qk.networkSettings())).toEqual({ ...expected, mode: 'system' })
+  expect(store.getAttribute('aria-checked')).toBe('true')
+})
+
+it('tests unsaved proxy credentials and only reuses a saved password for the same endpoint', async () => {
+  const initial = {
+    mode: 'manual' as const,
+    username: 'demo',
+    url: 'http://localhost:8080',
+    no_proxy: '',
+    registries: true,
+    appstore: false,
+  }
+  vi.spyOn(commands, 'getNetworkSettings').mockResolvedValue(initial)
+  const save = vi.spyOn(commands, 'updateNetworkSettings').mockImplementation(async (settings) => settings)
+  const test = vi.spyOn(commands, 'testNetworkProxy').mockResolvedValue(null)
+  render('network')
+  await settle()
+  const password = document.querySelector<HTMLInputElement>('#proxy-password')!
+  const check = button(i18n.t('ui.settings.network.test'))
+  expect(password.value).toBe('')
+  await act(async () => check.click())
+  await settle()
+  expect(test).toHaveBeenCalledWith(initial, null)
+  const url = document.querySelector<HTMLInputElement>('form input')!
+  input(url, 'http://localhost:8081')
+  expect(check.disabled).toBe(true)
+  input(password, 'new value')
+  await act(async () => check.click())
+  await settle()
+  expect(test).toHaveBeenLastCalledWith({ ...initial, url: url.value }, 'new value')
+  expect(save).not.toHaveBeenCalled()
+  await act(async () => button(i18n.t('ui.common.save')).click())
+  await settle()
+  expect(password.value).toBe('')
+  expect(client.getQueryData(qk.networkSettings())).toEqual({ ...initial, url: url.value })
+  const toggle = document.querySelector<HTMLElement>('form [role=switch]')!
+  await act(async () => toggle.click())
+  expect(document.querySelector('#proxy-password')).toBeNull()
+  await act(async () => button(i18n.t('ui.common.save')).click())
+  await settle()
+  expect(save).toHaveBeenLastCalledWith({ ...initial, url: url.value, username: null }, null)
 })

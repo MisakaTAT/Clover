@@ -893,6 +893,26 @@
         "stopped": {
           "message": "The scheduler is stopping."
         }
+      },
+      "network_settings": {
+        "proxy_invalid": {
+          "message": "Enter an HTTP, HTTPS, SOCKS5 or SOCKS5H proxy URL without a username or password."
+        },
+        "git_proxy_unsupported": {
+          "message": "Template sync supports HTTP and HTTPS proxies. Use manual mode for authenticated proxies."
+        },
+        "username_invalid": {
+          "message": "Enter a valid proxy username without colons or control characters."
+        },
+        "password_invalid": {
+          "message": "Passwords cannot contain control characters. SOCKS5 passwords are limited to 255 bytes."
+        },
+        "password_required": {
+          "message": "Enter the password for this proxy and username."
+        },
+        "test_failed": {
+          "message": "Could not reach Docker Hub through the proxy. Check the proxy address, credentials and network."
+        }
       }
     },
     "image_pull": {
@@ -1814,13 +1834,7 @@
           "dirTitle": "Cache directory",
           "sizeTitle": "Cache size"
         },
-        "proxy": {
-          "enableDesc": "Route app store syncing through the global proxy",
-          "enableTitle": "Use proxy",
-          "urlDesc": "Accepts an HTTP proxy address, e.g. http://127.0.0.1:7890",
-          "urlTitle": "Proxy address"
-        },
-        "resetDesc": "Restore sources and proxy settings to their initial values",
+        "resetDesc": "Restore default template sources",
         "sources": {
           "add": "Add source",
           "delete": "Delete source",
@@ -1941,7 +1955,8 @@
         "general": "General",
         "hotkeys": "Hotkeys",
         "terminal": "Terminal",
-        "sshSecurity": "Host fingerprints"
+        "sshSecurity": "Host fingerprints",
+        "network": "Network"
       },
       "reset": {
         "confirmSuffix": ". This can't be undone.",
@@ -1993,6 +2008,29 @@
         "toast": {
           "reset": "Terminal settings restored to defaults"
         }
+      },
+      "network": {
+        "title": "Proxy mode",
+        "description": "Enabled modules use this proxy. Other modules connect directly.",
+        "system": "Use system proxy",
+        "direct": "No proxy",
+        "manual": "Manual proxy",
+        "url": "Proxy URL",
+        "bypass": "Bypass proxy for",
+        "bypassHint": "Separate domains, IP addresses or CIDR ranges with commas",
+        "saved": "Network settings saved",
+        "registries": "Image registries",
+        "registriesDesc": "Used for manual and scheduled image update checks and registry connection tests. Docker Engine handles pulls and pushes.",
+        "appstore": "App store",
+        "appstoreDesc": "Syncs application templates over HTTP or HTTPS proxies only.",
+        "auth": "Proxy authentication",
+        "username": "Username",
+        "password": "Password",
+        "keep": "Leave blank to keep the saved password",
+        "show": "Show password",
+        "hide": "Hide password",
+        "test": "Test connection",
+        "connected": "Connected to Docker Hub through the proxy"
       }
     },
     "stats": {

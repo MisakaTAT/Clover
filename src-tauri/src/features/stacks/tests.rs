@@ -35,6 +35,25 @@ fn input(dir: &Path) -> CreateStackInput {
     }
 }
 
+#[tokio::test]
+async fn rollback_reports_the_original_cause_and_continues_after_failure() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("compose.yaml");
+    let blocked = dir.path().join(".env");
+    fs::create_dir(&blocked).await?;
+    let backup = ConfigBackup(vec![
+        (file.display().to_string(), Some(b"previous".to_vec())),
+        (blocked.display().to_string(), Some(b"old".to_vec())),
+    ]);
+    let cause = AppError::validation("stack.config_invalid").with_detail("original failure");
+    let error = backup.rollback(&LocalHostExecutor, cause).await;
+    assert_eq!(error.code, "stack.rollback_failed");
+    assert_eq!(error.params["path"], blocked.display().to_string());
+    assert!(error.detail.unwrap().contains("original failure"));
+    assert_eq!(fs::read(file).await?, b"previous");
+    Ok(())
+}
+
 #[test]
 fn validates_project_paths_yaml_and_env() {
     for name in [

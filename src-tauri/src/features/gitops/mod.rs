@@ -148,8 +148,7 @@ async fn create(ctx: &AppState, env_id: &str, input: CreateGitStackInput) -> App
     }
     .await;
     if let Err(e) = insert {
-        backup.restore(host).await;
-        return Err(e);
+        return Err(backup.rollback(host, e).await);
     }
     if input.deploy_now {
         let deploy = compose::run(ctx, &env, &row, compose::Action::Up).await;

@@ -52,6 +52,9 @@
         "compose_file_missing": {
           "message": "Compose file not found in the working directory"
         },
+        "rollback_failed": {
+          "message": "Could not restore all stack files. Check {{path}} before retrying."
+        },
         "config_invalid": {
           "message": "Compose validation failed. Check the services and environment variables."
         },

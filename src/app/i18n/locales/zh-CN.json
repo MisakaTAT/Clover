@@ -52,6 +52,9 @@
         "compose_file_missing": {
           "message": "工作目录下未找到 Compose 文件"
         },
+        "rollback_failed": {
+          "message": "部分应用栈文件未能恢复，请检查 {{path}} 后重试"
+        },
         "config_invalid": {
           "message": "Compose 配置校验失败，请检查服务定义和环境变量"
         },

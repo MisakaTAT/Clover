@@ -86,16 +86,27 @@ impl ConfigBackup {
         self.0.push((path, None));
     }
 
-    pub(crate) async fn restore(self, host: &dyn HostExecutor) {
+    pub(crate) async fn rollback(self, host: &dyn HostExecutor, cause: AppError) -> AppError {
+        let mut failure = None;
         for (path, bytes) in self.0.into_iter().rev() {
             let result = match bytes {
                 Some(bytes) => host.write_file(&path, &bytes).await,
-                None => host.remove_file(&path).await,
+                None => match host.remove_file(&path).await {
+                    Err(_) if matches!(host.file_exists(&path).await, Ok(false)) => Ok(()),
+                    result => result,
+                },
             };
             if let Err(e) = result {
                 log::warn!("stack configuration rollback failed: {}", e.code);
+                failure.get_or_insert((path, e));
             }
         }
+        if let Some((path, error)) = failure {
+            return AppError::unavailable("stack.rollback_failed")
+                .param("path", path)
+                .with_detail(format!("{cause}\n{error}"));
+        }
+        cause
     }
 }
 
@@ -131,8 +142,7 @@ async fn write_config(
     for (i, bytes) in [row.compose_yaml.as_bytes(), env.as_bytes()].into_iter().enumerate() {
         if let Err(error) = host.write_file(&backup.0[i].0, bytes).await {
             backup.0.truncate(i + 1);
-            backup.restore(host).await;
-            return Err(error);
+            return Err(backup.rollback(host, error).await);
         }
     }
     Ok(backup)
@@ -187,8 +197,7 @@ async fn create_locked(ctx: &AppState, env_id: &str, input: CreateStackInput) ->
     }
     .await
     {
-        backup.restore(host).await;
-        return Err(error);
+        return Err(backup.rollback(host, error).await);
     }
     Ok(row)
 }
@@ -234,14 +243,12 @@ pub(crate) async fn save_config(
     row.updated_at = db::now();
     let backup = write_config(host, row, vars, false).await?;
     if deploy && let Err(error) = compose::check_config(env, row).await.and_then(|_| deployment::check()) {
-        backup.restore(host).await;
-        return Err(error);
+        return Err(backup.rollback(host, error).await);
     }
     match stacks::update(&ctx.db, row).await {
         Ok(true) => {}
         result => {
-            backup.restore(host).await;
-            return Err(result.err().unwrap_or_else(missing));
+            return Err(backup.rollback(host, result.err().unwrap_or_else(missing)).await);
         }
     }
     Ok(())

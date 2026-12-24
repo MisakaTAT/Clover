@@ -52,6 +52,9 @@
         "compose_file_missing": {
           "message": "作業ディレクトリに Compose ファイルが見つかりません"
         },
+        "rollback_failed": {
+          "message": "アプリスタックの一部のファイルを復元できませんでした。{{path}} を確認してから再試行してください。"
+        },
         "config_invalid": {
           "message": "Compose の検証に失敗しました。サービスと環境変数を確認してください。"
         },

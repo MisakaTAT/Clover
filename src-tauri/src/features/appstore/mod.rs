@@ -247,8 +247,7 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     }
     .await;
     if let Err(error) = register {
-        backup.restore(host).await;
-        return Err(error);
+        return Err(backup.rollback(host, error).await);
     }
 
     deployment::emit(DeploymentFrame::Registered(row.id.clone()));

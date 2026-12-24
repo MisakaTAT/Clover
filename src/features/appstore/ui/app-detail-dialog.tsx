@@ -132,7 +132,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
         )
       }
       icon={icon ? undefined : Stone}
-      widthClassName="w-[640px]"
+      widthClassName={cn('w-[640px]', mode === 'readme' && 'h-[min(80vh,640px)]')}
       disableClose={busy}
       footer={
         !detail || mode === 'readme' || !canInstall || !versions.length ? null : install.isIdle ? (
@@ -176,7 +176,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
       {!detail && error ? (
         <p role="alert">{getErrorMessage(error)}</p>
       ) : !detail ? (
-        <LoadingState className="min-h-32" />
+        <LoadingState className={mode === 'readme' ? 'absolute inset-x-0 top-11 bottom-0 h-auto' : 'min-h-32'} />
       ) : mode === 'readme' ? (
         /* Readme 浏览 */
         <div className="space-y-4">

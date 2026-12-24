@@ -46,18 +46,20 @@ pub trait HostExecutor: Send + Sync {
     fn kind(&self) -> HostKind;
 
     /// Commands are trusted shell scripts. Pass user paths through the filesystem methods.
-    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput>;
-    async fn exec_with_stdin(&self, _cmd: &str, _stdin: &[u8]) -> AppResult<ExecOutput> {
-        Err(unsupported())
-    }
-    async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput>;
-    async fn exec_controlled(
+    async fn run_command(
         &self,
-        cmd: &str,
-        on_chunk: ChunkCallback<'_>,
+        _cmd: &str,
+        _stdin: &[u8],
+        _on_chunk: Option<ChunkCallback<'_>>,
         _stop: Option<tokio::sync::watch::Receiver<bool>>,
     ) -> AppResult<ExecOutput> {
-        self.exec_streaming(cmd, on_chunk).await
+        Err(unsupported())
+    }
+    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
+        self.run_command(cmd, &[], None, None).await
+    }
+    async fn exec_with_stdin(&self, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
+        self.run_command(cmd, stdin, None, None).await
     }
     /// Run a Docker CLI command with literal arguments. SSH uses a POSIX shell,
     /// local execution passes arguments directly to the OS (including Windows).
@@ -74,8 +76,8 @@ pub trait HostExecutor: Send + Sync {
         let host = docker_host
             .map(|v| format!("unset DOCKER_CONTEXT && export DOCKER_HOST={} && ", shell_quote(v)))
             .unwrap_or_default();
-        self.exec_controlled(&format!("cd {} && {host}exec {args}", shell_quote(dir)), on_chunk, stop)
-            .await
+        let cmd = format!("cd {} && {host}exec {args}", shell_quote(dir));
+        self.run_command(&cmd, &[], Some(on_chunk), stop).await
     }
     /// Resolve the home directory and open one session for a whole directory scan.
     async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {
@@ -306,17 +308,14 @@ impl HostExecutor for LocalHostExecutor {
         HostKind::Local
     }
 
-    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
-        run_streaming(shell_command(cmd), &[], None, None).await
-    }
-
-    async fn exec_with_stdin(&self, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
-        run_streaming(shell_command(cmd), stdin, None, None).await
-    }
-
-    async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput> {
-        let command = shell_command(cmd);
-        run_streaming(command, &[], Some(on_chunk), None).await
+    async fn run_command(
+        &self,
+        cmd: &str,
+        stdin: &[u8],
+        on_chunk: Option<ChunkCallback<'_>>,
+        stop: Option<tokio::sync::watch::Receiver<bool>>,
+    ) -> AppResult<ExecOutput> {
+        run_streaming(shell_command(cmd), stdin, on_chunk, stop).await
     }
 
     async fn exec_docker(
@@ -407,12 +406,6 @@ impl HostExecutor for UnsupportedHostExecutor {
         HostKind::Unsupported
     }
 
-    async fn exec(&self, _: &str) -> AppResult<ExecOutput> {
-        Err(unsupported())
-    }
-    async fn exec_streaming(&self, _: &str, _: ChunkCallback<'_>) -> AppResult<ExecOutput> {
-        Err(unsupported())
-    }
     async fn read_file(&self, _: &str) -> AppResult<Vec<u8>> {
         Err(unsupported())
     }
@@ -459,7 +452,12 @@ mod tests {
         #[cfg(windows)]
         let cmd = "echo hello & echo error 1>&2 & exit /b 7";
         let output = host
-            .exec_streaming(cmd, Box::new(move |s| copy.lock().unwrap().push_str(&s)))
+            .run_command(
+                cmd,
+                &[],
+                Some(Box::new(move |s| copy.lock().unwrap().push_str(&s))),
+                None,
+            )
             .await?;
         assert_eq!(output.stdout.trim(), "hello");
         assert_eq!(output.stderr.trim(), "error");
@@ -510,12 +508,10 @@ mod tests {
 #[tokio::test]
 async fn cancellation_stops_a_running_process_group() {
     let (tx, stop) = tokio::sync::watch::channel(false);
-    let mut command = Command::new("/bin/sh");
-    command.args(["-c", "echo ready; sleep 15 & wait"]);
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(4),
-        run_streaming(
-            command,
+        LocalHostExecutor.run_command(
+            "echo ready; sleep 15 & wait",
             &[],
             Some(Box::new(move |_| {
                 let _ = tx.send(true);

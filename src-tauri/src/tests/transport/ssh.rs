@@ -183,9 +183,11 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
     let sink = chunks.clone();
     let output = remote
         .executor
-        .exec_streaming(
+        .run_command(
             "test-output",
-            Box::new(move |chunk| sink.lock().unwrap().push_str(&chunk)),
+            &[],
+            Some(Box::new(move |chunk| sink.lock().unwrap().push_str(&chunk))),
+            None,
         )
         .await?;
     assert_eq!(

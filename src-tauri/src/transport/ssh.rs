@@ -108,23 +108,15 @@ impl HostExecutor for SshHostExecutor {
         HostKind::Remote
     }
 
-    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
-        self.pool.exec(&self.env, cmd).await
-    }
-    async fn exec_controlled(
+    async fn run_command(
         &self,
         cmd: &str,
-        on_chunk: ChunkCallback<'_>,
+        stdin: &[u8],
+        on_chunk: Option<ChunkCallback<'_>>,
         stop: Option<tokio::sync::watch::Receiver<bool>>,
     ) -> AppResult<ExecOutput> {
         let channel = self.pool.open_shell_channel(&self.env).await?;
-        crate::ssh::exec::run(channel, cmd, &[], Some(on_chunk), stop).await
-    }
-    async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput> {
-        self.pool.exec_streaming(&self.env, cmd, on_chunk).await
-    }
-    async fn exec_with_stdin(&self, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
-        self.pool.exec_with_stdin(&self.env, cmd, stdin).await
+        crate::ssh::exec::run(channel, cmd, stdin, on_chunk, stop).await
     }
     async fn upload_file(
         &self,

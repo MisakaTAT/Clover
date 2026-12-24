@@ -256,21 +256,26 @@ impl HostExecutor for RecordingHost {
         HostKind::Remote
     }
 
-    async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
+    async fn run_command(
+        &self,
+        cmd: &str,
+        _stdin: &[u8],
+        callback: Option<ChunkCallback<'_>>,
+        _stop: Option<tokio::sync::watch::Receiver<bool>>,
+    ) -> AppResult<ExecOutput> {
         self.calls.lock().unwrap().push(cmd.into());
-        let stdout = match (self.version, cmd) {
-            (2, "docker compose version") => "Docker Compose version v2.32.0",
-            (1, "docker-compose version") => "docker-compose version 1.29.2, build test",
-            _ => "",
+        let Some(mut callback) = callback else {
+            let stdout = match (self.version, cmd) {
+                (2, "docker compose version") => "Docker Compose version v2.32.0",
+                (1, "docker-compose version") => "docker-compose version 1.29.2, build test",
+                _ => "",
+            };
+            return Ok(ExecOutput {
+                stdout: stdout.into(),
+                stderr: String::new(),
+                exit_code: if stdout.is_empty() { 127 } else { 0 },
+            });
         };
-        Ok(ExecOutput {
-            stdout: stdout.into(),
-            stderr: String::new(),
-            exit_code: if stdout.is_empty() { 127 } else { 0 },
-        })
-    }
-    async fn exec_streaming(&self, cmd: &str, mut callback: ChunkCallback<'_>) -> AppResult<ExecOutput> {
-        self.calls.lock().unwrap().push(cmd.into());
         callback("chunk".into());
         if cmd.ends_with("'config' '--quiet'") && cmd.contains("'unset'") {
             return Ok(ExecOutput {

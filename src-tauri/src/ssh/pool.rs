@@ -10,7 +10,7 @@ use super::{KnownHosts, client, exec, sftp::SshSftpSession};
 use crate::{
     AppError, AppResult,
     features::environments::types::{Environment, EnvironmentConnection},
-    transport::executor::{ChunkCallback, ExecOutput},
+    transport::executor::ExecOutput,
 };
 
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -129,18 +129,6 @@ impl SshPool {
         exec::run(self.open_shell_channel(env).await?, cmd, &[], None, None).await
     }
 
-    pub async fn exec_streaming(
-        &self,
-        env: &Environment,
-        cmd: &str,
-        on_chunk: ChunkCallback<'_>,
-    ) -> AppResult<ExecOutput> {
-        exec::run(self.open_shell_channel(env).await?, cmd, &[], Some(on_chunk), None).await
-    }
-
-    pub async fn exec_with_stdin(&self, env: &Environment, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
-        exec::run(self.open_shell_channel(env).await?, cmd, stdin, None, None).await
-    }
     pub async fn warm_up(&self, env: &Environment) -> AppResult<()> {
         self.handle(env).await.map(|_| ())
     }

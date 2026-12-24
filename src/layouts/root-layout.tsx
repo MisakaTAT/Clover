@@ -20,37 +20,21 @@ import { KeepAlive } from '@/shared/components/keep-alive'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 
-const eagerModules =
-  import.meta.env.MODE === 'test'
-    ? await Promise.all([
-        import('@/pages/environments'),
-        import('@/pages/workspace'),
-        import('@/features/automation/ui/automation-page'),
-        import('@/features/activity/ui/activity-page'),
-        import('@/features/gitops/ui/gitops-page'),
-        import('@/features/registries/ui/registries-page'),
-        import('@/pages/port-forward'),
-        import('@/pages/settings'),
-        import('@/features/terminal/ui/terminal-panel'),
-      ])
-    : null
-const Environments = eagerModules?.[0].default ?? lazy(() => import('@/pages/environments'))
-const Workspace = eagerModules?.[1].default ?? lazy(() => import('@/pages/workspace'))
-const AutomationPage =
-  eagerModules?.[2].AutomationPage ??
-  lazy(() => import('@/features/automation/ui/automation-page').then((m) => ({ default: m.AutomationPage })))
-const ActivityPage =
-  eagerModules?.[3].ActivityPage ??
-  lazy(() => import('@/features/activity/ui/activity-page').then((m) => ({ default: m.ActivityPage })))
-const GitOPSPage =
-  eagerModules?.[4].GitOPSPage ??
-  lazy(() => import('@/features/gitops/ui/gitops-page').then((m) => ({ default: m.GitOPSPage })))
-const RegistriesPage =
-  eagerModules?.[5].RegistriesPage ??
-  lazy(() => import('@/features/registries/ui/registries-page').then((m) => ({ default: m.RegistriesPage })))
-const PortForward = eagerModules?.[6].default ?? lazy(() => import('@/pages/port-forward'))
-const SettingsPage = eagerModules?.[7].default ?? lazy(() => import('@/pages/settings'))
-const TerminalPanel = eagerModules?.[8].default ?? lazy(() => import('@/features/terminal/ui/terminal-panel'))
+const Environments = lazy(() => import('@/pages/environments'))
+const Workspace = lazy(() => import('@/pages/workspace'))
+const AutomationPage = lazy(() =>
+  import('@/features/automation/ui/automation-page').then((m) => ({ default: m.AutomationPage }))
+)
+const ActivityPage = lazy(() =>
+  import('@/features/activity/ui/activity-page').then((m) => ({ default: m.ActivityPage }))
+)
+const GitOPSPage = lazy(() => import('@/features/gitops/ui/gitops-page').then((m) => ({ default: m.GitOPSPage })))
+const RegistriesPage = lazy(() =>
+  import('@/features/registries/ui/registries-page').then((m) => ({ default: m.RegistriesPage }))
+)
+const PortForward = lazy(() => import('@/pages/port-forward'))
+const SettingsPage = lazy(() => import('@/pages/settings'))
+const TerminalPanel = lazy(() => import('@/features/terminal/ui/terminal-panel'))
 
 export default function Layout() {
   return (
@@ -141,29 +125,31 @@ function GlobalShell() {
             ) : (
               topbar
             )}
-            {location === APP_PATHS.settings ? (
-              <SettingsPage />
-            ) : location === APP_PATHS.activity ? (
-              <ActivityPage />
-            ) : location === APP_PATHS.automation ? (
-              <AutomationPage />
-            ) : location === APP_PATHS.gitops ? (
-              <GitOPSPage />
-            ) : location === APP_PATHS.registries ? (
-              <RegistriesPage />
-            ) : location === APP_PATHS.portForward ? (
-              <PortForward />
-            ) : !list.data && list.error ? (
-              <div className="m-auto max-w-md space-y-3 p-6 text-center text-sm">
-                <p>{t('ui.env.loadError')}</p>
-                <p className="text-muted-foreground">{getErrorMessage(list.error)}</p>
-                <Button onClick={() => void list.refetch()}>{t('ui.common.retry')}</Button>
-              </div>
-            ) : !list.data ? (
-              <LoadingState />
-            ) : location === APP_PATHS.environments ? (
-              <Environments defaultId={defaultId} onDefaultChange={setDefaultId} forwardStatus={<ForwardStatus />} />
-            ) : null}
+            <Suspense fallback={<LoadingState />}>
+              {location === APP_PATHS.settings ? (
+                <SettingsPage />
+              ) : location === APP_PATHS.activity ? (
+                <ActivityPage />
+              ) : location === APP_PATHS.automation ? (
+                <AutomationPage />
+              ) : location === APP_PATHS.gitops ? (
+                <GitOPSPage />
+              ) : location === APP_PATHS.registries ? (
+                <RegistriesPage />
+              ) : location === APP_PATHS.portForward ? (
+                <PortForward />
+              ) : !list.data && list.error ? (
+                <div className="m-auto max-w-md space-y-3 p-6 text-center text-sm">
+                  <p>{t('ui.env.loadError')}</p>
+                  <p className="text-muted-foreground">{getErrorMessage(list.error)}</p>
+                  <Button onClick={() => void list.refetch()}>{t('ui.common.retry')}</Button>
+                </div>
+              ) : !list.data ? (
+                <LoadingState />
+              ) : location === APP_PATHS.environments ? (
+                <Environments defaultId={defaultId} onDefaultChange={setDefaultId} forwardStatus={<ForwardStatus />} />
+              ) : null}
+            </Suspense>
             {environments
               .filter((e) => canOpenSection('terminal', e) && (terminalHistory.includes(e.id) || route?.envId === e.id))
               .map((e) => (
@@ -173,7 +159,9 @@ function GlobalShell() {
                   show={route?.envId === e.id && route.section === 'terminal'}
                   className="motion-enter min-h-0 flex-1 overflow-hidden bg-background"
                 >
-                  <TerminalPanel envId={e.id} />
+                  <Suspense fallback={<LoadingState />}>
+                    <TerminalPanel envId={e.id} />
+                  </Suspense>
                 </KeepAlive>
               ))}
           </main>

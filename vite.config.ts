@@ -13,7 +13,6 @@ export default defineConfig(async () => ({
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version),
   },
   build: {
-    // Pages are still statically imported for deterministic startup and test rendering.
     // Avoid downloading every split page chunk before the first screen is painted.
     modulePreload: {
       resolveDependencies: () => [],

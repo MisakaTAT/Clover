@@ -1,5 +1,5 @@
 import { LoadingState } from '@/shared/components/loading-state'
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { hostMetricsOptions } from '@/shared/api/metrics'
 import { useTranslation } from 'react-i18next'
@@ -14,65 +14,32 @@ import { APP_PATHS, environmentPath, type EnvironmentRoute } from '@/shared/lib/
 import { canOpenSection } from '@/shared/lib/workspace-nav'
 import { EventStatusContext } from '@/pages/workspace/event-status-context'
 
-const eagerModules =
-  import.meta.env.MODE === 'test'
-    ? await Promise.all([
-        import('@/features/containers/ui/container-detail-page'),
-        import('@/features/containers/ui/container-panel'),
-        import('@/features/security/ui/security-page'),
-        import('@/features/images/ui/image-panel'),
-        import('@/features/topology/ui/topology-panel'),
-        import('@/features/networks/ui/network-panel'),
-        import('@/features/volumes/ui/volume-panel'),
-        import('@/features/engine/ui/environment-overview'),
-        import('@/features/engine/ui/docker-manage-panel'),
-        import('@/features/events/ui/event-panel'),
-        import('@/pages/app-store'),
-        import('@/pages/workspace/docker-access-guide'),
-        import('@/features/stacks/ui/stack-list-page'),
-        import('@/features/stacks/ui/stack-detail-page'),
-        import('@/features/containers/ui/run-container/run-container-page'),
-      ])
-    : null
-// Components in this route table intentionally have different prop shapes.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const lazyOrEager = <T extends ComponentType<any>>(eager: T | undefined, load: () => Promise<{ default: T }>) =>
-  eager ?? lazy(load)
-const ContainerDetailPage = lazyOrEager(eagerModules?.[0].ContainerDetailPage, () =>
+const ContainerDetailPage = lazy(() =>
   import('@/features/containers/ui/container-detail-page').then((m) => ({ default: m.ContainerDetailPage }))
 )
-const ContainerPanel = lazyOrEager(eagerModules?.[1].default, () => import('@/features/containers/ui/container-panel'))
-const SecurityPage = lazyOrEager(eagerModules?.[2].SecurityPage, () =>
+const ContainerPanel = lazy(() => import('@/features/containers/ui/container-panel'))
+const SecurityPage = lazy(() =>
   import('@/features/security/ui/security-page').then((m) => ({ default: m.SecurityPage }))
 )
-const ImagePanel = lazyOrEager(eagerModules?.[3].default, () => import('@/features/images/ui/image-panel'))
-const TopologyPanel = lazyOrEager(eagerModules?.[4].default, () => import('@/features/topology/ui/topology-panel'))
-const NetworkPanel = lazyOrEager(eagerModules?.[5].default, () => import('@/features/networks/ui/network-panel'))
-const VolumePanel = lazyOrEager(eagerModules?.[6].default, () => import('@/features/volumes/ui/volume-panel'))
-const EnvironmentOverview = lazyOrEager(
-  eagerModules?.[7].default,
-  () => import('@/features/engine/ui/environment-overview')
-)
-const DockerManagePanel = lazyOrEager(
-  eagerModules?.[8].default,
-  () => import('@/features/engine/ui/docker-manage-panel')
-)
-const EventPanel = lazyOrEager(eagerModules?.[9].default, () => import('@/features/events/ui/event-panel'))
-const AppStore = lazyOrEager(eagerModules?.[10].default, () => import('@/pages/app-store'))
-const DockerAccessGuide = lazyOrEager(eagerModules?.[11].DockerAccessGuide, () =>
+const ImagePanel = lazy(() => import('@/features/images/ui/image-panel'))
+const TopologyPanel = lazy(() => import('@/features/topology/ui/topology-panel'))
+const NetworkPanel = lazy(() => import('@/features/networks/ui/network-panel'))
+const VolumePanel = lazy(() => import('@/features/volumes/ui/volume-panel'))
+const EnvironmentOverview = lazy(() => import('@/features/engine/ui/environment-overview'))
+const DockerManagePanel = lazy(() => import('@/features/engine/ui/docker-manage-panel'))
+const EventPanel = lazy(() => import('@/features/events/ui/event-panel'))
+const AppStore = lazy(() => import('@/pages/app-store'))
+const DockerAccessGuide = lazy(() =>
   import('@/pages/workspace/docker-access-guide').then((m) => ({ default: m.DockerAccessGuide }))
 )
-const StackListPage = lazyOrEager(eagerModules?.[12].StackListPage, () =>
+const StackListPage = lazy(() =>
   import('@/features/stacks/ui/stack-list-page').then((m) => ({ default: m.StackListPage }))
 )
-const StackDetailPage = lazyOrEager(eagerModules?.[13].StackDetailPage, () =>
+const StackDetailPage = lazy(() =>
   import('@/features/stacks/ui/stack-detail-page').then((m) => ({ default: m.StackDetailPage }))
 )
 
-const RunContainerPage = lazyOrEager(
-  eagerModules?.[14].default,
-  () => import('@/features/containers/ui/run-container/run-container-page')
-)
+const RunContainerPage = lazy(() => import('@/features/containers/ui/run-container/run-container-page'))
 
 interface WorkspaceProps {
   environment: Environment

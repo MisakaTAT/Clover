@@ -8,7 +8,7 @@ import {
   imagePullFormSchema,
   type ImagePullFormValues,
 } from '@/features/images/model/image-pull-schema'
-import { Download } from 'lucide-react'
+import { ArrowDownToLine } from 'lucide-react'
 import { FormFieldRow } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
@@ -32,7 +32,7 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
     start({ kind: 'pull', image: image.trim(), platform: null })
   })
   return (
-    <StandardDialog open onOpenChange={onOpenChange} title={t('ui.images.pull')} icon={Download}>
+    <StandardDialog open onOpenChange={onOpenChange} title={t('ui.images.pull')} icon={ArrowDownToLine}>
       <form id={`${formId}-pull`} onSubmit={handlePull} className="contents">
         <Controller
           control={form.control}
@@ -49,7 +49,7 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
               <div className="flex items-center gap-2">
                 <Input id={`${formId}-image`} aria-invalid={fieldState.invalid} {...field} placeholder="nginx:latest" />
                 <Button type="submit" form={`${formId}-pull`} className="shrink-0">
-                  <Download /> {t('ui.images.pullAction')}
+                  <ArrowDownToLine /> {t('ui.images.pullAction')}
                 </Button>
               </div>
             </FormFieldRow>

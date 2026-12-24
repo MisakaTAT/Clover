@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { Download, Moon, Plus, Server, Sun, type LucideIcon } from 'lucide-react'
+import { ArrowDownToLine, Moon, Plus, Server, Sun, type LucideIcon } from 'lucide-react'
 import { useIsLightMode, useTheme } from '@/app/theme'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { environmentTypeKey } from '@/features/environments/model/environment-schema'
@@ -97,7 +97,7 @@ export function useCommands(): Command[] {
       aliases: [t(key, { lng: 'en' }), t(key, { lng: 'zh-CN' })],
       keywords,
       context,
-      icon: id === 'images' ? Download : Plus,
+      icon: id === 'images' ? ArrowDownToLine : Plus,
       execute: () => {
         if (id === 'containers' && active) {
           navigate(containerEditorPath(active.id, { mode: 'create' }))

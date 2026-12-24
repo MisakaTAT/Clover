@@ -1,4 +1,4 @@
-import { Box, Container, Download } from 'lucide-react'
+import { Box, Container, ArrowDownToLine } from 'lucide-react'
 import { useMemo } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Controller, type UseFormReturn } from 'react-hook-form'
@@ -96,7 +96,7 @@ export function BasicFields({
                       title={t('ui.run.pullPolicy')}
                       className="w-full"
                     >
-                      <Download className="text-muted-foreground" />
+                      <ArrowDownToLine className="text-muted-foreground" />
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent align="start">

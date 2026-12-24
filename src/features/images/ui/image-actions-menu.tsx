@@ -1,5 +1,16 @@
 import { useTranslation } from 'react-i18next'
-import { Download, ShieldCheck, Play, Tag, Upload, Layers, ScanSearch, Trash2 } from 'lucide-react'
+import {
+  ArrowDownToLine,
+  FileArchive,
+  FileUp,
+  Play,
+  Tag,
+  Upload,
+  Layers,
+  ScanLine,
+  ScanSearch,
+  Trash2,
+} from 'lucide-react'
 import { DropdownMenuContent, DropdownMenuItem } from '@/shared/ui/dropdown-menu'
 import type { Image } from '@/types/app-bindings'
 
@@ -38,7 +49,7 @@ export function ImageActionsMenu({
     <DropdownMenuContent align="end" className="w-auto min-w-40">
       {onPull && (
         <DropdownMenuItem onClick={onPull} disabled={busy}>
-          <Download />
+          <ArrowDownToLine />
           {t('ui.images.pullUpdate')}
         </DropdownMenuItem>
       )}
@@ -48,13 +59,13 @@ export function ImageActionsMenu({
       </DropdownMenuItem>
       {onScan && (
         <DropdownMenuItem onClick={onScan} disabled={busy}>
-          <ShieldCheck />
+          <ScanLine />
           {t('ui.security.scan')}
         </DropdownMenuItem>
       )}
       {onReport && (
         <DropdownMenuItem onClick={onReport} disabled={busy}>
-          <ShieldCheck />
+          <FileUp />
           {t('ui.security.import')}
         </DropdownMenuItem>
       )}
@@ -67,7 +78,7 @@ export function ImageActionsMenu({
         {t('ui.images.push')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={onExport} disabled={busy}>
-        <Download className="size-3.5" />
+        <FileArchive className="size-3.5" />
         {t('ui.common.export')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={onLayers}>

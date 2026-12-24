@@ -1,7 +1,7 @@
 import type { ImageOperation } from '@/types/app-bindings'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { pickDirectory } from '@/shared/lib/file-dialogs'
-import { Download, FolderOpen } from 'lucide-react'
+import { FileArchive, FolderOpen } from 'lucide-react'
 import { useId } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -51,14 +51,14 @@ export default function ImageExportDialog({ start, initial, onOpenChange }: Imag
       open
       onOpenChange={onOpenChange}
       title={t('ui.images.exportTitle')}
-      icon={Download}
+      icon={FileArchive}
       footer={
         <div className="flex items-center justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t('ui.common.cancel')}
           </Button>
           <Button type="submit" form={`${formId}-export`}>
-            <Download />
+            <FileArchive />
             {t('ui.images.exportToLocal')}
           </Button>
         </div>

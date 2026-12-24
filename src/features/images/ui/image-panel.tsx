@@ -21,7 +21,7 @@ import { ImageBuildDialog } from '@/features/images/ui/image-build-dialog'
 import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Hammer, Eraser, ListChecks, Download, FolderUp, Trash2, Wrench } from 'lucide-react'
+import { Hammer, Eraser, ListChecks, ArrowDownToLine, FolderUp, Trash2, Wrench } from 'lucide-react'
 import { usePendingReports } from '@/features/security/model/use-pending-reports'
 import { useReports } from '@/features/security/ui/use-reports'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
@@ -177,7 +177,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
       variant={showEmptyAction ? 'default' : 'outline'}
       onClick={() => setForm({ kind: 'pull' })}
     >
-      <Download />
+      <ArrowDownToLine />
       {t('ui.images.pull')}
     </Button>
   )

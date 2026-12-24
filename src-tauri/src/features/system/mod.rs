@@ -7,7 +7,6 @@ use crate::features::system::daemon_types::{DaemonSettings, DaemonUpdate};
 use crate::features::system::info_types::DockerEngineInfo;
 use crate::{
     AppState,
-    docker::client::map_bollard_error,
     features::environments::types::EnvironmentConnection,
     transport::{DockerEndpoint, EnvironmentContext, HostExecutor},
 };
@@ -201,7 +200,7 @@ async fn fetch_docker_engine_info(env: &EnvironmentContext) -> AppResult<DockerE
     let docker = env.docker.docker().await?;
     let client_version = docker.client_version();
     let api_version = format!("{}.{}", client_version.major_version, client_version.minor_version);
-    let v: SystemInfo = docker.info().await.map_err(map_bollard_error)?;
+    let v: SystemInfo = docker.info().await?;
     let flatten_pairs = |pairs: Option<Vec<Vec<String>>>| -> Vec<String> {
         pairs
             .unwrap_or_default()

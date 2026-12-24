@@ -75,8 +75,7 @@ impl DockerClient {
                 let docker = self
                     .build(API_DEFAULT_VERSION, RequestMode::Pooled)?
                     .negotiate_version()
-                    .await
-                    .map_err(map_bollard_error)?;
+                    .await?;
                 Ok(docker.client_version())
             })
             .await
@@ -124,6 +123,12 @@ pub(crate) fn docker_api_error(status_code: u16, detail: Option<String>) -> AppE
         .param("status", status_code)
         .with_detail(detail.unwrap_or_else(|| format!("HTTP {status_code}")))
         .retryable(status_code >= 500 || status_code == 429)
+}
+
+impl From<BollardError> for AppError {
+    fn from(error: BollardError) -> Self {
+        map_bollard_error(error)
+    }
 }
 
 pub fn map_bollard_error(error: BollardError) -> AppError {

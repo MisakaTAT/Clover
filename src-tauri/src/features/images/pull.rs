@@ -1,6 +1,5 @@
 use crate::{
     AppError, AppResult, AppState,
-    docker::client::map_bollard_error,
     events::{ImagePullLayerProgress, ImagePullProgress, ImageTaskFrame},
     features::registries::{ImageReference, resolve_credentials_for_image},
     utils::formatting::format_bytes_u64,
@@ -36,7 +35,7 @@ pub(super) async fn run(
     let credentials = resolve_credentials_for_image(ctx, image).await?;
     let mut stream = docker.create_image(Some(options.build()), None, credentials);
     while let Some(chunk) = stream.next().await {
-        tracker.apply_event(chunk.map_err(map_bollard_error)?)?;
+        tracker.apply_event(chunk?)?;
         tracker.emit(output);
     }
     tracker.finish_success();

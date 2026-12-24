@@ -1,7 +1,6 @@
 use super::{build, pull, transfer, types::ImageOperation, updates::invalidate_updates};
 use crate::{
     AppError, AppResult, AppState,
-    docker::client::map_bollard_error,
     events::ImageTaskFrame,
     features::{
         activity,
@@ -126,7 +125,7 @@ async fn push(
     let opts = PushImageOptionsBuilder::default().tag(&reference.tag).build();
     let mut stream = docker.push_image(&reference.name, Some(opts), credentials);
     while let Some(event) = stream.next().await {
-        let event = event.map_err(map_bollard_error)?;
+        let event = event?;
         if let Some(error) = event.error_detail {
             return Err(AppError::unavailable("image.push_failed").with_detail(error.message.unwrap_or_default()));
         }

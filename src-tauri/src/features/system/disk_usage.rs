@@ -44,7 +44,7 @@ async fn fetch(env: &EnvironmentContext, verbose: bool) -> AppResult<DockerDiskD
     ))
     .body(bollard::body_full(bytes::Bytes::new()))
     .map_err(|e| AppError::internal("docker.request_failed").with_source(e))?;
-    let response = env.transport.send_pooled(request).await.map_err(map_bollard_error)?;
+    let response = env.transport.send_pooled(request).await?;
     let status = response.status();
     let bytes = response
         .into_body()

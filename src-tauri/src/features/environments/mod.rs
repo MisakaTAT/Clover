@@ -8,7 +8,6 @@ use crate::db::{
     self,
     environments::{self, EnvironmentRow},
 };
-use crate::docker::client::map_bollard_error;
 use crate::features::environments::types::*;
 use crate::transport::{DockerEndpoint, parse_docker_host};
 use crate::{AppError, AppResult, AppState};
@@ -295,7 +294,7 @@ pub async fn test_environment_connection(ctx: &AppState, env: &Environment) -> A
     let docker = timeout_at(deadline, async {
         let context = ctx.transports.build_for_test(env).await?;
         let docker = context.docker.docker().await?;
-        let pong = docker.ping().await.map_err(map_bollard_error)?;
+        let pong = docker.ping().await?;
         if pong.trim() != "OK" {
             return Err(AppError::unavailable("docker.request_failed"));
         }

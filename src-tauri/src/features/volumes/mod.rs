@@ -23,7 +23,7 @@ pub async fn list_volumes(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<
         docker.list_volumes(None::<ListVolumesOptions>),
         containers::container_summaries(ctx, &env_id)
     );
-    let api = api_result.map_err(map_bollard_error)?;
+    let api = api_result?;
     let containers = containers_result?;
 
     let mut list = api.volumes.unwrap_or_default();
@@ -109,8 +109,7 @@ pub async fn inspect_volume(ctx: &Arc<AppState>, env_id: String, name: String) -
         .docker()
         .await?
         .inspect_volume(&name)
-        .await
-        .map_err(map_bollard_error)?;
+        .await?;
     pretty_json(&response)
 }
 
@@ -142,8 +141,7 @@ pub async fn prune_unused_volumes(ctx: &Arc<AppState>, env_id: String) -> AppRes
             .docker()
             .await?
             .prune_volumes(None::<PruneVolumesOptions>)
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
 
         Ok(CleanupResult {
             deleted_count: response.volumes_deleted.unwrap_or_default().len() as u32,
@@ -180,8 +178,7 @@ pub async fn create_volume(
             .docker()
             .await?
             .create_volume(body)
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
         Ok(())
     }
     .await;

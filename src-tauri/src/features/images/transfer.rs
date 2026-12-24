@@ -57,8 +57,7 @@ pub(super) async fn export_image(
     }
     let total = docker
         .inspect_image(image_id, None::<bollard::query_parameters::InspectImageOptions>)
-        .await
-        .map_err(map_bollard_error)?
+        .await?
         .size
         .and_then(|n| u64::try_from(n).ok());
     let stream = docker
@@ -126,7 +125,7 @@ pub(super) async fn import_image(
         None,
     );
     while let Some(event) = stream.next().await {
-        let event = event.map_err(map_bollard_error)?;
+        let event = event?;
         if let Some(error) = event.error_detail {
             return Err(AppError::unavailable("image.import_failed").with_detail(error.message.unwrap_or_default()));
         }

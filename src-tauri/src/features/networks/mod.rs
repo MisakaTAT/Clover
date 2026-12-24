@@ -59,10 +59,7 @@ pub(crate) fn api_network_to_dto(n: BollardNetwork) -> Network {
 pub async fn list_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Network>> {
     debug!(target: "clover_lib::features::networks", "listing networks; env_id={}", env_id);
     let docker = ctx.environment_context(&env_id).await?.docker.docker().await?;
-    let mut api: Vec<BollardNetwork> = docker
-        .list_networks(None::<ListNetworksOptions>)
-        .await
-        .map_err(map_bollard_error)?;
+    let mut api: Vec<BollardNetwork> = docker.list_networks(None::<ListNetworksOptions>).await?;
     sort_by_created_desc_then_id(
         &mut api,
         |x| x.created.as_ref().map(|v| v.to_string()).unwrap_or_default(),
@@ -101,8 +98,7 @@ pub async fn prune_unused_networks(ctx: &Arc<AppState>, env_id: String) -> AppRe
             .docker()
             .await?
             .prune_networks(None::<PruneNetworksOptions>)
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
 
         Ok(CleanupResult {
             deleted_count: response.networks_deleted.unwrap_or_default().len() as u32,
@@ -152,8 +148,7 @@ pub async fn create_network(ctx: &Arc<AppState>, env_id: String, params: Network
             .docker()
             .await?
             .create_network(body)
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
         Ok(())
     }
     .await;

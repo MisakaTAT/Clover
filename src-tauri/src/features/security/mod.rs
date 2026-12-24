@@ -116,8 +116,7 @@ pub async fn scan_image(ctx: &AppState, env: &str, image_ref: &str) -> AppResult
         let docker = env_ctx.docker.docker().await?;
         let inspected_id = docker
             .inspect_image(image_ref, None::<bollard::query_parameters::InspectImageOptions>)
-            .await
-            .map_err(crate::docker::client::map_bollard_error)?
+            .await?
             .id;
         let digest = inspected_id.unwrap_or(report.image_id);
         repository::completed(&ctx.db, env, image_ref, &digest, report.scanner, report.findings).await
@@ -181,8 +180,7 @@ pub async fn import_security_report(
         let docker = ctx.environment_context(env).await?.docker.docker().await?;
         let id = docker
             .inspect_image(image, None::<bollard::query_parameters::InspectImageOptions>)
-            .await
-            .map_err(crate::docker::client::map_bollard_error)?
+            .await?
             .id;
         if id.as_deref() != Some(&report.image_id) {
             return Err(AppError::validation("security.image_mismatch"));
@@ -247,8 +245,7 @@ pub(super) async fn safe_pull(
         validate_image_ref(image)?;
         let digest = docker
             .inspect_image(image, None::<bollard::query_parameters::InspectImageOptions>)
-            .await
-            .map_err(crate::docker::client::map_bollard_error)?
+            .await?
             .id
             .filter(|s| !s.is_empty())
             .ok_or_else(|| AppError::unavailable("security.image_mismatch"))?;

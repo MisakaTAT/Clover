@@ -1,11 +1,7 @@
 pub(crate) mod types;
 use crate::{
-    AppResult, AppState,
-    db::stacks,
-    docker::{client::map_bollard_error, mapping::api_container_to_dto},
-    features::networks::types::Network,
-    features::stacks::types::StackStatus,
-    features::topology::types::*,
+    AppResult, AppState, db::stacks, docker::mapping::api_container_to_dto, features::networks::types::Network,
+    features::stacks::types::StackStatus, features::topology::types::*,
 };
 use bollard::models::{ContainerSummary, Volume};
 use bollard::query_parameters::{ListNetworksOptions, ListVolumesOptions};
@@ -22,7 +18,7 @@ pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResul
         docker.list_networks(None::<ListNetworksOptions>),
         docker.list_volumes(None::<ListVolumesOptions>),
     );
-    let mut network_rows = networks.map_err(map_bollard_error)?;
+    let mut network_rows = networks?;
     network_rows.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     Ok(build(
         stacks?,
@@ -31,7 +27,7 @@ pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResul
             .into_iter()
             .map(super::networks::api_network_to_dto)
             .collect(),
-        volumes.map_err(map_bollard_error)?.volumes.unwrap_or_default(),
+        volumes?.volumes.unwrap_or_default(),
     ))
 }
 

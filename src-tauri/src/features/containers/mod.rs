@@ -49,7 +49,7 @@ pub(super) async fn container_summaries(ctx: &AppState, env_id: &str) -> AppResu
             let env = ctx.environment_context(env_id).await?;
             let docker = env.docker.docker_streaming().await?;
             let options = ListContainersOptionsBuilder::default().all(true).build();
-            let mut api = docker.list_containers(Some(options)).await.map_err(map_bollard_error)?;
+            let mut api = docker.list_containers(Some(options)).await?;
             sort_by_created_desc_then_id(
                 &mut api,
                 |x| x.created.unwrap_or_default(),
@@ -163,8 +163,7 @@ pub(super) async fn prune_locked(
             .docker()
             .await?
             .prune_containers(None::<PruneContainersOptions>)
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
 
         Ok(CleanupResult {
             deleted_count: response.containers_deleted.unwrap_or_default().len() as u32,
@@ -572,10 +571,7 @@ async fn create(docker: &bollard::Docker, params: &RunContainer) -> AppResult<St
         builder = builder.platform(params.platform.trim());
     }
     let options = Some(builder.build());
-    let created = docker
-        .create_container(options, body)
-        .await
-        .map_err(map_bollard_error)?;
+    let created = docker.create_container(options, body).await?;
     Ok(created.id)
 }
 

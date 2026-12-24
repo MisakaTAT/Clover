@@ -141,8 +141,7 @@ async fn execute(
                     .docker()
                     .await?
                     .list_images(None::<bollard::query_parameters::ListImagesOptions>)
-                    .await
-                    .map_err(crate::docker::client::map_bollard_error)?
+                    .await?
                     .into_iter()
                     .flat_map(|i| i.repo_tags)
                     .filter(|s| !s.contains("<none>"))

@@ -1,6 +1,5 @@
 use crate::{
     AppResult, AppState, db,
-    docker::client::map_bollard_error,
     features::images::types::{ImageUpdateCheckResult, ImageUpdateStatus},
     features::registries::{ImageReference, RegistryClient},
 };
@@ -61,8 +60,7 @@ async fn check_one(
         let target = ImageReference::parse(&result.image)?;
         let local = docker
             .inspect_image(&result.image, None::<bollard::query_parameters::InspectImageOptions>)
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
         // An image can be tagged in several registries. Never compare an unrelated repository's digest.
         let digests: Vec<_> = local
             .repo_digests

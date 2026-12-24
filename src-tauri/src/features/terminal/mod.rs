@@ -13,7 +13,6 @@ use tauri::ipc::Channel;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc as tokio_mpsc;
 
-use crate::docker::client::map_bollard_error;
 use crate::error::{AppError, AppResult};
 use crate::features::terminal::types::{ContainerExecTerminalParams, TerminalEvent};
 use crate::runtime::TerminalMsg;
@@ -110,10 +109,7 @@ async fn run_container_exec_thread(
             .filter(|value| !value.is_empty()),
         ..Default::default()
     };
-    let created = docker
-        .create_exec(&container_id, exec)
-        .await
-        .map_err(map_bollard_error)?;
+    let created = docker.create_exec(&container_id, exec).await?;
     let start = StartExecOptions {
         detach: false,
         tty: true,

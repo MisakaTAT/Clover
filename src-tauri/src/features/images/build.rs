@@ -2,7 +2,7 @@ use super::{
     task,
     types::{BuildContext, ImageBuildOptions},
 };
-use crate::{AppError, AppResult, docker::client::map_bollard_error, events::ImageTaskFrame};
+use crate::{AppError, AppResult, events::ImageTaskFrame};
 use bollard::query_parameters::BuildImageOptionsBuilder;
 use futures_util::StreamExt;
 use tauri::ipc::Channel;
@@ -60,7 +60,7 @@ pub(super) async fn run(
     };
     let mut stream = docker.build_image(builder.build(), None, Some(body));
     while let Some(event) = stream.next().await {
-        let event = event.map_err(map_bollard_error)?;
+        let event = event?;
         if let Some(error) = event.error_detail {
             return Err(AppError::unavailable("image.build_failed").with_detail(error.message.unwrap_or_default()));
         }

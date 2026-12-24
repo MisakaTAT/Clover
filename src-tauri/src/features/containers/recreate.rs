@@ -65,7 +65,7 @@ async fn recreate_container_inner(
             crate::features::registries::resolve_credentials_for_image(ctx, &spec.image).await?,
         );
         while let Some(event) = stream.next().await {
-            if let Some(error) = event.map_err(map_bollard_error)?.error_detail {
+            if let Some(error) = event?.error_detail {
                 return Err(AppError::unavailable("image.pull_failed").with_detail(error.message.unwrap_or_default()));
             }
         }
@@ -84,19 +84,15 @@ async fn recreate_container_inner(
     let result = async {
         if running {
             restart = true;
-            docker.stop_container(id, None).await.map_err(map_bollard_error)?;
+            docker.stop_container(id, None).await?;
         }
         docker
             .rename_container(id, RenameContainerOptions { name: backup.clone() })
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
         renamed = true;
         let new_id = create(&docker, &spec).await?;
         replacement = Some(new_id.clone());
-        docker
-            .start_container(&new_id, None::<StartContainerOptions>)
-            .await
-            .map_err(map_bollard_error)?;
+        docker.start_container(&new_id, None::<StartContainerOptions>).await?;
         if let Err(error) = docker.remove_container(id, None).await {
             // A lost DELETE response may mean Docker has already removed the backup.
             // Never remove our working replacement without a recoverable original.

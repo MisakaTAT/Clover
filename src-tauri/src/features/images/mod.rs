@@ -36,7 +36,7 @@ pub async fn list_images(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<I
         docker.list_images(None::<ListImagesOptions>),
         containers::container_summaries(ctx, &env_id)
     );
-    let mut api = api_result.map_err(map_bollard_error)?;
+    let mut api = api_result?;
     let containers = containers_result?;
 
     let mut used_by: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
@@ -72,8 +72,7 @@ pub async fn inspect_image(ctx: &Arc<AppState>, env_id: String, image_id: String
         .docker()
         .await?
         .inspect_image(&image_id, None::<bollard::query_parameters::InspectImageOptions>)
-        .await
-        .map_err(map_bollard_error)?;
+        .await?;
     pretty_json(&resp)
 }
 
@@ -90,8 +89,7 @@ pub async fn get_image_history(
         .docker()
         .await?
         .image_history(&image_id)
-        .await
-        .map_err(map_bollard_error)?;
+        .await?;
     let layers: Vec<crate::features::images::types::ImageLayer> = api
         .into_iter()
         .map(|l| crate::features::images::types::ImageLayer {
@@ -150,8 +148,7 @@ pub async fn prune_builder_cache(ctx: &Arc<AppState>, env_id: String) -> AppResu
             .docker()
             .await?
             .prune_build(Some(PruneBuildOptionsBuilder::default().all(true).build()))
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
 
         Ok(CleanupResult {
             deleted_count: response.caches_deleted.unwrap_or_default().len() as u32,
@@ -176,8 +173,7 @@ async fn prune_images(ctx: &Arc<AppState>, env_id: String, dangling_only: bool) 
         };
         let response: ImagePruneResponse = docker
             .prune_images(Some(PruneImagesOptionsBuilder::default().filters(&filters).build()))
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
 
         Ok(CleanupResult {
             deleted_count: response

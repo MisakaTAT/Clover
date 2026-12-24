@@ -27,7 +27,8 @@ export const commands = {
 	getVulnerabilityScanDetail: (envId: string, scanId: string, options?: InvokeOptions) => __TAURI_INVOKE<VulnerabilityScanDetail>("get_vulnerability_scan_detail", { envId, scanId }, options),
 	importSecurityReport: (envId: string, input: ImportSecurityReportInput, options?: InvokeOptions) => __TAURI_INVOKE<VulnerabilityScanDetail>("import_security_report", { envId, input }, options),
 	scanImage: (envId: string, imageRef: string, options?: InvokeOptions) => __TAURI_INVOKE<VulnerabilityScanDetail>("scan_image", { envId, imageRef }, options),
-	getPendingHostKey: (options?: InvokeOptions) => __TAURI_INVOKE<HostKeyPrompt | null>("get_pending_host_key", undefined, options),
+	listPendingHostKeys: (options?: InvokeOptions) => __TAURI_INVOKE<HostKeyPrompt[]>("list_pending_host_keys", undefined, options),
+	dismissHostKey: (host: string, port: number, fingerprint: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_host_key", { host, port, fingerprint }, options),
 	trustHostKey: (host: string, port: number, fingerprint: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trust_host_key", { host, port, fingerprint }, options),
 	listKnownHosts: (options?: InvokeOptions) => __TAURI_INVOKE<KnownHostEntry[]>("list_known_hosts", undefined, options),
 	forgetHostKey: (host: string, port: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("forget_host_key", { host, port }, options),
@@ -1566,7 +1567,8 @@ export type MockCommandHandlers = {
     getVulnerabilityScanDetail: (args: { envId: string; scanId: string }) => VulnerabilityScanDetail | Promise<VulnerabilityScanDetail>,
     importSecurityReport: (args: { envId: string; input: ImportSecurityReportInput }) => VulnerabilityScanDetail | Promise<VulnerabilityScanDetail>,
     scanImage: (args: { envId: string; imageRef: string }) => VulnerabilityScanDetail | Promise<VulnerabilityScanDetail>,
-    getPendingHostKey: () => HostKeyPrompt | null | Promise<HostKeyPrompt | null>,
+    listPendingHostKeys: () => HostKeyPrompt[] | Promise<HostKeyPrompt[]>,
+    dismissHostKey: (args: { host: string; port: number; fingerprint: string }) => null | Promise<null>,
     trustHostKey: (args: { host: string; port: number; fingerprint: string }) => null | Promise<null>,
     listKnownHosts: () => KnownHostEntry[] | Promise<KnownHostEntry[]>,
     forgetHostKey: (args: { host: string; port: number }) => boolean | Promise<boolean>,
@@ -1808,7 +1810,8 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "get_vulnerability_scan_detail": calls.push({ command: "getVulnerabilityScanDetail", args }); return mockCommandHandler(mockHandlers.getVulnerabilityScanDetail, "get_vulnerability_scan_detail", args);
             case "import_security_report": calls.push({ command: "importSecurityReport", args }); return mockCommandHandler(mockHandlers.importSecurityReport, "import_security_report", args);
             case "scan_image": calls.push({ command: "scanImage", args }); return mockCommandHandler(mockHandlers.scanImage, "scan_image", args);
-            case "get_pending_host_key": calls.push({ command: "getPendingHostKey", args }); return mockCommandHandler(mockHandlers.getPendingHostKey, "get_pending_host_key", args);
+            case "list_pending_host_keys": calls.push({ command: "listPendingHostKeys", args }); return mockCommandHandler(mockHandlers.listPendingHostKeys, "list_pending_host_keys", args);
+            case "dismiss_host_key": calls.push({ command: "dismissHostKey", args }); return mockCommandHandler(mockHandlers.dismissHostKey, "dismiss_host_key", args);
             case "trust_host_key": calls.push({ command: "trustHostKey", args }); return mockCommandHandler(mockHandlers.trustHostKey, "trust_host_key", args);
             case "list_known_hosts": calls.push({ command: "listKnownHosts", args }); return mockCommandHandler(mockHandlers.listKnownHosts, "list_known_hosts", args);
             case "forget_host_key": calls.push({ command: "forgetHostKey", args }); return mockCommandHandler(mockHandlers.forgetHostKey, "forget_host_key", args);

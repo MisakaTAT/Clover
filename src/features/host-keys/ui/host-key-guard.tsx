@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { ShieldAlert, ShieldQuestion } from 'lucide-react'
 import { events, commands, type HostKeyPrompt } from '@/types/app-bindings'
 import { ConfirmDialog } from '@/shared/components/confirm-dialog'
 import { toast } from '@/shared/components/toast'
-import { toastAppError } from '@/shared/lib/errors'
+import { hostKeyId } from '@/features/host-keys/model/host-key'
+import { qk } from '@/shared/api/query-keys'
+import { getErrorCode, toastAppError } from '@/shared/lib/errors'
 
 function Fingerprint({ label, value, tone }: { label: string; value: string; tone?: 'danger' }) {
   return (
@@ -29,43 +31,67 @@ export function HostKeyGuard() {
   const [prompts, setPrompts] = useState<HostKeyPrompt[]>([])
   const prompt = prompts[0]
 
-  const showPrompt = useCallback((next: HostKeyPrompt) => {
-    // Parallel probes can report multiple hosts before the first dialog closes.
-    setPrompts((queue) =>
-      queue.some((item) => item.host === next.host && item.port === next.port && item.fingerprint === next.fingerprint)
-        ? queue
-        : [...queue, next]
-    )
+  const trusting = useRef<HostKeyPrompt | null>(null)
+
+  useEffect(() => {
+    let closed = false
+    let stop: (() => void) | undefined
+    let buffered: HostKeyPrompt[] | undefined = []
+    function enqueue(next: HostKeyPrompt) {
+      if (closed) return
+      const id = hostKeyId(next.host, next.port)
+      setPrompts((queue) => {
+        const existing = queue.find((item) => hostKeyId(item.host, item.port) === id)
+        if (!existing) return [...queue, next]
+        if (existing.fingerprint === next.fingerprint) return queue
+        return queue.map((item) => (item === existing ? next : item))
+      })
+    }
+    // Listen before reading the queue so prompts arriving during the snapshot aren't lost.
+    async function start() {
+      const off = await events.hostKeyPromptRequired
+        .listen(({ payload }) => {
+          if (buffered) buffered.push(payload.prompt)
+          else enqueue(payload.prompt)
+        })
+        .catch((error) => {
+          toastAppError(error)
+          return undefined
+        })
+      if (closed) return off?.()
+      stop = off
+      try {
+        const pending = await commands.listPendingHostKeys()
+        pending.forEach(enqueue)
+      } finally {
+        buffered?.forEach(enqueue)
+        buffered = undefined
+      }
+    }
+    void start().catch((error) => toastAppError(error))
+    return () => {
+      closed = true
+      stop?.()
+    }
   }, [])
 
-  // 错误码在冒泡途中会被端口转发、Docker 传输层重写，只能靠后端事件触发
-  useEffect(() => {
-    const unlisten = events.hostKeyPromptRequired.listen(({ payload }) => showPrompt(payload.prompt))
-    return () => {
-      void unlisten.then((stop) => stop())
-    }
-  }, [showPrompt])
-
-  // 监听器注册前就失败的连接收不到事件，挂载时补读一次
-  useEffect(() => {
-    void commands
-      .getPendingHostKey()
-      .then((pending) => {
-        if (pending) showPrompt(pending)
-      })
-      .catch((error) => toastAppError(error))
-  }, [showPrompt])
-
-  const handleTrust = useCallback(async () => {
-    if (!prompt) return
+  async function handleTrust() {
+    if (!prompt || trusting.current === prompt) return
+    trusting.current = prompt
     try {
       await commands.trustHostKey(prompt.host, prompt.port, prompt.fingerprint)
       toast.success(t('ui.hostKeyGuard.trusted'), { description: `${prompt.host}:${prompt.port}` })
-      await queryClient.invalidateQueries()
+      await queryClient.invalidateQueries({
+        predicate: ({ queryKey, state }) =>
+          queryKey[0] === qk.knownHosts()[0] ||
+          (state.status === 'error' &&
+            ((queryKey[0] === 'environment' && queryKey[2] === 'access') ||
+              getErrorCode(state.error).startsWith('ssh.host_key'))),
+      })
     } catch (error) {
       toastAppError(error, t('ui.hostKeyGuard.trustFailed'))
     }
-  }, [prompt, queryClient, t])
+  }
 
   if (!prompt) return null
 
@@ -77,7 +103,13 @@ export function HostKeyGuard() {
       key={JSON.stringify([prompt.host, prompt.port, prompt.fingerprint])}
       open
       onOpenChange={(open) => {
-        if (!open) setPrompts((queue) => queue.filter((item) => item !== prompt))
+        if (open) return
+        if (trusting.current !== prompt) {
+          void commands
+            .dismissHostKey(prompt.host, prompt.port, prompt.fingerprint)
+            .catch((error) => toastAppError(error))
+        }
+        setPrompts((queue) => queue.filter((item) => item !== prompt))
       }}
       title={
         <span className="inline-flex items-center gap-2">

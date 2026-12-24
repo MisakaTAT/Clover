@@ -6,8 +6,18 @@ use super::types::{HostKeyPrompt, KnownHostEntry};
 use crate::AppResult;
 
 #[tauri::command]
-pub async fn get_pending_host_key(ctx: State<'_, Arc<AppState>>) -> AppResult<Option<HostKeyPrompt>> {
-    super::get_pending_host_key(ctx.inner()).await
+pub async fn list_pending_host_keys(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<HostKeyPrompt>> {
+    super::list_pending_host_keys(ctx.inner()).await
+}
+
+#[tauri::command]
+pub async fn dismiss_host_key(
+    host: String,
+    port: u16,
+    fingerprint: String,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<()> {
+    super::dismiss_host_key(ctx.inner(), host, port, fingerprint).await
 }
 
 #[tauri::command]

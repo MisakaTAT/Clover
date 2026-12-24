@@ -14,7 +14,12 @@ it('deduplicates a pending fingerprint and the matching event before trusting th
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const first = { host: 'first.local', port: 22, fingerprint: 'first' }
   const next = { host: 'other.local', port: 2222, fingerprint: 'new-key' }
-  const ipc = mockCommands({ getPendingHostKey: () => first, trustHostKey: () => null })
+  const cancelled = { host: 'cancelled.local', port: 22, fingerprint: 'cancel' }
+  const ipc = mockCommands({
+    listPendingHostKeys: () => [first, cancelled],
+    trustHostKey: () => null,
+    dismissHostKey: () => null,
+  })
   const client = createQueryClient()
   const root = createRoot(document.createElement('div'))
   const confirm = () =>
@@ -30,17 +35,20 @@ it('deduplicates a pending fingerprint and the matching event before trusting th
     expect(document.body.textContent).toContain(first.host)
     ipc.clear()
     await act(async () => {
-      await events.hostKeyPromptRequired.emit({ prompt: first })
+      await events.hostKeyPromptRequired.emit({ prompt: { ...first, host: 'FIRST.local' } })
       await events.hostKeyPromptRequired.emit({ prompt: { ...next, known_fingerprint: 'old-key' } })
     })
     expect(ipc.calls).toEqual([])
     await confirm()
+    expect(document.body.textContent).toContain(cancelled.host)
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-cancel]')!.click())
     expect(document.body.textContent).toContain(i18n.t('ui.hostKeyGuard.changedTitle'))
     expect(document.body.textContent).toContain('old-key')
     expect(document.body.textContent).toContain(next.fingerprint)
     await confirm()
     expect(ipc.calls).toEqual([
       { command: 'trustHostKey', args: first },
+      { command: 'dismissHostKey', args: cancelled },
       { command: 'trustHostKey', args: next },
     ])
   } finally {

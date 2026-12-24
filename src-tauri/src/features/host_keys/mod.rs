@@ -5,8 +5,13 @@ use crate::{
     features::host_keys::types::{HostKeyPrompt, KnownHostEntry},
 };
 
-pub async fn get_pending_host_key(ctx: &AppState) -> AppResult<Option<HostKeyPrompt>> {
-    Ok(ctx.ssh_pool.known_hosts.latest_pending().await)
+pub async fn list_pending_host_keys(ctx: &AppState) -> AppResult<Vec<HostKeyPrompt>> {
+    Ok(ctx.ssh_pool.known_hosts.pending_prompts().await)
+}
+
+pub async fn dismiss_host_key(ctx: &AppState, host: String, port: u16, fingerprint: String) -> AppResult<()> {
+    ctx.ssh_pool.known_hosts.dismiss(&host, port, &fingerprint).await;
+    Ok(())
 }
 
 pub async fn trust_host_key(ctx: &AppState, host: String, port: u16, fingerprint: String) -> AppResult<()> {

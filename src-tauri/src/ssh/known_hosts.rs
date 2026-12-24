@@ -37,6 +37,16 @@ fn key(host: &str, port: u16) -> (String, u16) {
     (host.trim().to_lowercase(), port)
 }
 
+fn remove_matching(pending: &mut Pending, host: &str, port: u16, fingerprint: &str) {
+    let endpoint = key(host, port);
+    if pending
+        .get(&endpoint)
+        .is_some_and(|(_, prompt)| prompt.fingerprint == fingerprint)
+    {
+        pending.remove(&endpoint);
+    }
+}
+
 impl KnownHosts {
     pub(crate) fn new(db: SqlitePool, events: AppEvents) -> Self {
         Self {
@@ -57,7 +67,7 @@ impl KnownHosts {
     pub async fn trust(&self, host: &str, port: u16, fingerprint: &str) -> AppResult<()> {
         let mut pending = self.pending.lock().await;
         db::trust(&self.db, host, port, fingerprint).await?;
-        pending.remove(&key(host, port));
+        remove_matching(&mut pending, host, port, fingerprint);
         Ok(())
     }
 
@@ -84,13 +94,16 @@ impl KnownHosts {
             .map(|(_, prompt)| prompt.clone())
     }
 
-    pub async fn latest_pending(&self) -> Option<HostKeyPrompt> {
-        self.pending
-            .lock()
-            .await
-            .values()
-            .max_by_key(|(time, _)| time)
-            .map(|(_, prompt)| prompt.clone())
+    pub async fn pending_prompts(&self) -> Vec<HostKeyPrompt> {
+        let pending = self.pending.lock().await;
+        let mut prompts: Vec<_> = pending.values().collect();
+        prompts.sort_by_key(|(time, _)| *time);
+        prompts.into_iter().map(|(_, prompt)| prompt.clone()).collect()
+    }
+
+    pub async fn dismiss(&self, host: &str, port: u16, fingerprint: &str) {
+        let mut pending = self.pending.lock().await;
+        remove_matching(&mut pending, host, port, fingerprint);
     }
 
     pub async fn verify(&self, host: &str, port: u16, fingerprint: &str) -> AppResult<()> {
@@ -120,6 +133,22 @@ impl KnownHosts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn pending_snapshot_includes_each_host_and_dismissal_matches_the_fingerprint() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let hosts = KnownHosts::new(crate::db::init_pool(dir.path()).await?, AppEvents::mock());
+        hosts.verify("example.com", 22, "old").await.unwrap_err();
+        hosts.verify("example.com", 2222, "other").await.unwrap_err();
+        hosts.verify("EXAMPLE.com", 22, "new").await.unwrap_err();
+        hosts.dismiss("example.com", 22, "old").await;
+        assert_eq!(hosts.pending_prompts().await.len(), 2);
+        hosts.dismiss("example.com", 22, "new").await;
+        let prompts = hosts.pending_prompts().await;
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0].port, 2222);
+        Ok(())
+    }
 
     #[test]
     fn normalizes_entry_keys() {

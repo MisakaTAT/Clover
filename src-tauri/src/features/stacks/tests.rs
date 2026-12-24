@@ -6,7 +6,7 @@ use crate::{
     features::{appstore::install_app, environments::create_environment},
     transport::{
         EnvironmentContext, LocalDockerTransport, LocalHostExecutor, SshTransportFactory, TransportRegistry,
-        executor::{ChunkCallback, ExecOutput, HostKind},
+        executor::{ChunkCallback, DirectoryScan, ExecOutput, HostKind},
     },
 };
 use serde_json::json;
@@ -266,8 +266,8 @@ impl HostExecutor for RecordingHost {
             exit_code: i32::from(failed),
         })
     }
-    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
-        LocalHostExecutor.list_dirs(path).await
+    async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {
+        Ok((self.home_dir().await?, Box::new(LocalHostExecutor)))
     }
     async fn dir_exists(&self, path: &str) -> AppResult<bool> {
         LocalHostExecutor.dir_exists(path).await

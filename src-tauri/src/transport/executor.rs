@@ -76,8 +76,8 @@ pub trait HostExecutor: Send + Sync {
         self.exec_controlled(&format!("cd {} && {host}exec {args}", shell_quote(dir)), on_chunk, stop)
             .await
     }
-    /// Direct child directories only. A missing root is empty. Skip symlinks.
-    async fn list_dirs(&self, _path: &str) -> AppResult<Vec<String>> {
+    /// Resolve the home directory and open one session for a whole directory scan.
+    async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {
         Err(unsupported())
     }
     /// Only a missing directory returns false. Refuse symlinks and non-directories.
@@ -99,6 +99,40 @@ pub trait HostExecutor: Send + Sync {
     }
     async fn remove_dir_all(&self, path: &str) -> AppResult<()>;
     async fn home_dir(&self) -> AppResult<String>;
+}
+
+#[async_trait]
+pub trait DirectoryScan: Send + Sync {
+    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>>;
+    async fn first_file(&self, path: &str, candidates: &[&str]) -> AppResult<Option<String>>;
+}
+
+#[async_trait]
+impl DirectoryScan for LocalHostExecutor {
+    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        if !self.dir_exists(path).await? {
+            return Ok(vec![]);
+        }
+        let mut entries = fs::read_dir(local_path(path)?).await?;
+        let mut names = vec![];
+        while let Some(entry) = entries.next_entry().await? {
+            if entry.file_type().await?.is_dir()
+                && let Ok(name) = entry.file_name().into_string()
+            {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+
+    async fn first_file(&self, path: &str, candidates: &[&str]) -> AppResult<Option<String>> {
+        for name in candidates {
+            if self.file_exists(&format!("{path}/{name}")).await? {
+                return Ok(Some((*name).into()));
+            }
+        }
+        Ok(None)
+    }
 }
 
 pub struct LocalHostExecutor;
@@ -284,20 +318,8 @@ impl HostExecutor for LocalHostExecutor {
         }
     }
 
-    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
-        if !self.dir_exists(path).await? {
-            return Ok(vec![]);
-        }
-        let mut entries = fs::read_dir(local_path(path)?).await?;
-        let mut names = vec![];
-        while let Some(entry) = entries.next_entry().await? {
-            if entry.file_type().await?.is_dir()
-                && let Ok(name) = entry.file_name().into_string()
-            {
-                names.push(name);
-            }
-        }
-        Ok(names)
+    async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {
+        Ok((self.home_dir().await?, Box::new(LocalHostExecutor)))
     }
 
     async fn file_exists(&self, path: &str) -> AppResult<bool> {

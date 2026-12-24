@@ -7,7 +7,7 @@ use tokio::sync::OnceCell;
 use super::{
     BoxedHijackIo, DockerConnector, DockerEndpoint, EnvironmentContext, HostExecutor, HttpTransport,
     SshTransportFactory,
-    executor::{ChunkCallback, ExecOutput, HostKind},
+    executor::{ChunkCallback, DirectoryScan, ExecOutput, HostKind},
     parse_docker_host,
 };
 use crate::{
@@ -138,8 +138,9 @@ impl HostExecutor for SshHostExecutor {
             .upload_file(src, dst, progress)
             .await
     }
-    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
-        self.pool.open_sftp(&self.env).await?.list_dirs(path).await
+    async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {
+        let session = self.pool.open_sftp(&self.env).await?;
+        Ok((session.home_dir().into(), Box::new(session)))
     }
     async fn dir_exists(&self, path: &str) -> AppResult<bool> {
         self.pool.open_sftp(&self.env).await?.dir_exists(path).await

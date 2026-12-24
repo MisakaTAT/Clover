@@ -5,7 +5,7 @@ use russh_sftp::{
 };
 use tokio::io::AsyncWriteExt;
 
-use crate::{AppError, AppResult};
+use crate::{AppError, AppResult, transport::executor::DirectoryScan};
 
 pub struct SshSftpSession {
     session: SftpSession,
@@ -46,6 +46,49 @@ fn check_removal(home: &str, path: &str) -> AppResult<()> {
     Ok(())
 }
 
+#[async_trait::async_trait]
+impl DirectoryScan for SshSftpSession {
+    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        if !self.dir_exists(path).await? {
+            return Ok(vec![]);
+        }
+        let entries = self
+            .session
+            .read_dir(resolve(&self.home, path)?)
+            .await
+            .map_err(map_sftp_error("sftp.read_failed"))?;
+        Ok(entries
+            .filter(|entry| entry.metadata().is_dir() && !entry.metadata().is_symlink())
+            .map(|entry| entry.file_name())
+            .filter(|name| !matches!(name.as_str(), "" | "." | "..") && !name.contains(['/', '\0']))
+            .collect())
+    }
+
+    async fn first_file(&self, path: &str, candidates: &[&str]) -> AppResult<Option<String>> {
+        let entries = self
+            .session
+            .read_dir(resolve(&self.home, path)?)
+            .await
+            .map_err(map_sftp_error("sftp.read_failed"))?;
+        let mut first = None;
+        for entry in entries {
+            let name = entry.file_name();
+            if let Some(index) = candidates.iter().position(|&candidate| candidate == name)
+                && first.as_ref().is_none_or(|(best, _)| index < *best)
+            {
+                first = Some((index, entry.metadata()));
+            }
+        }
+        match first {
+            Some((index, metadata)) if metadata.is_regular() && !metadata.is_symlink() => {
+                Ok(Some(candidates[index].into()))
+            }
+            Some(_) => Err(invalid()),
+            None => Ok(None),
+        }
+    }
+}
+
 impl SshSftpSession {
     pub(super) async fn open(channel: Channel<Msg>) -> AppResult<Self> {
         channel
@@ -77,22 +120,6 @@ impl SshSftpSession {
             Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(false),
             Err(e) => Err(map_sftp_error("sftp.stat_failed")(e)),
         }
-    }
-
-    pub async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
-        if !self.dir_exists(path).await? {
-            return Ok(vec![]);
-        }
-        let entries = self
-            .session
-            .read_dir(resolve(&self.home, path)?)
-            .await
-            .map_err(map_sftp_error("sftp.read_failed"))?;
-        Ok(entries
-            .filter(|entry| entry.metadata().is_dir() && !entry.metadata().is_symlink())
-            .map(|entry| entry.file_name())
-            .filter(|name| !matches!(name.as_str(), "" | "." | "..") && !name.contains(['/', '\0']))
-            .collect())
     }
 
     pub async fn file_exists(&self, path: &str) -> AppResult<bool> {
@@ -375,8 +402,19 @@ mod tests {
         blocked.kill().await?;
         session.write_file("dir/sub/data", b"x\0y").await?;
         assert_eq!(session.read_file("~/dir/sub/data").await?, b"x\0y");
+        session.write_file("dir/sub/second", b"2").await?;
+        assert_eq!(
+            session.first_file("dir/sub", &["second", "data"]).await?.as_deref(),
+            Some("second")
+        );
+        assert_eq!(
+            session.first_file("dir/sub", &["data", "second"]).await?.as_deref(),
+            Some("data")
+        );
+        assert_eq!(session.first_file("dir/sub", &["missing"]).await?, None);
         session.mkdir_all("keep").await?;
         symlink(dir.path().join("keep"), dir.path().join("dir/link"))?;
+        assert!(session.first_file("~/dir", &["link"]).await.is_err());
         assert_eq!(session.list_dirs("~/dir").await?, ["sub"]);
         assert!(session.list_dirs("~/missing").await?.is_empty());
         assert!(session.list_dirs("~/dir/link").await.is_err());

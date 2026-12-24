@@ -98,9 +98,9 @@ async fn discover_directories(
     found: &mut Vec<DiscoveredExternalStack>,
 ) -> AppResult<()> {
     let env = ctx.environment_context(env_id).await?;
-    let host = env.executor.as_ref();
-    let root = config::default_root(&host.home_dir().await?);
-    let mut names = host.list_dirs(&root).await?;
+    let (home, scan) = env.executor.directory_scan().await?;
+    let root = config::default_root(&home);
+    let mut names = scan.list_dirs(&root).await?;
     names.sort_unstable();
     for name in names {
         if config::validate_name(&name).is_err() {
@@ -115,7 +115,7 @@ async fn discover_directories(
             continue;
         }
         // Only check filenames here. Read and validate the YAML and .env on explicit adoption.
-        let file = match super::find_compose_file(host, &dir).await {
+        let file = match scan.first_file(&dir, super::COMPOSE_FILES).await {
             Ok(Some(file)) => file,
             Ok(None) => continue,
             Err(error) => {

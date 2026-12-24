@@ -213,35 +213,29 @@ async fn run_event_stream_task(
 
         let mut pending = PendingRefresh::default();
         let stream_result = async {
-            let docker = match super::support::streaming_client(&ctx,&env_id).await {
-                Ok(docker) => docker,
-                Err(error) => {
-                    warn!(
-                        target: "clover_lib::features::docker_events",
-                        "event stream open failed; stream_id={} env_id={} attempt={} code={} message={} detail={:?}",
-                        stream_id,
-                        env_id,
-                        attempt + 1,
-                        error.code,
-                        error,
-                        error.detail
-                    );
-                    return Ok::<StreamLoopExit, AppError>(StreamLoopExit::Reconnect(Some(
-                        AppError::unavailable("docker.events_start_failed")
-                            .with_detail(error.detail.unwrap_or(error.code))
-                            .retryable(true),
-                    )));
+            let env = ctx.environment_context(&env_id).await?;
+            let connected = {
+                let ctx = ctx.clone();
+                let stream_id = stream_id.clone();
+                let env_id = env_id.clone();
+                let status_slot = status_slot.clone();
+                let reconnect = attempt > 0;
+                move || {
+                    emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Connected);
+                    info!(target: "clover_lib::features::docker_events", "event stream connected; stream_id={} env_id={}", stream_id, env_id);
+                    if reconnect {
+                        use DockerResource::*;
+                        ctx.runtime.invalidate_container_summaries(&env_id);
+                        emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Refresh(vec![Container, Image, Network, Volume]));
+                    }
                 }
             };
-            let mut stream = docker.events(None::<bollard::query_parameters::EventsOptions>);
-            emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Connected);
-            info!(target: "clover_lib::features::docker_events", "event stream connected; stream_id={} env_id={}", stream_id, env_id);
-
-            if attempt > 0 {
-                use DockerResource::*;
-                pending.0.extend([Container, Image, Network, Volume]);
-                pending.flush(&ctx.events, &stream_id);
-            }
+            let docker = env.docker.event_client(connected).await.map_err(|error| {
+                AppError::unavailable("docker.events_start_failed")
+                    .with_detail(error.detail.unwrap_or(error.code))
+                    .retryable(true)
+            })?;
+            let mut stream = docker.events(None);
             let period = Duration::from_millis(DOCKER_EVENT_REFRESH_BATCH_MS);
             let mut timer = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
             timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

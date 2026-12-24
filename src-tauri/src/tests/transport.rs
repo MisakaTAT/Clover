@@ -25,6 +25,7 @@ use dashboard::dashboard_response;
 #[derive(Default)]
 struct Mock {
     deny_info: bool,
+    deny_events: bool,
     connections: AtomicUsize,
     versions: AtomicUsize,
     samples: AtomicUsize,
@@ -58,7 +59,16 @@ async fn serve(stream: impl AsyncRead + AsyncWrite + Unpin, mock: Arc<Mock>) {
         let body = if path.ends_with("/version") {
             mock.versions.fetch_add(1, Ordering::SeqCst);
             r#"{"ApiVersion":"1.41","Version":"mock"}"#.to_owned()
-        } else if mock.deny_info && path.ends_with("/info") {
+        } else if path.ends_with("/events") && !mock.deny_events {
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+                .await
+                .unwrap();
+            socket.flush().await.unwrap();
+            // Keep the event stream open without sending a single event.
+            let _ = socket.read_u8().await;
+            return;
+        } else if mock.deny_info && path.ends_with("/info") || mock.deny_events && path.ends_with("/events") {
             socket
                 .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
                 .await
@@ -278,6 +288,61 @@ async fn local_pool_dedicated_and_hijack() -> AppResult<()> {
     .await
     .unwrap();
     task.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn events_connect_only_after_successful_headers_even_when_idle() -> AppResult<()> {
+    use crate::events::{DockerStreamEvent, DockerStreamFrame, EventStreamStatus};
+    use crate::features::docker_events::{start_event_stream, stop_event_stream};
+    for deny_events in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(context(&dir).await?);
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        let task = tokio::spawn(async move {
+            let state = Arc::new(Mock {
+                deny_events,
+                ..Default::default()
+            });
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(serve(stream, state.clone()));
+            }
+        });
+        let env = create(
+            &ctx,
+            EnvironmentConnection::TcpTls {
+                endpoint: format!("tcp://{addr}"),
+                tls_verify: false,
+                ca_cert_pem: None,
+                client_cert_pem: None,
+                client_key_pem: None,
+            },
+        )
+        .await?;
+        let mut rx = ctx.events.listen::<DockerStreamEvent>();
+        let sub = start_event_stream(&ctx, env.id.clone()).await?;
+        let outcome = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let frame = rx.recv().await.unwrap().frame;
+                if !matches!(frame, DockerStreamFrame::Status(EventStreamStatus::Connecting)) {
+                    break frame;
+                }
+            }
+        })
+        .await
+        .expect("missing handshake outcome");
+        if deny_events {
+            assert!(matches!(outcome, DockerStreamFrame::Error(_)), "{outcome:?}");
+        } else {
+            assert!(
+                matches!(outcome, DockerStreamFrame::Status(EventStreamStatus::Connected)),
+                "{outcome:?}"
+            );
+        }
+        stop_event_stream(&ctx, &env.id, &sub.subscription_id)?;
+        task.abort();
+    }
     Ok(())
 }
 

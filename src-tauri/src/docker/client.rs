@@ -1,11 +1,21 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use bollard::{API_DEFAULT_VERSION, ClientVersion, Docker, errors::Error as BollardError};
 use tokio::sync::OnceCell;
 
 use crate::{AppError, AppErrorKind, AppResult, transport::SharedTransport};
 
-/// One negotiated version per registry entry, shared by both request modes.
+#[derive(Clone)]
+enum RequestMode {
+    Pooled,
+    Streaming,
+    Events(Arc<dyn Fn() + Send + Sync>),
+}
+
+/// One negotiated version per registry entry, shared by all request modes.
 pub struct DockerClient {
     pub transport: SharedTransport,
     version: OnceCell<ClientVersion>,
@@ -23,16 +33,24 @@ impl DockerClient {
         }
     }
 
-    fn build(&self, version: &ClientVersion, streaming: bool) -> AppResult<Docker> {
+    fn build(&self, version: &ClientVersion, mode: RequestMode) -> AppResult<Docker> {
         let transport = self.transport.clone();
         Docker::connect_with_custom_transport(
             move |request| {
                 let transport = transport.clone();
+                let mode = mode.clone();
                 async move {
-                    if streaming {
-                        transport.send_dedicated(request).await
-                    } else {
-                        transport.send_pooled(request).await
+                    match mode {
+                        RequestMode::Pooled => transport.send_pooled(request).await,
+                        RequestMode::Streaming => transport.send_dedicated(request).await,
+                        RequestMode::Events(connected) => {
+                            let response = transport.send_dedicated(request).await?;
+                            // Bollard streams are lazy. An idle daemon can send headers long before its first event.
+                            if response.status() == hyper::StatusCode::OK {
+                                connected();
+                            }
+                            Ok(response)
+                        }
                     }
                 }
             },
@@ -55,7 +73,7 @@ impl DockerClient {
         self.version
             .get_or_try_init(|| async {
                 let docker = self
-                    .build(API_DEFAULT_VERSION, false)?
+                    .build(API_DEFAULT_VERSION, RequestMode::Pooled)?
                     .negotiate_version()
                     .await
                     .map_err(map_bollard_error)?;
@@ -66,11 +84,15 @@ impl DockerClient {
     }
 
     pub async fn docker(&self) -> AppResult<Docker> {
-        self.build(&self.api_version().await?, false)
+        self.build(&self.api_version().await?, RequestMode::Pooled)
     }
 
     pub async fn docker_streaming(&self) -> AppResult<Docker> {
-        self.build(&self.api_version().await?, true)
+        self.build(&self.api_version().await?, RequestMode::Streaming)
+    }
+
+    pub(crate) async fn event_client(&self, connected: impl Fn() + Send + Sync + 'static) -> AppResult<Docker> {
+        self.build(&self.api_version().await?, RequestMode::Events(Arc::new(connected)))
     }
 }
 

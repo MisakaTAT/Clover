@@ -1217,6 +1217,7 @@ it('shows tasks only in the workspace and keeps them running across global pages
     expect(document.querySelector('[data-slot=popover-content]')?.textContent).toContain('demo:v1')
     for (const path of ['/settings', ...globalPages.map(([, path]) => path)]) {
       await act(async () => appLocation.navigate(path))
+      await act(() => vi.dynamicImportSettled())
       expect(labeled('main', label), path).toBeNull()
       expect(document.querySelector('[data-slot=popover-content]'), path).toBeNull()
     }
@@ -1229,6 +1230,7 @@ it('shows tasks only in the workspace and keeps them running across global pages
     )
     expect(task).toBeTruthy()
     await act(async () => task!.click())
+    await act(() => vi.dynamicImportSettled())
     expect(currentPath().pathname).toBe('/env/local/images')
     expect(currentPath().searchParams.has('task')).toBe(false)
     expect(document.querySelector('[role=dialog]')?.textContent).toContain('demo:v1')

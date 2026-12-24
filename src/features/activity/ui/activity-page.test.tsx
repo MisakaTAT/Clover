@@ -137,6 +137,10 @@ it('shows the actor and result, paginates and combines filters starting from pag
       limit: 25,
       offset: 0,
     })
+    // Let the debounced search reach the router before opening the next dialog.
+    await act(async () => {
+      await vi.waitFor(() => expect(new URLSearchParams(location.search).get('q')).toBe('alice'))
+    })
     const openClear = () =>
       act(async () => node.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('ui.activity.clear')}"]`)!.click())
     await openClear()

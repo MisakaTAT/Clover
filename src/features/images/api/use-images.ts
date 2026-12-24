@@ -32,18 +32,6 @@ interface RemoveImageVars {
   force: boolean
 }
 
-function notifyCleanupSuccess(
-  title: string,
-  result: {
-    deleted_count: number
-    reclaimed: string
-  }
-) {
-  toast.success(title, {
-    description: i18n.t('ui.images.pruned', { count: String(result.deleted_count), size: result.reclaimed }),
-  })
-}
-
 export function useImageMutations(envId: string) {
   const removing = useMutationState({
     filters: { mutationKey: [...qk.images(envId), 'remove'], status: 'pending' },
@@ -61,35 +49,38 @@ export function useRemoveImage(envId: string) {
   })
 }
 
-export function usePruneDanglingImages(envId: string) {
-  return useInvalidatingMutation({
-    mutationKey: [...qk.images(envId), 'prune'],
-    mutationFn: () => commands.pruneDanglingImages(envId),
-    invalidate: [qk.images(envId)],
-    onSuccess: (result) => {
-      notifyCleanupSuccess(i18n.t('ui.images.prunedDangling'), result)
-    },
-  })
-}
+export const imagePruneOptions = [
+  {
+    method: 'pruneDanglingImages',
+    title: 'ui.images.pruneDanglingTitle',
+    description: 'ui.images.pruneDanglingDesc',
+    success: 'ui.images.prunedDangling',
+  },
+  {
+    method: 'pruneUnusedImages',
+    title: 'ui.images.pruneUnusedTitle',
+    description: 'ui.images.pruneUnusedDesc',
+    success: 'ui.images.prunedUnused',
+  },
+  {
+    method: 'pruneBuilderCache',
+    title: 'ui.images.pruneCacheTitle',
+    description: 'ui.images.pruneCacheDesc',
+    success: 'ui.images.prunedCache',
+  },
+] as const
 
-export function usePruneUnusedImages(envId: string) {
-  return useInvalidatingMutation({
-    mutationKey: [...qk.images(envId), 'prune'],
-    mutationFn: () => commands.pruneUnusedImages(envId),
-    invalidate: [qk.images(envId)],
-    onSuccess: (result) => {
-      notifyCleanupSuccess(i18n.t('ui.images.prunedUnused'), result)
-    },
-  })
-}
+export type ImagePruneOption = (typeof imagePruneOptions)[number]
 
-export function usePruneBuilderCache(envId: string) {
+export function usePruneImages(envId: string) {
   return useInvalidatingMutation({
     mutationKey: [...qk.images(envId), 'prune'],
-    mutationFn: () => commands.pruneBuilderCache(envId),
+    mutationFn: ({ method }: ImagePruneOption) => commands[method](envId),
     invalidate: [qk.images(envId)],
-    onSuccess: (result) => {
-      notifyCleanupSuccess(i18n.t('ui.images.prunedCache'), result)
+    onSuccess: (result, option) => {
+      toast.success(i18n.t(option.success), {
+        description: i18n.t('ui.images.pruned', { count: String(result.deleted_count), size: result.reclaimed }),
+      })
     },
   })
 }

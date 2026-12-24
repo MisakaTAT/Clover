@@ -44,9 +44,9 @@ import {
 import {
   useImageMutations,
   useImages,
-  usePruneBuilderCache,
-  usePruneDanglingImages,
-  usePruneUnusedImages,
+  imagePruneOptions,
+  type ImagePruneOption,
+  usePruneImages,
   useRemoveImage,
 } from '@/features/images/api/use-images'
 import { ImageActionsMenu } from '@/features/images/ui/image-actions-menu'
@@ -79,9 +79,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const openEditor = useOpenContainerEditor(envId, position.capture)
   const refs = useMemo(() => listSelectableImageRefs(images), [images])
   const removeImage = useRemoveImage(envId)
-  const pruneDanglingImages = usePruneDanglingImages(envId)
-  const pruneUnusedImages = usePruneUnusedImages(envId)
-  const pruneBuilderCache = usePruneBuilderCache(envId)
+  const pruneImages = usePruneImages(envId)
 
   const [search, setSearch] = usePageSearch()
   const tasks = useImageTasks(envId)
@@ -126,7 +124,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const [inspectTarget, setInspectTarget] = useState<Image | null>(null)
   const [layersTarget, setLayersTarget] = useState<Image | null>(null)
   const [removeForce, setRemoveForce] = useState(false)
-  const [cleanupTarget, setCleanupTarget] = useState<'dangling' | 'unused' | 'builder' | null>(null)
+  const [cleanupTarget, setCleanupTarget] = useState<ImagePruneOption | null>(null)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -136,26 +134,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     )
   }, [images, search])
 
-  const cleanupDialog = cleanupTarget
-    ? {
-        dangling: {
-          title: t('ui.images.pruneDanglingTitle'),
-          description: t('ui.images.pruneDanglingDesc'),
-          confirmText: t('ui.images.pruneDanglingTitle'),
-        },
-        unused: {
-          title: t('ui.images.pruneUnusedTitle'),
-          description: t('ui.images.pruneUnusedDesc'),
-          confirmText: t('ui.images.pruneUnusedTitle'),
-        },
-        builder: {
-          title: t('ui.images.pruneCacheTitle'),
-          description: t('ui.images.pruneCacheDesc'),
-          confirmText: t('ui.images.pruneCacheTitle'),
-        },
-      }[cleanupTarget]
-    : null
-
+  const cleanupTitle = t(cleanupTarget?.title ?? 'ui.images.cleanupFallback')
   const removeDescription = removeTarget ? t('ui.images.deleteDesc', { name: imageRefLabel(removeTarget) }) : ''
 
   const filtering = Boolean(search.trim())
@@ -222,18 +201,15 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
                 <Eraser />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-auto min-w-40">
-                <DropdownMenuItem onClick={() => setCleanupTarget('dangling')}>
-                  <Trash2 className="size-3.5" />
-                  {t('ui.images.pruneDanglingTitle')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setCleanupTarget('unused')}>
-                  <Trash2 className="size-3.5" />
-                  {t('ui.images.pruneUnusedTitle')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setCleanupTarget('builder')}>
-                  <Wrench className="size-3.5" />
-                  {t('ui.images.pruneCacheTitle')}
-                </DropdownMenuItem>
+                {imagePruneOptions.map((option) => {
+                  const Icon = option.method === 'pruneBuilderCache' ? Wrench : Trash2
+                  return (
+                    <DropdownMenuItem key={option.method} onClick={() => setCleanupTarget(option)}>
+                      <Icon className="size-3.5" />
+                      {t(option.title)}
+                    </DropdownMenuItem>
+                  )
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
             <ColumnSettings {...controls} />
@@ -376,22 +352,12 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         onOpenChange={(open) => {
           if (!open) setCleanupTarget(null)
         }}
-        title={cleanupDialog?.title ?? t('ui.images.cleanupFallback')}
-        description={cleanupDialog?.description}
+        title={cleanupTitle}
+        description={cleanupTarget && t(cleanupTarget.description)}
         destructive
-        confirmText={cleanupDialog?.confirmText ?? t('ui.images.cleanupFallback')}
+        confirmText={cleanupTitle}
         onConfirm={() => {
-          if (cleanupTarget === 'dangling') {
-            pruneDanglingImages.mutate()
-            return
-          }
-          if (cleanupTarget === 'unused') {
-            pruneUnusedImages.mutate()
-            return
-          }
-          if (cleanupTarget === 'builder') {
-            pruneBuilderCache.mutate()
-          }
+          if (cleanupTarget) pruneImages.mutate(cleanupTarget)
         }}
       />
     </PageShell>

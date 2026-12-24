@@ -17,7 +17,7 @@ import { commands, type GitRepositorySummary } from '@/types/app-bindings'
 
 type Dialog = { kind: 'add' } | { kind: 'edit' | 'remove'; repo: GitRepositorySummary }
 
-export function GitOpsPage() {
+export function GitOPSPage() {
   const { t } = useTranslation()
   const list = useGitRepositories()
   const { active, environments } = useEnvironmentContext()

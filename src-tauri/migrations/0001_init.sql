@@ -20,7 +20,7 @@ CREATE TABLE ssh_known_hosts (
     PRIMARY KEY (host, port)
 );
 
--- 受管 Stacks（Compose 编排 + Adopted + AppStore 模板实例 + GitOps）
+-- 受管 Stacks（Compose 编排 + Adopted + AppStore 模板实例 + GitOPS）
 CREATE TABLE stacks (
     id              TEXT PRIMARY KEY,
     environment_id  TEXT NOT NULL REFERENCES environments(id) ON DELETE CASCADE,

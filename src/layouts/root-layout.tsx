@@ -43,9 +43,9 @@ const AutomationPage =
 const ActivityPage =
   eagerModules?.[3].ActivityPage ??
   lazy(() => import('@/features/activity/ui/activity-page').then((m) => ({ default: m.ActivityPage })))
-const GitOpsPage =
-  eagerModules?.[4].GitOpsPage ??
-  lazy(() => import('@/features/gitops/ui/gitops-page').then((m) => ({ default: m.GitOpsPage })))
+const GitOPSPage =
+  eagerModules?.[4].GitOPSPage ??
+  lazy(() => import('@/features/gitops/ui/gitops-page').then((m) => ({ default: m.GitOPSPage })))
 const RegistriesPage =
   eagerModules?.[5].RegistriesPage ??
   lazy(() => import('@/features/registries/ui/registries-page').then((m) => ({ default: m.RegistriesPage })))
@@ -150,7 +150,7 @@ function GlobalShell() {
             ) : location === APP_PATHS.automation ? (
               <AutomationPage />
             ) : location === APP_PATHS.gitops ? (
-              <GitOpsPage />
+              <GitOPSPage />
             ) : location === APP_PATHS.registries ? (
               <RegistriesPage />
             ) : location === APP_PATHS.portForward ? (

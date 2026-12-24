@@ -16,7 +16,7 @@ import {
 } from '@/types/app-bindings'
 import { EnvironmentContext } from '@/features/environments/model/environment-context'
 import type { Environment } from '@/features/environments/model/environment-schema'
-import { GitOpsPage } from '@/features/gitops/ui/gitops-page'
+import { GitOPSPage } from '@/features/gitops/ui/gitops-page'
 import { CreateGitStackDialog } from '@/features/stacks/ui/create-git-stack-dialog'
 import { GitSyncBar } from '@/features/stacks/ui/git-sync-bar'
 
@@ -102,7 +102,7 @@ it('creates, tests, edits without exposing credentials and confirms removal', as
   const edit = vi.spyOn(commands, 'updateGitRepository').mockResolvedValue(repo)
   const test = vi.spyOn(commands, 'testGitRepository').mockResolvedValue({ reachable: true, branches: ['release'] })
   const remove = vi.spyOn(commands, 'deleteGitRepository').mockResolvedValue(null)
-  render(<GitOpsPage />)
+  render(<GitOPSPage />)
   expect(document.body.textContent).toContain(repo.url)
   await click(repo.name)
   await click(i18n.t('ui.gitops.add'))
@@ -197,7 +197,7 @@ const environments = [
 function renderWorkspace() {
   render(
     <EnvironmentContext.Provider value={{ environments, active: environments[0], health: new Map() }}>
-      <GitOpsPage />
+      <GitOPSPage />
     </EnvironmentContext.Provider>
   )
 }
@@ -315,7 +315,7 @@ it('cancels repository search without changing the current repository or its act
   client.setQueryData(qk.gitRepositories(), [repo, other])
   vi.mocked(commands.listGitRepositories).mockResolvedValue([repo, other])
   const test = vi.spyOn(commands, 'testGitRepository').mockResolvedValue({ reachable: true, branches: ['release'] })
-  render(<GitOpsPage />)
+  render(<GitOPSPage />)
   await click(repo.name)
   change('[name=repo-search]', 'ops.git')
   expect(document.querySelector('[role=option]')?.textContent).toContain(other.name)
@@ -331,7 +331,7 @@ it('cancels repository search without changing the current repository or its act
 
 it('does not request bindings without an environment and offers environment management', () => {
   const list = vi.spyOn(commands, 'listGitStackBindings')
-  render(<GitOpsPage />)
+  render(<GitOPSPage />)
   expect(list).not.toHaveBeenCalled()
   expect(document.querySelector('a[href="/environments"]')).toBeTruthy()
 })
@@ -339,7 +339,7 @@ it('does not request bindings without an environment and offers environment mana
 it('can add the first repository without an environment', async () => {
   client.setQueryData(qk.gitRepositories(), [])
   vi.mocked(commands.listGitRepositories).mockResolvedValue([])
-  render(<GitOpsPage />)
+  render(<GitOPSPage />)
   expect(document.body.textContent).toContain(i18n.t('ui.gitops.empty'))
   await click(i18n.t('ui.gitops.add'))
   expect(document.querySelector('[name=url]')).toBeTruthy()
@@ -374,7 +374,7 @@ it('reloads persisted failure details when a manual sync fails', async () => {
 it('shows a warning when the remote is reachable but its default branch is missing', async () => {
   const warning = vi.spyOn(toast, 'warning')
   vi.spyOn(commands, 'testGitRepository').mockResolvedValue({ reachable: true, branches: ['main'] })
-  render(<GitOpsPage />)
+  render(<GitOPSPage />)
   await chooseAction(i18n.t('ui.gitops.test'))
   const message = i18n.t('ui.gitops.missingBranch', { branch: repo.default_branch })
   expect(warning).toHaveBeenCalledWith(message, { description: repo.name })
@@ -384,7 +384,7 @@ it('shows a warning when the remote is reachable but its default branch is missi
 it('reports repository connection failures through the shared error toast', async () => {
   const error = vi.spyOn(toast, 'error')
   vi.spyOn(commands, 'testGitRepository').mockRejectedValue({ code: 'gitops.remote_failed', kind: 'internal' })
-  render(<GitOpsPage />)
+  render(<GitOPSPage />)
   await chooseAction(i18n.t('ui.gitops.test'))
   const message = i18n.t('backend.errors.gitops.remote_failed.message')
   expect(error).toHaveBeenCalledWith(message, expect.any(Object))
@@ -396,7 +396,7 @@ it('keeps the selected environment visible without offering stack actions when h
   const list = vi.spyOn(commands, 'listGitStackBindings')
   render(
     <EnvironmentContext.Provider value={{ environments: [env], active: env, health: new Map() }}>
-      <GitOpsPage />
+      <GitOPSPage />
     </EnvironmentContext.Provider>
   )
   expect(document.body.textContent).toContain(env.name)

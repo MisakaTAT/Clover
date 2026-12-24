@@ -52,7 +52,7 @@ export function operationPresentation(task: OperationTask, environment: string):
     case 'git':
       return {
         ...base,
-        subtitle: join(environment, 'GitOps', task.force ? action : undefined, task.result?.current_commit.slice(0, 8)),
+        subtitle: join(environment, i18n.t('ui.nav.gitops'), task.force ? action : undefined, task.result?.current_commit.slice(0, 8)),
         status:
           task.state === 'completed' && task.result
             ? i18n.t(task.result.deployed ? 'ui.gitops.deployed' : 'ui.gitops.unchanged')

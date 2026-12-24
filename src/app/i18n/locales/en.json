@@ -1374,7 +1374,6 @@
       "target": "Target stage",
       "noCache": "Disable build cache",
       "pullBase": "Pull latest base image",
-      "background": "Run in background",
       "busy": "Wait for the current operation to finish and try again",
       "uploadContext": "Context upload",
       "checkCount": "{{total}} images",

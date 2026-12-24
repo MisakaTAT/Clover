@@ -1084,6 +1084,7 @@ it('keeps an image update check visible across pages and shows the finished batc
     const detail = document.querySelector('[role=dialog]')?.textContent
     expect(detail).toContain('demo:v2')
     expect(detail).toContain(i18n.t('ui.images.available'))
+    expect(document.querySelector('[role=dialog] details:not([open])')?.textContent).toContain('demo:v1')
   } finally {
     act(() => discardTasks(local.id))
   }
@@ -1123,8 +1124,19 @@ it('shows image tasks across environments and global pages and opens their origi
     expect(currentPath().pathname).toBe('/env/local/images')
     expect(currentPath().searchParams.has('task')).toBe(false)
     expect(document.querySelector('[role=dialog]')?.textContent).toContain('demo:v1')
+    const cancel = labeled('[role=dialog]', i18n.t('ui.tasks.cancel'))!
+    expect(cancel.title).toBe(i18n.t('ui.tasks.cancel'))
+    expect(cancel.textContent).toBe('')
+    expect(cancel.querySelector('svg')).toBeTruthy()
+    expect(document.querySelectorAll('[role=dialog] button')).toHaveLength(2)
+    await click('[role=dialog]', i18n.t('ui.common.close'))
+    expect(commands.cancelImageTask).not.toHaveBeenCalled()
+    expect(labeled(bar, label)?.textContent).toBe('1')
     await act(async () => finish())
+    await click(bar, label)
+    await act(async () => button('demo:v1').click())
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.tasks.completed'))
+    expect(document.querySelectorAll('[role=dialog] button')).toHaveLength(1)
   } finally {
     act(() => discardTasks(local.id))
   }

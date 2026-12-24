@@ -1374,7 +1374,6 @@
       "target": "构建阶段",
       "noCache": "禁用构建缓存",
       "pullBase": "拉取最新基础镜像",
-      "background": "后台运行",
       "busy": "请等待当前操作结束后再试",
       "uploadContext": "上传构建上下文",
       "checkCount": "{{total}} 个镜像",

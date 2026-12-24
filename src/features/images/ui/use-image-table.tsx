@@ -1,5 +1,5 @@
 import type { ImageTask } from '@/features/images/model/image-tasks'
-import { ImageTaskButton } from '@/features/images/ui/image-task-row'
+import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
 import { RowMenuTrigger } from '@/features/resources/ui/row-actions'
 import { actions, compact, flex, TableText, type TableControls } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
@@ -64,7 +64,7 @@ export function useImageTable(envId: string) {
           const { updates, active, openTask } = useContext(TableState)!
           const key = imageUpdateKey(imageRefLabel(row.original))
           const task = active.get(key)
-          if (task) return <ImageTaskButton task={task} open={openTask} />
+          if (task) return <ImageTaskStatus task={task} open={openTask} />
           const result = updates?.get(key)
           if (!result) return '—'
           const badge = updateBadges[result.status]

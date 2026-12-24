@@ -1374,7 +1374,6 @@
       "target": "ビルドステージ",
       "noCache": "キャッシュを使わない",
       "pullBase": "最新のベースイメージを取得",
-      "background": "バックグラウンドで続行",
       "busy": "現在の操作が完了してから再試行してください",
       "uploadContext": "コンテキストの転送",
       "checkCount": "{{total}} 件のイメージ",

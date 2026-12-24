@@ -1,22 +1,16 @@
-import { titles, label, checkSummary } from '@/features/images/model/image-task-labels'
+import { titles, label, checkSummary, exportPath } from '@/features/images/model/image-task-labels'
 import { updateBadges } from '@/features/images/lib/image-updates'
-import { TaskState } from '@/features/images/ui/image-task-row'
-import type { ImageOperation } from '@/types/app-bindings'
+import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
+import type { ImageOperation, ImageUpdateCheckResult } from '@/types/app-bindings'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Package, RotateCw } from 'lucide-react'
+import { CircleStop, Package, RotateCcw } from 'lucide-react'
 import { isActive } from '@/features/tasks/model/tasks'
 import { type ImageTask } from '@/features/images/model/image-tasks'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
 import { StandardDialog } from '@/shared/components/standard-dialog'
-import { Button } from '@/shared/ui/button'
+import { DialogAction } from '@/shared/components/dialog-action'
 import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
-
-function exportPath({ directory, file_name }: Extract<ImageOperation, { kind: 'export' }>) {
-  const separator = directory.includes('\\') ? '\\' : '/'
-  const name = /\.tar$/i.test(file_name) ? file_name : file_name + '.tar'
-  return directory.replace(/[\\/]$/, '') + separator + name
-}
 
 function Output({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null)
@@ -39,6 +33,58 @@ function Output({ text }: { text: string }) {
   )
 }
 
+function ResultRows({ results }: { results: ImageUpdateCheckResult[] }) {
+  const { t } = useTranslation()
+  return (
+    <div className="divide-y">
+      {results.map((row) => (
+        <div key={row.image} className="flex items-center justify-between gap-3 py-2">
+          <span className="min-w-0 font-mono wrap-anywhere">{row.image}</span>
+          <span className={row.error ? 'max-w-1/2 text-right text-destructive' : 'shrink-0 text-muted-foreground'}>
+            {row.error
+              ? t(`backend.errors.${row.error}.message`, { defaultValue: row.error })
+              : t(updateBadges[row.status].label)}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+function CheckResults({ results }: { results: ImageUpdateCheckResult[] }) {
+  const { t } = useTranslation()
+  const groups: Record<ImageUpdateCheckResult['status'], ImageUpdateCheckResult[]> = {
+    error: [],
+    update_available: [],
+    up_to_date: [],
+    unknown: [],
+  }
+  for (const row of results) groups[row.status].push(row)
+  return (
+    <>
+      <ResultRows results={[...groups.error, ...groups.update_available]} />
+      {(['up_to_date', 'unknown'] as const).map((status) => {
+        const rows = groups[status]
+        return (
+          rows.length > 0 && (
+            <details key={status}>
+              <summary className="cursor-pointer py-2 text-muted-foreground">
+                {t(updateBadges[status].label)} · {rows.length}
+              </summary>
+              <ul className="divide-y font-mono wrap-anywhere">
+                {rows.map((row) => (
+                  <li key={row.image} className="py-2">
+                    {row.image}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )
+        )
+      })}
+    </>
+  )
+}
+
 function Detail({ task }: { task: ImageTask }) {
   const { t } = useTranslation()
   const { request, error } = task
@@ -57,27 +103,18 @@ function Detail({ task }: { task: ImageTask }) {
             <>
               <p className="text-muted-foreground">{checkSummary(results, request.images.length)}</p>
               <div className="max-h-[38vh] divide-y overflow-auto select-text">
-                {results.map((row) => (
-                  <div key={row.image} className="flex items-center justify-between gap-3 py-2">
-                    <span className="min-w-0 font-mono wrap-anywhere">{row.image}</span>
-                    <span
-                      className={row.error ? 'max-w-1/2 text-right text-destructive' : 'shrink-0 text-muted-foreground'}
-                    >
-                      {row.error
-                        ? t(`backend.errors.${row.error}.message`, { defaultValue: row.error })
-                        : t(updateBadges[row.status].label)}
-                    </span>
-                  </div>
-                ))}
+                <CheckResults results={results} />
               </div>
             </>
-          ) : (
+          ) : isActive(task) ? (
             <div className="h-1.5 overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full bg-primary motion-safe:transition-[width]"
                 style={{ width: (checked / request.images.length) * 100 + '%' }}
               />
             </div>
+          ) : (
+            <span className="text-muted-foreground">{label(request)}</span>
           )}
         </div>
       ) : pull ? (
@@ -95,7 +132,7 @@ function Detail({ task }: { task: ImageTask }) {
         <div className="space-y-2 text-xs text-muted-foreground tabular-nums">
           {request.kind === 'build' && <span className="mr-2">{t('ui.images.uploadContext')}</span>}
           {[transfer.transferred, transfer.total].filter(Boolean).join(' / ')}
-          {transfer.percent != null && (
+          {isActive(task) && transfer.percent != null && transfer.percent < 100 && (
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-primary motion-safe:transition-[width]"
@@ -109,7 +146,7 @@ function Detail({ task }: { task: ImageTask }) {
       {request.kind !== 'check' && !log && !pull && !transfer && task.state === 'running' && (
         <p className="text-xs text-muted-foreground">{t('ui.common.preparing')}</p>
       )}
-      {task.state === 'failed' && !results && (
+      {task.state === 'failed' && !results?.length && (
         <div
           role="alert"
           className="max-h-36 overflow-auto rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-destructive select-text"
@@ -136,22 +173,20 @@ export function ImageTaskDialog({ task, close, retry }: Props) {
       icon={Package}
       title={t(titles[task.request.kind])}
       widthClassName="w-[min(600px,94vw)]"
-      headerActions={<TaskState task={task} />}
-      footer={
-        <div className="flex items-center justify-end gap-2">
-          {isActive(task) && (
-            <Button variant="outline" disabled={task.state === 'cancelling'} onClick={task.cancel}>
-              {t('ui.common.cancel')}
-            </Button>
+      headerActions={
+        <>
+          <ImageTaskStatus task={task} />
+          {task.state === 'running' && (
+            <DialogAction label={t('ui.tasks.cancel')} onClick={task.cancel}>
+              <CircleStop />
+            </DialogAction>
           )}
-          {(task.state === 'failed' || task.state === 'cancelled') && (
-            <Button variant="outline" onClick={() => retry(task.request)}>
-              <RotateCw />
-              {t('ui.common.retry')}
-            </Button>
+          {(task.state === 'failed' || task.state === 'partial' || task.state === 'cancelled') && (
+            <DialogAction label={t('ui.common.retry')} onClick={() => retry(task.request)}>
+              <RotateCcw />
+            </DialogAction>
           )}
-          <Button onClick={close}>{isActive(task) ? t('ui.images.background') : t('ui.common.close')}</Button>
-        </div>
+        </>
       }
     >
       <Detail key={task.id} task={task} />

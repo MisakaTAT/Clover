@@ -9,7 +9,7 @@ pub(crate) async fn run(
     mut channel: Channel<client::Msg>,
     cmd: &str,
     stdin: &[u8],
-    mut on_chunk: ChunkCallback<'_>,
+    mut on_chunk: Option<ChunkCallback<'_>>,
     mut stop: Option<tokio::sync::watch::Receiver<bool>>,
 ) -> AppResult<ExecOutput> {
     if stop.as_ref().is_some_and(|rx| *rx.borrow()) {
@@ -69,8 +69,8 @@ pub(crate) async fn run(
         return Err(AppError::conflict("stack.cancelled"));
     }
     Ok(ExecOutput {
-        stdout: out.finish(&mut on_chunk),
-        stderr: err.finish(&mut on_chunk),
+        stdout: out.finish(&mut on_chunk)?,
+        stderr: err.finish(&mut on_chunk)?,
         exit_code: code.ok_or_else(|| AppError::unavailable("ssh.disconnected"))?,
     })
 }

@@ -1,11 +1,12 @@
 use std::{
+    collections::VecDeque,
     path::{Component, Path, PathBuf},
     process::Stdio,
 };
 
 use async_trait::async_trait;
 use futures_util::{StreamExt, stream};
-use tokio::{fs, process::Command};
+use tokio::{fs, io::AsyncWriteExt, process::Command};
 use tokio_util::io::ReaderStream;
 
 use crate::{AppError, AppResult};
@@ -157,33 +158,57 @@ const MAX_EXEC_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Default)]
 pub(crate) struct OutputBuffer {
-    bytes: Vec<u8>,
-    sent: usize,
+    history: VecDeque<u8>,
+    truncated: bool,
+    pending: Vec<u8>,
 }
 
 impl OutputBuffer {
-    pub(crate) fn push(&mut self, chunk: &[u8], callback: &mut ChunkCallback<'_>) {
-        let remaining = MAX_EXEC_OUTPUT_BYTES.saturating_sub(self.bytes.len());
-        if remaining == 0 {
-            return;
+    pub(crate) fn push(&mut self, chunk: &[u8], callback: &mut Option<ChunkCallback<'_>>) {
+        let excess = (self.history.len() + chunk.len()).saturating_sub(MAX_EXEC_OUTPUT_BYTES);
+        self.truncated |= excess > 0;
+        self.history.drain(..excess.min(self.history.len()));
+        self.history
+            .extend(&chunk[chunk.len().saturating_sub(MAX_EXEC_OUTPUT_BYTES)..]);
+
+        // The diagnostic history is bounded. Keep forwarding the live stream independently.
+        let Some(callback) = callback else { return };
+        self.pending.extend_from_slice(chunk);
+        let mut len = self.pending.len();
+        let mut remaining = &self.pending[..];
+        while let Err(e) = std::str::from_utf8(remaining) {
+            let Some(invalid) = e.error_len() else {
+                len -= remaining.len() - e.valid_up_to();
+                break;
+            };
+            remaining = &remaining[e.valid_up_to() + invalid..];
         }
-        self.bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
-        let pending = &self.bytes[self.sent..];
-        // Keep an incomplete UTF-8 character for the next read on this same pipe.
-        let len = match std::str::from_utf8(pending) {
-            Err(e) if e.error_len().is_none() => e.valid_up_to(),
-            _ => pending.len(),
-        };
         if len > 0 {
-            callback(String::from_utf8_lossy(&pending[..len]).into_owned());
-            self.sent += len;
+            callback(String::from_utf8_lossy(&self.pending[..len]).into_owned());
+            self.pending.drain(..len);
         }
     }
-    pub(crate) fn finish(self, callback: &mut ChunkCallback<'_>) -> String {
-        if self.sent < self.bytes.len() {
-            callback(String::from_utf8_lossy(&self.bytes[self.sent..]).into_owned());
+
+    pub(crate) fn finish(mut self, callback: &mut Option<ChunkCallback<'_>>) -> AppResult<String> {
+        if let Some(callback) = callback {
+            if !self.pending.is_empty() {
+                callback(String::from_utf8_lossy(&self.pending).into_owned());
+            }
+        } else if self.truncated {
+            // Callers that parse the complete command response must never receive partial data.
+            return Err(AppError::unavailable("environment.command_output_too_large"));
         }
-        String::from_utf8_lossy(&self.bytes).into_owned()
+        if self.truncated {
+            while matches!(self.history.front(), Some(0x80..=0xbf)) {
+                self.history.pop_front();
+            }
+        }
+        let text = String::from_utf8_lossy(self.history.make_contiguous());
+        Ok(if self.truncated {
+            format!("[output truncated]\n{text}")
+        } else {
+            text.into_owned()
+        })
     }
 }
 
@@ -208,7 +233,8 @@ pub(crate) async fn stopped(stop: &mut Option<tokio::sync::watch::Receiver<bool>
 }
 async fn run_streaming(
     mut command: Command,
-    mut on_chunk: ChunkCallback<'_>,
+    stdin: &[u8],
+    mut on_chunk: Option<ChunkCallback<'_>>,
     mut stop: Option<tokio::sync::watch::Receiver<bool>>,
 ) -> AppResult<ExecOutput> {
     if stop.as_ref().is_some_and(|rx| *rx.borrow()) {
@@ -220,23 +246,38 @@ async fn run_streaming(
     }
 
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(if stdin.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()?;
+    let pipe = child.stdin.take();
+    let write = async move {
+        if let Some(mut pipe) = pipe {
+            pipe.write_all(stdin).await?;
+        }
+        Ok::<(), std::io::Error>(())
+    };
     let stdout = ReaderStream::new(child.stdout.take().expect("piped stdout"));
     let stderr = ReaderStream::new(child.stderr.take().expect("piped stderr"));
     let mut chunks = stream::select(stdout.map(|c| (false, c)), stderr.map(|c| (true, c)));
     let mut out = OutputBuffer::default();
     let mut err = OutputBuffer::default();
+    let read = async {
+        while let Some((is_error, chunk)) = chunks.next().await {
+            let buffer = if is_error { &mut err } else { &mut out };
+            buffer.push(&chunk?, &mut on_chunk);
+        }
+        Ok::<(), std::io::Error>(())
+    };
     let status = tokio::select! {
         biased;
         result=async {
-            while let Some((is_error, chunk)) = chunks.next().await {
-                let buffer = if is_error { &mut err } else { &mut out };
-                buffer.push(&chunk?, &mut on_chunk);
-            }
+            tokio::try_join!(write, read)?;
             child.wait().await
         }=>result?,
         _=stopped(&mut stop)=>{
@@ -253,8 +294,8 @@ async fn run_streaming(
         }
     };
     Ok(ExecOutput {
-        stdout: out.finish(&mut on_chunk),
-        stderr: err.finish(&mut on_chunk),
+        stdout: out.finish(&mut on_chunk)?,
+        stderr: err.finish(&mut on_chunk)?,
         exit_code: status.code().unwrap_or(-1),
     })
 }
@@ -266,30 +307,16 @@ impl HostExecutor for LocalHostExecutor {
     }
 
     async fn exec(&self, cmd: &str) -> AppResult<ExecOutput> {
-        self.exec_streaming(cmd, Box::new(|_| {})).await
+        run_streaming(shell_command(cmd), &[], None, None).await
     }
 
     async fn exec_with_stdin(&self, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
-        use tokio::io::AsyncWriteExt;
-        let mut child = shell_command(cmd)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()?;
-        let mut pipe = child.stdin.take().expect("piped stdin");
-        let ((), output) = tokio::try_join!(async move { pipe.write_all(stdin).await }, child.wait_with_output())?;
-        let stdout = &output.stdout[..output.stdout.len().min(MAX_EXEC_OUTPUT_BYTES)];
-        let stderr = &output.stderr[..output.stderr.len().min(MAX_EXEC_OUTPUT_BYTES)];
-        Ok(ExecOutput {
-            stdout: String::from_utf8_lossy(stdout).into_owned(),
-            stderr: String::from_utf8_lossy(stderr).into_owned(),
-            exit_code: output.status.code().unwrap_or(-1),
-        })
+        run_streaming(shell_command(cmd), stdin, None, None).await
     }
+
     async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput> {
         let command = shell_command(cmd);
-        run_streaming(command, on_chunk, None).await
+        run_streaming(command, &[], Some(on_chunk), None).await
     }
 
     async fn exec_docker(
@@ -306,7 +333,7 @@ impl HostExecutor for LocalHostExecutor {
         if let Some(host) = docker_host {
             command.env_remove("DOCKER_CONTEXT").env("DOCKER_HOST", host);
         }
-        run_streaming(command, on_chunk, stop).await
+        run_streaming(command, &[], Some(on_chunk), stop).await
     }
 
     async fn dir_exists(&self, path: &str) -> AppResult<bool> {
@@ -423,6 +450,8 @@ mod tests {
         host.remove_dir_all(root.to_str().unwrap()).await?;
         assert!(!root.exists());
         assert_eq!(host.exec("echo hello").await?.stdout.trim(), "hello");
+        #[cfg(unix)]
+        assert_eq!(host.exec_with_stdin("cat", b"stdin").await?.stdout, "stdin");
         let captured = Arc::new(Mutex::new(String::new()));
         let copy = captured.clone();
         #[cfg(unix)]
@@ -438,6 +467,35 @@ mod tests {
         let text = captured.lock().unwrap();
         assert!(text.contains("hello") && text.contains("error"));
         Ok(())
+    }
+
+    #[test]
+    fn live_output_continues_past_the_history_limit() {
+        let mut captured = String::new();
+        let mut callback: Option<ChunkCallback<'_>> = Some(Box::new(|s| captured.push_str(&s)));
+        let mut buffer = OutputBuffer::default();
+        buffer.push(&vec![b'a'; MAX_EXEC_OUTPUT_BYTES + 1], &mut callback);
+        for byte in "最终错误".as_bytes() {
+            buffer.push(std::slice::from_ref(byte), &mut callback);
+        }
+        let history = buffer.finish(&mut callback).unwrap();
+        drop(callback);
+        assert_eq!(captured.len(), MAX_EXEC_OUTPUT_BYTES + 1 + "最终错误".len());
+        assert!(captured.ends_with("最终错误"));
+        assert!(history.starts_with("[output truncated]\n"));
+        assert!(history.ends_with("最终错误"));
+        assert_eq!(history.len(), MAX_EXEC_OUTPUT_BYTES + "[output truncated]\n".len());
+    }
+
+    #[test]
+    fn complete_output_rejects_truncated_responses() {
+        let mut buffer = OutputBuffer::default();
+        buffer.push(&vec![b'x'; MAX_EXEC_OUTPUT_BYTES], &mut None);
+        buffer.push(b"extra", &mut None);
+        assert_eq!(
+            buffer.finish(&mut None).unwrap_err().code,
+            "environment.command_output_too_large"
+        );
     }
 
     #[tokio::test]
@@ -458,9 +516,10 @@ async fn cancellation_stops_a_running_process_group() {
         std::time::Duration::from_secs(4),
         run_streaming(
             command,
-            Box::new(move |_| {
+            &[],
+            Some(Box::new(move |_| {
                 let _ = tx.send(true);
-            }),
+            })),
             Some(stop),
         ),
     )

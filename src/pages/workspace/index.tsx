@@ -1,7 +1,10 @@
 import { LoadingState } from '@/shared/components/loading-state'
-import { lazy, Suspense, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { hostMetricsOptions } from '@/shared/api/metrics'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/shared/ui/button'
+import { DraftSaveEnabled } from '@/shared/hooks/use-request-leave'
 import { useLocation } from 'wouter'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { useDockerAccess } from '@/features/engine/api/use-docker-access'
@@ -126,11 +129,16 @@ function WorkspaceContent({
   stream: ReturnType<typeof useDockerEventInvalidation>
 }) {
   const { id, connection, capabilities } = environment
-  const [, navigate] = useLocation()
+  const { t } = useTranslation()
+  const [path, navigate] = useLocation()
+  const [readyPath, setReadyPath] = useState(docker.ok ? path : null)
+  useEffect(() => {
+    setReadyPath((last) => (docker.ok || last === path ? path : null))
+  }, [docker.ok, path])
   const { section, detailId } = route
   if (section === 'templates') return <AppStore environment={environment} />
   if (docker.status === 'checking') return <LoadingState />
-  if (docker.status !== 'ok') {
+  if (docker.status !== 'ok' && (!docker.info || readyPath !== path)) {
     return (
       <DockerAccessGuide
         status={getErrorCode(docker.error).startsWith('ssh.') ? 'ssh_error' : docker.status}
@@ -144,37 +152,52 @@ function WorkspaceContent({
       />
     )
   }
+  // Keep the editor and its navigation guard mounted through a failed background probe.
   return (
-    <>
-      {section === 'dashboard' && (
-        <EnvironmentOverview
-          envId={id}
-          engine={docker.info}
-          canMonitorHost={capabilities.host_shell}
-          canConfigureEngine={capabilities.daemon_config}
-        />
+    <DraftSaveEnabled value={docker.ok}>
+      {!docker.ok && (
+        <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-sm text-destructive">
+          {t('ui.accessGuide.failedTitle')}
+          <Button variant="outline" size="sm" onClick={() => void docker.recheck(true)}>
+            {t('ui.workspace.recheck')}
+          </Button>
+        </div>
       )}
-      {section === 'stacks' &&
-        (detailId ? (
-          <StackDetailPage key={detailId} envId={id} stackId={detailId} />
-        ) : (
-          <StackListPage environment={environment} />
-        ))}
-      {section === 'containers' &&
-        (route.editor ? (
-          <RunContainerPage key={route.editor.mode + ':' + route.editor.containerId} envId={id} editor={route.editor} />
-        ) : detailId ? (
-          <ContainerDetailPage key={id + ':' + detailId} environment={environment} containerId={detailId} />
-        ) : (
-          <ContainerPanel envId={id} />
-        ))}
-      {section === 'images' && <ImagePanel key={id} envId={id} />}
-      {section === 'security' && <SecurityPage key={id} envId={id} />}
-      {section === 'topology' && <TopologyPanel key={id} envId={id} />}
-      {section === 'networks' && <NetworkPanel key={id} envId={id} detailId={detailId} />}
-      {section === 'volumes' && <VolumePanel key={id} envId={id} detailId={detailId} />}
-      {section === 'engine' && <DockerManagePanel envId={id} />}
-      {section === 'events' && <WorkspaceEvents envId={id} stream={stream} />}
-    </>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" inert={!docker.ok}>
+        {section === 'dashboard' && (
+          <EnvironmentOverview
+            envId={id}
+            engine={docker.info}
+            canMonitorHost={capabilities.host_shell}
+            canConfigureEngine={capabilities.daemon_config}
+          />
+        )}
+        {section === 'stacks' &&
+          (detailId ? (
+            <StackDetailPage key={detailId} envId={id} stackId={detailId} />
+          ) : (
+            <StackListPage environment={environment} />
+          ))}
+        {section === 'containers' &&
+          (route.editor ? (
+            <RunContainerPage
+              key={route.editor.mode + ':' + route.editor.containerId}
+              envId={id}
+              editor={route.editor}
+            />
+          ) : detailId ? (
+            <ContainerDetailPage key={id + ':' + detailId} environment={environment} containerId={detailId} />
+          ) : (
+            <ContainerPanel envId={id} />
+          ))}
+        {section === 'images' && <ImagePanel key={id} envId={id} />}
+        {section === 'security' && <SecurityPage key={id} envId={id} />}
+        {section === 'topology' && <TopologyPanel key={id} envId={id} />}
+        {section === 'networks' && <NetworkPanel key={id} envId={id} detailId={detailId} />}
+        {section === 'volumes' && <VolumePanel key={id} envId={id} detailId={detailId} />}
+        {section === 'engine' && <DockerManagePanel envId={id} />}
+        {section === 'events' && <WorkspaceEvents envId={id} stream={stream} />}
+      </div>
+    </DraftSaveEnabled>
   )
 }

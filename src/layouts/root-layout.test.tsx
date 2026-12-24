@@ -434,6 +434,21 @@ it('imports SSH configuration from the add dialog without creating a test enviro
   )
 })
 
+it('keeps the current page mounted but inert until a background access failure recovers', async () => {
+  const node = mount('/env/local/dashboard', [local])
+  const dashboard = node.querySelector('[data-dashboard]')!
+  expect(dashboard).toBeTruthy()
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: qk.dockerAccess(local.id) })
+  })
+  await vi.waitFor(() => expect(dashboard.closest('[inert]')).toBeTruthy())
+  expect(node.querySelector('[data-dashboard]')).toBe(dashboard)
+  vi.mocked(commands.checkDockerAccess).mockResolvedValue({ containers: '1' } as DockerEngineInfo)
+  await act(async () => button(i18n.t('ui.workspace.recheck')).click())
+  await vi.waitFor(() => expect(dashboard.closest('[inert]')).toBeNull())
+  expect(node.querySelector('[data-dashboard]')).toBe(dashboard)
+})
+
 it('checks unseen environments when the switcher opens without switching workspaces', async () => {
   mount('/env/local/dashboard', [local, ssh, tls], [local])
   const check = vi.mocked(commands.checkDockerAccess).mockImplementation(async (id) => {

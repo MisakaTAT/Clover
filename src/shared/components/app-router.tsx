@@ -12,7 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/shared/ui/alert-dialog'
-import { NavigationGuard, type Blocker } from '@/shared/hooks/use-request-leave'
+import { DraftSaveEnabled, NavigationGuard, type Blocker } from '@/shared/hooks/use-request-leave'
 
 export function AppRouter({ children }: { children: ReactNode }) {
   const guard = useRef<Blocker | null>(null)
@@ -31,6 +31,7 @@ export function AppRouter({ children }: { children: ReactNode }) {
 export function UnsavedChanges({ busy, onSave }: { busy: boolean; onSave?: (leave: () => void) => void }) {
   const { t } = useTranslation()
   const guard = useContext(NavigationGuard)
+  const canSave = useContext(DraftSaveEnabled)
   const [path] = useLocation()
   const [leave, setLeave] = useState<(() => void) | null>(null)
   useLayoutEffect(() => {
@@ -68,7 +69,7 @@ export function UnsavedChanges({ busy, onSave }: { busy: boolean; onSave?: (leav
           >
             {t('ui.common.discard')}
           </AlertDialogAction>
-          {onSave && (
+          {onSave && canSave && (
             <AlertDialogAction
               disabled={busy}
               onClick={() => {

@@ -109,8 +109,14 @@ export default function PortForwardPage() {
           const summary = t('ui.portForward.result', { success, failed: failed.length, skipped })
           if (failed.length) {
             const first = failed[0]
+            const row = rows.find((r) => r.id === first.id)
             toast.error(summary, {
-              description: rows.find((r) => r.id === first.id)?.container_name + ' · ' + getErrorMessage(first.error),
+              description: (
+                <span className="block wrap-anywhere">
+                  {row && <code className="block">{row.container_name || row.container_id.slice(0, 12)}</code>}
+                  {getErrorMessage(first.error)}
+                </span>
+              ),
               action: { label: t('ui.portForward.locate'), onClick: () => reset(first.id) },
             })
           } else if (results.length === 1 && !skipped) {
@@ -302,19 +308,21 @@ export default function PortForwardPage() {
         destructive
         title={t('ui.portForward.deleteTitle', { count: removing.length })}
         description={
-          <span className="block max-h-48 overflow-auto break-all">
-            {removing
-              .map(
-                (r) =>
-                  r.container_name +
-                  ':' +
-                  r.container_port +
-                  ' · ' +
-                  r.bind_address +
-                  ':' +
-                  (r.bound_port || r.local_port || t('ui.portForward.auto'))
-              )
-              .join(' / ')}
+          <span className="block max-h-48 divide-y overflow-auto text-left text-xs">
+            <span className="flex justify-between pb-1">
+              <span>{t('ui.portForward.targetContainer')}</span>
+              <span>{t('ui.portForward.local')}</span>
+            </span>
+            {removing.map((r) => (
+              <span key={r.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 font-mono wrap-anywhere">
+                <span className="text-foreground">
+                  {r.container_name || r.container_id.slice(0, 12)}:{r.container_port}
+                </span>
+                <span className="ml-auto">
+                  {endpoint(r.bind_address, r.bound_port || r.local_port || t('ui.portForward.auto'))}
+                </span>
+              </span>
+            ))}
           </span>
         }
         confirmText={t('ui.common.delete')}

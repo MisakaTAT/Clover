@@ -1615,7 +1615,7 @@
       "selectRule": "Select {{name}} port {{port}}",
       "selected": "{{count}} selected",
       "deleteTitle": "Delete {{count}} forwarding rule(s)?",
-      "result": "{{success}} succeeded · {{failed}} failed · {{skipped}} skipped",
+      "result": "{{success}} succeeded, {{failed}} failed, {{skipped}} skipped",
       "stopDone": "Forwarding stopped",
       "listenDone": "Local listener started",
       "needSsh": "Add an SSH environment first",

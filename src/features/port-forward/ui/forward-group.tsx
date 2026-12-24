@@ -170,10 +170,9 @@ export function ForwardGroup({
   )
 }
 
-function formatForwardError({ error, at_ms }: PortForwardError) {
+function formatForwardError({ error }: PortForwardError) {
   const { message, detail } = resolveAppError(error)
-  const summary = `${formatNowTime(at_ms)} · ${message}`
-  return detail && detail !== message ? `${summary}\n${detail}` : summary
+  return detail && detail !== message ? message + '\n' + detail : message
 }
 
 function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: ForwardSpeed; controls: Controls }) {
@@ -305,6 +304,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
         <OutputDetails
           label={t('ui.portForward.failureInfo')}
           output={formatForwardError(error)}
+          time={formatNowTime(error.at_ms)}
           failed
           action={
             <Button size="xs" variant="link" disabled={busy || starting} onClick={() => edit(r)}>
@@ -347,7 +347,9 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             </div>
           </dl>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-            <span className="font-mono break-all">ID · {r.container_id}</span>
+            <span className="flex gap-2">
+              ID<code className="break-all text-foreground">{r.container_id}</code>
+            </span>
             {active && rates}
           </div>
         </div>

@@ -7,10 +7,11 @@ interface OutputDetailsProps {
   label: string
   output: string
   failed: boolean
+  time?: string
   action?: ReactNode
 }
 
-export function OutputDetails({ label, output, failed, action }: OutputDetailsProps) {
+export function OutputDetails({ label, output, failed, time, action }: OutputDetailsProps) {
   return (
     <Details
       className={cn(
@@ -24,7 +25,10 @@ export function OutputDetails({ label, output, failed, action }: OutputDetailsPr
         <span aria-hidden className="truncate border-l border-current/25 pl-2.5 font-mono group-open:hidden">
           {output}
         </span>
-        <ChevronDown aria-hidden className="ml-auto size-3.5 shrink-0 transition-transform group-open:rotate-180" />
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {time && <time className="text-muted-foreground tabular-nums">{time}</time>}
+          <ChevronDown aria-hidden className="size-3.5 transition-transform group-open:rotate-180" />
+        </span>
       </summary>
       <div className="flex items-start gap-2 border-t border-current/10 px-2.5 py-2">
         <pre

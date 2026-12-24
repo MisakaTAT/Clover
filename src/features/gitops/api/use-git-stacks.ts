@@ -29,7 +29,7 @@ export function useGitStackSync(envId: string) {
     mutationFn: ({ stackId, force = false, target }: { stackId: string; force?: boolean; target?: string }) =>
       trackTask(
         envId,
-        { kind: 'git', stackId, title: force ? 'ui.gitops.force' : 'ui.gitops.sync', name: target ?? stackId },
+        { kind: 'git', force, title: force ? 'ui.gitops.force' : 'ui.gitops.sync', name: target ?? stackId },
         async (update) => {
           const result = await commands.syncGitStack(envId, stackId, force)
           update({ result })

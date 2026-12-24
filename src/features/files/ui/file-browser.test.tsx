@@ -1,3 +1,4 @@
+import { getTasks, discardTasks } from '@/features/tasks/model/tasks'
 import { AppRouter } from '@/shared/components/app-router'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { act } from 'react'
@@ -25,6 +26,7 @@ function entry(path: string, kind: FileEntry['kind'] = 'file'): FileEntry {
 const cleanup: Array<() => void> = []
 afterEach(() => {
   cleanup.splice(0).forEach((fn) => fn())
+  discardTasks('dev')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -111,6 +113,12 @@ it.each([true, false])('keeps binary or truncated volume files download-only (bi
   await click(i18n.t('ui.files.download'))
   expect(save).toHaveBeenCalledWith({ defaultPath: 'data.bin' })
   expect(download).toHaveBeenCalledWith('dev', 'one', '/data.bin', '/tmp/data.bin', expect.anything())
+  expect(getTasks()[0]).toMatchObject({
+    kind: 'transfer',
+    state: 'completed',
+    destination: '/tmp/data.bin',
+    bytes: 3000000,
+  })
 })
 
 it.each([true, false])('confirms before replacing an edited volume file (save=%s)', async (persist) => {

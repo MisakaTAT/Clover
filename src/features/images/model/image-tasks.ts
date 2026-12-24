@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import {
   addTask,
+  batchState,
   getTasks,
   isActive,
   replaceTask,
@@ -16,7 +17,7 @@ import {
   type ImageOperation,
   type ImageUpdateCheckResult,
 } from '@/types/app-bindings'
-import { checkSummary } from '@/features/images/model/image-task-labels'
+import { checkCounts } from '@/features/images/model/image-task-labels'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import { getErrorCode, getErrorMessage, toastAppError } from '@/shared/lib/errors'
@@ -26,7 +27,7 @@ import { toImagePullViewModel, type ImagePullViewModel } from '@/features/images
 
 const MAX_LOG_CHARS = 65536
 
-interface Progress {
+export interface ImageProgress {
   checked?: number
   results?: ImageUpdateCheckResult[]
   pull?: ImagePullViewModel
@@ -36,7 +37,7 @@ interface Progress {
 
 // A layer update should only repaint the task detail and its own table cell.
 function progressStore() {
-  let snapshot: Progress = {}
+  let snapshot: ImageProgress = {}
   let timer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
   function flush() {
@@ -50,7 +51,7 @@ function progressStore() {
       listeners.add(notify)
       return () => listeners.delete(notify)
     },
-    update(next: Progress) {
+    update(next: ImageProgress) {
       snapshot = { ...snapshot, ...next }
       timer ??= setTimeout(flush, 80)
     },
@@ -78,10 +79,10 @@ export function useImageTasks(envId: string) {
   return useMemo(() => forEnvironment(tasks, envId), [tasks, envId])
 }
 
-function successMessage(request: ImageOperation, progress: Progress) {
+function successMessage(request: ImageOperation) {
   switch (request.kind) {
     case 'check':
-      return checkSummary(progress.results ?? [], request.images.length)
+      return i18n.t('ui.tasks.checkDone')
     case 'import':
       return i18n.t('ui.images.imported')
     case 'export':
@@ -146,17 +147,26 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
       () => {
         if (!attached()) return
         transition('completed')
-        toast.success(successMessage(request, progress.read()))
+        toast.success(successMessage(request))
       },
       (error) => {
         if (!attached()) return
         if (getErrorCode(error) === 'image.task_cancelled') transition('cancelled')
         else {
-          transition('failed', error)
           const { results } = progress.read()
-          if (request.kind === 'check' && results)
-            toast.error(checkSummary(results, request.images.length), { description: getErrorMessage(error) })
-          else toastAppError(error)
+          if (request.kind === 'check' && results?.length) {
+            const { failed, skipped, total } = checkCounts(results, request.images.length)
+            const outcome = failed ? batchState(total - skipped - failed, failed) : 'failed'
+            transition(outcome, error)
+            const partial = outcome === 'partial'
+            const notify = partial ? toast.warning : toast.error
+            notify(i18n.t(partial ? 'ui.tasks.checkPartial' : 'ui.images.checkFailed'), {
+              description: getErrorMessage(error),
+            })
+          } else {
+            transition('failed', error)
+            toastAppError(error)
+          }
         }
       }
     )

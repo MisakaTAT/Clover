@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { commands, type AppError, type ImageTaskFrame } from '@/types/app-bindings'
+import { imagePresentation } from '@/features/tasks/model/task-presentation'
 import { clearFinished, discardTasks, getTasks } from '@/features/tasks/model/tasks'
 import { imageTasks, startImageTask } from '@/features/images/model/image-tasks'
 import { qk } from '@/shared/api/query-keys'
@@ -20,6 +21,7 @@ const channels: ((frame: ImageTaskFrame) => void)[] = []
 beforeEach(() => {
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.spyOn(toast, 'success').mockReturnValue(1)
+  vi.spyOn(toast, 'warning').mockReturnValue(1)
   vi.spyOn(toast, 'error').mockReturnValue(1)
   vi.spyOn(commands, 'startImageTask').mockImplementation(async (_env, _op, channel) => {
     channels.push((frame) => channel.onmessage(frame))
@@ -79,9 +81,10 @@ it('keeps partial check results and refreshes only update badges after a batch f
   })
   channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.rate_limited' } })
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.imageUpdates('a') }))
-  expect(imageTasks('a')[0].state).toBe('failed')
+  expect(imageTasks('a')[0].state).toBe('partial')
   expect(imageTasks('a')[0].progress.read().results?.[0]).toEqual(row)
-  expect(toast.error).toHaveBeenCalledOnce()
+  expect(toast.warning).toHaveBeenCalledOnce()
+  expect(toast.error).not.toHaveBeenCalled()
   clearFinished()
   expect(imageTasks('a')).toHaveLength(0)
 })
@@ -129,4 +132,32 @@ it('discards late frames when an environment target changes, even before the str
   await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('completed'))
   expect(imageTasks('a').map((task) => task.id)).toEqual([id])
   expect(toast.success).toHaveBeenCalledTimes(1)
+})
+
+it('does not count missing digests as successful checks', async () => {
+  startImageTask(client, 'a', { kind: 'check', images: ['api', 'redis'] })
+  const row = { local_digest: null, remote_digest: null, checked_at: '' }
+  channels[0]({
+    type: 'checked',
+    payload: [
+      { ...row, image: 'api', status: 'unknown', error: null },
+      { ...row, image: 'redis', status: 'error', error: 'registry.rate_limited' },
+    ],
+  })
+  channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.rate_limited' } })
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('failed'))
+  expect(toast.error).toHaveBeenCalledOnce()
+  expect(toast.warning).not.toHaveBeenCalled()
+})
+
+it('keeps plain exports inline, then reveals the final archive', async () => {
+  startImageTask(client, 'a', { kind: 'export', image: 'web:v1', directory: '/tmp', file_name: 'web', image_id: 'abc' })
+  const view = () => {
+    const task = imageTasks('a')[0]
+    return imagePresentation(task, task.progress.read(), 'Local')
+  }
+  channels[0]({ type: 'transfer', payload: { transferred: '12 B', total: '24 B', percent: 50 } })
+  expect(view()).toMatchObject({ detail: false, destination: undefined, percent: 50 })
+  channels[0]({ type: 'done', payload: null })
+  await vi.waitFor(() => expect(view()).toMatchObject({ detail: false, destination: '/tmp/web.tar' }))
 })

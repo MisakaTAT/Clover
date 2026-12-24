@@ -30,8 +30,8 @@ export interface TaskInfo {
 type Operation = { title: ParseKeys; name: string } & (
   | { kind: 'stack'; stackId: string; output?: string; release?: () => void }
   | { kind: 'report'; reportId?: string }
-  | { kind: 'git'; stackId: string; result?: GitSyncResult }
-  | { kind: 'transfer'; path: string; target: string; bytes?: number; total?: number }
+  | { kind: 'git'; force: boolean; result?: GitSyncResult }
+  | { kind: 'transfer'; path: string; target: string; destination?: string; bytes?: number; total?: number }
   | { kind: 'cleanup'; steps?: CleanupStep[] }
   | { kind: 'templates'; sync?: AppstoreSyncProgress }
 )

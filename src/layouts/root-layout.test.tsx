@@ -1067,7 +1067,7 @@ it('keeps an image update check visible across pages and shows the finished batc
     emit({ type: 'checking', payload: 1 })
     await click(bar, i18n.t('ui.tasks.title'))
     const task = button('1 / 2')
-    expect(task.textContent).toContain(i18n.t('ui.images.check'))
+    expect(task.textContent).toContain(i18n.t('ui.tasks.checkImages'))
     await act(async () => task.click())
     expect(currentPath().pathname).toBe('/env/local/images')
     await act(async () => {
@@ -1127,6 +1127,51 @@ it('shows image tasks across environments and global pages and opens their origi
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.tasks.completed'))
   } finally {
     act(() => discardTasks(local.id))
+  }
+})
+
+it('keeps task summaries inline, revealing only completed local files and opening errors', async () => {
+  const { beginTask, clearFinished, discardTasks } = await import('@/features/tasks/model/tasks')
+  const invoke = vi.fn().mockResolvedValue(null)
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke })
+  const sync = beginTask(null, { kind: 'templates', title: 'ui.tasks.syncTemplates', name: '' })
+  sync.update({ sync: { phase: 'clone', received_objects: 30, total_objects: 100, indexed_objects: 0, percent: 30 } })
+  const backup = beginTask(local.id, {
+    kind: 'transfer',
+    title: 'ui.tasks.backup',
+    name: 'data.tar.gz',
+    target: 'data',
+    path: '/tmp/data.tar.gz',
+    destination: '/tmp/data.tar.gz',
+  })
+  const report = beginTask(local.id, { kind: 'report', title: 'ui.security.scan', name: 'redis:latest' })
+  mount('/env/local/dashboard', [local])
+  try {
+    await click(bar, i18n.t('ui.tasks.title'))
+    const selector = '[data-slot=popover-content]'
+    const popover = document.querySelector(selector)!
+    expect(popover.textContent).toContain('30%')
+    expect(popover.textContent).not.toContain(i18n.t('ui.activity.global'))
+    expect(popover.querySelector('button')).toBeNull()
+    expect(popover.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('30')
+    act(() => {
+      sync.update({ state: 'completed' })
+      backup.update({ state: 'completed', bytes: 4096 })
+      report.update({ state: 'failed', error: new Error('scan error') })
+    })
+    expect(popover.querySelector('[role=progressbar]')).toBeNull()
+    expect(button(i18n.t('ui.tasks.syncTemplates'))).toBeUndefined()
+    await click(selector, i18n.t('ui.tasks.reveal'))
+    expect(invoke).toHaveBeenCalledWith('plugin:opener|reveal_item_in_dir', { paths: ['/tmp/data.tar.gz'] }, undefined)
+    await act(async () => button('redis:latest').click())
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('scan error')
+    expect(document.querySelectorAll('[role=dialog] button')).toHaveLength(1)
+  } finally {
+    act(() => {
+      sync.update({ state: 'completed' })
+      discardTasks(local.id)
+      clearFinished()
+    })
   }
 })
 

@@ -4,7 +4,7 @@ import i18n from '@/app/i18n'
 import { qk } from '@/shared/api/query-keys'
 import { useTranslation } from 'react-i18next'
 import { Channel } from '@tauri-apps/api/core'
-import { commands, type TransferProgress } from '@/types/app-bindings'
+import { commands, type FileTransferResult, type TransferProgress } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import { toastAppError } from '@/shared/lib/errors'
 import { pickDownloadPath, pickFile } from '@/shared/lib/file-dialogs'
@@ -28,7 +28,7 @@ export function useTransfers(envId: string, volume = true) {
   return useMemo(() => new Map(pending.map(({ name, kind }) => [name, kind])), [pending])
 }
 
-function transferFile<R>(
+function transferFile<R extends FileTransferResult | null>(
   envId: string,
   kind: ActiveTransfer,
   target: string,
@@ -44,15 +44,23 @@ function transferFile<R>(
         {
           upload: 'ui.files.upload',
           download: 'ui.files.download',
-          backup: 'ui.files.backup',
+          backup: 'ui.tasks.backup',
           restore: 'ui.files.restore',
         } as const
       )[kind],
       target,
+      destination: kind === 'download' || kind === 'backup' ? path : undefined,
       path,
       name,
     },
-    (update) => run(new Channel<TransferProgress>(({ bytes, total }) => update({ bytes, total: total ?? undefined })))
+    async (update) => {
+      const result = await run(
+        new Channel<TransferProgress>(({ bytes, total }) => update({ bytes, total: total ?? undefined }))
+      )
+      // Docker reports archive traffic. A saved file may be extracted or compressed.
+      if (result) update({ bytes: result.size, total: result.size })
+      return result
+    }
   )
 }
 export function useFileTransfer(envId: string, volume: boolean) {
@@ -72,7 +80,7 @@ export function useFileTransfer(envId: string, volume: boolean) {
       local: string
     }) => {
       if (kind === 'download') {
-        const result = await transferFile(envId, kind, name, path, (channel) =>
+        const result = await transferFile(envId, kind, name, local, (channel) =>
           (volume ? commands.downloadVolumeFile : commands.downloadContainerFile)(envId, name, path, local, channel)
         )
         toast.success(i18n.t('ui.files.downloaded', { name: result.file_name }))

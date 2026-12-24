@@ -115,7 +115,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     }
     const id = startImageTask(qc, envId, request)
     closeForm()
-    setSelected(id)
+    if (request.kind !== 'import' && request.kind !== 'export') setSelected(id)
   }
   function retry(request: ImageOperation) {
     if (request.kind === 'check') return start(refs.length ? { kind: 'check', images: refs } : request)

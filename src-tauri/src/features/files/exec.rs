@@ -39,8 +39,7 @@ impl Session {
                     ..Default::default()
                 },
             )
-            .await
-            .map_err(map_bollard_error)?;
+            .await?;
         let mut socket = self
             .transport
             .open_hijack_json(
@@ -63,7 +62,7 @@ impl Session {
             }
             bytes.extend_from_slice(&buf[..n]);
         }
-        let status = self.docker.inspect_exec(&exec.id).await.map_err(map_bollard_error)?;
+        let status = self.docker.inspect_exec(&exec.id).await?;
         if status.running == Some(true) || status.exit_code != Some(0) {
             return Err(failed());
         }

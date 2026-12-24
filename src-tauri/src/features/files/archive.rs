@@ -80,7 +80,7 @@ impl Session {
             .path(&self.physical(path))
             .build();
         let mut body = self.docker.download_from_container(&self.id, Some(options));
-        let first = body.try_next().await.map_err(map_bollard_error)?.ok_or_else(invalid)?;
+        let first = body.try_next().await?.ok_or_else(invalid)?;
         let stream = stream::iter([Ok(first)])
             .chain(body.map_err(io::Error::other))
             .inspect_ok(move |chunk| tick(chunk.len()));

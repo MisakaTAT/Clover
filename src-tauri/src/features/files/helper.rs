@@ -32,8 +32,7 @@ async fn remove(docker: &Docker, id: &str) -> AppResult<()> {
 async fn image(docker: &Docker) -> AppResult<String> {
     let images = docker
         .list_images(None::<bollard::query_parameters::ListImagesOptions>)
-        .await
-        .map_err(map_bollard_error)?;
+        .await?;
     // Pin the ID once selected. Never run an arbitrary repository ending in /busybox.
     for repo in ["busybox", "alpine"] {
         if let Some(img) = images.iter().find(|img| {
@@ -55,7 +54,7 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
 ) -> AppResult<T> {
     let docker = &session.docker;
     // A named Docker mount would otherwise silently create a missing volume.
-    docker.inspect_volume(&session.id).await.map_err(map_bollard_error)?;
+    docker.inspect_volume(&session.id).await?;
     let body = ContainerCreateBody {
         image: Some(image(docker).await?),
         entrypoint: Some(vec!["/bin/sleep".into()]),
@@ -108,8 +107,7 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
         let work = async {
             docker
                 .start_container(&id, None::<bollard::query_parameters::StartContainerOptions>)
-                .await
-                .map_err(map_bollard_error)?;
+                .await?;
             op(session).await
         };
         let result = tokio::select! {

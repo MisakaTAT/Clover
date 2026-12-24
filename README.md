@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./src-tauri/icons/128x128@2x.png" alt="Clover Logo" width="104" height="104" />
   <h1>Clover</h1>
-  <p>A cross-platform Docker desktop client for local and remote hosts</p>
+  <p>Modern, lightweight desktop client for multi-host Docker workflows.</p>
 
   <p>
     <a href="https://github.com/MisakaTAT/ShipyardX/releases"><img src="https://img.shields.io/github/v/release/MisakaTAT/ShipyardX?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
@@ -34,7 +34,7 @@ Clover is built with Tauri, Rust, and React. It connects directly to target Dock
 
 - **Agentless direct connection**: Ready out of the box with no daemon installed on managed hosts. Organize development, staging, and production environments with groups and tags in a single window, with isolated sessions.
 - **Encrypted local vault**: SSH passwords and private key passphrases, TLS private keys, registry/Git credentials, and notification webhooks are encrypted on disk with AES-256-GCM, with the master key stored in the OS keychain.
-- **Lightweight native experience**: Runs on Windows, macOS, and Linux, with built-in English, Simplified Chinese, and Japanese interfaces.
+- **Lightweight cross-platform experience**: Runs on Windows, macOS, and Linux, with built-in English, Simplified Chinese, and Japanese interfaces.
 
 ## Features
 

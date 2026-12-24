@@ -1,7 +1,7 @@
 <div align="center">
   <img src="../src-tauri/icons/128x128@2x.png" alt="Clover Logo" width="104" height="104" />
   <h1>Clover</h1>
-  <p>面向本地与远程主机的跨平台 Docker 桌面客户端</p>
+  <p>面向多主机 Docker 工作流的现代轻量桌面客户端</p>
 
   <p>
     <a href="https://github.com/MisakaTAT/ShipyardX/releases"><img src="https://img.shields.io/github/v/release/MisakaTAT/ShipyardX?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
@@ -34,7 +34,7 @@ Clover 基于 Tauri、Rust 与 React 构建，通过本地 Socket、SSH 或 TCP�
 
 - **无侵入直连**：开箱即用，不在受控主机植入守护进程；一个窗口按分组和标签同时管理开发、测试与生产多环境，会话彼此隔离。
 - **本地加密托管**：SSH 密码与私钥口令、TLS 私钥、镜像仓库/Git 凭据及通知 Webhook 均经 AES-256-GCM 加密落盘，主密钥交由操作系统密钥链托管。
-- **轻量原生体验**：支持 Windows、macOS 与 Linux，内置简体中文、English、日本語三语界面。
+- **轻量跨平台体验**：支持 Windows、macOS 与 Linux，内置简体中文、English、日本語三语界面。
 
 ## 核心能力
 

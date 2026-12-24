@@ -9,7 +9,7 @@ import { toastAppError } from '@/shared/lib/errors'
 import { sanitizeHtml } from '@/shared/lib/sanitize-html'
 import { saveTextFile } from '@/shared/lib/file-dialogs'
 import { useContainerLogs } from '@/features/containers/api/use-container-logs'
-import { filterLogs, highlightParts, searchLogs, type StreamFilter } from '@/features/containers/lib/log-view'
+import { createLogSearch, filterLogs, type StreamFilter } from '@/features/containers/lib/log-view'
 
 export function ContainerLogsView({
   envId,
@@ -46,11 +46,12 @@ export function ContainerLogsView({
   })
   const visible = useMemo(() => filterLogs(lines, stream), [lines, stream])
   const search = useDeferredValue(keyword)
-  const { hits, byRow, invalid } = useMemo(() => searchLogs(visible, search, regex), [visible, search, regex])
-  const current = hits.length ? index % hits.length : 0
-  const activeRow = hits[current]?.row
+  const searchLogs = useMemo(() => createLogSearch(search, regex), [search, regex])
+  const { total, rowOf, partsAt, invalid } = useMemo(() => searchLogs(visible), [visible, searchLogs])
+  const current = total ? index % total : 0
+  const activeRow = rowOf(current)
   const jump = (step: number) => {
-    if (hits.length) setIndex((current + step + hits.length) % hits.length)
+    if (total) setIndex((current + step + total) % total)
   }
   useEffect(() => {
     if (active && activeRow != null) ref.current?.scrollToIndex({ index: activeRow, align: 'center' })
@@ -95,12 +96,12 @@ export function ContainerLogsView({
                 aria-live="polite"
                 className="min-w-12 text-center text-xs whitespace-nowrap text-muted-foreground tabular-nums"
               >
-                {invalid ? t('ui.workbench.invalidRegex') : `${hits.length ? current + 1 : 0} / ${hits.length}`}
+                {invalid ? t('ui.workbench.invalidRegex') : `${total ? current + 1 : 0} / ${total}`}
               </span>
               <Button
                 size="icon-sm"
                 variant="ghost"
-                disabled={!hits.length}
+                disabled={!total}
                 title={t('ui.workbench.previous')}
                 onClick={() => jump(-1)}
               >
@@ -109,7 +110,7 @@ export function ContainerLogsView({
               <Button
                 size="icon-sm"
                 variant="ghost"
-                disabled={!hits.length}
+                disabled={!total}
                 title={t('ui.workbench.next')}
                 onClick={() => jump(1)}
               >
@@ -214,7 +215,7 @@ export function ContainerLogsView({
             followOutput={follow && !keyword}
             computeItemKey={(_, l) => l.id}
             itemContent={(row, line) => {
-              const matches = byRow.get(row)
+              const matches = partsAt(row, current)
               return (
                 <div className="flex items-start gap-3 px-3 hover:bg-white/5">
                   <span
@@ -224,12 +225,12 @@ export function ContainerLogsView({
                   </span>
                   {matches ? (
                     <span className="break-all whitespace-pre-wrap">
-                      {highlightParts(line.line, matches).map((part, i) =>
-                        part.index === undefined ? (
+                      {matches.map((part, i) =>
+                        part.selected === undefined ? (
                           part.value
                         ) : (
                           <mark
-                            className={current === part.index ? 'bg-orange-400 text-black' : 'bg-yellow-200 text-black'}
+                            className={part.selected ? 'bg-orange-400 text-black' : 'bg-yellow-200 text-black'}
                             key={i}
                           >
                             {part.value}

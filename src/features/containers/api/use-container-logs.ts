@@ -3,9 +3,15 @@ import { AnsiUp } from 'ansi_up'
 import { commands, type LogFrame, type ContainerLogLine } from '@/types/app-bindings'
 import { Channel } from '@tauri-apps/api/core'
 import { toastAppError } from '@/shared/lib/errors'
-import { logAssembler, logQuery, type StreamFilter } from '@/features/containers/lib/log-view'
+import {
+  limitLogLine,
+  logAssembler,
+  logHistory,
+  logQuery,
+  maxLogLines,
+  type StreamFilter,
+} from '@/features/containers/lib/log-view'
 
-const maxLines = 5000
 // Docker TTY output uses ESC [ for ANSI control sequences.
 const escape = String.fromCharCode(27)
 const ansiControl = new RegExp(escape + String.raw`\[[0-9;?]*[ -/]*[@-~]`, 'g')
@@ -48,27 +54,25 @@ export function useContainerLogs({
     let id: string | undefined
     let next = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    let pending: Line[] = []
+    const history = logHistory<Line>()
     function flush() {
       timer = undefined
-      if (!active || !pending.length) return
-      const batch = pending
-      pending = []
-      setLines((old) => old.concat(batch).slice(-maxLines))
+      if (active) setLines(history.snapshot())
     }
     function append(items: ContainerLogLine[]) {
-      for (const { line, stream } of items) {
+      for (const item of items) {
+        const { stream } = item
+        const line = limitLogLine(item.line)
         // ANSI styling may carry over to later lines. Plain streams need no HTML.
         if (!ansi && !line.includes(escape)) {
-          pending.push({ stream, id: next++, line })
+          history.append({ stream, id: next++, line })
           continue
         }
         ansi ??= new AnsiUp()
         const html = ansi.ansi_to_html(line)
-        pending.push({ stream, id: next++, html, line: line.replace(ansiControl, '') })
+        history.append({ stream, id: next++, html, line: line.replace(ansiControl, '') })
       }
-      if (pending.length > maxLines) pending = pending.slice(-maxLines)
-      if (follow && pending.length && timer === undefined) timer = setTimeout(flush, 50)
+      if (follow && items.length && timer === undefined) timer = setTimeout(flush, 50)
     }
     function receive(frame: LogFrame) {
       if (!active || ended) return
@@ -85,7 +89,7 @@ export function useContainerLogs({
       if (!follow) {
         const result = await commands.getContainerLogsStructured(envId, containerId, query)
         if (active) {
-          append(result.slice(-maxLines))
+          append(result.slice(-maxLogLines))
           flush()
           setStatus('idle')
         }

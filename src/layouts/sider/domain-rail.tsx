@@ -17,12 +17,12 @@ import { Button } from '@/shared/ui/button'
 interface RailButtonProps {
   icon: LucideIcon
   label: string
-  updateAvailable?: boolean
+  updateHint?: string
   current?: 'true' | 'page'
   onClick: () => void
 }
 
-function RailButton({ icon: Icon, label, current, updateAvailable, onClick }: RailButtonProps) {
+function RailButton({ icon: Icon, label, current, updateHint, onClick }: RailButtonProps) {
   return (
     <div className="relative flex w-full justify-center">
       <span
@@ -35,7 +35,7 @@ function RailButton({ icon: Icon, label, current, updateAvailable, onClick }: Ra
       <Button
         variant="ghost"
         size="icon-lg"
-        title={label}
+        title={updateHint ?? label}
         aria-label={label}
         aria-current={current}
         className={cn(
@@ -45,7 +45,7 @@ function RailButton({ icon: Icon, label, current, updateAvailable, onClick }: Ra
         onClick={onClick}
       >
         <Icon className="size-[18px]" />
-        {updateAvailable && (
+        {updateHint && (
           <span
             aria-hidden
             className="pointer-events-none absolute -top-px -right-px grid size-[13px] place-items-center rounded-full bg-primary text-white ring-2 ring-rail"
@@ -108,10 +108,10 @@ export function DomainRail({ onNavigate, onClose }: { onNavigate: (path: string)
         </Button>
         <RailButton
           icon={Settings}
-          label={
-            updateVersion ? t('ui.settings.general.update.badge', { version: updateVersion }) : t('ui.nav.settings')
+          label={t('ui.nav.settings')}
+          updateHint={
+            updateVersion ? t('ui.settings.general.update.availableDesc', { version: updateVersion }) : undefined
           }
-          updateAvailable={Boolean(updateVersion)}
           current={domain === 'settings' ? 'true' : undefined}
           onClick={() => onNavigate(APP_PATHS.settings)}
         />

@@ -615,6 +615,14 @@ it('opens each global page directly from the rail and restores the workspace wit
   expect(terminal?.closest('[aria-hidden="true"]')).toBeNull()
 })
 
+it('keeps the settings button name and shows only the release hint on hover', async () => {
+  vi.spyOn(await import('@/app/app-updater'), 'useUpdateBadge').mockReturnValue('1.2.0')
+  await mount('/environments', [])
+  expect(labeled(rail, i18n.t('ui.nav.settings'))?.title).toBe(
+    i18n.t('ui.settings.general.update.availableDesc', { version: '1.2.0' })
+  )
+})
+
 it('restores the settings sidebar from a global page and shows the active section in the breadcrumb', async () => {
   const node = await mount('/activity', [])
   await click(rail, i18n.t('ui.nav.settings'))

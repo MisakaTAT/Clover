@@ -1938,7 +1938,6 @@
           "autoDownloadDesc": "发现新版本时在后台下载，安装前仍需确认",
           "installing": "正在安装…",
           "changed": "可用版本已变化，请重新确认",
-          "badge": "设置，发现新版本 {{version}}",
           "availableDesc": "发现新版本 {{version}}",
           "availableDescWithDate": "发现新版本 {{version}}，发布于 {{date}}",
           "check": "检查更新",

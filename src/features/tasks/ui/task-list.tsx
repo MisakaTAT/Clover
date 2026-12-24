@@ -23,54 +23,55 @@ function TaskRow({ task, select, view }: { task: Task; select: SelectTask; view:
   const { title, environment, action, summary, failure, hint, detail, destination, status, percent } = view
   const progress = isActive(task) && percent != null ? Math.min(100, Math.max(0, percent)) : null
   const content = (
-    <span className="min-w-0 space-y-1">
-      <span className="flex items-center justify-between gap-3">
-        <span className="truncate font-medium" title={hint || title}>
+    <span className="flex min-w-0 items-center gap-3">
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="block truncate font-medium" title={hint || title}>
           {title}
         </span>
+        {(environment || action) && (
+          <span className="flex items-baseline gap-2 text-muted-foreground">
+            {environment && (
+              <span className="truncate text-foreground/80" title={environment}>
+                {environment}
+              </span>
+            )}
+            {action && (
+              <span className="truncate" title={action}>
+                {action}
+              </span>
+            )}
+          </span>
+        )}
+        {progress != null && (
+          <span
+            role="progressbar"
+            aria-label={title}
+            aria-valuenow={Math.round(progress)}
+            className="block h-1 overflow-hidden rounded-full bg-muted"
+          >
+            <span
+              className="block h-full bg-primary motion-safe:transition-[width]"
+              style={{ width: progress + '%' }}
+            />
+          </span>
+        )}
+      </span>
+      <span className="flex max-w-[60%] min-w-0 flex-col items-end gap-1">
         <TaskStatus
           state={task.state}
           label={status ?? (progress != null && task.state === 'running' ? Math.round(progress) + '%' : undefined)}
         />
+        {(summary || failure) && (
+          <span className="flex max-w-full items-baseline gap-2 text-muted-foreground tabular-nums">
+            {summary && (
+              <span className="truncate" title={summary}>
+                {summary}
+              </span>
+            )}
+            {failure && <span className="shrink-0 text-destructive">{failure}</span>}
+          </span>
+        )}
       </span>
-      {(environment || action || summary || failure) && (
-        <span className="flex items-baseline gap-2 text-muted-foreground">
-          {(environment || action) && (
-            <span className="flex min-w-0 items-baseline gap-2">
-              {environment && (
-                <span className="truncate text-foreground/80" title={environment}>
-                  {environment}
-                </span>
-              )}
-              {action && (
-                <span className="truncate" title={action}>
-                  {action}
-                </span>
-              )}
-            </span>
-          )}
-          {(summary || failure) && (
-            <span className="ml-auto flex max-w-[70%] shrink-0 gap-2 tabular-nums first:ml-0 first:max-w-full">
-              {summary && (
-                <span className="truncate" title={summary}>
-                  {summary}
-                </span>
-              )}
-              {failure && <span className="shrink-0 text-destructive">{failure}</span>}
-            </span>
-          )}
-        </span>
-      )}
-      {progress != null && (
-        <span
-          role="progressbar"
-          aria-label={title}
-          aria-valuenow={Math.round(progress)}
-          className="block h-1 overflow-hidden rounded-full bg-muted"
-        >
-          <span className="block h-full bg-primary motion-safe:transition-[width]" style={{ width: progress + '%' }} />
-        </span>
-      )}
     </span>
   )
   const row =

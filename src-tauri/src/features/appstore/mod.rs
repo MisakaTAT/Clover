@@ -348,26 +348,7 @@ async fn copy_data_dir_to_remote(
 ) -> AppResult<()> {
     debug!(target: "clover_lib::features::appstore", "measuring data dir for upload; local_dir={} remote_dir={}", local_dir.display(), remote_dir);
     let total_bytes = deployment::interruptible(measure_dir_size(local_dir)).await?;
-    emit_step_with(
-        "deploy",
-        "running",
-        if total_bytes > 0 {
-            "install.data_copy_progress"
-        } else {
-            "install.data_copy_progress_unknown"
-        },
-        step_params([
-            ("transferred", format_bytes(0)),
-            ("total", format_bytes(total_bytes)),
-            ("percent", "0".to_string()),
-        ]),
-    );
-    let mut last_reported = 0u64;
-    let uploaded = upload_dir_recursive(backup, host, local_dir, remote_dir, |transferred| {
-        if transferred < total_bytes && transferred.saturating_sub(last_reported) < DATA_UPLOAD_PROGRESS_BYTES {
-            return;
-        }
-        last_reported = transferred;
+    let report_progress = |transferred: u64| {
         let percent = if total_bytes > 0 {
             ((transferred as f64 / total_bytes as f64) * 100.0).clamp(0.0, 100.0)
         } else {
@@ -387,6 +368,15 @@ async fn copy_data_dir_to_remote(
                 ("percent", format!("{percent:.0}")),
             ]),
         );
+    };
+    report_progress(0);
+    let mut last_reported = 0u64;
+    let uploaded = upload_dir_recursive(backup, host, local_dir, remote_dir, |transferred| {
+        if transferred < total_bytes && transferred.saturating_sub(last_reported) < DATA_UPLOAD_PROGRESS_BYTES {
+            return;
+        }
+        last_reported = transferred;
+        report_progress(transferred);
     })
     .await?;
     info!(target: "clover_lib::features::appstore", "data dir uploaded; remote_dir={} bytes={}", remote_dir, uploaded);

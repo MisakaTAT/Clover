@@ -296,9 +296,6 @@ export type AppListItem = {
 	short_desc_zh: string,
 	short_desc_en: string,
 	website: string,
-	/**  Kept empty in list responses. Cards load the icon through `get_app_icon` on demand. */
-	icon: string,
-	versions: string[],
 };
 
 export type AppUpdate = {

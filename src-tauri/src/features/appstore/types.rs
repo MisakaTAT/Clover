@@ -156,9 +156,6 @@ pub struct AppListItem {
     pub short_desc_zh: String,
     pub short_desc_en: String,
     pub website: String,
-    /// Kept empty in list responses. Cards load the icon through `get_app_icon` on demand.
-    pub icon: String,
-    pub versions: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]

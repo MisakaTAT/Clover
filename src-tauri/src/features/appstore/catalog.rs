@@ -177,7 +177,6 @@ impl AppstoreRepo {
                 Err(_) => continue,
             };
 
-            let versions = self.read_versions(&app_dir).await;
             items.push(AppListItem {
                 source_id: source.id.clone(),
                 key,
@@ -189,9 +188,6 @@ impl AppstoreRepo {
                 short_desc_zh: manifest.additional.short_desc_zh.clone(),
                 short_desc_en: manifest.additional.short_desc_en.clone(),
                 website: manifest.additional.website.clone().unwrap_or_default(),
-                // Icons are loaded by the card only when it enters the viewport.
-                icon: String::new(),
-                versions,
             });
         }
 
@@ -277,30 +273,6 @@ impl AppstoreRepo {
         }
         let bytes = fs::read(&logo_path).await.unwrap_or_default();
         STANDARD.encode(&bytes)
-    }
-
-    async fn read_versions(&self, app_dir: &Path) -> Vec<String> {
-        let mut versions = Vec::new();
-        if let Ok(mut entries) = fs::read_dir(app_dir).await {
-            while let Ok(Some(entry)) = entries.next_entry().await {
-                let ver_dir = entry.path();
-                let Ok(file_type) = entry.file_type().await else {
-                    continue;
-                };
-                if !file_type.is_dir() {
-                    continue;
-                }
-                let ver_name = entry.file_name().to_string_lossy().to_string();
-                if ver_name == "latest"
-                    || fs::try_exists(ver_dir.join("docker-compose.yml"))
-                        .await
-                        .unwrap_or(false)
-                {
-                    versions.push(ver_name);
-                }
-            }
-        }
-        versions
     }
 
     async fn read_version_infos(&self, app_dir: &Path) -> Vec<AppVersionInfo> {

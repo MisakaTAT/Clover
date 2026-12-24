@@ -4,7 +4,7 @@
   <p>面向多主机 Docker 工作流的现代轻量桌面客户端</p>
 
   <p>
-    <a href="https://github.com/MisakaTAT/ShipyardX/releases"><img src="https://img.shields.io/github/v/release/MisakaTAT/ShipyardX?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
+    <a href="https://github.com/MisakaTAT/Clover/releases"><img src="https://img.shields.io/github/v/release/MisakaTAT/Clover?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
     <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License" /></a>
     <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/Rust-2024-000000?style=flat-square" alt="Rust 2024" />
@@ -21,7 +21,7 @@
     <a href="#连接方式与运行说明">连接说明</a> ·
     <a href="#本地开发">本地开发</a> ·
     <a href="#校验与构建">校验与构建</a> ·
-    <a href="https://github.com/MisakaTAT/ShipyardX/releases">Releases</a>
+    <a href="https://github.com/MisakaTAT/Clover/releases">Releases</a>
   </p>
 
   <!-- 截图占位：放入主界面截图后取消注释并替换路径 -->
@@ -65,7 +65,7 @@ Clover 将多容器应用统一抽象为 **Stack**，覆盖三种常见部署方
 
 ## 下载与安装
 
-前往 [GitHub Releases](https://github.com/MisakaTAT/ShipyardX/releases) 下载对应平台的安装包，客户端内置自动更新检查。
+前往 [GitHub Releases](https://github.com/MisakaTAT/Clover/releases) 下载对应平台的安装包，客户端内置自动更新检查。
 
 | 平台 | 架构 | 安装包格式 |
 | --- | --- | --- |

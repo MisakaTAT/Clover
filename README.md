@@ -4,7 +4,7 @@
   <p>Modern, lightweight desktop client for multi-host Docker workflows.</p>
 
   <p>
-    <a href="https://github.com/MisakaTAT/ShipyardX/releases"><img src="https://img.shields.io/github/v/release/MisakaTAT/ShipyardX?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
+    <a href="https://github.com/MisakaTAT/Clover/releases"><img src="https://img.shields.io/github/v/release/MisakaTAT/Clover?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License" /></a>
     <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/Rust-2024-000000?style=flat-square" alt="Rust 2024" />
@@ -21,7 +21,7 @@
     <a href="#connection-modes">Connection Modes</a> ·
     <a href="#local-development">Local Development</a> ·
     <a href="#checks-and-builds">Checks & Builds</a> ·
-    <a href="https://github.com/MisakaTAT/ShipyardX/releases">Releases</a>
+    <a href="https://github.com/MisakaTAT/Clover/releases">Releases</a>
   </p>
 
   <!-- Screenshot placeholder: uncomment and update the path after adding a dashboard screenshot -->
@@ -65,7 +65,7 @@ Clover unifies multi-container applications under the **Stack** abstraction, sup
 
 ## Download and Installation
 
-Download the installer for your platform from [GitHub Releases](https://github.com/MisakaTAT/ShipyardX/releases). The client includes built-in update checking.
+Download the installer for your platform from [GitHub Releases](https://github.com/MisakaTAT/Clover/releases). The client includes built-in update checking.
 
 | Platform | Architecture | Installer |
 | --- | --- | --- |

@@ -1,15 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import {
-  ArrowUpRight,
-  Ellipsis,
-  GitBranch,
-  CircleHelp,
-  Layers3,
-  RefreshCw,
-  RotateCw,
-  Rocket,
-  Settings2,
-} from 'lucide-react'
+import { Ellipsis, GitBranch, CircleHelp, RefreshCw, RotateCw, Rocket, Settings2 } from 'lucide-react'
 import { Link } from 'wouter'
 import { statusLabels } from '@/features/gitops/model/sync-status'
 import { ToneBadge } from '@/shared/components'
@@ -94,11 +84,9 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
         <Link
           href={environmentPath(envId, 'stacks', stack_id)}
           title={name}
-          className="flex w-fit max-w-full items-center gap-2 text-sm"
+          className="block w-fit max-w-full truncate text-sm hover:underline"
         >
-          <Layers3 className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">{name}</span>
-          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/70" />
+          {name}
         </Link>
       </TableCell>
       <TableCell>

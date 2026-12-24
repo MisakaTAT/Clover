@@ -87,7 +87,11 @@ pub async fn delete_scheduled_job(ctx: &AppState, id: &str) -> AppResult<()> {
     Ok(())
 }
 
-async fn execute(ctx: &Arc<AppState>, job: &ScheduledJob) -> AppResult<String> {
+async fn execute(
+    ctx: &Arc<AppState>,
+    job: &ScheduledJob,
+    prune: Option<tokio::sync::OwnedRwLockWriteGuard<()>>,
+) -> AppResult<String> {
     let config = parse(&job.config_json)?;
     let env = job.environment_id.as_deref();
     let target = || env.ok_or_else(invalid);
@@ -98,7 +102,7 @@ async fn execute(ctx: &Arc<AppState>, job: &ScheduledJob) -> AppResult<String> {
         }
         "docker_prune" => {
             let id = target()?;
-            let containers = containers::prune_stopped_containers(ctx, id.into()).await?;
+            let containers = containers::prune_locked(ctx, id.into(), prune.ok_or_else(invalid)?).await?;
             let networks = networks::prune_unused_networks(ctx, id.into()).await?;
             let images = images::prune_dangling_images(ctx, id.into()).await?;
             let cache = images::prune_builder_cache(ctx, id.into()).await?;
@@ -211,13 +215,23 @@ async fn run_queued(
         .acquire()
         .await
         .map_err(|_| AppError::unavailable("scheduler.stopped"))?;
+    // A rebuild can take minutes. Leave cleanup due for the next tick instead of
+    // holding a global slot or running a stale plan when the rollback target disappears.
+    let prune = if let ("docker_prune", Some(id)) = (job.job_type.as_str(), env) {
+        let Ok(guard) = ctx.runtime.container_pruning.get(id).try_write_owned() else {
+            return Ok(None);
+        };
+        Some(guard)
+    } else {
+        None
+    };
     // An edit can share the same millisecond timestamp. Compare the entire queued job.
     if repository::load(&ctx.db, id).await?.as_ref() != Some(job)
         || (due_only && (!job.enabled || job.next_run_at.as_ref().is_some_and(|t| t > &db::now())))
     {
         return Ok(None);
     }
-    let result = execute(ctx, job).await;
+    let result = execute(ctx, job, prune).await;
     activity::audit(ctx, env, "scheduled_job", Some(id), "run", &result).await;
     let (status, output) = match result {
         Ok(output) => ("ok", output),
@@ -314,7 +328,17 @@ mod tests {
             },
         )
         .await?;
-        sqlx::query("UPDATE scheduled_jobs SET next_run_at=NULL")
+        sqlx::query("UPDATE scheduled_jobs SET next_run_at=NULL,job_type='docker_prune'")
+            .execute(&ctx.db)
+            .await?;
+        let rebuilding = ctx.runtime.container_pruning.get(&env.id).read_owned().await;
+        assert!(run(&ctx, &job.id, true).await?.is_none());
+        assert_eq!(
+            repository::due(&ctx.db).await?.as_slice(),
+            std::slice::from_ref(&job.id)
+        );
+        drop(rebuilding);
+        sqlx::query("UPDATE scheduled_jobs SET job_type='activity_cleanup'")
             .execute(&ctx.db)
             .await?;
         for sql in [

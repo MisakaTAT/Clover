@@ -1,13 +1,12 @@
-use crate::AppState;
+use crate::{AppResult, AppState};
 use std::sync::Arc;
 use tauri::State;
 
 use super::types::{HostKeyPrompt, KnownHostEntry};
-use crate::AppResult;
 
 #[tauri::command]
 pub async fn list_pending_host_keys(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<HostKeyPrompt>> {
-    super::list_pending_host_keys(ctx.inner()).await
+    Ok(ctx.ssh_pool.known_hosts.pending_prompts().await)
 }
 
 #[tauri::command]
@@ -17,7 +16,8 @@ pub async fn dismiss_host_key(
     fingerprint: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    super::dismiss_host_key(ctx.inner(), host, port, fingerprint).await
+    ctx.ssh_pool.known_hosts.dismiss(&host, port, &fingerprint).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -27,25 +27,36 @@ pub async fn trust_host_key(
     fingerprint: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    super::trust_host_key(ctx.inner(), host, port, fingerprint).await
+    ctx.ssh_pool.known_hosts.trust(&host, port, &fingerprint).await
 }
 
 #[tauri::command]
 pub async fn list_known_hosts(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<KnownHostEntry>> {
-    super::list_known_hosts(ctx.inner()).await
+    Ok(ctx
+        .ssh_pool
+        .known_hosts
+        .list()
+        .await?
+        .into_iter()
+        .map(|row| KnownHostEntry {
+            host: row.host,
+            port: row.port,
+            fingerprint: row.fingerprint,
+        })
+        .collect())
 }
 
 #[tauri::command]
 pub async fn forget_host_key(host: String, port: u16, ctx: State<'_, Arc<AppState>>) -> AppResult<bool> {
-    super::forget_host_key(ctx.inner(), host, port).await
+    ctx.ssh_pool.known_hosts.forget(&host, port).await
 }
 
 #[tauri::command]
 pub async fn clear_known_hosts(ctx: State<'_, Arc<AppState>>) -> AppResult<u32> {
-    super::clear_known_hosts(ctx.inner()).await
+    Ok(ctx.ssh_pool.known_hosts.clear().await? as u32)
 }
 
 #[tauri::command]
-pub async fn probe_host_key(host: String, port: u16, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
-    super::probe_host_key(ctx.inner(), host, port).await
+pub async fn probe_host_key(host: String, port: u16) -> AppResult<String> {
+    crate::ssh::probe_host_key(&host, port).await
 }

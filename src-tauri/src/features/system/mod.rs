@@ -19,7 +19,7 @@ use crate::error::{AppError, AppResult};
 use crate::scripts::{
     DOCKER_CHECK_SOCKET_SH, DOCKER_CHECK_TCP_SH, DOCKER_READ_DAEMON_CONFIG_SH, SYSTEM_RESTART_WITH_PASSWORD_SH,
     SYSTEM_RESTART_WITHOUT_PASSWORD_SH, SYSTEM_WRITE_DAEMON_FROM_TEMP_WITH_PASSWORD_SH,
-    SYSTEM_WRITE_DAEMON_FROM_TEMP_WITHOUT_PASSWORD_SH, render, render_shell,
+    SYSTEM_WRITE_DAEMON_FROM_TEMP_WITHOUT_PASSWORD_SH, shell_quote,
 };
 use crate::utils::formatting::format_bytes_i64;
 use uuid::Uuid;
@@ -122,7 +122,7 @@ impl DaemonConfig {
 }
 
 fn map_restart_error(err: AppError) -> AppError {
-    let detail = err.detail.clone().unwrap_or_else(|| err.code.clone());
+    let detail = err.detail.unwrap_or(err.code);
     if detail.contains(ERR_BAD_SUDO_PASSWORD) {
         return AppError::auth("system.sudo_password_invalid");
     }
@@ -158,31 +158,11 @@ async fn restart_docker_service(host: &dyn HostExecutor, env_id: &str, sudo_pass
     let sudo_password = sudo_password.filter(|s| !s.is_empty());
     info!(target: "clover_lib::features::system", "restarting docker service; env_id={} use_sudo_password={}", env_id, sudo_password.is_some());
     let restart_cmd = if sudo_password.is_some() {
-        render(
-            SYSTEM_RESTART_WITH_PASSWORD_SH,
-            &[
-                ("__ERR_BAD_SUDO_PASSWORD__", ERR_BAD_SUDO_PASSWORD),
-                ("__ERR_BAD_SU_PASSWORD__", ERR_BAD_SU_PASSWORD),
-                ("__ERR_SYSTEMCTL__", ERR_SYSTEMCTL),
-                ("__ERR_RC_SERVICE__", ERR_RC_SERVICE),
-                ("__ERR_SERVICE_OP__", ERR_SERVICE_OP),
-                ("__ERR_NO_MANAGER__", ERR_NO_MANAGER),
-            ],
-        )
+        SYSTEM_RESTART_WITH_PASSWORD_SH
     } else {
-        render(
-            SYSTEM_RESTART_WITHOUT_PASSWORD_SH,
-            &[
-                ("__ERR_SUDO_NONINTERACTIVE__", ERR_SUDO_NONINTERACTIVE),
-                ("__ERR_NO_SUDO__", ERR_NO_SUDO),
-                ("__ERR_SYSTEMCTL__", ERR_SYSTEMCTL),
-                ("__ERR_RC_SERVICE__", ERR_RC_SERVICE),
-                ("__ERR_SERVICE_OP__", ERR_SERVICE_OP),
-                ("__ERR_NO_MANAGER__", ERR_NO_MANAGER),
-            ],
-        )
+        SYSTEM_RESTART_WITHOUT_PASSWORD_SH
     };
-    run_admin(host, &restart_cmd, sudo_password.as_deref()).await?;
+    run_admin(host, restart_cmd, sudo_password.as_deref()).await?;
     info!(target: "clover_lib::features::system", "docker service restarted; env_id={}", env_id);
     Ok(())
 }
@@ -222,8 +202,9 @@ async fn fetch_docker_engine_info(env: &EnvironmentContext) -> AppResult<DockerE
     let containers_stopped = v.containers_stopped.unwrap_or(0);
     let images = v.images.unwrap_or(0);
     let ncpu = v.ncpu.unwrap_or(0);
-    let warning_details = v.warnings.clone().unwrap_or_default();
-    let warnings = warning_details.len() as i64;
+    let warning_details = v.warnings.unwrap_or_default();
+    let plugins = v.plugins.unwrap_or_default();
+    let firewall = v.firewall_backend.unwrap_or_default();
     let total = containers.max(0) as f64;
     let pct = |value: i64| {
         if total <= 0.0 {
@@ -251,7 +232,7 @@ async fn fetch_docker_engine_info(env: &EnvironmentContext) -> AppResult<DockerE
         kernel_version: v.kernel_version.unwrap_or_default(),
         architecture: v.architecture.unwrap_or_default(),
         storage_driver: v.driver.unwrap_or_default(),
-        warnings: warnings.to_string(),
+        warnings: warning_details.len().to_string(),
         warning_details,
         docker_root_dir: v.docker_root_dir.unwrap_or_default(),
         logging_driver: v.logging_driver.unwrap_or_default(),
@@ -279,32 +260,12 @@ async fn fetch_docker_engine_info(env: &EnvironmentContext) -> AppResult<DockerE
         oom_kill_disable: v.oom_kill_disable.unwrap_or(false),
         labels: v.labels.unwrap_or_default(),
         storage_driver_status: flatten_pairs(v.driver_status),
-        volume_plugins: v
-            .plugins
-            .as_ref()
-            .and_then(|value| value.volume.clone())
-            .unwrap_or_default(),
-        network_plugins: v
-            .plugins
-            .as_ref()
-            .and_then(|value| value.network.clone())
-            .unwrap_or_default(),
-        authorization_plugins: v
-            .plugins
-            .as_ref()
-            .and_then(|value| value.authorization.clone())
-            .unwrap_or_default(),
-        log_plugins: v
-            .plugins
-            .as_ref()
-            .and_then(|value| value.log.clone())
-            .unwrap_or_default(),
-        firewall_driver: v
-            .firewall_backend
-            .as_ref()
-            .and_then(|value| value.driver.clone())
-            .unwrap_or_default(),
-        firewall_info: flatten_pairs(v.firewall_backend.and_then(|value| value.info)),
+        volume_plugins: plugins.volume.unwrap_or_default(),
+        network_plugins: plugins.network.unwrap_or_default(),
+        authorization_plugins: plugins.authorization.unwrap_or_default(),
+        log_plugins: plugins.log.unwrap_or_default(),
+        firewall_driver: firewall.driver.unwrap_or_default(),
+        firewall_info: flatten_pairs(firewall.info),
     })
 }
 
@@ -345,11 +306,7 @@ pub async fn check_docker_access(ctx: &Arc<AppState>, env_id: String) -> AppResu
                 Some(DockerEndpoint::Unix { path }) => {
                     let diag = env
                         .executor
-                        .exec(&render_shell(
-                            DOCKER_CHECK_SOCKET_SH,
-                            &[],
-                            &[("__SOCKET_PATH__", &path)],
-                        ))
+                        .exec(&DOCKER_CHECK_SOCKET_SH.replace("__SOCKET_PATH__", &shell_quote(&path)))
                         .await
                         .map(|out| out.stdout)
                         .unwrap_or_default();
@@ -362,14 +319,12 @@ pub async fn check_docker_access(ctx: &Arc<AppState>, env_id: String) -> AppResu
                     }
                 }
                 Some(DockerEndpoint::Tcp { host, port }) => {
-                    let port_str = port.to_string();
+                    let check = DOCKER_CHECK_TCP_SH
+                        .replace("__PORT__", &port.to_string())
+                        .replace("__HOST__", &shell_quote(&host));
                     let diag = env
                         .executor
-                        .exec(&render_shell(
-                            DOCKER_CHECK_TCP_SH,
-                            &[("__PORT__", &port_str)],
-                            &[("__HOST__", &host)],
-                        ))
+                        .exec(&check)
                         .await
                         .map(|out| out.stdout)
                         .unwrap_or_default();
@@ -463,25 +418,11 @@ pub async fn update_docker_daemon_settings(ctx: &Arc<AppState>, env_id: String, 
     host.write_file(&remote_tmp_path, json.as_bytes()).await?;
     let sudo_password = params.sudo_password.as_deref().filter(|value| !value.is_empty());
     let write_cmd = if sudo_password.is_some() {
-        render_shell(
-            SYSTEM_WRITE_DAEMON_FROM_TEMP_WITH_PASSWORD_SH,
-            &[
-                ("__ERR_BAD_SUDO_PASSWORD__", ERR_BAD_SUDO_PASSWORD),
-                ("__ERR_BAD_SU_PASSWORD__", ERR_BAD_SU_PASSWORD),
-                ("__ERR_NO_SUDO__", ERR_NO_SUDO),
-            ],
-            &[("__TMP_PATH__", &remote_tmp_path)],
-        )
+        SYSTEM_WRITE_DAEMON_FROM_TEMP_WITH_PASSWORD_SH
     } else {
-        render_shell(
-            SYSTEM_WRITE_DAEMON_FROM_TEMP_WITHOUT_PASSWORD_SH,
-            &[
-                ("__ERR_SUDO_NONINTERACTIVE__", ERR_SUDO_NONINTERACTIVE),
-                ("__ERR_NO_SUDO__", ERR_NO_SUDO),
-            ],
-            &[("__TMP_PATH__", &remote_tmp_path)],
-        )
-    };
+        SYSTEM_WRITE_DAEMON_FROM_TEMP_WITHOUT_PASSWORD_SH
+    }
+    .replace("__TMP_PATH__", &shell_quote(&remote_tmp_path));
     run_admin(host, &write_cmd, sudo_password).await?;
     ctx.transports.invalidate(&env_id);
     info!(target: "clover_lib::features::system", "docker daemon settings updated; env_id={}", env_id);

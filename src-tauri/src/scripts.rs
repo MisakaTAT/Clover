@@ -8,23 +8,6 @@ pub(crate) const SYSTEM_WRITE_DAEMON_FROM_TEMP_WITH_PASSWORD_SH: &str =
 pub(crate) const SYSTEM_WRITE_DAEMON_FROM_TEMP_WITHOUT_PASSWORD_SH: &str =
     include_str!("scripts/system_write_daemon_from_temp_without_password.sh");
 
-pub(crate) fn render(template: &str, replacements: &[(&str, &str)]) -> String {
-    let mut rendered = template.to_string();
-    for (from, to) in replacements {
-        rendered = rendered.replace(from, to);
-    }
-    rendered
-}
-
 pub(crate) fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
-}
-
-pub(crate) fn render_shell(template: &str, raw: &[(&str, &str)], quoted: &[(&str, &str)]) -> String {
-    let quoted_replacements: Vec<(&str, String)> = quoted.iter().map(|(from, to)| (*from, shell_quote(to))).collect();
-    let quoted_refs: Vec<(&str, &str)> = quoted_replacements
-        .iter()
-        .map(|(from, to)| (*from, to.as_str()))
-        .collect();
-    render(&render(template, raw), &quoted_refs)
 }

@@ -9,7 +9,7 @@ import { qk } from '@/shared/api/query-keys'
 import { commands } from '@/types/app-bindings'
 import ContainerPanel from '@/features/containers/ui/container-panel'
 
-async function mountPanel() {
+async function mountPanel(ports = '') {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   const node = document.createElement('div')
@@ -18,7 +18,7 @@ async function mountPanel() {
   const client = createQueryClient()
   const base = { image: 'web:1', stack: '', ip: '', ports: '', volumes: [], created_at: '', created_ago: '' }
   const rows = [
-    { ...base, id: 'a', name: 'api', state: 'running', status: 'Up (healthy)' },
+    { ...base, id: 'a', name: 'api', ports, state: 'running', status: 'Up (healthy)' },
     { ...base, id: 'b', name: 'db', state: 'running', status: 'Up (unhealthy)' },
     { ...base, id: 'c', name: 'old', state: 'exited', status: 'Exited (0)' },
   ]
@@ -51,6 +51,53 @@ async function mountPanel() {
   }
   return { node, click, count, close }
 }
+
+it('keeps the ID below the name and previews the first published port without reordering the popover', async () => {
+  const address = '2001:db8:1234:abcd:ffff:ffff:ffff:1234'
+  const primary = '[' + address + ']:65000->443/tcp'
+  const { node, close } = await mountPanel('53/udp, ' + primary + ', 127.0.0.1:8080->80/tcp')
+  try {
+    const row = node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!
+    expect(node.querySelector('th[data-column="id"]')).toBeNull()
+    expect(row.cells[1].querySelector('button')?.textContent).toBe('api')
+    expect(row.cells[1].querySelector('[title="a"]')?.textContent).toBe('a')
+    const ports = row.cells[node.querySelector<HTMLTableCellElement>('th[data-column="ports"]')!.cellIndex]
+    expect(ports.textContent).toBe('65000/TCP+2')
+    expect(document.querySelector('[data-slot=popover-content]')).toBeNull()
+    await act(async () => ports.querySelector<HTMLSpanElement>('button > span:last-child')!.click())
+    const table = document.querySelector('[data-slot=popover-content] table')!
+    expect(table.querySelector('thead')?.textContent).toContain(i18n.t('ui.containers.colHostAddress'))
+    expect(
+      Array.from(table.querySelectorAll('tbody tr'), (row) =>
+        Array.from(row.querySelectorAll('td'), (cell) => cell.textContent)
+      )
+    ).toEqual([
+      ['UDP', '—', '—', '53'],
+      ['TCP', address, '65000', '443'],
+      ['TCP', '127.0.0.1', '8080', '80'],
+    ])
+  } finally {
+    close()
+  }
+})
+
+it.each([
+  ['53/udp', '-'],
+  ['[::]:8053->53/udp', '8053/UDP'],
+  ['0.0.0.0:8053->53/udp, 80/tcp', '8053/UDP+1'],
+])('opens %s from the host port cell and leaves empty rows without a trigger', async (ports, preview) => {
+  const { node, click, close } = await mountPanel(ports)
+  try {
+    const index = node.querySelector<HTMLTableCellElement>('th[data-column="ports"]')!.cellIndex
+    const empty = node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[index]
+    expect(empty.textContent).toBe('-')
+    expect(empty.querySelector('button')).toBeNull()
+    await click(preview)
+    expect(document.querySelector('[data-slot=popover-content] tbody')?.textContent).toContain('UDP')
+  } finally {
+    close()
+  }
+})
 
 it.each([
   ['stats', 'ui.containers.stats'],

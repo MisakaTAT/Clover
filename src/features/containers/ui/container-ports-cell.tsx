@@ -1,130 +1,86 @@
-import { ArrowRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/table'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 
-import { cn } from '@/shared/lib/utils'
-import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
-
-interface ContainerPortsCellProps {
-  ports: string
-}
-
-interface ParsedPortBinding {
+interface PortBinding {
   raw: string
+  address?: string
+  hostPort?: string
+  containerPort: string
   protocol: string
-  source: string
-  target?: string
 }
 
-function parsePortBinding(raw: string): ParsedPortBinding | null {
-  const value = raw.trim()
-  if (!value) return null
-
-  const [left, right] = value.split('->')
-  if (!left || !right) {
-    const [containerPort, protocol] = value.split('/')
-    if (!containerPort || !protocol) return null
-    return {
-      raw: value,
-      protocol: protocol.trim().toUpperCase(),
-      source: containerPort.trim(),
-    }
-  }
-
-  const separator = left.lastIndexOf(':')
-  if (separator === -1) return null
-
-  const source = left.trim()
-  const [containerPort, protocol] = right.split('/')
-
-  if (!source || !containerPort || !protocol) return null
-
-  return {
-    raw: value,
-    protocol: protocol.trim().toUpperCase(),
-    source,
-    target: containerPort.trim(),
-  }
+function parsePortBinding(value: string): PortBinding | null {
+  const raw = value.trim()
+  const match = /^(?:(.+):(\d+)->)?(\d+)\/(\w+)$/.exec(raw)
+  if (!match) return null
+  const [, host, hostPort, containerPort, protocol] = match
+  return { raw, address: host?.replace(/^\[(.+)\]$/, '$1'), hostPort, containerPort, protocol: protocol.toUpperCase() }
 }
 
-function PortBindingPill({ binding }: { binding: ParsedPortBinding }) {
+function PortBindingsTable({ bindings }: { bindings: PortBinding[] }) {
+  const { t } = useTranslation()
   return (
-    <div
-      className={cn(
-        'group flex min-w-0 items-center gap-1 rounded-md border border-border/70 bg-muted/55 px-1.5 py-0.75',
-        'transition-colors hover:border-sky-500/30 hover:from-sky-500/6 hover:to-transparent'
-      )}
-      title={binding.raw}
-    >
-      <span className="rounded-sm bg-sky-500/10 px-1 py-0.5 text-[8px] font-semibold tracking-[0.12em] text-sky-700 dark:text-sky-300">
-        {binding.protocol}
-      </span>
-      {binding.target ? (
-        <div className="flex min-w-0 items-center gap-0.5 font-mono text-[10px] text-foreground">
-          <span className="truncate font-semibold">{binding.source}</span>
-          <ArrowRight className="size-2 shrink-0 text-muted-foreground/80" />
-          <span className="truncate text-muted-foreground">{binding.target}</span>
-        </div>
-      ) : (
-        <div className="min-w-0 font-mono text-[10px] text-muted-foreground">
-          <span className="truncate">{binding.source}</span>
-        </div>
-      )}
-    </div>
+    <Table containerClassName="max-h-72 overflow-auto" className="text-xs select-text">
+      <TableHeader className="sticky top-0 bg-popover">
+        <TableRow>
+          <TableHead>{t('ui.run.protocol')}</TableHead>
+          <TableHead>{t('ui.containers.colHostAddress')}</TableHead>
+          <TableHead>{t('ui.run.hostPortLabel')}</TableHead>
+          <TableHead>{t('ui.run.containerPortLabel')}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody className="bg-popover font-mono">
+        {bindings.map((binding) => (
+          <TableRow key={binding.raw}>
+            <TableCell>{binding.protocol}</TableCell>
+            <TableCell>{binding.address ?? '—'}</TableCell>
+            <TableCell>{binding.hostPort ?? '—'}</TableCell>
+            <TableCell>{binding.containerPort}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 
-function MorePortsPopover({ bindings }: { bindings: ParsedPortBinding[] }) {
-  return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            className={cn(
-              'inline-flex items-center rounded-md border border-dashed border-border bg-muted/50 px-1.5 py-0.75 text-[9px] font-medium text-muted-foreground',
-              'transition-colors hover:border-sky-500/30 hover:bg-sky-500/8 hover:text-foreground'
-            )}
-          />
-        }
-      >
-        +{bindings.length}
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-64 p-2">
-        <div className="mb-1 px-0.5 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-          More Ports
-        </div>
-        <div className="flex flex-col gap-1">
-          {bindings.map((binding) => (
-            <PortBindingPill
-              key={`${binding.source}-${binding.target ?? 'none'}-${binding.protocol}`}
-              binding={binding}
-            />
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  )
-}
+const emptyHostPort = <span className="font-mono text-[11px]">-</span>
 
-export function ContainerPortsCell({ ports }: ContainerPortsCellProps) {
+export function ContainerPortsCell({ ports }: { ports: string }) {
+  const { t } = useTranslation()
   const bindings = ports
     .split(',')
     .map(parsePortBinding)
-    .filter((item): item is ParsedPortBinding => item !== null)
+    .filter((binding) => binding !== null)
+  if (!bindings.length) return emptyHostPort
 
-  if (bindings.length === 0) {
-    return <span className="text-xs text-muted-foreground">-</span>
-  }
-
-  const maxVisible = 2
-  const visible = bindings.slice(0, maxVisible)
-  const hidden = bindings.slice(maxVisible)
-
+  const published = bindings.find((binding) => binding.hostPort)
+  const extra = bindings.length - 1
+  const label = t('ui.containers.colPorts')
   return (
-    <div className="flex min-w-0 flex-wrap gap-1" title={ports}>
-      {visible.map((binding) => (
-        <PortBindingPill key={`${binding.source}-${binding.target ?? 'none'}-${binding.protocol}`} binding={binding} />
-      ))}
-      {hidden.length > 0 ? <MorePortsPopover bindings={hidden} /> : null}
-    </div>
+    <Popover>
+      <PopoverTrigger
+        aria-label={published ? undefined : label + ' (' + bindings.length + ')'}
+        className="-mx-1.5 inline-flex h-7 w-max cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted data-popup-open:text-foreground"
+      >
+        {published ? (
+          <span className="font-mono">
+            {published.hostPort}
+            <span className="text-[11px] opacity-75">/{published.protocol}</span>
+          </span>
+        ) : (
+          emptyHostPort
+        )}
+        {published && extra > 0 && (
+          <span className="rounded-md bg-muted px-1.5 text-[11px] leading-5 font-medium">
+            {extra > 999 ? '999+' : '+' + extra}
+          </span>
+        )}
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={6} className="w-max max-w-(--available-width) p-1">
+        <PopoverTitle className="sr-only">{label}</PopoverTitle>
+        <PortBindingsTable bindings={bindings} />
+      </PopoverContent>
+    </Popover>
   )
 }

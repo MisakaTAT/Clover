@@ -20,7 +20,7 @@ export function ContainerTable(props: ContainerTableProps) {
       <RowMenu data={data} getRowId={(c: Container) => c.id} renderActions={props.renderActions}>
         <DataTable<Container>
           label={t('ui.workspace.tabContainers')}
-          estimatedRowHeight={68}
+          estimatedRowHeight={59}
           pinning={{ start: ['select', 'name'], end: ['actions'] }}
           onVisibleRowsChange={onVisibleRowsChange}
           {...controls}

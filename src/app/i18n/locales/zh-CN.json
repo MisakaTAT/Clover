@@ -1169,6 +1169,7 @@
       "problem": "异常",
       "all": "全部",
       "colImage": "镜像",
+      "colHostAddress": "宿主机地址",
       "colPorts": "端口",
       "colState": "状态",
       "deleteTitle": "删除容器",

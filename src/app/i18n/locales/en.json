@@ -1169,6 +1169,7 @@
       "problem": "Issues",
       "all": "All",
       "colImage": "Image",
+      "colHostAddress": "Host address",
       "colPorts": "Ports",
       "colState": "State",
       "deleteTitle": "Delete container",

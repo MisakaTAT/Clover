@@ -83,11 +83,11 @@ export function useContainerTable() {
       },
       {
         accessorKey: 'name',
-        ...flex(168, 3, 360),
+        ...flex(144, 3, 360),
         enableHiding: false,
         header: t('ui.common.name'),
         cell: function Name({ row }) {
-          const { updates, onDetails } = useContext(TableState)!
+          const { onDetails } = useContext(TableState)!
           const c = row.original
           return (
             <>
@@ -99,14 +99,7 @@ export function useContainerTable() {
               >
                 {c.name}
               </button>
-              <div className="mt-0.5 flex items-center gap-1 font-mono text-xs" title={c.id}>
-                <span className="min-w-0 truncate">{c.id.slice(0, 12)}</span>
-                {hasUpdate(updates, c.image) && (
-                  <ToneBadge className="max-w-full" tone="warning">
-                    {t('ui.images.hasUpdate')}
-                  </ToneBadge>
-                )}
-              </div>
+              <TableText value={c.id.slice(0, 12)} title={c.id} className="mt-0.5 font-mono text-xs" />
             </>
           )
         },
@@ -123,7 +116,7 @@ export function useContainerTable() {
       },
       {
         id: 'health',
-        ...flex(108, 2, 220),
+        ...flex(100, 2, 220),
         header: t('ui.workbench.health'),
         cell: ({ row }) => {
           const c = row.original
@@ -169,14 +162,23 @@ export function useContainerTable() {
       },
       {
         accessorKey: 'image',
-        ...flex(164, 4),
+        ...flex(144, 4),
         enableHiding: false,
         header: t('ui.containers.colImage'),
-        cell: ({ row }) => <TableText value={row.original.image} />,
+        cell: function Image({ row }) {
+          const { updates } = useContext(TableState)!
+          const { image } = row.original
+          return (
+            <div className="flex items-center gap-1.5">
+              <TableText value={image} />
+              {hasUpdate(updates, image) && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
+            </div>
+          )
+        },
       },
       {
         accessorKey: 'stack',
-        ...flex(96, 1, 260),
+        ...flex(84, 1, 260),
         header: t('ui.table.stack'),
         cell: ({ row }) => <TableText value={row.original.stack || '-'} />,
       },
@@ -188,9 +190,8 @@ export function useContainerTable() {
       },
       {
         id: 'ports',
-        ...content(224),
-        enableHiding: false,
-        header: t('ui.containers.colPorts'),
+        ...content(132),
+        header: t('ui.run.hostPortLabel'),
         cell: ({ row }) => <ContainerPortsCell ports={row.original.ports} />,
       },
       createdColumn<Container>(t),

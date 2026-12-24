@@ -1169,6 +1169,7 @@
       "problem": "要確認",
       "all": "すべて",
       "colImage": "イメージ",
+      "colHostAddress": "ホストアドレス",
       "colPorts": "ポート",
       "colState": "状態",
       "deleteTitle": "コンテナを削除",

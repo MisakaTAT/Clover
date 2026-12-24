@@ -2,82 +2,65 @@ import type { ImagePullViewModel } from '@/features/images/lib/image-pull-view'
 
 interface ImagePullProgressProps {
   progress: ImagePullViewModel | null
+  showPercent?: boolean
 }
 
 function LayerRow({ layer }: { layer: ImagePullViewModel['layers'][number] }) {
+  const active = !layer.done && (layer.percent != null || !!layer.current)
   return (
-    <div className="py-2.5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={`size-1.5 shrink-0 rounded-full ${
-                layer.done ? 'bg-emerald-500' : layer.percent != null ? 'bg-primary' : 'bg-muted-foreground/50'
-              }`}
-            />
-            <p className="truncate font-mono text-[11px] text-foreground/90">{layer.id}</p>
-          </div>
-          <p className="mt-1 pl-3.5 text-[11px] text-muted-foreground">{layer.status}</p>
-        </div>
-        <div className="shrink-0 pl-2 text-right">
-          {layer.percent != null ? (
-            <p className="text-[11px] font-medium text-foreground">{Math.round(layer.percent)}%</p>
-          ) : null}
-          {layer.current || layer.total ? (
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              {[layer.current, layer.total].filter(Boolean).join(' / ')}
-            </p>
-          ) : null}
-        </div>
+    <div className="py-2 text-xs tabular-nums">
+      <div className="flex items-center gap-2">
+        <span
+          className={
+            'size-1.5 shrink-0 rounded-full ' +
+            (layer.done ? 'bg-emerald-500' : active ? 'bg-primary' : 'bg-muted-foreground/50')
+          }
+        />
+        <span className="shrink-0 font-mono">{layer.id}</span>
+        <span className="ml-auto truncate text-muted-foreground" title={layer.status}>
+          {layer.status}
+        </span>
+        {active && layer.percent != null && <span>{Math.round(layer.percent)}%</span>}
       </div>
-      {layer.percent != null ? (
-        <div className="mt-2 ml-3.5 h-1.5 overflow-hidden rounded-full bg-muted">
-          <div
-            className="h-full rounded-full bg-primary duration-300 motion-safe:transition-[width]"
-            style={{ width: `${layer.percent}%` }}
-          />
+      {active && (
+        <div className="mt-1.5 flex items-center gap-3 pl-3.5 text-[11px] text-muted-foreground">
+          {layer.percent != null && (
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-primary duration-300 motion-safe:transition-[width]"
+                style={{ width: layer.percent + '%' }}
+              />
+            </div>
+          )}
+          {[layer.current, layer.total].filter(Boolean).join(' / ')}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }
 
-export function ImagePullProgressPanel({ progress }: ImagePullProgressProps) {
+export function ImagePullProgressPanel({ progress, showPercent }: ImagePullProgressProps) {
   if (!progress) return null
-
   return (
-    <div className="rounded-xl border border-border/75 bg-background">
-      <div className="px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-medium text-foreground">{progress.image}</p>
-            {progress.percent != null ? (
-              <span className="text-[11px] font-medium text-muted-foreground">{progress.percent}%</span>
-            ) : null}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-            <span className="tracking-[0.14em] uppercase">{progress.status}</span>
-            {progress.detail ? (
-              <>
-                <span className="text-border">/</span>
-                <span className="truncate">{progress.detail}</span>
-              </>
-            ) : null}
-          </div>
-        </div>
+    <div className="min-w-0 space-y-2">
+      <div className="flex items-center gap-2">
+        <p className="truncate text-sm font-medium" title={progress.image}>
+          {progress.image}
+        </p>
+        {showPercent && progress.percent != null && (
+          <span className="text-xs text-muted-foreground">{progress.percent}%</span>
+        )}
       </div>
-
-      {progress.layers.length > 0 ? (
-        <div className="max-h-72 overflow-y-auto border-t border-border/70 px-4 py-2">
-          <div>
-            {progress.layers.map((layer, index) => (
-              <div key={layer.id} className={index > 0 ? 'border-t border-border/55' : ''}>
-                <LayerRow layer={layer} />
-              </div>
-            ))}
-          </div>
+      <p className="text-xs wrap-anywhere text-muted-foreground">
+        {[progress.status, progress.detail].filter(Boolean).join(' · ')}
+      </p>
+      {progress.layers.length > 0 && (
+        <div className="max-h-72 divide-y overflow-y-auto">
+          {progress.layers.map((layer) => (
+            <LayerRow key={layer.id} layer={layer} />
+          ))}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }

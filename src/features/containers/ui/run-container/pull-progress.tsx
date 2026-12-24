@@ -40,7 +40,7 @@ export function PullProgress({ progress, recreate }: { progress: Progress; recre
           </div>
         ))}
       </div>
-      {stage === 'pull' && !error && <ImagePullProgressPanel progress={pull ?? null} />}
+      {stage === 'pull' && !error && <ImagePullProgressPanel showPercent progress={pull ?? null} />}
       {error && (
         <p
           role="alert"

@@ -1,4 +1,4 @@
-import { trackTask } from '@/features/tasks/model/tasks'
+import { batchState, getTasks, isActive, trackTask, useTask } from '@/features/tasks/model/tasks'
 import { useState } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -28,9 +28,13 @@ export function useDiskCleanup(envId: string) {
   const volumes = useVolumeCleanup(envId)
   const transfers = useTransfers(envId)
   const images = useImageMutations(envId)
-  const [steps, setSteps] = useState<CleanupStep[]>([])
+  const [taskId, setTaskId] = useState(
+    () => getTasks().find((task) => task.kind === 'cleanup' && task.envId === envId && isActive(task))?.id
+  )
+  const task = useTask('cleanup', envId, taskId)
   const details = useQuery({
     queryKey: qk.dockerDiskDetails(envId),
+    enabled: !busy && !task?.steps,
     queryFn: async ({ signal }) => {
       const result = await commands.getDockerDiskDetails(envId)
       if (!signal.aborted) qc.setQueryData(qk.dockerDiskUsage(envId), result.usage)
@@ -52,12 +56,13 @@ export function useDiskCleanup(envId: string) {
     mutationFn: async (keys: DiskCategory[]) => {
       const preview = details.data
       if (!preview) return
-      return trackTask(envId, { kind: 'cleanup', title: 'ui.dashboard.clean', name: '' }, async (publish) => {
+      return trackTask(envId, { kind: 'cleanup', title: 'ui.tasks.cleanup', name: '' }, async (publish, id) => {
+        setTaskId(id)
         const latest = await commands.getDockerDiskDetails(envId)
         if (!sameCandidates(preview, latest, keys)) {
           qc.setQueryData(qk.dockerDiskDetails(envId), latest)
           qc.setQueryData(qk.dockerDiskUsage(envId), latest.usage)
-          publish({ state: 'cancelled', error: new Error(t('ui.dashboard.previewChanged')) })
+          publish({ state: 'cancelled' })
           toast.info(t('ui.dashboard.previewChanged'))
           return
         }
@@ -65,7 +70,6 @@ export function useDiskCleanup(envId: string) {
         let rows: CleanupStep[] = selected.map((key) => ({ key, status: 'pending' }))
         function update(step: CleanupStep) {
           rows = rows.map((row) => (row.key === step.key ? step : row))
-          setSteps(rows)
           publish({ steps: rows })
         }
         for (const key of selected) {
@@ -85,7 +89,8 @@ export function useDiskCleanup(envId: string) {
           queries.push(qk.containers(envId), qk.networks(envId), qk.stacks(envId), qk.externalStacks(envId))
         if (keys.some((key) => key !== 'build_cache')) queries.push(qk.topology(envId))
         for (const queryKey of queries) void qc.invalidateQueries({ queryKey })
-        if (rows.some((row) => row.status === 'failed')) publish({ state: 'failed' })
+        const failed = rows.filter((row) => row.status === 'failed').length
+        publish({ state: batchState(rows.length - failed, failed) })
       })
     },
   })
@@ -96,8 +101,8 @@ export function useDiskCleanup(envId: string) {
   }
   function refresh() {
     cleanup.reset()
-    setSteps([])
+    setTaskId(undefined)
     void details.refetch()
   }
-  return { details, steps, blocked, run, busy: busy || cleanup.isPending, error: cleanup.error, refresh }
+  return { details, task, blocked, run, busy: busy || cleanup.isPending, error: cleanup.error, refresh }
 }

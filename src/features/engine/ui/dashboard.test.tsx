@@ -119,7 +119,7 @@ function mountDisk() {
     for (const fn of prune) expect(fn).not.toHaveBeenCalled()
     await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
   }
-  return { open, confirm, read, prune, invalidate, close, checkboxes, client }
+  return { open, confirm, read, prune, invalidate, close, checkboxes, client, node }
 }
 
 it.each(['images', 'containers', 'volumes', 'build_cache'])('previews and confirms just %s', async (key) => {
@@ -161,9 +161,48 @@ it('shows partial failures and prunes containers last to avoid freeing reference
     await confirm(1, 0, 2)
     expect(prune[2]).toHaveBeenCalledBefore(prune[0])
     expect(prune[0]).toHaveBeenCalledBefore(prune[1])
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.tasks.partial'))
     expect(document.querySelector('[role=alert]')?.textContent).toContain('image busy')
     expect(document.querySelector('[role=dialog]')?.textContent).toContain('1 B')
   } finally {
+    close()
+  }
+})
+
+it('reattaches to running disk cleanup and returns to a fresh preview', async () => {
+  const { node, open, confirm, read, prune, close, checkboxes } = mountDisk()
+  let finish!: () => void
+  prune[0].mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ reclaimed: '20 B', deleted_count: 2 })
+      })
+  )
+  try {
+    await open()
+    await confirm(0)
+    const buttons = () => document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')
+    expect(buttons()).toHaveLength(1)
+    await act(async () => buttons()[0].click())
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+    await act(async () => node.querySelector<HTMLButtonElement>('tbody button')!.click())
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.workspace.tabImages'))
+    expect(read).toHaveBeenCalledTimes(2)
+    await act(async () => finish())
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('20 B')
+    await act(async () =>
+      Array.from(buttons())
+        .find((b) => b.getAttribute('aria-label') === i18n.t('ui.dashboard.reviewAgain'))!
+        .click()
+    )
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(checkboxes()).toHaveLength(4)
+    })
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(prune[0]).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => finish?.())
     close()
   }
 })

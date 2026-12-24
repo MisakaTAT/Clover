@@ -1,6 +1,7 @@
+import { DialogAction } from '@/shared/components/dialog-action'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { HardDrive, CircleCheck, CircleAlert, RefreshCw } from 'lucide-react'
+import { HardDrive, RefreshCw, RotateCcw } from 'lucide-react'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { ConfirmDialog } from '@/shared/components/confirm-dialog'
 import { LoadingState } from '@/shared/components'
@@ -9,7 +10,8 @@ import { Checkbox } from '@/shared/ui/checkbox'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
-import { useDiskCleanup, type CleanupStep } from '@/features/engine/api/use-disk-cleanup'
+import { CleanupResultsDialog } from '@/features/engine/ui/cleanup-results-dialog'
+import { useDiskCleanup } from '@/features/engine/api/use-disk-cleanup'
 import { diskCategories, cleanupPreview, type DiskCategory } from '@/features/engine/model/disk-cleanup'
 import { DiskItems } from '@/features/engine/ui/disk-items'
 
@@ -22,7 +24,7 @@ interface Props {
 
 export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
   const { t } = useTranslation()
-  const { details, steps, blocked, run, busy, error, refresh } = useDiskCleanup(envId)
+  const { details, task, blocked, run, busy, error, refresh } = useDiskCleanup(envId)
   const { data } = details
   const [selected, setSelected] = useState<DiskCategory[]>([])
   const [confirming, setConfirming] = useState(false)
@@ -40,7 +42,9 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
     setConfirming(false)
     refresh()
   }
-  const preview = !steps.length && !failure && !busy && !details.isFetching && !!current
+  if (task?.steps?.length)
+    return <CleanupResultsDialog steps={task.steps} state={task.state} close={onClose} onReviewAgain={reset} />
+  const preview = !failure && !busy && !details.isFetching && !!current
   const disabled = !chosen.length || chosen.some((c) => blocked(c.key) || c.incomplete || !c.candidates.length)
   const description = (category: (typeof categories)[number]) =>
     t(
@@ -63,47 +67,34 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
       }}
       icon={HardDrive}
       widthClassName="w-[min(800px,94vw)]"
-      title={t(steps.length ? 'ui.dashboard.cleanupResult' : 'ui.dashboard.usage')}
+      title={t('ui.dashboard.usage')}
       headerActions={
         preview ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('ui.common.refresh')}
-            title={t('ui.common.refresh')}
-            onClick={reset}
-          >
+          <DialogAction label={t('ui.common.refresh')} onClick={reset}>
             <RefreshCw />
-          </Button>
+          </DialogAction>
+        ) : !busy && failure && !details.isFetching ? (
+          <DialogAction label={t('ui.common.retry')} onClick={reset}>
+            <RotateCcw />
+          </DialogAction>
         ) : undefined
       }
       footer={
-        <div className="flex items-center justify-end gap-2">
-          {preview && (
+        preview && (
+          <div className="flex items-center justify-end gap-2">
             <span className="mr-auto text-xs text-muted-foreground tabular-nums">
               {selected.length
                 ? t('ui.dashboard.estimate', { size: formatBytes(estimate) })
                 : t('ui.dashboard.selectTypes')}
             </span>
-          )}
-          <Button variant="outline" onClick={onClose}>
-            {t(busy ? 'ui.images.background' : 'ui.common.close')}
-          </Button>
-          {preview && (
             <Button disabled={disabled} onClick={() => setConfirming(true)}>
               {t('ui.dashboard.reviewCleanup')}
             </Button>
-          )}
-          {!busy && (failure || steps.length > 0) && (
-            <Button onClick={reset}>{t(failure ? 'ui.common.retry' : 'ui.dashboard.reviewAgain')}</Button>
-          )}
-        </div>
+          </div>
+        )
       }
     >
-      {steps.length ? (
-        <CleanupResults steps={steps} />
-      ) : busy || details.isFetching ? (
+      {busy || details.isFetching ? (
         <LoadingState className="min-h-60" />
       ) : failure ? (
         <p role="alert" className="text-sm break-all text-destructive">
@@ -185,33 +176,5 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
         )
       )}
     </StandardDialog>
-  )
-}
-
-export function CleanupResults({ steps }: { steps: CleanupStep[] }) {
-  const { t } = useTranslation()
-  return (
-    <ul aria-live="polite" className="divide-y text-sm">
-      {steps.map((step) => (
-        <li key={step.key} className="flex items-center justify-between gap-4 py-3">
-          <span className="shrink-0 font-medium">{t(diskCategories.find((c) => c.key === step.key)!.label)}</span>
-          {step.status === 'success' ? (
-            <span className="flex items-center gap-2">
-              <CircleCheck className="size-4 text-emerald-600" />
-              {t('ui.images.pruned', { count: String(step.result.deleted_count), size: step.result.reclaimed })}
-            </span>
-          ) : step.status === 'failed' ? (
-            <span role="alert" className="flex items-center gap-2 break-all text-destructive select-text">
-              <CircleAlert className="size-4 shrink-0" />
-              {step.message}
-            </span>
-          ) : step.status === 'running' ? (
-            <LoadingState compact label={t('ui.stacks.inProgress')} />
-          ) : (
-            <span className="text-muted-foreground">{t('ui.common.preparing')}</span>
-          )}
-        </li>
-      ))}
-    </ul>
   )
 }

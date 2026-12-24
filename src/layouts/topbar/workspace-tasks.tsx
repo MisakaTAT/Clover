@@ -18,7 +18,7 @@ import { TaskStatus } from '@/features/tasks/ui/task-status'
 import { TaskState } from '@/features/images/ui/image-task-row'
 import { titles, label, checkSummary } from '@/features/images/model/image-task-labels'
 import { ReportDialog } from '@/features/security/ui/report-dialog'
-import { CleanupResults } from '@/features/engine/ui/disk-cleanup-dialog'
+import { CleanupResultsDialog } from '@/features/engine/ui/cleanup-results-dialog'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
 import { StackLogDrawer } from '@/features/stacks/ui/stack-op-log-drawer'
@@ -44,6 +44,8 @@ function TaskDetail({ task, environment, close }: { task: OperationTask; environ
   const { t } = useTranslation()
   if (task.kind === 'report' && task.reportId && task.envId)
     return <ReportDialog envId={task.envId} scanId={task.reportId} close={close} />
+  if (task.kind === 'cleanup' && task.steps?.length)
+    return <CleanupResultsDialog steps={task.steps} state={task.state} close={close} />
   if (task.kind === 'stack')
     return (
       <StackLogDrawer
@@ -100,7 +102,6 @@ function TaskDetail({ task, environment, close }: { task: OperationTask; environ
               : t('ui.nav.templates')}
           </p>
         )}
-        {task.kind === 'cleanup' && task.steps && <CleanupResults steps={task.steps} />}
         {task.error != null && (
           <p role="alert" className="text-xs whitespace-pre-wrap text-destructive">
             {[getErrorMessage(task.error), getErrorDescription(task.error)].filter(Boolean).join('\n')}

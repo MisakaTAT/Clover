@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Cable, Network, Unplug } from 'lucide-react'
 import { AttachmentTable, ContainerLink, DetailError, ResourceSummary } from '@/features/resources/ui/resource-detail'
+import { NetworkAttributes } from '@/features/networks/ui/network-table-cells'
 import { NetworkConnectForm } from '@/features/networks/ui/network-connect-form'
 import {
   commands,
@@ -65,12 +66,7 @@ export default function NetworkDetailDialog({
         <DetailError message={getErrorMessage(detail.error)} retry={() => void detail.refetch()} />
       ) : (
         <div className="min-w-0 space-y-5">
-          <ResourceSummary
-            resource={n}
-            attributes={[n.internal && t('ui.networks.internalShort'), n.attachable && t('ui.networks.attachableShort')]
-              .filter(Boolean)
-              .join(' · ')}
-          >
+          <ResourceSummary resource={n} attributes={<NetworkAttributes network={n} />}>
             {!!n.subnets.length && (
               <dl className="grid max-h-28 grid-cols-[auto_1fr_auto_1fr] gap-x-3 gap-y-2 overflow-auto rounded-md bg-muted/50 p-3 select-text">
                 {n.subnets.map((subnet, i) => (

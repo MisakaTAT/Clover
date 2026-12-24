@@ -4,6 +4,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 import type { Network } from '@/types/app-bindings'
 
+export function NetworkAttributes({
+  network,
+  empty = null,
+}: {
+  network: Pick<Network, 'internal' | 'attachable'>
+  empty?: string | null
+}) {
+  const { t } = useTranslation()
+  if (!network.internal && !network.attachable) return empty
+  return (
+    <span className="inline-flex gap-2 text-xs text-muted-foreground">
+      {network.internal && <span>{t('ui.networks.internalShort')}</span>}
+      {network.attachable && <span>{t('ui.networks.attachableShort')}</span>}
+    </span>
+  )
+}
+
 export function NetworkSubnets({ network }: { network: Network }) {
   const { t } = useTranslation()
   const { subnets, gateways } = network

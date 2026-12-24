@@ -40,7 +40,7 @@ const GraphNode = memo(function GraphNode({
 }: NodeProps) {
   const { t } = useTranslation()
   const [, title, Icon, color] = resources[node.kind]
-  const meta = [node.status, node.subtitle].filter(Boolean).join(' · ') || t(title)
+  const meta = [node.status, node.subtitle].filter(Boolean).join('\n') || t(title)
   const name = node.label || node.resource_id
   return (
     <g
@@ -82,7 +82,12 @@ const GraphNode = memo(function GraphNode({
       <foreignObject x={54} y={0} width={nodeWidth - 66} height={nodeHeight} className="pointer-events-none">
         <div className="flex h-full flex-col justify-center gap-0.5">
           <div className="truncate text-xs font-semibold text-foreground">{name}</div>
-          <div className="truncate text-[11px] text-muted-foreground">{meta}</div>
+          <div className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
+            <span className="truncate">{node.subtitle || node.status || t(title)}</span>
+            {node.subtitle && node.status && (
+              <span className="max-w-1/2 shrink-0 truncate text-foreground/80">{node.status}</span>
+            )}
+          </div>
         </div>
       </foreignObject>
     </g>
@@ -179,7 +184,10 @@ export const TopologyGraphView = memo(function TopologyGraphView({
             y={layout.isolated.y + 12}
             className="fill-muted-foreground text-xs font-medium"
           >
-            {t('ui.topology.isolated')} · {layout.isolated.count}
+            {t('ui.topology.isolated')}
+            <tspan dx={6} className="fill-foreground tabular-nums">
+              {layout.isolated.count}
+            </tspan>
           </text>
         </g>
       )}

@@ -2,7 +2,7 @@ import { RowAction } from '@/features/resources/ui/row-actions'
 import { actions, content, compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { isBuiltInNetwork } from '@/features/networks/model/network-create-schema'
-import { NetworkLabels, NetworkSubnets } from '@/features/networks/ui/network-table-cells'
+import { NetworkAttributes, NetworkLabels, NetworkSubnets } from '@/features/networks/ui/network-table-cells'
 import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { detailSource, resourcePath } from '@/shared/lib/workspace-nav'
@@ -27,7 +27,6 @@ import {
   PageToolbar,
   ToolbarButton,
   PageContent,
-  ToneBadge,
   ToolbarSearch,
   RefreshButton,
   type ColumnDef,
@@ -141,19 +140,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         id: 'attrs',
         ...content(92),
         header: t('ui.networks.colAttrs'),
-        cell: ({ row }) => {
-          const { internal, attachable } = row.original
-          const attrs = [internal && t('ui.networks.internalShort'), attachable && t('ui.networks.attachableShort')]
-            .filter(Boolean)
-            .join(' · ')
-          return attrs ? (
-            <ToneBadge tone="muted" className="px-1.5 text-[11px]">
-              {attrs}
-            </ToneBadge>
-          ) : (
-            '—'
-          )
-        },
+        cell: ({ row }) => <NetworkAttributes network={row.original} empty="—" />,
       },
       {
         id: 'labels',

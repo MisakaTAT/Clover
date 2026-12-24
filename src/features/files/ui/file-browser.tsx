@@ -486,9 +486,11 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
               <div className="m-auto flex max-w-full flex-col items-center gap-3 overflow-auto p-5 text-center">
                 <FileQuestion className="size-8 text-muted-foreground" />
                 <strong>{open.result.is_binary ? t('ui.files.binary') : t('ui.files.large')}</strong>
-                <span className="break-all text-muted-foreground">
-                  {open.entry.name} · {formatBytes(open.result.size)} · {open.entry.mode}
-                </span>
+                <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span className="break-all text-foreground">{open.entry.name}</span>
+                  <span className="whitespace-nowrap tabular-nums">{formatBytes(open.result.size)}</span>
+                  <code>{open.entry.mode}</code>
+                </div>
                 <Button disabled={busy} onClick={() => download(open.entry)}>
                   <Download />
                   {t('ui.files.download')}

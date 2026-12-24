@@ -13,7 +13,7 @@ export function ResourceSummary({
   children,
 }: {
   resource: { name: string; driver: string; scope: string; created_at: string }
-  attributes?: string
+  attributes?: ReactNode
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -31,7 +31,7 @@ export function ResourceSummary({
             <span className="text-muted-foreground">{t('ui.table.scope')}</span> {resource.scope}
           </span>
         )}
-        {attributes && <span className="text-muted-foreground">{attributes}</span>}
+        {attributes}
         <span title={t('ui.common.created')} className="ml-auto text-muted-foreground">
           {resource.created_at}
         </span>

@@ -45,8 +45,9 @@ export function NodeDetails({ node, graph, focused, onFocus, onOpen, onSelect, o
           </div>
           <h3 className="text-sm font-semibold wrap-anywhere">{node.label || node.resource_id}</h3>
           {(node.status || node.subtitle) && (
-            <div className="wrap-anywhere text-muted-foreground">
-              {[node.status, node.subtitle].filter(Boolean).join(' · ')}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 wrap-anywhere text-muted-foreground">
+              {node.subtitle && <span>{node.subtitle}</span>}
+              {node.status && <span className="font-medium text-foreground">{node.status}</span>}
             </div>
           )}
           {node.resource_id !== node.label && (

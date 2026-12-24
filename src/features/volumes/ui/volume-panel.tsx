@@ -244,8 +244,11 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               }}
             >
               <DialogContent className="h-[88vh] w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-0 sm:max-w-[95vw]">
-                <DialogTitle className="truncate px-4 pt-4 pr-12">
-                  {t('ui.files.browse')} · {browse}
+                <DialogTitle className="flex min-w-0 items-baseline gap-3 px-4 pt-4 pr-12">
+                  <span className="truncate" title={browse}>
+                    {browse}
+                  </span>
+                  <span className="shrink-0 text-xs font-normal text-muted-foreground">{t('ui.files.browse')}</span>
                 </DialogTitle>
                 <FileBrowser key={browse} volume target={browse} envId={envId} />
               </DialogContent>

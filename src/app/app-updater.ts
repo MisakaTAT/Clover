@@ -42,13 +42,18 @@ function readCache(channel: UpdateChannel) {
 export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updateChannel) {
   const cache = readCache(channel)
   let state: UpdateState = {
-    updateStatus: cache?.release ? 'available' : cache ? 'latest' : 'idle',
+    updateStatus: cache?.release
+      ? 'available'
+      : cache && cache.checkedAt + CHECK_INTERVAL > Date.now()
+        ? 'latest'
+        : 'idle',
     pendingUpdate: cache?.release ?? null,
     downloadedBytes: 0,
     totalBytes: null,
   }
   const listeners = new Set<() => void>()
   let nextCheck = Math.max(Date.now() + 30_000, cache ? cache.checkedAt + CHECK_INTERVAL : 0)
+  let expiry: number | undefined
   let retryDelay = FIRST_RETRY
   let timer: number | undefined
   let enabled = false
@@ -60,6 +65,17 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     state = { ...state, ...patch }
     listeners.forEach((listener) => listener())
   }
+
+  function expireLatest(at: number) {
+    window.clearTimeout(expiry)
+    expiry = window.setTimeout(
+      () => {
+        if (state.updateStatus === 'latest') publish({ updateStatus: 'idle' })
+      },
+      Math.max(0, at - Date.now())
+    )
+  }
+  if (cache && state.updateStatus === 'latest') expireLatest(cache.checkedAt + CHECK_INTERVAL)
 
   function schedule() {
     window.clearTimeout(timer)
@@ -84,6 +100,7 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     const checkedAt = Date.now()
     nextCheck = checkedAt + CHECK_INTERVAL
     retryDelay = FIRST_RETRY
+    if (!release) expireLatest(nextCheck)
     try {
       localStorage.setItem(cacheKey(channel), JSON.stringify({ currentVersion: version, checkedAt, release }))
     } catch {
@@ -92,11 +109,13 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     publish({ updateStatus: release ? 'available' : 'latest', pendingUpdate: release })
   }
 
-  async function check() {
+  async function check(prefetch: boolean) {
     try {
-      const result = await commands.checkAppUpdate(channel, autoDownload)
+      const result = await commands.checkAppUpdate(channel, prefetch)
       if (!result && state.updateStatus === 'checking') toast.success(i18n.t('ui.settings.general.update.toastLatest'))
       remember(result && { version: result.version, date: result.date ?? undefined, body: result.body ?? undefined })
+      // Auto-download may have been enabled while this check was running.
+      if (result && autoDownload && !prefetch) nextCheck = Date.now()
     } catch (error) {
       nextCheck = Date.now() + retryDelay
       retryDelay = Math.min(CHECK_INTERVAL, retryDelay * 2)
@@ -111,7 +130,7 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
   function request(action: 'auto' | 'check') {
     if (installing || state.updateStatus === 'installed') return
     if (action === 'check') publish({ updateStatus: 'checking' })
-    inFlight ??= check().finally(() => {
+    inFlight ??= check(autoDownload).finally(() => {
       inFlight = undefined
       schedule()
     })
@@ -189,6 +208,7 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     start(download = false) {
       autoDownload = download
       enabled = true
+      if (download && state.pendingUpdate) nextCheck = Date.now()
       schedule()
       window.addEventListener('focus', schedule)
       window.addEventListener('blur', schedule)

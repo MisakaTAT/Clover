@@ -198,3 +198,28 @@ it('prevents cancellation during installation and permits retry after an error',
   await updater.install()
   expect(updater.snapshot().updateStatus).toBe('installed')
 })
+
+it('expires a negative result while offline and after restarting without automatic checks', async () => {
+  const updater = createAppUpdater()
+  await updater.check()
+  expect(updater.snapshot().updateStatus).toBe('latest')
+  vi.mocked(commands.checkAppUpdate).mockRejectedValue(new Error('offline'))
+  stop = updater.start()
+  await vi.advanceTimersByTimeAsync(6 * hour)
+  expect(updater.snapshot().updateStatus).toBe('idle')
+  expect(createAppUpdater().snapshot().updateStatus).toBe('idle')
+})
+
+it('rechecks an available version for prefetch when enabled or returning to a channel', async () => {
+  vi.mocked(commands.checkAppUpdate).mockResolvedValue(release())
+  const updater = createAppUpdater()
+  await updater.check()
+  for (const expected of [2, 3]) {
+    stop = updater.start(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(commands.checkAppUpdate).toHaveBeenCalledTimes(expected)
+    expect(commands.checkAppUpdate).toHaveBeenLastCalledWith('preview', true)
+    stop()
+  }
+  expect(commands.installAppUpdate).not.toHaveBeenCalled()
+})

@@ -51,6 +51,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlFQTg2RTRCMkEzQzg1QTEKUldTaGhUd3FTMjZvbmdwMDZ1WkljZyt6VDY4U3JDazFLdjFZSDZrUHpNK3NJUXNwSlZqaXVSWHEK",
+      "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/MisakaTAT/Clover/releases/download/updater/stable.json",
         "https://ghproxy.mikuac.com/https://github.com/MisakaTAT/Clover/releases/download/updater/stable.json"

@@ -83,30 +83,15 @@ async fn lookup(app: &AppHandle, channel: UpdateChannel) -> AppResult<Option<Off
         .get("updater")
         .ok_or_else(|| failed(Error::EmptyEndpoints))?;
     let feeds = channel_feeds(Config::deserialize(config).map_err(failed)?.endpoints, channel)?;
-    let mut missing_stable = false;
     let mut last_error = Error::ReleaseNotFound;
     // Check separately so malformed responses from one endpoint cannot block fallback.
     for (index, feed) in feeds.iter().enumerate() {
         match check_feed(app, &feeds, index).await {
             Ok(offer) => return Ok(offer),
             Err(error) => {
-                if index == 0 && matches!(channel, UpdateChannel::Stable) && matches!(error, Error::ReleaseNotFound) {
-                    missing_stable = true;
-                }
                 log::warn!("Update check failed at {feed}: {error}");
                 last_error = error;
             }
-        }
-    }
-    if missing_stable {
-        let response = reqwest::Client::new()
-            .head(feeds[0].clone())
-            .timeout(TIMEOUT)
-            .send()
-            .await
-            .map_err(failed)?;
-        if response.status() == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
         }
     }
     Err(failed(last_error))

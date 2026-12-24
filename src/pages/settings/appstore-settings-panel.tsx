@@ -1,8 +1,7 @@
 import { LoadingState } from '@/shared/components/loading-state'
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GitBranch, HardDrive, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
-import { DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
 import {
   SettingsActionRow,
   SettingsGroup,
@@ -10,12 +9,7 @@ import {
   SettingsResetCard,
 } from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
-import {
-  fromCommandAppstoreSettings,
-  toCommandAppstoreSettings,
-  type LocalAppstoreSettings,
-  type LocalAppstoreSource,
-} from '@/shared/lib/appstore-settings'
+import type { AppstoreSettings, AppstoreSource } from '@/types/app-bindings'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -29,30 +23,20 @@ import {
 
 export function AppStoreSettingsPanel() {
   const { t } = useTranslation()
-  const { settings, updateAppStoreSettings } = useAppSettings()
   const query = useAppStoreSettings()
   const { data: cacheInfo, isLoading: loading } = useAppStoreCacheInfo()
-  // 保存期间用户可能已离开设置页，应用模板仍需收到已保存的源。
-  const update = useUpdateAppStoreSettings((result) => updateAppStoreSettings(fromCommandAppstoreSettings(result)))
+  const update = useUpdateAppStoreSettings()
   const clear = useClearAppStoreCache()
-  const [editing, setEditing] = useState<LocalAppstoreSource>()
-  const saved = useMemo(
-    () => (query.data ? fromCommandAppstoreSettings(query.data) : settings.appstore),
-    [query.data, settings.appstore]
-  )
-  const { sources } = saved
+  const [editing, setEditing] = useState<AppstoreSource>()
+  const sources = query.data?.sources ?? []
   const saving = update.isPending
-  useEffect(() => {
-    if (!saving && query.data && JSON.stringify(saved) !== JSON.stringify(settings.appstore))
-      updateAppStoreSettings(saved)
-  }, [query.data, saved, saving, settings.appstore, updateAppStoreSettings])
 
   function persist(
-    next: LocalAppstoreSettings,
+    next: AppstoreSettings | null,
     message = t('ui.settings.appstore.toast.saved'),
     afterSave?: () => void
   ) {
-    update.mutate(toCommandAppstoreSettings(next), {
+    update.mutate(next, {
       onSuccess: () => {
         afterSave?.()
         toast.success(message)
@@ -60,7 +44,7 @@ export function AppStoreSettingsPanel() {
     })
   }
 
-  function toggle(source: LocalAppstoreSource, enabled: boolean) {
+  function toggle(source: AppstoreSource, enabled: boolean) {
     if (!enabled && !sources.some((item) => item.id !== source.id && item.enabled)) {
       toast.error(t('ui.settings.appstore.toast.keepOneEnabled'))
       return
@@ -79,8 +63,8 @@ export function AppStoreSettingsPanel() {
   }
 
   function saveSource() {
-    if (!editing || !editing.name.trim() || !editing.repoUrl.trim()) return
-    const source = { ...editing, name: editing.name.trim(), repoUrl: editing.repoUrl.trim() }
+    if (!editing || !editing.name.trim() || !editing.repo_url.trim()) return
+    const source = { ...editing, name: editing.name.trim(), repo_url: editing.repo_url.trim() }
     const next = sources.some((item) => item.id === source.id)
       ? sources.map((item) => (item.id === source.id ? source : item))
       : [...sources, source]
@@ -123,11 +107,11 @@ export function AppStoreSettingsPanel() {
           {t('ui.gitops.url')}
           <Input
             required
-            value={editing.repoUrl}
+            value={editing.repo_url}
             spellCheck={false}
             disabled={saving}
-            placeholder={DEFAULT_SETTINGS.appstore.sources[0].repoUrl}
-            onChange={(e) => setEditing({ ...editing, repoUrl: e.target.value })}
+            placeholder="https://github.com/owner/repo.git"
+            onChange={(e) => setEditing({ ...editing, repo_url: e.target.value })}
           />
         </label>
       </div>
@@ -135,7 +119,7 @@ export function AppStoreSettingsPanel() {
         <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setEditing(undefined)}>
           {t('ui.common.cancel')}
         </Button>
-        <Button type="submit" size="sm" disabled={saving || !editing.name.trim() || !editing.repoUrl.trim()}>
+        <Button type="submit" size="sm" disabled={saving || !editing.name.trim() || !editing.repo_url.trim()}>
           {t('ui.common.save')}
         </Button>
       </div>
@@ -154,7 +138,7 @@ export function AppStoreSettingsPanel() {
               size="sm"
               variant="outline"
               disabled={saving || !!editing}
-              onClick={() => setEditing({ id: crypto.randomUUID(), name: '', repoUrl: '', enabled: true })}
+              onClick={() => setEditing({ id: crypto.randomUUID(), name: '', repo_url: '', enabled: true })}
             >
               <Plus />
               {t('ui.settings.appstore.sources.add')}
@@ -170,8 +154,11 @@ export function AppStoreSettingsPanel() {
                 <h3 className="truncate text-sm font-medium" title={source.name}>
                   {source.name}
                 </h3>
-                <p className="mt-1 truncate font-mono text-xs text-muted-foreground select-text" title={source.repoUrl}>
-                  {source.repoUrl}
+                <p
+                  className="mt-1 truncate font-mono text-xs text-muted-foreground select-text"
+                  title={source.repo_url}
+                >
+                  {source.repo_url}
                 </p>
               </div>
               <Switch
@@ -247,7 +234,7 @@ export function AppStoreSettingsPanel() {
       <SettingsResetCard
         disabled={saving || !!editing}
         description={t('ui.settings.appstore.resetDesc')}
-        onReset={() => persist(DEFAULT_SETTINGS.appstore, t('ui.settings.appstore.toast.reset'))}
+        onReset={() => persist(null, t('ui.settings.appstore.toast.reset'))}
       />
     </>
   )

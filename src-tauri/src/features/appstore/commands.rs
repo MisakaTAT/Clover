@@ -24,10 +24,14 @@ pub async fn get_appstore_settings(ctx: State<'_, Arc<AppState>>) -> AppResult<A
 
 #[tauri::command]
 pub async fn update_appstore_settings(
-    settings: AppstoreSettings,
+    settings: Option<AppstoreSettings>,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<AppstoreSettings> {
-    super::update_appstore_settings(ctx.inner(), settings).await
+    super::update_appstore_settings(
+        ctx.inner(),
+        settings.unwrap_or_else(super::catalog::default_appstore_settings),
+    )
+    .await
 }
 
 #[tauri::command]

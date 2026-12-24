@@ -53,13 +53,6 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     )
   }
 
-  const updateAppStoreSettings: AppSettingsContextValue['updateAppStoreSettings'] = (next) => {
-    setSettings((current) => ({
-      ...current,
-      appstore: next,
-    }))
-  }
-
   const updateTerminalSettings: AppSettingsContextValue['updateTerminalSettings'] = (patch) => {
     setSettings((current) => ({
       ...current,
@@ -84,13 +77,6 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     }))
   }
 
-  const resetAppStoreSettings: AppSettingsContextValue['resetAppStoreSettings'] = () => {
-    setSettings((current) => ({
-      ...current,
-      appstore: DEFAULT_SETTINGS.appstore,
-    }))
-  }
-
   const resetTerminalSettings: AppSettingsContextValue['resetTerminalSettings'] = () => {
     setSettings((current) => ({
       ...current,
@@ -109,11 +95,9 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         updateLanguage,
         updateTableSettings,
         updateHotkeySettings,
-        updateAppStoreSettings,
         updateTerminalSettings,
         resetSettings,
         resetHotkeySettings,
-        resetAppStoreSettings,
         resetTerminalSettings,
       }}
     >

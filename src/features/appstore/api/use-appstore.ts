@@ -75,14 +75,19 @@ export function useAppStoreSettings() {
   })
 }
 
-export function useUpdateAppStoreSettings(onSaved: (settings: AppstoreSettings) => void) {
+export function useUpdateAppStoreSettings() {
   const qc = useQueryClient()
   return useInvalidatingMutation({
-    mutationFn: (settings: AppstoreSettings) => commands.updateAppstoreSettings(settings),
-    invalidate: [['appstore']],
+    mutationFn: (settings: AppstoreSettings | null) => commands.updateAppstoreSettings(settings),
     onSuccess: (saved) => {
+      const previous = qc.getQueryData<AppstoreSettings>(qk.appstoreSettings())
+      for (const source of previous?.sources ?? []) {
+        if (!saved.sources.some((next) => next.id === source.id && next.repo_url === source.repo_url)) {
+          qc.removeQueries({ queryKey: qk.apps(source.id) })
+        }
+      }
+      qc.removeQueries({ queryKey: qk.apps(null) })
       qc.setQueryData(qk.appstoreSettings(), saved)
-      onSaved(saved)
     },
   })
 }

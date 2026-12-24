@@ -318,7 +318,7 @@ impl AppstoreRepo {
     }
 }
 
-fn default_appstore_settings() -> AppstoreSettings {
+pub(super) fn default_appstore_settings() -> AppstoreSettings {
     AppstoreSettings {
         sources: default_appstore_sources(),
     }

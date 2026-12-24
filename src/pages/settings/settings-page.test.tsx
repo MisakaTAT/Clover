@@ -7,12 +7,19 @@ import { AppSettingsProvider } from '@/app/settings-provider'
 import { DEFAULT_SETTINGS, loadSettings } from '@/app/settings-store'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
-import { toCommandAppstoreSettings } from '@/shared/lib/appstore-settings'
 import { matchHotkey } from '@/shared/lib/hotkeys'
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { commands } from '@/types/app-bindings'
 import SettingsPage from '@/pages/settings'
 
+const templateSettings = () => ({
+  sources: ['one', 'two'].map((id) => ({
+    id,
+    name: id,
+    enabled: true,
+    repo_url: 'https://example.org/' + id + '.git',
+  })),
+})
 const client = createQueryClient()
 let root: Root
 
@@ -70,10 +77,12 @@ async function settle() {
 }
 
 it('keeps the source form local across focus changes and saves the complete source together', async () => {
-  let saved = toCommandAppstoreSettings(DEFAULT_SETTINGS.appstore)
+  let saved = templateSettings()
   vi.spyOn(commands, 'getAppstoreSettings').mockImplementation(async () => saved)
   vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: true, size: '0 B' })
-  const update = vi.spyOn(commands, 'updateAppstoreSettings').mockImplementation(async (next) => (saved = next))
+  const update = vi
+    .spyOn(commands, 'updateAppstoreSettings')
+    .mockImplementation(async (next) => (saved = next ?? templateSettings()))
   client.setQueryData(qk.appstoreSettings(), saved)
   render('appstore')
   expect(commands.listSystemFonts).not.toHaveBeenCalled()
@@ -91,12 +100,41 @@ it('keeps the source form local across focus changes and saves the complete sour
     repo_url: 'https://example.org/templates.git',
     enabled: true,
   })
-  expect(loadSettings().appstore.sources).toContainEqual(expect.objectContaining({ name: 'Test' }))
+  expect(client.getQueryData(qk.appstoreSettings())).toEqual(saved)
+  expect(loadSettings()).not.toHaveProperty('appstore')
   expect(document.querySelector('form')).toBeNull()
 })
 
+it('evicts only the changed repository and resets sources from the database defaults', async () => {
+  const saved = templateSettings()
+  client.setQueryData(qk.appstoreSettings(), saved)
+  client.setQueryData(qk.apps('one'), ['old'])
+  client.setQueryData(qk.appDetail('one', 'demo'), { version: 'old' })
+  client.setQueryData(qk.appIcon('one', 'demo'), 'old')
+  client.setQueryData(qk.apps('two'), ['other'])
+  vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: true, size: '0 B' })
+  const update = vi
+    .spyOn(commands, 'updateAppstoreSettings')
+    .mockImplementation(async (next) => next ?? templateSettings())
+  render('appstore')
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('button[title="' + i18n.t('ui.common.edit') + '"]')!.click()
+  )
+  input(document.querySelectorAll<HTMLInputElement>('form input')[1], 'https://example.org/another.git')
+  await act(async () => button(i18n.t('ui.common.save')).click())
+  await settle()
+  expect(client.getQueriesData({ queryKey: qk.apps('one') })).toEqual([])
+  expect(client.getQueryData(qk.apps('two'))).toEqual(['other'])
+  const reset = i18n.t('ui.common.restoreDefaults')
+  await act(async () => button(reset).click())
+  await act(async () => button(reset, document.querySelector('[role=alertdialog]')!).click())
+  await settle()
+  expect(update).toHaveBeenLastCalledWith(null)
+  expect(client.getQueryData(qk.appstoreSettings())).toEqual(saved)
+})
+
 it('does not disable or delete the only remaining source', async () => {
-  const saved = toCommandAppstoreSettings(DEFAULT_SETTINGS.appstore)
+  const saved = templateSettings()
   saved.sources = saved.sources.slice(0, 1)
   client.setQueryData(qk.appstoreSettings(), saved)
   vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: false, size: '0 B' })
@@ -157,7 +195,7 @@ it('applies terminal number fields on Enter and restores the saved value on Esca
 })
 
 it('keeps the application source in sync when leaving settings during a save', async () => {
-  const saved = toCommandAppstoreSettings(DEFAULT_SETTINGS.appstore)
+  const saved = templateSettings()
   client.setQueryData(qk.appstoreSettings(), saved)
   vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: true, size: '0 B' })
   let finish!: () => void
@@ -166,7 +204,7 @@ it('keeps the application source in sync when leaving settings during a save', a
   })
   vi.spyOn(commands, 'updateAppstoreSettings').mockImplementation(async (next) => {
     await pending
-    return next
+    return next ?? templateSettings()
   })
   render('appstore')
   await act(async () => document.querySelector<HTMLElement>('[role=switch]')!.click())
@@ -174,7 +212,9 @@ it('keeps the application source in sync when leaving settings during a save', a
   expect(document.querySelector('[role=switch]')).toBeNull()
   await act(async () => finish())
   await settle()
-  expect(loadSettings().appstore.sources[0].enabled).toBe(false)
+  expect(client.getQueryData(qk.appstoreSettings())).toEqual({
+    sources: [{ ...saved.sources[0], enabled: false }, saved.sources[1]],
+  })
 })
 
 it('saves module choices separately and preserves them and manual settings across mode changes', async () => {

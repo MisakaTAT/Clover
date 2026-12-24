@@ -10,9 +10,8 @@ import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { RefreshCw, Loader2, Settings2 } from 'lucide-react'
 import { useLocation } from 'wouter'
-import { useApps, useAppStoreSync } from '@/features/appstore/api/use-appstore'
+import { useApps, useAppStoreSettings, useAppStoreSync } from '@/features/appstore/api/use-appstore'
 import type { Environment } from '@/features/environments/model/environment-schema'
-import { useAppSettings } from '@/app/settings-store'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { PageShell, PageToolbar, PageContent, ToolbarSearch, EmptyState, FilterSelect } from '@/shared/components'
@@ -24,21 +23,24 @@ import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
 import { pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
 
+const emptyApps: AppListItem[] = []
+
 export default function AppStorePage({ environment }: { environment: Environment }) {
   const { t, i18n } = useTranslation()
   const [location, navigate] = useLocation()
   const params = usePageParams()
-  const { settings: appSettings } = useAppSettings()
+  const settings = useAppStoreSettings()
   const { syncing, progress, start } = useAppStoreSync()
-  const enabledSources = useMemo(
-    () => appSettings.appstore.sources.filter((source) => source.enabled && source.repoUrl.trim()),
-    [appSettings.appstore.sources]
-  )
+  const enabledSources = settings.data?.sources.filter((source) => source.enabled) ?? []
   const [selectedSourceId, setSelectedSourceId] = useStoredPreference('clover-appstore-source')
   const activeSourceId =
     enabledSources.find((source) => source.id === selectedSourceId)?.id ?? enabledSources[0]?.id ?? ''
   const current = progress?.find((source) => source.source_id === activeSourceId)
-  const { data: apps = [], isLoading, isFetching, error, refetch } = useApps(activeSourceId || null)
+  const list = useApps(activeSourceId || null)
+  const apps = list.data ?? emptyApps
+  const isLoading = settings.isLoading || list.isLoading
+  const error = settings.error ?? list.error
+  const { isFetching, refetch } = settings.error ? settings : list
   const installing = useTask('stack', environment.id)?.deployment.template
   const canInstall = environment.capabilities.host_shell
   const stacks = useStacks(environment.id, canInstall && !!apps.length)

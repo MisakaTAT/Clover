@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import semver from 'semver'
+import { isValidVersion } from './release-version.mjs'
 import config from '../src-tauri/tauri.conf.json' with { type: 'json' }
 
 const [directFeed] = config.plugins.updater.endpoints
@@ -50,8 +51,22 @@ export function buildManifest(release, readSignature) {
 }
 
 export function channelManifest(channel, manifest) {
-  for (const [key, asset] of Object.entries(manifest.platforms)) {
-    if (!asset.url.startsWith(directBase)) throw new Error('Unexpected release download URL for ' + key)
+  const { version, platforms } = manifest
+  if (!isValidVersion(version)) throw new Error('Invalid channel version')
+  const base = directBase + 'v' + version + '/'
+  for (const [os, installer, suffix] of bundles) {
+    for (const arch of ['x86_64', 'aarch64']) {
+      const target = os + '-' + arch
+      const key = target + '-' + installer
+      const asset = platforms[key]
+      if (!asset?.signature?.trim()) throw new Error('Missing signature for ' + key)
+      if (!asset.url.startsWith(base) || !asset.url.endsWith(suffix) || asset.url.slice(base.length).includes('/'))
+        throw new Error('Unexpected release download URL for ' + key)
+      if (os !== 'linux' || installer === 'appimage') {
+        if (platforms[target]?.url !== asset.url || platforms[target]?.signature !== asset.signature)
+          throw new Error('Invalid fallback for ' + target)
+      }
+    }
   }
   return { file: channel + '.json', body: JSON.stringify(manifest, null, 2) }
 }
@@ -62,7 +77,7 @@ export function selectChannels(releases) {
       (r) =>
         !r.draft &&
         r.tag_name.startsWith('v') &&
-        semver.valid(r.tag_name) &&
+        isValidVersion(r.tag_name.slice(1)) &&
         r.assets.some((asset) => asset.name === 'latest.json' && asset.state === 'uploaded')
     )
     .sort((a, b) => semver.rcompare(a.tag_name, b.tag_name))
@@ -76,42 +91,92 @@ function gh(...args) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 }
 
+function listReleases() {
+  return JSON.parse(gh('api', '--paginate', '--slurp', 'repos/{owner}/{repo}/releases?per_page=100')).flat()
+}
+
 function publishVersion(tag) {
-  const release = JSON.parse(gh('api', 'repos/{owner}/{repo}/releases/tags/' + tag))
-  if (release.tag_name !== tag) throw new Error('Unexpected release tag')
-  gh('release', 'download', tag, '--pattern', '*.sig', '--dir', 'signatures', '--clobber')
-  const manifest = buildManifest(release, (name) => readFileSync(resolve('signatures', name), 'utf8'))
+  if (tag !== 'v' + config.version || !isValidVersion(config.version)) throw new Error('Unexpected release tag')
+  let release = listReleases().find((item) => item.tag_name === tag)
+  if (release && !release.draft) {
+    if (release.assets.some((a) => a.name === 'latest.json' && a.state === 'uploaded')) return
+    throw new Error('Refusing to overwrite published release ' + tag)
+  }
+  if (!release) {
+    gh(
+      'release',
+      'create',
+      tag,
+      '--verify-tag',
+      '--draft',
+      '--title',
+      'Clover ' + tag,
+      '--generate-notes',
+      ...(semver.prerelease(tag) ? ['--prerelease'] : [])
+    )
+    release = listReleases().find((item) => item.tag_name === tag)
+  }
+  if (!release?.draft || release.prerelease !== Boolean(semver.prerelease(tag)))
+    throw new Error('Unexpected release draft')
+  const dir = 'release-assets'
+  const names = readdirSync(dir)
+  const assets = names.map((name) => ({
+    name,
+    state: 'uploaded',
+    browser_download_url: directBase + tag + '/' + encodeURIComponent(name),
+  }))
+  const manifest = buildManifest({ ...release, draft: false, published_at: new Date().toISOString(), assets }, (name) =>
+    readFileSync(join(dir, name), 'utf8')
+  )
   writeFileSync('latest.json', JSON.stringify(manifest, null, 2))
-  gh('release', 'upload', tag, 'latest.json', '--clobber')
+  gh('release', 'upload', tag, ...names.map((name) => join(dir, name)), 'latest.json', '--clobber')
+  const draft = JSON.parse(gh('api', 'repos/{owner}/{repo}/releases/' + release.id))
+  for (const name of [...names, 'latest.json']) {
+    if (!draft.assets.some((a) => a.name === name && a.state === 'uploaded' && a.size > 0))
+      throw new Error('Incomplete upload: ' + name)
+  }
+  gh('release', 'edit', tag, '--draft=false')
+}
+
+function download(tag, file) {
+  return gh('release', 'download', tag, '--pattern', file, '--output', '-')
+}
+
+export function replaceChannel(file, body, previous, upload, read) {
+  if (previous === body) return
+  if (previous && semver.gt(JSON.parse(previous).version, JSON.parse(body).version)) {
+    console.log('Skipping downgrade of ' + file)
+    return
+  }
+  function publish(content) {
+    let lastError
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        upload(file, content)
+        if (read(file) === content) return
+        throw new Error('Readback failed for ' + file)
+      } catch (error) {
+        lastError = error
+      }
+    }
+    throw lastError
+  }
+  try {
+    publish(body)
+  } catch (error) {
+    if (previous) publish(previous)
+    throw error
+  }
 }
 
 function publishChannels() {
-  const releases = JSON.parse(gh('api', '--paginate', '--slurp', 'repos/{owner}/{repo}/releases?per_page=100')).flat()
+  const releases = listReleases()
   const channels = selectChannels(releases)
   if (!channels.preview) throw new Error('No published release has a manifest')
   const updater = releases.find((r) => r.tag_name === 'updater')
   if (updater && (!updater.prerelease || updater.draft || updater.immutable)) {
     throw new Error('The updater release must be a mutable, published prerelease')
   }
-  const files = []
-  for (const [channel, release] of Object.entries(channels)) {
-    if (!release) continue // No stable release yet.
-    const tag = release.tag_name
-    const manifest = JSON.parse(gh('release', 'download', tag, '--pattern', 'latest.json', '--output', '-'))
-    if (semver.valid(manifest.version) !== semver.valid(tag) || !Object.keys(manifest.platforms).length) {
-      throw new Error('Invalid manifest for ' + tag)
-    }
-    const { file, body } = channelManifest(channel, manifest)
-    if (updater?.assets.some((asset) => asset.name === file && asset.state === 'uploaded')) {
-      const previous = gh('release', 'download', 'updater', '--pattern', file, '--output', '-')
-      if (previous === body) continue
-      if (semver.gt(JSON.parse(previous).version, manifest.version)) throw new Error('Refusing to roll back ' + file)
-    }
-    console.log(file + ' -> ' + tag)
-    writeFileSync(file, body)
-    files.push(file)
-  }
-  if (!files.length) return
   if (!updater) {
     gh(
       'release',
@@ -124,16 +189,45 @@ function publishChannels() {
       '--prerelease',
       '--latest=false',
       '--notes',
-      'Update manifests for Clover stable and preview builds.',
-      ...files
+      'Update manifests for Clover stable and preview builds.'
     )
-  } else {
-    gh('release', 'upload', 'updater', ...files, '--clobber')
   }
+  const errors = []
+  for (const [channel, release] of Object.entries(channels)) {
+    const file = channel + '.json'
+    try {
+      const exists = updater?.assets.some((asset) => asset.name === file && asset.state === 'uploaded')
+      // Before the first stable release Tauri can explicitly report no update without treating a 404 as success.
+      if (!release && exists) continue
+      let body = JSON.stringify({ version: '0.0.0', platforms: {} })
+      if (release) {
+        const manifest = JSON.parse(download(release.tag_name, 'latest.json'))
+        if ('v' + manifest.version !== release.tag_name) throw new Error('Invalid manifest for ' + release.tag_name)
+        manifest.notes = release.body ?? ''
+        manifest.pub_date = release.published_at
+        body = channelManifest(channel, manifest).body
+      }
+      const previous = exists ? download('updater', file) : undefined
+      replaceChannel(
+        file,
+        body,
+        previous,
+        (name, content) => {
+          writeFileSync(name, content)
+          gh('release', 'upload', 'updater', name, '--clobber')
+        },
+        (name) => download('updater', name)
+      )
+    } catch (error) {
+      console.error(file, error.message)
+      errors.push(file)
+    }
+  }
+  if (errors.length) throw new Error('Failed channels: ' + errors.join(', '))
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv[2] === 'manifest') publishVersion(process.env.RELEASE_TAG)
+  if (process.argv[2] === 'publish') publishVersion(process.env.RELEASE_TAG)
   else if (process.argv[2] === 'channels') publishChannels()
-  else throw new Error('Expected manifest or channels')
+  else throw new Error('Expected publish or channels')
 }

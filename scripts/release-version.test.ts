@@ -15,6 +15,7 @@ describe('release-version', () => {
   it('rejects invalid version strings', () => {
     expect(isValidVersion('v0.1.0')).toBe(false)
     expect(isValidVersion('0.1')).toBe(false)
+    expect(isValidVersion('1.2.3-rc.01')).toBe(false)
     expect(isValidVersion('latest')).toBe(false)
   })
 

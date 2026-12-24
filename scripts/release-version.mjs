@@ -2,11 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-
-const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+import semver from 'semver'
 
 export function isValidVersion(version) {
-  return VERSION_PATTERN.test(version)
+  return typeof version === 'string' && semver.valid(version) === version
 }
 
 function updateJsonVersion(contents, version) {

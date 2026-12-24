@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import config from '../src-tauri/tauri.conf.json'
-import { buildManifest, channelManifest, selectChannels } from './update-feeds.mjs'
+import { buildManifest, channelManifest, replaceChannel, selectChannels } from './update-feeds.mjs'
 
 const [directFeed] = config.plugins.updater.endpoints
 
@@ -97,4 +97,40 @@ it.each(['stable', 'preview'])('publishes only canonical release URLs for %s', (
   const asset = manifest.platforms['darwin-aarch64']
   asset.url = 'https://mirror.example.org/' + asset.url
   expect(() => channelManifest(channel, manifest)).toThrow('Unexpected release download URL')
+})
+
+it('rejects a missing platform, a blank signature or a package from a different tag', () => {
+  const manifest = buildManifest(build, () => 'sig')
+  const rpm = manifest.platforms['linux-aarch64-rpm']
+  const original = rpm.url
+  rpm.url = original.replace('v1.0.0/', 'v0.9.0/')
+  expect(() => channelManifest('stable', manifest)).toThrow('Unexpected release download URL')
+  rpm.url = original
+  rpm.signature = ' '
+  expect(() => channelManifest('stable', manifest)).toThrow('Missing signature')
+  delete manifest.platforms['linux-aarch64-rpm']
+  expect(() => channelManifest('stable', manifest)).toThrow('Missing signature')
+})
+
+it('recovers the last readable channel after interrupted uploads and reports failure', () => {
+  const previous = JSON.stringify({ version: '1.0.0' })
+  const next = JSON.stringify({ version: '1.0.1' })
+  let remote = previous
+  const upload = (_: string, content: string) => {
+    remote = ''
+    if (content === next) throw new Error('interrupted')
+    remote = content
+  }
+  expect(() => replaceChannel('stable.json', next, previous, upload, () => remote)).toThrow('interrupted')
+  expect(remote).toBe(previous)
+})
+
+it('skips regressions and retries a mismatched readback', () => {
+  const previous = JSON.stringify({ version: '1.0.0' })
+  const next = JSON.stringify({ version: '1.0.1' })
+  const uploads: string[] = []
+  const upload = (file: string) => uploads.push(file)
+  replaceChannel('preview.json', previous, next, upload, () => previous)
+  replaceChannel('stable.json', next, previous, upload, () => (uploads.length === 1 ? previous : next))
+  expect(uploads).toEqual(['stable.json', 'stable.json'])
 })

@@ -7,12 +7,14 @@ on:
         description: 手动预览构建时要检出的分支、tag 或 commit，留空则使用当前提交
         required: false
         type: string
+  release:
+    types: [edited]
   push:
     tags:
       - "v*.*.*"
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_INCREMENTAL: 0
@@ -25,70 +27,17 @@ concurrency:
 
 jobs:
   prepare-release:
-    name: Prepare release metadata
+    if: github.event_name != 'release'
+    name: Resolve build commit
     runs-on: ubuntu-latest
     outputs:
-      should_publish: ${{ steps.release.outputs.should_publish }}
-      release_tag: ${{ steps.release.outputs.release_tag }}
-      release_version: ${{ steps.release.outputs.release_version }}
-      checkout_ref: ${{ steps.release.outputs.checkout_ref }}
-      prerelease: ${{ steps.release.outputs.prerelease }}
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
-      - name: Checkout repository metadata
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
-
-      - name: Resolve release mode and metadata
-        id: release
-        shell: bash
-        run: |
-          SHOULD_PUBLISH=true
-          RELEASE_TAG="${GITHUB_REF_NAME}"
-          CHECKOUT_REF="${GITHUB_REF_NAME}"
-
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            SHOULD_PUBLISH=false
-            RELEASE_TAG="preview-${GITHUB_RUN_NUMBER}"
-            CHECKOUT_REF="${{ inputs.ref }}"
-
-            if [[ -z "$CHECKOUT_REF" ]]; then
-              CHECKOUT_REF="${GITHUB_SHA}"
-            fi
-          fi
-
-          if [[ "$SHOULD_PUBLISH" == "true" && -z "$RELEASE_TAG" ]]; then
-            echo "Release tag is required." >&2
-            exit 1
-          fi
-
-          if [[ "$SHOULD_PUBLISH" == "true" && ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Unsupported release tag format: $RELEASE_TAG" >&2
-            exit 1
-          fi
-
-          if [[ "$SHOULD_PUBLISH" != "true" ]]; then
-            RELEASE_VERSION="preview-${GITHUB_SHA::7}"
-          else
-            RELEASE_VERSION="${RELEASE_TAG#v}"
-          fi
-
-          PRERELEASE=false
-          if [[ "$SHOULD_PUBLISH" != "true" || "$RELEASE_VERSION" == *-* ]]; then
-            PRERELEASE=true
-          fi
-
-          echo "should_publish=$SHOULD_PUBLISH" >> "$GITHUB_OUTPUT"
-          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
-          echo "checkout_ref=$CHECKOUT_REF" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
-
-      - name: Verify release tag exists
-        if: steps.release.outputs.should_publish == 'true'
-        shell: bash
-        run: |
-          git rev-parse --verify "refs/tags/${{ steps.release.outputs.release_tag }}"
+          ref: ${{ inputs.ref || github.sha }}
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Verify project
@@ -98,25 +47,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare-release.outputs.checkout_ref }}
+          ref: ${{ needs.prepare-release.outputs.sha }}
 
       - name: Validate release version
-        if: needs.prepare-release.outputs.should_publish == 'true'
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ needs.prepare-release.outputs.release_version }}"
-
-          PACKAGE_VERSION="$(ruby -rjson -e 'puts JSON.parse(File.read("package.json"))["version"]')"
-          CARGO_VERSION="$(ruby -e 'text=File.read("src-tauri/Cargo.toml"); puts text.lines.grep(/^version = "/).first.to_s[/\"(.*)\"/, 1]' )"
-          TAURI_VERSION="$(ruby -rjson -e 'puts JSON.parse(File.read("src-tauri/tauri.conf.json"))["version"]')"
-
-          echo "tag version:      $TAG"
-          echo "package version:  $PACKAGE_VERSION"
-          echo "cargo version:    $CARGO_VERSION"
-          echo "tauri version:    $TAURI_VERSION"
-
-          test "$TAG" = "$PACKAGE_VERSION"
-          test "$TAG" = "$CARGO_VERSION"
-          test "$TAG" = "$TAURI_VERSION"
+          test "$TAG" = "v$(node -p 'require("./package.json").version')"
+          test "$TAG" = "v$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          test "$TAG" = "v$(cargo metadata --manifest-path src-tauri/Cargo.toml --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover") | .version')"
 
       - uses: ./.github/actions/verify
 
@@ -146,13 +86,13 @@ jobs:
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             bundle_name: Linux ARM64
-            stage_assets: true
+            node_options: --max_old_space_size=4096
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare-release.outputs.checkout_ref }}
+          ref: ${{ needs.prepare-release.outputs.sha }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -164,7 +104,7 @@ jobs:
         with:
           workspaces: |
             src-tauri -> target
-          save-if: ${{ matrix.stage_assets || needs.prepare-release.outputs.should_publish == 'true' }}
+          save-if: ${{ github.event_name == 'push' }}
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -192,127 +132,80 @@ jobs:
           pnpm --version
           pnpm install --frozen-lockfile
 
-      - name: Build and publish release assets
-        if: needs.prepare-release.outputs.should_publish == 'true' && !matrix.stage_assets
-        uses: tauri-apps/tauri-action@v0.6.2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ needs.prepare-release.outputs.release_tag }}
-          releaseName: Clover ${{ needs.prepare-release.outputs.release_tag }}
-          releaseDraft: false
-          includeUpdaterJson: false
-          prerelease: ${{ fromJSON(needs.prepare-release.outputs.prerelease) }}
-          tauriScript: pnpm tauri
-          args: --target ${{ matrix.target }}
-          retryAttempts: 3
-
-      - name: Build preview or staged bundles
-        if: matrix.stage_assets || needs.prepare-release.outputs.should_publish != 'true'
+      - name: Build bundles
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          NODE_OPTIONS: ${{ matrix.stage_assets && '--max_old_space_size=4096' || '' }}
+          NODE_OPTIONS: ${{ matrix.node_options }}
         run: pnpm tauri build --target ${{ matrix.target }}
 
-      - name: Upload preview artifacts
-        if: needs.prepare-release.outputs.should_publish != 'true' && !matrix.stage_assets
-        uses: actions/upload-artifact@v4
+      - name: Collect signed packages
+        if: github.event_name == 'push'
+        run: node scripts/release-assets.mjs collect ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
         with:
-          name: release-preview-${{ matrix.target }}
-          path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/**
-            src-tauri/target/${{ matrix.target }}/release/*.sig
-          if-no-files-found: error
-
-      - name: Collect Linux ARM64 build assets
-        if: matrix.stage_assets
-        shell: bash
-        run: |
-          mkdir -p release-assets
-
-          find src-tauri/target/${{ matrix.target }}/release/bundle -type f \
-            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) \
-            -exec cp {} release-assets/ \;
-
-          find src-tauri/target/${{ matrix.target }}/release -maxdepth 1 -type f \
-            -name '*.sig' -exec cp {} release-assets/ \;
-
-          ls -la release-assets
-
-          find release-assets -maxdepth 1 -type f | grep -Eq '\.(AppImage|deb|rpm)$'
-          find release-assets -maxdepth 1 -type f | grep -Eq '\.sig$'
-          find release-assets -maxdepth 1 -type f | grep -Eiq '(arm64|aarch64)'
-
-      - name: Stage Linux ARM assets for the completed release
-        if: matrix.stage_assets && needs.prepare-release.outputs.should_publish == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-arm64-release
+          name: packages-${{ matrix.target }}
           path: release-assets/*
           if-no-files-found: error
-          retention-days: 1
-
-      - name: Upload Linux ARM preview artifacts
-        if: matrix.stage_assets && needs.prepare-release.outputs.should_publish != 'true'
-        uses: actions/upload-artifact@v4
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
-          name: release-preview-linux-arm64
-          path: release-assets/*
+          name: release-preview-${{ matrix.os == 'ubuntu-22.04-arm' && 'linux-arm64' || matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/**
           if-no-files-found: error
 
-  verify-release-assets:
-    name: Verify published release assets
+  publish:
+    name: Verify and publish all packages
     needs: [prepare-release, build]
-    if: needs.prepare-release.outputs.should_publish == 'true'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare-release.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: linux-arm64-release
+          pattern: packages-*
           path: release-assets
-      - name: Upload Linux ARM assets and audit the complete release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          gh release upload "$RELEASE_TAG" release-assets/* --clobber
-          gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name' | tee assets.txt
-
-          grep -Eq 'setup\.exe$' assets.txt
-          grep -Eq '\.dmg$' assets.txt
-          grep -Eq '(\.app$|\.app\.tar\.gz$)' assets.txt
-          grep -Eq '(\.AppImage$|_amd64\.deb$|x86_64\.rpm$)' assets.txt
-          grep -Eiq '(arm64|aarch64).*(\.AppImage|\.deb|\.rpm)$' assets.txt
-          grep -Eq '\.sig$' assets.txt
-
+          merge-multiple: true
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
           node-version: "24.16.0"
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Assemble signed updater manifest for all platforms
+      - name: Verify package signatures and versions
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          node scripts/release-assets.mjs verify
+      - name: Publish the complete release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
-        run: node scripts/update-feeds.mjs manifest
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/update-feeds.mjs publish
 
   publish-update-channels:
     name: Publish stable and preview update channels
-    needs: [prepare-release, verify-release-assets]
-    if: needs.prepare-release.outputs.should_publish == 'true'
+    needs: publish
+    if: >-
+      always() && !cancelled() &&
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !github.event.release.draft))
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     concurrency:
       group: clover-update-channels
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.sha }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:

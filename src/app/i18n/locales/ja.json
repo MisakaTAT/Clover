@@ -1377,7 +1377,10 @@
       "busy": "現在の操作が完了してから再試行してください",
       "uploadContext": "コンテキストの転送",
       "checkCount": "{{total}} 件のイメージ",
-      "checkSummary": "全 {{total}} 件 · 更新 {{updates}} · スキップ {{skipped}} · 失敗 {{failed}}"
+      "checkTotal": "合計",
+      "checkUpdates": "更新あり",
+      "checkSkipped": "スキップ",
+      "checkErrors": "失敗"
     },
     "logs": {
       "connecting": "ログストリームに接続中…",

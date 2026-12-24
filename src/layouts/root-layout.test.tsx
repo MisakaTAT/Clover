@@ -1083,6 +1083,12 @@ it('keeps an image update check visible across pages and shows the finished batc
     })
     const detail = document.querySelector('[role=dialog]')?.textContent
     expect(detail).toContain('demo:v2')
+    expect([...document.querySelectorAll('[role=dialog] dl dd')].map((el) => el.textContent)).toEqual([
+      '2',
+      '1',
+      '0',
+      '0',
+    ])
     expect(detail).toContain(i18n.t('ui.images.available'))
     expect(document.querySelector('[role=dialog] details:not([open])')?.textContent).toContain('demo:v1')
   } finally {

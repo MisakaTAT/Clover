@@ -1377,7 +1377,10 @@
       "busy": "Wait for the current operation to finish and try again",
       "uploadContext": "Context upload",
       "checkCount": "{{total}} images",
-      "checkSummary": "{{total}} total · {{updates}} updates · {{skipped}} skipped · {{failed}} failed"
+      "checkTotal": "Total",
+      "checkUpdates": "Updates",
+      "checkSkipped": "Skipped",
+      "checkErrors": "Failed"
     },
     "logs": {
       "connecting": "Connecting to the log stream…",

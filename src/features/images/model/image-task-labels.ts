@@ -26,10 +26,6 @@ export function checkCounts(results: ImageUpdateCheckResult[], total: number) {
   return { total, updates, failed, skipped }
 }
 
-export function checkSummary(results: ImageUpdateCheckResult[], total: number) {
-  return i18n.t('ui.images.checkSummary', checkCounts(results, total))
-}
-
 export function exportPath({ directory, file_name }: Extract<ImageOperation, { kind: 'export' }>) {
   const separator = directory.includes('\\') ? '\\' : '/'
   const name = /\.tar$/i.test(file_name) ? file_name : file_name + '.tar'

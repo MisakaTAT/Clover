@@ -1,4 +1,4 @@
-import { titles, label, checkSummary, exportPath } from '@/features/images/model/image-task-labels'
+import { titles, label, checkCounts, exportPath } from '@/features/images/model/image-task-labels'
 import { updateBadges } from '@/features/images/lib/image-updates'
 import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
 import type { ImageOperation, ImageUpdateCheckResult } from '@/types/app-bindings'
@@ -50,6 +50,27 @@ function ResultRows({ results }: { results: ImageUpdateCheckResult[] }) {
     </div>
   )
 }
+function CheckSummary({ results, total }: { results: ImageUpdateCheckResult[]; total: number }) {
+  const { t } = useTranslation()
+  const { updates, skipped, failed } = checkCounts(results, total)
+  const stats = [
+    [t('ui.images.checkTotal'), total, ''],
+    [t('ui.images.checkUpdates'), updates, 'text-primary'],
+    [t('ui.images.checkSkipped'), skipped, ''],
+    [t('ui.images.checkErrors'), failed, 'text-destructive'],
+  ] as const
+  return (
+    <dl className="flex flex-wrap justify-between gap-x-4 gap-y-1 tabular-nums">
+      {stats.map(([label, count, color]) => (
+        <div key={label} className="flex items-baseline gap-1.5">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className={count ? 'font-semibold ' + color : 'text-muted-foreground'}>{count}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 function CheckResults({ results }: { results: ImageUpdateCheckResult[] }) {
   const { t } = useTranslation()
   const groups: Record<ImageUpdateCheckResult['status'], ImageUpdateCheckResult[]> = {
@@ -68,7 +89,8 @@ function CheckResults({ results }: { results: ImageUpdateCheckResult[] }) {
           rows.length > 0 && (
             <details key={status}>
               <summary className="cursor-pointer py-2 text-muted-foreground">
-                {t(updateBadges[status].label)} · {rows.length}
+                {t(updateBadges[status].label)}
+                <span className="float-right tabular-nums">{rows.length}</span>
               </summary>
               <ul className="divide-y font-mono wrap-anywhere">
                 {rows.map((row) => (
@@ -101,7 +123,7 @@ function Detail({ task }: { task: ImageTask }) {
         <div className="space-y-3 text-xs">
           {results ? (
             <>
-              <p className="text-muted-foreground">{checkSummary(results, request.images.length)}</p>
+              <CheckSummary results={results} total={request.images.length} />
               <div className="max-h-[38vh] divide-y overflow-auto select-text">
                 <CheckResults results={results} />
               </div>

@@ -1377,7 +1377,10 @@
       "busy": "请等待当前操作结束后再试",
       "uploadContext": "上传构建上下文",
       "checkCount": "{{total}} 个镜像",
-      "checkSummary": "共 {{total}} 个 · 可更新 {{updates}} · 跳过 {{skipped}} · 失败 {{failed}}"
+      "checkTotal": "总计",
+      "checkUpdates": "可更新",
+      "checkSkipped": "已跳过",
+      "checkErrors": "失败"
     },
     "logs": {
       "connecting": "正在连接日志流...",

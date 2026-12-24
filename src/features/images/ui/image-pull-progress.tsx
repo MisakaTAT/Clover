@@ -51,8 +51,9 @@ export function ImagePullProgressPanel({ progress, showPercent }: ImagePullProgr
           <span className="text-xs text-muted-foreground">{progress.percent}%</span>
         )}
       </div>
-      <p className="text-xs wrap-anywhere text-muted-foreground">
-        {[progress.status, progress.detail].filter(Boolean).join(' · ')}
+      <p className="flex flex-wrap justify-between gap-x-3 text-xs wrap-anywhere text-muted-foreground">
+        {progress.status && <span>{progress.status}</span>}
+        {progress.detail && <span className="tabular-nums">{progress.detail}</span>}
       </p>
       {progress.layers.length > 0 && (
         <div className="max-h-72 divide-y overflow-y-auto">

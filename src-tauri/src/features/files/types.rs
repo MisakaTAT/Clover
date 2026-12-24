@@ -1,6 +1,13 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+#[derive(Deserialize, Type)]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+pub enum FileTarget {
+    Container(String),
+    Volume(String),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum FileEntryKind {

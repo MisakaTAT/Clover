@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
-import { commands, type FileEntry } from '@/types/app-bindings'
+import { commands, type FileEntry, type FileTarget } from '@/types/app-bindings'
 import { createQueryClient } from '@/shared/api/query-client'
 import { FileBrowser } from '@/features/files/ui/file-browser'
 
@@ -31,13 +31,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mount(volume = false) {
+const containerTarget: FileTarget = { kind: 'container', id: 'one' }
+const volumeTarget: FileTarget = { kind: 'volume', id: 'one' }
+
+async function mount(target: FileTarget = containerTarget, client = createQueryClient()) {
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const el = document.createElement('div')
   document.body.append(el)
   const root = createRoot(el)
-  const client = createQueryClient()
   cleanup.push(() => {
     act(() => root.unmount())
     client.clear()
@@ -47,7 +49,7 @@ async function mount(volume = false) {
     root.render(
       <QueryClientProvider client={client}>
         <AppRouter>
-          <FileBrowser envId="dev" target="one" volume={volume} />
+          <FileBrowser envId="dev" target={target} />
         </AppRouter>
       </QueryClientProvider>
     )
@@ -63,19 +65,48 @@ async function mount(volume = false) {
   return { el, click }
 }
 
+it('isolates listings and pending uploads for a container and volume with the same ID', async () => {
+  const client = createQueryClient()
+  const list = vi
+    .spyOn(commands, 'listFiles')
+    .mockImplementation(async (_, target) => [entry('/' + target.kind + '.txt')])
+  vi.mocked(open).mockResolvedValueOnce('/tmp/new.txt')
+  let finish!: () => void
+  const upload = vi.spyOn(commands, 'uploadFile').mockImplementation(
+    () =>
+      new Promise<null>((resolve) => {
+        finish = () => resolve(null)
+      })
+  )
+  const container = await mount(containerTarget, client)
+  const volume = await mount(volumeTarget, client)
+  await container.click(i18n.t('ui.files.upload'))
+  expect(upload).toHaveBeenCalledWith('dev', containerTarget, '/', '/tmp/new.txt', expect.anything())
+  try {
+    expect(container.el.textContent).toContain('container.txt')
+    expect(volume.el.textContent).toContain('volume.txt')
+    expect(volume.el.querySelector('section')?.getAttribute('aria-busy')).toBe('false')
+    expect(container.el.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
+  } finally {
+    await act(async () => finish())
+  }
+  expect(list).toHaveBeenCalledTimes(3)
+  expect(list).toHaveBeenLastCalledWith('dev', containerTarget, '/')
+})
+
 it('navigates to a folder, edits a text file and saves with Ctrl+S', async () => {
   const list = vi
-    .spyOn(commands, 'listContainerFiles')
+    .spyOn(commands, 'listFiles')
     .mockImplementation(async (_, __, path) => (path === '/' ? [entry('/etc', 'directory')] : [entry('/etc/app.yml')]))
   const read = vi
-    .spyOn(commands, 'readContainerFile')
+    .spyOn(commands, 'readFile')
     .mockResolvedValue({ path: '/etc/app.yml', content: 'original', size: 8, is_binary: false, truncated: false })
-  const write = vi.spyOn(commands, 'writeContainerFile').mockResolvedValue(null)
+  const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
   const { el, click } = await mount()
   await click('etc')
-  expect(list).toHaveBeenCalledWith('dev', 'one', '/etc')
+  expect(list).toHaveBeenCalledWith('dev', containerTarget, '/etc')
   await click('app.yml')
-  expect(read).toHaveBeenCalledWith('dev', 'one', '/etc/app.yml')
+  expect(read).toHaveBeenCalledWith('dev', containerTarget, '/etc/app.yml')
   expect(el.querySelector('[data-language=yaml]')).toBeTruthy()
   await click('original')
   const toggle = async (label: string) =>
@@ -91,21 +122,21 @@ it('navigates to a folder, edits a text file and saves with Ctrl+S', async () =>
       new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true })
     )
   })
-  expect(write).toHaveBeenCalledWith('dev', 'one', { path: '/etc/app.yml', content: 'edited' })
+  expect(write).toHaveBeenCalledWith('dev', containerTarget, { path: '/etc/app.yml', content: 'edited' })
   expect(el.textContent).not.toContain(i18n.t('ui.files.dirty'))
 })
 
 it('keeps subsequent edits local while saving the latest draft', async () => {
   const file = { ...entry('/app.txt'), modified_at: '2026-01-01' }
-  vi.spyOn(commands, 'listContainerFiles').mockResolvedValue([file])
-  vi.spyOn(commands, 'readContainerFile').mockResolvedValue({
+  vi.spyOn(commands, 'listFiles').mockResolvedValue([file])
+  vi.spyOn(commands, 'readFile').mockResolvedValue({
     path: file.path,
     content: 'original',
     size: 8,
     is_binary: false,
     truncated: false,
   })
-  const write = vi.spyOn(commands, 'writeContainerFile').mockResolvedValue(null)
+  const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
   const format = vi.spyOn(Date.prototype, 'toLocaleString')
   const { click } = await mount()
   await click(file.name)
@@ -115,12 +146,12 @@ it('keeps subsequent edits local while saving the latest draft', async () => {
   await click('edited')
   expect(format).not.toHaveBeenCalled()
   await click(i18n.t('ui.common.save'))
-  expect(write).toHaveBeenCalledWith('dev', 'one', { path: file.path, content: 'second edit' })
+  expect(write).toHaveBeenCalledWith('dev', containerTarget, { path: file.path, content: 'second edit' })
 })
 
 it.each([true, false])('keeps binary or truncated volume files download-only (binary=%s)', async (binary) => {
-  vi.spyOn(commands, 'listVolumeFiles').mockResolvedValue([entry('/data.bin')])
-  vi.spyOn(commands, 'readVolumeFile').mockResolvedValue({
+  vi.spyOn(commands, 'listFiles').mockResolvedValue([entry('/data.bin')])
+  vi.spyOn(commands, 'readFile').mockResolvedValue({
     path: '/data.bin',
     content: '',
     size: 3000000,
@@ -128,14 +159,14 @@ it.each([true, false])('keeps binary or truncated volume files download-only (bi
     truncated: !binary,
   })
   vi.mocked(save).mockResolvedValueOnce('/tmp/data.bin')
-  const download = vi.spyOn(commands, 'downloadVolumeFile').mockResolvedValue({ file_name: 'data.bin', size: 3000000 })
-  const { el, click } = await mount(true)
+  const download = vi.spyOn(commands, 'downloadFile').mockResolvedValue({ file_name: 'data.bin', size: 3000000 })
+  const { el, click } = await mount(volumeTarget)
   await click('data.bin')
   expect(el.textContent).toContain(i18n.t(binary ? 'ui.files.binary' : 'ui.files.large'))
   expect(el.querySelector('[data-language]')).toBeNull()
   await click(i18n.t('ui.files.download'))
   expect(save).toHaveBeenCalledWith({ defaultPath: 'data.bin' })
-  expect(download).toHaveBeenCalledWith('dev', 'one', '/data.bin', '/tmp/data.bin', expect.anything())
+  expect(download).toHaveBeenCalledWith('dev', volumeTarget, '/data.bin', '/tmp/data.bin', expect.anything())
   expect(getTasks()[0]).toMatchObject({
     kind: 'transfer',
     state: 'completed',
@@ -145,16 +176,16 @@ it.each([true, false])('keeps binary or truncated volume files download-only (bi
 })
 
 it.each([true, false])('confirms before replacing an edited volume file (save=%s)', async (persist) => {
-  vi.spyOn(commands, 'listVolumeFiles').mockResolvedValue([entry('/a.txt'), entry('/b.txt')])
-  const read = vi.spyOn(commands, 'readVolumeFile').mockImplementation(async (_env, _target, path) => ({
+  vi.spyOn(commands, 'listFiles').mockResolvedValue([entry('/a.txt'), entry('/b.txt')])
+  const read = vi.spyOn(commands, 'readFile').mockImplementation(async (_env, _target, path) => ({
     path,
     content: path,
     size: 1,
     is_binary: false,
     truncated: false,
   }))
-  const write = vi.spyOn(commands, 'writeVolumeFile').mockResolvedValue(null)
-  const { click, el } = await mount(true)
+  const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
+  const { click, el } = await mount(volumeTarget)
   await click('a.txt')
   await click('/a.txt')
   await click('b.txt')
@@ -171,11 +202,11 @@ it.each([true, false])('confirms before replacing an edited volume file (save=%s
 })
 
 it('protects an edited file when closing the editor and allows saving before closing', async () => {
-  vi.spyOn(commands, 'listContainerFiles').mockResolvedValue([entry('/settings.json')])
+  vi.spyOn(commands, 'listFiles').mockResolvedValue([entry('/settings.json')])
   const read = vi
-    .spyOn(commands, 'readContainerFile')
+    .spyOn(commands, 'readFile')
     .mockResolvedValue({ path: '/settings.json', content: 'initial', size: 7, is_binary: false, truncated: false })
-  const write = vi.spyOn(commands, 'writeContainerFile').mockResolvedValue(null)
+  const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
   const { el, click } = await mount()
   await click('settings.json')
   await click('initial')
@@ -189,13 +220,13 @@ it('protects an edited file when closing the editor and allows saving before clo
     (b) => b.textContent === i18n.t('ui.common.saveAndLeave')
   )!
   await act(async () => saveAndClose.click())
-  expect(write).toHaveBeenCalledWith('dev', 'one', { path: '/settings.json', content: 'edited' })
+  expect(write).toHaveBeenCalledWith('dev', containerTarget, { path: '/settings.json', content: 'edited' })
   expect(el.querySelector('[data-language]')).toBeNull()
 })
 
 it('shows the archive and target before restoring, closes stale files and refreshes the root', async () => {
-  const list = vi.spyOn(commands, 'listVolumeFiles').mockResolvedValue([entry('/file.txt')])
-  vi.spyOn(commands, 'readVolumeFile').mockResolvedValue({
+  const list = vi.spyOn(commands, 'listFiles').mockResolvedValue([entry('/file.txt')])
+  vi.spyOn(commands, 'readFile').mockResolvedValue({
     path: '/file.txt',
     content: 'old',
     size: 3,
@@ -204,7 +235,7 @@ it('shows the archive and target before restoring, closes stale files and refres
   })
   const restore = vi.spyOn(commands, 'restoreVolumeArchive').mockResolvedValue(null)
   vi.mocked(open).mockResolvedValueOnce('/tmp/snapshot.tar.gz')
-  const { el, click } = await mount(true)
+  const { el, click } = await mount(volumeTarget)
   await click('file.txt')
   await click(i18n.t('ui.files.restore'))
   const dialog = document.querySelector('[role=alertdialog]')!

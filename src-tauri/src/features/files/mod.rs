@@ -94,11 +94,6 @@ impl Session {
     }
 }
 
-pub enum FileTarget {
-    Container(String),
-    Volume(String),
-}
-
 impl FileTarget {
     async fn mutation(
         &self,

@@ -112,7 +112,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
   client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], { ...detail, id })
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { clipboard: { writeText } })
-  const files = vi.spyOn(commands, 'listContainerFiles').mockResolvedValue([])
+  const files = vi.spyOn(commands, 'listFiles').mockResolvedValue([])
   const points = [
     {
       sampled_at: 100,
@@ -180,7 +180,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     expect(node.textContent).toContain(detail.raw_inspect_json)
     await click(i18n.t('ui.workbench.files'))
     expect(location.search).toBe('?tab=files')
-    expect(files).toHaveBeenCalledWith('dev', 'c1', '/')
+    expect(files).toHaveBeenCalledWith('dev', { kind: 'container', id: 'c1' }, '/')
     const filter = node.querySelector<HTMLInputElement>('input[aria-label="' + i18n.t('ui.files.filter') + '"]')!
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(filter, 'nginx')

@@ -250,7 +250,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                   </span>
                   <span className="shrink-0 text-xs font-normal text-muted-foreground">{t('ui.files.browse')}</span>
                 </DialogTitle>
-                <FileBrowser key={browse} volume target={browse} envId={envId} />
+                <FileBrowser key={browse} target={{ kind: 'volume', id: browse }} envId={envId} />
               </DialogContent>
             </Dialog>
           )}

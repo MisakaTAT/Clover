@@ -1,7 +1,7 @@
 use crate::{
     AppError, AppResult, AppState,
     features::files::types::*,
-    features::files::{self, FileDownload, FileSource, FileTarget},
+    features::files::{self, FileDownload, FileSource},
 };
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -39,59 +39,54 @@ async fn save(app: &AppHandle, path: String, download: FileDownload) -> AppResul
 }
 
 #[tauri::command]
-pub async fn list_container_files(
+pub async fn list_files(
     env_id: String,
-    container_id: String,
+    target: FileTarget,
     path: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<Vec<FileEntry>> {
-    FileTarget::Container(container_id).list(&ctx, &env_id, &path).await
+    target.list(&ctx, &env_id, &path).await
 }
 
 #[tauri::command]
-pub async fn read_container_file(
+pub async fn read_file(
     env_id: String,
-    container_id: String,
+    target: FileTarget,
     path: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<FileReadResult> {
-    FileTarget::Container(container_id).read(&ctx, &env_id, &path).await
+    target.read(&ctx, &env_id, &path).await
 }
 
 #[tauri::command]
-pub async fn write_container_file(
+pub async fn write_file(
     env_id: String,
-    container_id: String,
+    target: FileTarget,
     input: FileWriteInput,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    FileTarget::Container(container_id).write(&ctx, &env_id, input).await
+    target.write(&ctx, &env_id, input).await
 }
 
 #[tauri::command]
-pub async fn delete_container_path(
+pub async fn delete_path(
     env_id: String,
-    container_id: String,
+    target: FileTarget,
     path: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    FileTarget::Container(container_id).delete(&ctx, &env_id, &path).await
+    target.delete(&ctx, &env_id, &path).await
 }
 
 #[tauri::command]
-pub async fn mkdir_container_dir(
-    env_id: String,
-    container_id: String,
-    path: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    FileTarget::Container(container_id).mkdir(&ctx, &env_id, &path).await
+pub async fn mkdir(env_id: String, target: FileTarget, path: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
+    target.mkdir(&ctx, &env_id, &path).await
 }
 
 #[tauri::command]
-pub async fn upload_container_file(
+pub async fn upload_file(
     env_id: String,
-    container_id: String,
+    target: FileTarget,
     dir_path: String,
     source: String,
     progress: tauri::ipc::Channel<super::TransferProgress>,
@@ -99,15 +94,15 @@ pub async fn upload_container_file(
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
     let (file_name, source) = open_source(&app, source).await?;
-    FileTarget::Container(container_id)
+    target
         .upload(ctx.inner(), &env_id, &dir_path, &file_name, source, progress)
         .await
 }
 
 #[tauri::command]
-pub async fn download_container_file(
+pub async fn download_file(
     env_id: String,
-    container_id: String,
+    target: FileTarget,
     path: String,
     destination: String,
     progress: tauri::ipc::Channel<super::TransferProgress>,
@@ -117,95 +112,7 @@ pub async fn download_container_file(
     save(
         &app,
         destination,
-        FileTarget::Container(container_id)
-            .download(ctx.inner(), &env_id, &path, progress)
-            .await?,
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn list_volume_files(
-    env_id: String,
-    name: String,
-    path: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<Vec<FileEntry>> {
-    FileTarget::Volume(name).list(&ctx, &env_id, &path).await
-}
-
-#[tauri::command]
-pub async fn read_volume_file(
-    env_id: String,
-    name: String,
-    path: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<FileReadResult> {
-    FileTarget::Volume(name).read(&ctx, &env_id, &path).await
-}
-
-#[tauri::command]
-pub async fn write_volume_file(
-    env_id: String,
-    name: String,
-    input: FileWriteInput,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    FileTarget::Volume(name).write(&ctx, &env_id, input).await
-}
-
-#[tauri::command]
-pub async fn delete_volume_path(
-    env_id: String,
-    name: String,
-    path: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    FileTarget::Volume(name).delete(&ctx, &env_id, &path).await
-}
-
-#[tauri::command]
-pub async fn mkdir_volume_dir(
-    env_id: String,
-    name: String,
-    path: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    FileTarget::Volume(name).mkdir(&ctx, &env_id, &path).await
-}
-
-#[tauri::command]
-pub async fn upload_volume_file(
-    env_id: String,
-    name: String,
-    dir_path: String,
-    source: String,
-    progress: tauri::ipc::Channel<super::TransferProgress>,
-    app: AppHandle,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    let (file_name, source) = open_source(&app, source).await?;
-    FileTarget::Volume(name)
-        .upload(ctx.inner(), &env_id, &dir_path, &file_name, source, progress)
-        .await
-}
-
-#[tauri::command]
-pub async fn download_volume_file(
-    env_id: String,
-    name: String,
-    path: String,
-    destination: String,
-    progress: tauri::ipc::Channel<super::TransferProgress>,
-    app: AppHandle,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<FileTransferResult> {
-    save(
-        &app,
-        destination,
-        FileTarget::Volume(name)
-            .download(ctx.inner(), &env_id, &path, progress)
-            .await?,
+        target.download(ctx.inner(), &env_id, &path, progress).await?,
     )
     .await
 }

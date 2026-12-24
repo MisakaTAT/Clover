@@ -86,20 +86,13 @@ export const commands = {
 	removeNetwork: (envId: string, networkId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_network", { envId, networkId }, options),
 	pruneUnusedNetworks: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<CleanupResult>("prune_unused_networks", { envId }, options),
 	saveTextFile: (path: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_text_file", { path, content }, options),
-	listContainerFiles: (envId: string, containerId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileEntry[]>("list_container_files", { envId, containerId, path }, options),
-	readContainerFile: (envId: string, containerId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileReadResult>("read_container_file", { envId, containerId, path }, options),
-	writeContainerFile: (envId: string, containerId: string, input: FileWriteInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_container_file", { envId, containerId, input }, options),
-	deleteContainerPath: (envId: string, containerId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_container_path", { envId, containerId, path }, options),
-	mkdirContainerDir: (envId: string, containerId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mkdir_container_dir", { envId, containerId, path }, options),
-	uploadContainerFile: (envId: string, containerId: string, dirPath: string, source: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_container_file", { envId, containerId, dirPath, source, progress }, options),
-	downloadContainerFile: (envId: string, containerId: string, path: string, destination: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<FileTransferResult>("download_container_file", { envId, containerId, path, destination, progress }, options),
-	listVolumeFiles: (envId: string, name: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileEntry[]>("list_volume_files", { envId, name, path }, options),
-	readVolumeFile: (envId: string, name: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileReadResult>("read_volume_file", { envId, name, path }, options),
-	writeVolumeFile: (envId: string, name: string, input: FileWriteInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_volume_file", { envId, name, input }, options),
-	deleteVolumePath: (envId: string, name: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_volume_path", { envId, name, path }, options),
-	mkdirVolumeDir: (envId: string, name: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mkdir_volume_dir", { envId, name, path }, options),
-	uploadVolumeFile: (envId: string, name: string, dirPath: string, source: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_volume_file", { envId, name, dirPath, source, progress }, options),
-	downloadVolumeFile: (envId: string, name: string, path: string, destination: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<FileTransferResult>("download_volume_file", { envId, name, path, destination, progress }, options),
+	listFiles: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileEntry[]>("list_files", { envId, target, path }, options),
+	readFile: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileReadResult>("read_file", { envId, target, path }, options),
+	writeFile: (envId: string, target: FileTarget, input: FileWriteInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_file", { envId, target, input }, options),
+	deletePath: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_path", { envId, target, path }, options),
+	mkdir: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mkdir", { envId, target, path }, options),
+	uploadFile: (envId: string, target: FileTarget, dirPath: string, source: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_file", { envId, target, dirPath, source, progress }, options),
+	downloadFile: (envId: string, target: FileTarget, path: string, destination: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<FileTransferResult>("download_file", { envId, target, path, destination, progress }, options),
 	backupVolumeTarGz: (envId: string, name: string, destination: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<FileTransferResult>("backup_volume_tar_gz", { envId, name, destination, progress }, options),
 	restoreVolumeArchive: (envId: string, name: string, source: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_volume_archive", { envId, name, source, progress }, options),
 	listVolumes: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<Volume[]>("list_volumes", { envId }, options),
@@ -753,6 +746,8 @@ export type FileReadResult = {
 	truncated: boolean,
 	is_binary: boolean,
 };
+
+export type FileTarget = { kind: "container"; id: string } | { kind: "volume"; id: string };
 
 export type FileTransferResult = {
 	file_name: string,
@@ -1593,20 +1588,13 @@ export type MockCommandHandlers = {
     removeNetwork: (args: { envId: string; networkId: string }) => null | Promise<null>,
     pruneUnusedNetworks: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
     saveTextFile: (args: { path: string; content: string }) => null | Promise<null>,
-    listContainerFiles: (args: { envId: string; containerId: string; path: string }) => FileEntry[] | Promise<FileEntry[]>,
-    readContainerFile: (args: { envId: string; containerId: string; path: string }) => FileReadResult | Promise<FileReadResult>,
-    writeContainerFile: (args: { envId: string; containerId: string; input: FileWriteInput }) => null | Promise<null>,
-    deleteContainerPath: (args: { envId: string; containerId: string; path: string }) => null | Promise<null>,
-    mkdirContainerDir: (args: { envId: string; containerId: string; path: string }) => null | Promise<null>,
-    uploadContainerFile: (args: { envId: string; containerId: string; dirPath: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
-    downloadContainerFile: (args: { envId: string; containerId: string; path: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
-    listVolumeFiles: (args: { envId: string; name: string; path: string }) => FileEntry[] | Promise<FileEntry[]>,
-    readVolumeFile: (args: { envId: string; name: string; path: string }) => FileReadResult | Promise<FileReadResult>,
-    writeVolumeFile: (args: { envId: string; name: string; input: FileWriteInput }) => null | Promise<null>,
-    deleteVolumePath: (args: { envId: string; name: string; path: string }) => null | Promise<null>,
-    mkdirVolumeDir: (args: { envId: string; name: string; path: string }) => null | Promise<null>,
-    uploadVolumeFile: (args: { envId: string; name: string; dirPath: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
-    downloadVolumeFile: (args: { envId: string; name: string; path: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
+    listFiles: (args: { envId: string; target: FileTarget; path: string }) => FileEntry[] | Promise<FileEntry[]>,
+    readFile: (args: { envId: string; target: FileTarget; path: string }) => FileReadResult | Promise<FileReadResult>,
+    writeFile: (args: { envId: string; target: FileTarget; input: FileWriteInput }) => null | Promise<null>,
+    deletePath: (args: { envId: string; target: FileTarget; path: string }) => null | Promise<null>,
+    mkdir: (args: { envId: string; target: FileTarget; path: string }) => null | Promise<null>,
+    uploadFile: (args: { envId: string; target: FileTarget; dirPath: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
+    downloadFile: (args: { envId: string; target: FileTarget; path: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
     backupVolumeTarGz: (args: { envId: string; name: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
     restoreVolumeArchive: (args: { envId: string; name: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
     listVolumes: (args: { envId: string }) => Volume[] | Promise<Volume[]>,
@@ -1836,20 +1824,13 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "remove_network": calls.push({ command: "removeNetwork", args }); return mockCommandHandler(mockHandlers.removeNetwork, "remove_network", args);
             case "prune_unused_networks": calls.push({ command: "pruneUnusedNetworks", args }); return mockCommandHandler(mockHandlers.pruneUnusedNetworks, "prune_unused_networks", args);
             case "save_text_file": calls.push({ command: "saveTextFile", args }); return mockCommandHandler(mockHandlers.saveTextFile, "save_text_file", args);
-            case "list_container_files": calls.push({ command: "listContainerFiles", args }); return mockCommandHandler(mockHandlers.listContainerFiles, "list_container_files", args);
-            case "read_container_file": calls.push({ command: "readContainerFile", args }); return mockCommandHandler(mockHandlers.readContainerFile, "read_container_file", args);
-            case "write_container_file": calls.push({ command: "writeContainerFile", args }); return mockCommandHandler(mockHandlers.writeContainerFile, "write_container_file", args);
-            case "delete_container_path": calls.push({ command: "deleteContainerPath", args }); return mockCommandHandler(mockHandlers.deleteContainerPath, "delete_container_path", args);
-            case "mkdir_container_dir": calls.push({ command: "mkdirContainerDir", args }); return mockCommandHandler(mockHandlers.mkdirContainerDir, "mkdir_container_dir", args);
-            case "upload_container_file": calls.push({ command: "uploadContainerFile", args }); return mockCommandHandler(mockHandlers.uploadContainerFile, "upload_container_file", args);
-            case "download_container_file": calls.push({ command: "downloadContainerFile", args }); return mockCommandHandler(mockHandlers.downloadContainerFile, "download_container_file", args);
-            case "list_volume_files": calls.push({ command: "listVolumeFiles", args }); return mockCommandHandler(mockHandlers.listVolumeFiles, "list_volume_files", args);
-            case "read_volume_file": calls.push({ command: "readVolumeFile", args }); return mockCommandHandler(mockHandlers.readVolumeFile, "read_volume_file", args);
-            case "write_volume_file": calls.push({ command: "writeVolumeFile", args }); return mockCommandHandler(mockHandlers.writeVolumeFile, "write_volume_file", args);
-            case "delete_volume_path": calls.push({ command: "deleteVolumePath", args }); return mockCommandHandler(mockHandlers.deleteVolumePath, "delete_volume_path", args);
-            case "mkdir_volume_dir": calls.push({ command: "mkdirVolumeDir", args }); return mockCommandHandler(mockHandlers.mkdirVolumeDir, "mkdir_volume_dir", args);
-            case "upload_volume_file": calls.push({ command: "uploadVolumeFile", args }); return mockCommandHandler(mockHandlers.uploadVolumeFile, "upload_volume_file", args);
-            case "download_volume_file": calls.push({ command: "downloadVolumeFile", args }); return mockCommandHandler(mockHandlers.downloadVolumeFile, "download_volume_file", args);
+            case "list_files": calls.push({ command: "listFiles", args }); return mockCommandHandler(mockHandlers.listFiles, "list_files", args);
+            case "read_file": calls.push({ command: "readFile", args }); return mockCommandHandler(mockHandlers.readFile, "read_file", args);
+            case "write_file": calls.push({ command: "writeFile", args }); return mockCommandHandler(mockHandlers.writeFile, "write_file", args);
+            case "delete_path": calls.push({ command: "deletePath", args }); return mockCommandHandler(mockHandlers.deletePath, "delete_path", args);
+            case "mkdir": calls.push({ command: "mkdir", args }); return mockCommandHandler(mockHandlers.mkdir, "mkdir", args);
+            case "upload_file": calls.push({ command: "uploadFile", args }); return mockCommandHandler(mockHandlers.uploadFile, "upload_file", args);
+            case "download_file": calls.push({ command: "downloadFile", args }); return mockCommandHandler(mockHandlers.downloadFile, "download_file", args);
             case "backup_volume_tar_gz": calls.push({ command: "backupVolumeTarGz", args }); return mockCommandHandler(mockHandlers.backupVolumeTarGz, "backup_volume_tar_gz", args);
             case "restore_volume_archive": calls.push({ command: "restoreVolumeArchive", args }); return mockCommandHandler(mockHandlers.restoreVolumeArchive, "restore_volume_archive", args);
             case "list_volumes": calls.push({ command: "listVolumes", args }); return mockCommandHandler(mockHandlers.listVolumes, "list_volumes", args);

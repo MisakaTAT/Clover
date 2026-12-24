@@ -257,8 +257,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
             <FileBrowser
               active={activeTab === 'files'}
               envId={envId}
-              target={containerId}
-              volume={false}
+              target={{ kind: 'container', id: containerId }}
               onDirtyChange={setFilesDirty}
             />
           </TabsContent>

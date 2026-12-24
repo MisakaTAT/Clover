@@ -26,7 +26,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { useIsLightMode } from '@/app/theme'
-import { commands, type FileEntry, type FileReadResult } from '@/types/app-bindings'
+import { commands, type FileEntry, type FileReadResult, type FileTarget } from '@/types/app-bindings'
 import { LoadingState, ConfirmDialog, EmptyState } from '@/shared/components'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { toast } from '@/shared/components/toast'
@@ -45,8 +45,7 @@ import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume
 type Props = {
   active?: boolean
   envId: string
-  target: string
-  volume: boolean
+  target: FileTarget
   onDirtyChange?: (dirty: boolean) => void
 }
 type OpenFile = { entry: FileEntry; result: FileReadResult }
@@ -173,17 +172,18 @@ function FileEditor({ file, busy, onChange }: { file: OpenFile; busy: boolean; o
   )
 }
 
-export function FileBrowser({ active = true, envId, target, volume, onDirtyChange }: Props) {
+export function FileBrowser({ active = true, envId, target, onDirtyChange }: Props) {
   const { t } = useTranslation()
   const [dir, setDir] = useState('/')
   const [input, setInput] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
   const [expanded, setExpanded] = useState(false)
   const [working, setWorking] = useState(false)
-  const transfers = useTransfers(envId, volume)
-  const transfer = useFileTransfer(envId, volume)
-  const transferring = transfers.get(target) === 'upload' || transfers.get(target) === 'download'
-  const busy = working || transfers.has(target)
+  const transfers = useTransfers(envId, target.kind)
+  const transfer = useFileTransfer(envId, target.kind)
+  const pending = transfers.get(target.id)
+  const transferring = pending === 'upload' || pending === 'download'
+  const busy = working || !!pending
   const [folder, setFolder] = useState<string | null>(null)
   const [remove, setRemove] = useState<FileEntry | null>(null)
   const [open, setOpen] = useState<OpenFile | null>(null)
@@ -192,8 +192,8 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   const [dirty, setDirty] = useState(false)
   const list = useQuery({
     enabled: active,
-    queryKey: qk.files(envId, volume ? 'volume' : 'container', target, dir),
-    queryFn: () => (volume ? commands.listVolumeFiles : commands.listContainerFiles)(envId, target, dir),
+    queryKey: qk.files(envId, target.kind, target.id, dir),
+    queryFn: () => commands.listFiles(envId, target, dir),
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -236,7 +236,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   }
   function load(entry: FileEntry) {
     return run(async () => {
-      const result = await (volume ? commands.readVolumeFile : commands.readContainerFile)(envId, target, entry.path)
+      const result = await commands.readFile(envId, target, entry.path)
       change({ entry, result })
     })
   }
@@ -249,7 +249,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
     const { entry } = open
     const content = draft.current
     return run(async () => {
-      await (volume ? commands.writeVolumeFile : commands.writeContainerFile)(envId, target, {
+      await commands.writeFile(envId, target, {
         path: entry.path,
         content,
       })
@@ -263,25 +263,21 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
     void run(async () => {
       const dest = await pickDownloadPath(entry.name + (entry.kind === 'directory' ? '.tar' : ''))
       if (!dest) return
-      await transfer.mutateAsync({ name: target, kind: 'download', path: entry.path, local: dest })
+      await transfer.mutateAsync({ name: target.id, kind: 'download', path: entry.path, local: dest })
     })
   }
   function upload() {
     void run(async () => {
       const source = await pickFile()
       if (!source) return
-      await transfer.mutateAsync({ name: target, kind: 'upload', path: dir, local: source })
+      await transfer.mutateAsync({ name: target.id, kind: 'upload', path: dir, local: source })
       change(null)
     })
   }
   function mkdir() {
     if (!folder || !validName(folder)) return
     void run(async () => {
-      await (volume ? commands.mkdirVolumeDir : commands.mkdirContainerDir)(
-        envId,
-        target,
-        (dir === '/' ? '' : dir) + '/' + folder
-      )
+      await commands.mkdir(envId, target, (dir === '/' ? '' : dir) + '/' + folder)
       setFolder(null)
       void list.refetch()
     })
@@ -289,7 +285,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
   function deleteEntry() {
     if (!remove) return
     return run(async () => {
-      await (volume ? commands.deleteVolumePath : commands.deleteContainerPath)(envId, target, remove.path)
+      await commands.deletePath(envId, target, remove.path)
       if (open?.entry.path === remove.path || open?.entry.path.startsWith(remove.path + '/')) change(null)
       void list.refetch()
     })
@@ -333,7 +329,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
           <Upload />
           {t('ui.files.upload')}
         </Button>
-        {volume && (
+        {target.kind === 'volume' && (
           <VolumeTransferScope
             busy={transfers}
             envId={envId}
@@ -344,7 +340,7 @@ export function FileBrowser({ active = true, envId, target, volume, onDirtyChang
               setDir('/')
             }}
           >
-            <VolumeTransfers name={target} disabled={busy || dirty} />
+            <VolumeTransfers name={target.id} disabled={busy || dirty} />
           </VolumeTransferScope>
         )}
         {working && (

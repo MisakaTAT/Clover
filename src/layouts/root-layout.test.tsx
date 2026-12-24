@@ -290,6 +290,45 @@ it('tests an unnamed draft with the current socket and validates it without crea
   expect(document.querySelector('form')).toBeTruthy()
 })
 
+it('reveals invalid certificate fields even when collapsed before a connection test', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
+  await mount('/environments?new=1', [])
+  await act(async () => button(i18n.t('ui.env.tcpTls')).click())
+  enterText(document.querySelector<HTMLInputElement>('input[name=endpoint]')!, 'https://docker.test')
+  const certificates = button(i18n.t('ui.environmentDialog.certificates'))
+  expect(certificates.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => certificates.click())
+  const ca = document.querySelector<HTMLTextAreaElement>('textarea[name=ca_cert_pem]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(ca, 'bad certificate')
+    ca.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => certificates.click())
+  await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
+  expect(test).not.toHaveBeenCalled()
+  expect(certificates.getAttribute('aria-expanded')).toBe('true')
+  expect(ca.getAttribute('aria-invalid')).toBe('true')
+})
+
+it('retains collapsed group and tag values across connection type changes', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  const create = vi.spyOn(commands, 'createEnvironment').mockResolvedValue('new')
+  await mount('/environments?new=1', [])
+  const organization = button(i18n.t('ui.environmentDialog.organization'))
+  await act(async () => organization.click())
+  enterText(document.querySelector<HTMLInputElement>('input[name=group_name]')!, 'Infra')
+  enterText(document.querySelector<HTMLInputElement>('input[name=tags]')!, 'dev, lab')
+  await act(async () => organization.click())
+  await act(async () => button(i18n.t('ui.env.tcpTls')).click())
+  enterText(document.querySelector<HTMLInputElement>('input[name=name]')!, 'Remote')
+  enterText(document.querySelector<HTMLInputElement>('input[name=endpoint]')!, 'https://docker.test')
+  await act(async () => document.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ name: 'Remote', group_name: 'Infra', tags: ['dev', 'lab'] })
+  )
+})
+
 it('tests unsaved TLS edits without updating the saved environment or its health', async () => {
   const update = vi.spyOn(commands, 'updateEnvironment').mockResolvedValue(true)
   const success = vi.spyOn(toast, 'success')
@@ -342,6 +381,9 @@ it('only validates and sends a jump host when enabled', async () => {
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
+  expect(input('password')?.value).toBe('')
+  expect(button(i18n.t('ui.env.override')).getAttribute('aria-expanded')).toBe('false')
+  type('password', 'draft')
   type('host', 'server.test')
   const toggle = document.querySelector<HTMLButtonElement>('[role=switch]')!
   const check = button(i18n.t('ui.environmentDialog.testConnection'))
@@ -354,7 +396,10 @@ it('only validates and sends a jump host when enabled', async () => {
   await act(async () => check.click())
   expect(test).toHaveBeenCalledWith(
     expect.objectContaining({
-      connection: expect.objectContaining({ proxy_jump: 'user@gateway:22' }),
+      connection: expect.objectContaining({
+        proxy_jump: 'user@gateway:22',
+        auth: { type: 'password', password: 'draft' },
+      }),
     })
   )
   await act(async () => toggle.click())

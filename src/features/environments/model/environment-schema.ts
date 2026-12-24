@@ -112,7 +112,7 @@ export function defaultEnvironmentFormValues(): EnvironmentFormValues {
     host: '',
     port: '22',
     username: 'root',
-    auth_type: 'agent',
+    auth_type: 'password',
     key_path: '',
     password: '',
     passphrase: '',

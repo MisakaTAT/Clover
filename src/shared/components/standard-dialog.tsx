@@ -19,6 +19,7 @@ interface StandardDialogProps {
 
   widthClassName?: string
 
+  animateHeight?: boolean
   disableClose?: boolean
   showCloseButton?: boolean
 }
@@ -32,6 +33,7 @@ export function StandardDialog({
   children,
   footer,
   widthClassName = 'w-[520px]',
+  animateHeight = true,
   disableClose = false,
   showCloseButton = true,
 }: StandardDialogProps) {
@@ -65,9 +67,13 @@ export function StandardDialog({
           ) : null}
         </div>
 
-        <AutoHeight className="flex-auto" innerClassName="p-4">
-          {children}
-        </AutoHeight>
+        {animateHeight ? (
+          <AutoHeight className="flex-auto" innerClassName="p-4">
+            {children}
+          </AutoHeight>
+        ) : (
+          <div className="min-h-0 flex-auto overflow-auto p-4">{children}</div>
+        )}
 
         {footer ? <div className="shrink-0 border-t border-border bg-muted/20 px-3 py-3">{footer}</div> : null}
       </DialogContent>

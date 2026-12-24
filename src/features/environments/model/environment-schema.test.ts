@@ -9,7 +9,7 @@ import {
 } from '@/features/environments/model/environment-schema'
 
 const local = { ...defaultEnvironmentFormValues(), name: ' Local ', tags: 'prod, qa，prod, ', group_name: ' ops ' }
-const ssh = { ...local, kind: 'ssh' as const, host: 'server.test' }
+const ssh = { ...local, kind: 'ssh' as const, host: 'server.test', auth_type: 'agent' as const }
 const tls = { ...local, kind: 'tcp_tls' as const, endpoint: 'https://docker.test' }
 const cert = '-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----'
 const key = '-----BEGIN PRIVATE KEY-----\nQUJD\n-----END PRIVATE KEY-----'

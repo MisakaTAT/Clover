@@ -1824,6 +1824,11 @@
       "workingDir": "Working directory"
     },
     "environmentDialog": {
+      "name": "Environment name",
+      "detected": "Detected sockets",
+      "organization": "Group and tags",
+      "certificates": "Certificates and private key",
+      "namePlaceholder": "e.g. Development",
       "testFailed": "Connection test failed",
       "authPassword": "Password",
       "authType": "Authentication",
@@ -2202,7 +2207,7 @@
       "accessible": "Accessible",
       "denied": "Inaccessible",
       "missing": "Not found",
-      "noSockets": "No sockets detected. Enter a path below.",
+      "noSockets": "No sockets detected. Enter the socket path manually.",
       "import": "Import from ~/.ssh/config",
       "searchConfig": "Search aliases, hosts or users",
       "noHosts": "No hosts found in ~/.ssh/config.",

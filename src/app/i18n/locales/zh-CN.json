@@ -1824,6 +1824,11 @@
       "workingDir": "工作目录"
     },
     "environmentDialog": {
+      "name": "环境名称",
+      "detected": "已发现的 Socket",
+      "organization": "分组与标签",
+      "certificates": "证书与私钥",
+      "namePlaceholder": "输入环境名称",
       "testFailed": "连接测试失败",
       "authPassword": "密码",
       "authType": "认证方式",
@@ -2202,7 +2207,7 @@
       "accessible": "可访问",
       "denied": "不可访问",
       "missing": "未找到",
-      "noSockets": "未探测到 Socket，请在下方输入路径。",
+      "noSockets": "未发现本机 Socket，可手动填写路径。",
       "import": "从 ~/.ssh/config 导入",
       "searchConfig": "搜索别名、主机或用户名",
       "noHosts": "在 ~/.ssh/config 中未找到可导入的主机。",

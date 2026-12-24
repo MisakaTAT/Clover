@@ -130,7 +130,7 @@ export function useEnvironmentHealth(environments: Environment[], manage = false
     const { id } = environments[index]
     health.set(id, {
       status: isPending ? 'checking' : isError ? 'offline' : 'online',
-      counts: data && !isError ? `${data.containers_running} / ${data.containers}` : undefined,
+      counts: isError ? '0 / 0' : data ? `${data.containers_running} / ${data.containers}` : undefined,
     })
   })
   return health

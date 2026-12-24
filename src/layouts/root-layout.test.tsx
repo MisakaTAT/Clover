@@ -1080,6 +1080,15 @@ it('opens a shell directly from a shell-capable environment card', async () => {
   expect(currentPath().pathname).toBe('/env/ssh/terminal')
 })
 
+it('shows zero container counts for offline environments', async () => {
+  const node = await mount('/environments', [local, ssh], [local])
+  await vi.waitFor(async () => {
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+    expect(node.querySelector('article[aria-label="' + ssh.name + '"]')?.textContent).toContain('0 / 0')
+  })
+  expect(node.querySelector('article[aria-label="' + local.name + '"]')?.textContent).toContain('2 / 3')
+})
+
 it('groups environments and filters by tags, health and connection without opening the workspace', async () => {
   const node = await mount('/environments', [
     { ...ssh, group_name: 'Edge', tags: ['primary', 'proxy', 'public', 'canary'] },

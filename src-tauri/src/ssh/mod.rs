@@ -1,5 +1,5 @@
 pub mod client;
-mod exec;
+pub(crate) mod exec;
 pub mod known_hosts;
 pub mod pool;
 pub mod sftp;

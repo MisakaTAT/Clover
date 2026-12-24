@@ -77,44 +77,18 @@ pub async fn adopt_stack(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn stack_up(
+pub async fn start_deployment(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,
-    stack_id: String,
-    config: Option<UpdateStackInput>,
-) -> AppResult<StackOpResult> {
-    stacks::stack_up(ctx.inner(), &env_id, &stack_id, config).await
+    request: DeploymentRequest,
+    output: tauri::ipc::Channel<crate::events::DeploymentFrame>,
+) -> AppResult<String> {
+    super::deployment::start(ctx.inner(), env_id, request, output)
 }
-
 #[tauri::command]
 #[specta::specta]
-pub async fn stack_down(
-    ctx: State<'_, Arc<AppState>>,
-    env_id: String,
-    stack_id: String,
-    remove_volumes: bool,
-) -> AppResult<StackOpResult> {
-    stacks::stack_down(ctx.inner(), &env_id, &stack_id, remove_volumes).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn stack_restart(
-    ctx: State<'_, Arc<AppState>>,
-    env_id: String,
-    stack_id: String,
-) -> AppResult<StackOpResult> {
-    stacks::stack_restart(ctx.inner(), &env_id, &stack_id).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn stack_pull_redeploy(
-    ctx: State<'_, Arc<AppState>>,
-    env_id: String,
-    stack_id: String,
-) -> AppResult<StackOpResult> {
-    stacks::stack_pull_redeploy(ctx.inner(), &env_id, &stack_id).await
+pub async fn cancel_deployment(ctx: State<'_, Arc<AppState>>, task_id: String) -> AppResult<()> {
+    super::deployment::cancel(ctx.inner(), &task_id)
 }
 
 #[tauri::command]

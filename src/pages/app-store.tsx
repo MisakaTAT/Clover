@@ -1,3 +1,4 @@
+import { useTask } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +37,7 @@ export default function AppStorePage({ environment }: { environment: Environment
   const activeSourceId =
     enabledSources.find((source) => source.id === selectedSourceId)?.id ?? enabledSources[0]?.id ?? ''
   const { data: apps = [], isLoading, isFetching, error, refetch } = useApps(activeSourceId || null)
+  const installing = useTask('stack', environment.id)?.deployment.template
   const canInstall = environment.capabilities.host_shell
   const stacks = useStacks(environment.id, canInstall && !!apps.length)
   const [search, setSearch] = usePageSearch()
@@ -191,6 +193,7 @@ export default function AppStorePage({ environment }: { environment: Environment
           <AppGrid
             key={activeSourceId}
             apps={filtered}
+            installing={installing?.source === activeSourceId ? installing.key : undefined}
             stacks={canInstall ? stacks.data : undefined}
             onOpen={(app, mode) => setSelectedApp({ app, mode })}
             onStack={openStack}

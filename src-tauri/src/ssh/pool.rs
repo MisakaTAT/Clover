@@ -135,11 +135,11 @@ impl SshPool {
         cmd: &str,
         on_chunk: ChunkCallback<'_>,
     ) -> AppResult<ExecOutput> {
-        exec::run(self.open_shell_channel(env).await?, cmd, &[], on_chunk).await
+        exec::run(self.open_shell_channel(env).await?, cmd, &[], on_chunk, None).await
     }
 
     pub async fn exec_with_stdin(&self, env: &Environment, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
-        exec::run(self.open_shell_channel(env).await?, cmd, stdin, Box::new(|_| {})).await
+        exec::run(self.open_shell_channel(env).await?, cmd, stdin, Box::new(|_| {}), None).await
     }
     pub async fn warm_up(&self, env: &Environment) -> AppResult<()> {
         self.handle(env).await.map(|_| ())

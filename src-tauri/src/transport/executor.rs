@@ -50,6 +50,14 @@ pub trait HostExecutor: Send + Sync {
         Err(unsupported())
     }
     async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput>;
+    async fn exec_controlled(
+        &self,
+        cmd: &str,
+        on_chunk: ChunkCallback<'_>,
+        _stop: Option<tokio::sync::watch::Receiver<bool>>,
+    ) -> AppResult<ExecOutput> {
+        self.exec_streaming(cmd, on_chunk).await
+    }
     /// Run a Docker CLI command with literal arguments. SSH uses a POSIX shell,
     /// local execution passes arguments directly to the OS (including Windows).
     async fn exec_docker(
@@ -57,6 +65,7 @@ pub trait HostExecutor: Send + Sync {
         dir: &str,
         docker_host: Option<&str>,
         argv: &[&str],
+        stop: Option<tokio::sync::watch::Receiver<bool>>,
         on_chunk: ChunkCallback<'_>,
     ) -> AppResult<ExecOutput> {
         use crate::scripts::shell_quote;
@@ -64,7 +73,7 @@ pub trait HostExecutor: Send + Sync {
         let host = docker_host
             .map(|v| format!("unset DOCKER_CONTEXT && export DOCKER_HOST={} && ", shell_quote(v)))
             .unwrap_or_default();
-        self.exec_streaming(&format!("cd {} && {host}{args}", shell_quote(dir)), on_chunk)
+        self.exec_controlled(&format!("cd {} && {host}exec {args}", shell_quote(dir)), on_chunk, stop)
             .await
     }
     /// Direct child directories only. A missing root is empty. Skip symlinks.
@@ -156,7 +165,26 @@ fn shell_command(cmd: &str) -> Command {
 
     command
 }
-async fn run_streaming(mut command: Command, mut on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput> {
+pub(crate) async fn stopped(stop: &mut Option<tokio::sync::watch::Receiver<bool>>) {
+    if let Some(rx) = stop {
+        let _ = rx.wait_for(|v| *v).await;
+    } else {
+        std::future::pending::<()>().await;
+    }
+}
+async fn run_streaming(
+    mut command: Command,
+    mut on_chunk: ChunkCallback<'_>,
+    mut stop: Option<tokio::sync::watch::Receiver<bool>>,
+) -> AppResult<ExecOutput> {
+    if stop.as_ref().is_some_and(|rx| *rx.borrow()) {
+        return Err(AppError::conflict("stack.cancelled"));
+    }
+    #[cfg(unix)]
+    if stop.is_some() {
+        command.process_group(0);
+    }
+
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -168,14 +196,32 @@ async fn run_streaming(mut command: Command, mut on_chunk: ChunkCallback<'_>) ->
     let mut chunks = stream::select(stdout.map(|c| (false, c)), stderr.map(|c| (true, c)));
     let mut out = OutputBuffer::default();
     let mut err = OutputBuffer::default();
-    while let Some((is_error, chunk)) = chunks.next().await {
-        let buffer = if is_error { &mut err } else { &mut out };
-        buffer.push(&chunk?, &mut on_chunk);
-    }
+    let status = tokio::select! {
+        biased;
+        result=async {
+            while let Some((is_error, chunk)) = chunks.next().await {
+                let buffer = if is_error { &mut err } else { &mut out };
+                buffer.push(&chunk?, &mut on_chunk);
+            }
+            child.wait().await
+        }=>result?,
+        _=stopped(&mut stop)=>{
+            if let Some(pid)=child.id(){
+                #[cfg(unix)]
+                let result=Command::new("/bin/kill").args(["-KILL","--",&format!("-{pid}")]).output().await?;
+                #[cfg(windows)]
+                let result=Command::new("taskkill").args(["/PID",&pid.to_string(),"/T","/F"]).output().await?;
+                if !result.status.success() && child.try_wait()?.is_none(){return Err(AppError::unavailable("stack.cancel_unconfirmed").with_detail(String::from_utf8_lossy(&result.stderr)));}
+            }
+            let status=child.wait().await?;
+            if !status.success(){return Err(AppError::conflict("stack.cancelled"));}
+            status
+        }
+    };
     Ok(ExecOutput {
         stdout: out.finish(&mut on_chunk),
         stderr: err.finish(&mut on_chunk),
-        exit_code: child.wait().await?.code().unwrap_or(-1),
+        exit_code: status.code().unwrap_or(-1),
     })
 }
 
@@ -209,7 +255,7 @@ impl HostExecutor for LocalHostExecutor {
     }
     async fn exec_streaming(&self, cmd: &str, on_chunk: ChunkCallback<'_>) -> AppResult<ExecOutput> {
         let command = shell_command(cmd);
-        run_streaming(command, on_chunk).await
+        run_streaming(command, on_chunk, None).await
     }
 
     async fn exec_docker(
@@ -217,6 +263,7 @@ impl HostExecutor for LocalHostExecutor {
         dir: &str,
         docker_host: Option<&str>,
         argv: &[&str],
+        stop: Option<tokio::sync::watch::Receiver<bool>>,
         on_chunk: ChunkCallback<'_>,
     ) -> AppResult<ExecOutput> {
         let (program, args) = argv.split_first().ok_or_else(invalid)?;
@@ -225,7 +272,7 @@ impl HostExecutor for LocalHostExecutor {
         if let Some(host) = docker_host {
             command.env_remove("DOCKER_CONTEXT").env("DOCKER_HOST", host);
         }
-        run_streaming(command, on_chunk).await
+        run_streaming(command, on_chunk, stop).await
     }
 
     async fn dir_exists(&self, path: &str) -> AppResult<bool> {
@@ -377,4 +424,25 @@ mod tests {
         assert_eq!(err.code, "environment.host_exec_unsupported");
         assert_eq!(err.kind, crate::AppErrorKind::Validation);
     }
+}
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn cancellation_stops_a_running_process_group() {
+    let (tx, stop) = tokio::sync::watch::channel(false);
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "echo ready; sleep 15 & wait"]);
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(4),
+        run_streaming(
+            command,
+            Box::new(move |_| {
+                let _ = tx.send(true);
+            }),
+            Some(stop),
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.unwrap_err().code, "stack.cancelled");
 }

@@ -97,10 +97,29 @@ pub struct DiscoveredExternalStack {
     pub services: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct StackOpResult {
-    pub op_id: String,
-    pub stack_id: String,
+#[derive(Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DeploymentRequest {
+    Install {
+        input: crate::features::appstore::types::InstallApp,
+    },
+    Create {
+        input: CreateStackInput,
+    },
+    Up {
+        stack_id: String,
+        config: Option<UpdateStackInput>,
+    },
+    Down {
+        stack_id: String,
+        remove_volumes: bool,
+    },
+    Restart {
+        stack_id: String,
+    },
+    Pull {
+        stack_id: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

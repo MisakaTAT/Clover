@@ -160,13 +160,8 @@ export const commands = {
 	deleteStack: (envId: string, stackId: string, opts: DeleteStackOptions) => __TAURI_INVOKE<null>("delete_stack", { envId, stackId, opts }),
 	discoverExternalStacks: (envId: string) => __TAURI_INVOKE<DiscoveredExternalStack[]>("discover_external_stacks", { envId }),
 	adoptStack: (envId: string, input: AdoptStackInput) => __TAURI_INVOKE<StackDetail>("adopt_stack", { envId, input }),
-	stackUp: (envId: string, stackId: string, config: {
-	compose_yaml: string,
-	env_vars: StackEnvVar[],
-} | null) => __TAURI_INVOKE<StackOpResult>("stack_up", { envId, stackId, config }),
-	stackDown: (envId: string, stackId: string, removeVolumes: boolean) => __TAURI_INVOKE<StackOpResult>("stack_down", { envId, stackId, removeVolumes }),
-	stackRestart: (envId: string, stackId: string) => __TAURI_INVOKE<StackOpResult>("stack_restart", { envId, stackId }),
-	stackPullRedeploy: (envId: string, stackId: string) => __TAURI_INVOKE<StackOpResult>("stack_pull_redeploy", { envId, stackId }),
+	startDeployment: (envId: string, request: DeploymentRequest, output: Channel<DeploymentFrame>) => __TAURI_INVOKE<string>("start_deployment", { envId, request, output }),
+	cancelDeployment: (taskId: string) => __TAURI_INVOKE<null>("cancel_deployment", { taskId }),
 	getStackLogs: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null) => __TAURI_INVOKE<string>("get_stack_logs", { envId, stackId, tail, timestamps, service }),
 	syncAppstore: () => __TAURI_INVOKE<null>("sync_appstore"),
 	listApps: (sourceId: string | null) => __TAURI_INVOKE<AppListItem[]>("list_apps", { sourceId }),
@@ -176,7 +171,6 @@ export const commands = {
 	clearAppstoreCache: () => __TAURI_INVOKE<null>("clear_appstore_cache"),
 	getAppDetail: (sourceId: string, appKey: string) => __TAURI_INVOKE<AppDetail_Serialize>("get_app_detail", { sourceId, appKey }),
 	getAppIcon: (sourceId: string, appKey: string) => __TAURI_INVOKE<string>("get_app_icon", { sourceId, appKey }),
-	installApp: (envId: string, req: InstallApp) => __TAURI_INVOKE<StackSummary>("install_app", { envId, req }),
 	listEnvironments: () => __TAURI_INVOKE<EnvironmentSummary_Serialize[]>("list_environments"),
 	createEnvironment: (input: CreateEnvironmentInput_Deserialize) => __TAURI_INVOKE<string>("create_environment", { input }),
 	updateEnvironment: (id: string, input: UpdateEnvironmentInput_Deserialize) => __TAURI_INVOKE<boolean>("update_environment", { id, input }),
@@ -197,9 +191,6 @@ export const events = {
 	forwardStatusChanged: makeEvent<ForwardStatusChanged>("forward-status-changed"),
 	forwardTraffic: makeEvent<ForwardTraffic>("forward-traffic"),
 	hostKeyPromptRequired: makeEvent<HostKeyPromptRequired>("host-key-prompt-required"),
-	installStepEvent: makeEvent<InstallStepEvent>("install-step-event"),
-	stackOpDone: makeEvent<StackOpDone>("stack-op-done"),
-	stackOpOutput: makeEvent<StackOpOutput>("stack-op-output"),
 };
 
 /* Constants */
@@ -589,6 +580,18 @@ export type DeleteStackOptions = {
 	down_first: boolean,
 	remove_volumes: boolean,
 	remove_files: boolean,
+};
+
+export type DeploymentFrame = { type: "step"; payload: DeploymentStep } | { type: "registered"; payload: string } | { type: "saved" } | { type: "output"; payload: string } | { type: "done"; payload: AppError | null };
+
+export type DeploymentRequest = { kind: "install"; input: InstallApp } | { kind: "create"; input: CreateStackInput } | { kind: "up"; stack_id: string; config: UpdateStackInput | null } | { kind: "down"; stack_id: string; remove_volumes: boolean } | { kind: "restart"; stack_id: string } | { kind: "pull"; stack_id: string };
+
+export type DeploymentStep = {
+	step: string,
+	status: string,
+	/**  词条 key（install.<name>），文案与插值由前端决定 */
+	message_code: string,
+	params: { [key in string]: string },
 };
 
 export type DescriptionI18n = {
@@ -1089,15 +1092,6 @@ export type InstallApp = {
 	env_values: { [key in string]: string },
 };
 
-export type InstallStepEvent = {
-	step: string,
-	status: string,
-	/**  词条 key（install.<name>），文案与插值由前端决定 */
-	message_code: string,
-	params: { [key in string]: string },
-	output_chunk: string | null,
-};
-
 export type KnownHostEntry = {
 	host: string,
 	port: number,
@@ -1402,24 +1396,6 @@ export type StackEnvVar = {
 	key: string,
 	value: string,
 	secret: boolean,
-};
-
-export type StackOpDone = {
-	op_id: string,
-	stack_id: string,
-	success: boolean,
-	error: AppError | null,
-};
-
-export type StackOpOutput = {
-	op_id: string,
-	stack_id: string,
-	chunk: string,
-};
-
-export type StackOpResult = {
-	op_id: string,
-	stack_id: string,
 };
 
 export type StackSourceType = "manual" | "adopted" | "appstore" | "git";

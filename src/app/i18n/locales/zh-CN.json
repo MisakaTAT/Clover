@@ -31,6 +31,15 @@
         }
       },
       "stack": {
+        "cancelled": {
+          "message": "部署已取消"
+        },
+        "cancel_unconfirmed": {
+          "message": "无法确认命令是否已停止，请先检查应用栈状态。"
+        },
+        "task_failed": {
+          "message": "部署任务启动失败"
+        },
         "already_exists": {
           "message": "已有 Stack 使用此名称或工作目录"
         },
@@ -1073,9 +1082,6 @@
       "installing": "安装中",
       "installed": "安装成功",
       "failed": "安装失败",
-      "output": "安装输出",
-      "outputTail": "仅显示最近的输出",
-      "outputCopied": "已复制安装输出",
       "editConfig": "修改配置",
       "stepPrepare": "准备模板",
       "stepDeploy": "部署文件",
@@ -2268,7 +2274,6 @@
       "savedVersion": "已保存的配置",
       "draftVersion": "当前草稿",
       "valueChanged": "已更改",
-      "noOutput": "命令未返回输出",
       "operation": "操作日志",
       "inProgress": "执行中",
       "success": "执行成功",
@@ -2635,6 +2640,15 @@
       "hostKeys": "搜索主机、端口、指纹或环境"
     },
     "tasks": {
+      "background": "后台运行",
+      "output": "执行输出",
+      "outputTail": "仅显示最近的输出",
+      "outputCopied": "已复制执行输出",
+      "waitingDeployment": "等待其他部署完成",
+      "checkConfig": "检查配置",
+      "saveConfig": "保存配置",
+      "pullImages": "拉取镜像",
+      "createStack": "创建应用栈",
       "title": "后台任务",
       "clearFinished": "清除已结束",
       "running": "进行中",

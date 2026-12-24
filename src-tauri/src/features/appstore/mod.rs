@@ -10,8 +10,9 @@ use tokio::fs;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
-use crate::events::{AppstoreSyncProgress, InstallStepEvent};
+use crate::events::{AppstoreSyncProgress, DeploymentFrame, DeploymentStep};
 use crate::features::appstore::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings, InstallApp};
+use crate::features::stacks::deployment;
 use crate::{
     db,
     features::stacks,
@@ -71,19 +72,18 @@ pub async fn get_app_icon(ctx: &AppState, source_id: &str, app_key: &str) -> App
     AppstoreRepo::new(ctx).get_app_icon(source_id, app_key).await
 }
 
-fn emit_step(ctx: &AppState, step: &str, status: &str, message_code: &str) {
-    emit_step_with(ctx, step, status, message_code, BTreeMap::new());
+fn emit_step(step: &str, status: &str, message_code: &str) {
+    emit_step_with(step, status, message_code, BTreeMap::new());
 }
 
 /// 带插值参数的版本，例如上传进度里的字节数
-fn emit_step_with(ctx: &AppState, step: &str, status: &str, message_code: &str, params: BTreeMap<String, String>) {
-    ctx.events.emit(InstallStepEvent {
+fn emit_step_with(step: &str, status: &str, message_code: &str, params: BTreeMap<String, String>) {
+    deployment::emit(DeploymentFrame::Step(DeploymentStep {
         step: step.to_string(),
         status: status.to_string(),
         message_code: message_code.to_string(),
         params,
-        output_chunk: None,
-    });
+    }));
 }
 
 fn step_params<const N: usize>(pairs: [(&str, String); N]) -> BTreeMap<String, String> {
@@ -104,16 +104,6 @@ pub(crate) fn emit_appstore_sync_progress(
         total_objects,
         indexed_objects,
         percent,
-    });
-}
-
-fn emit_output(ctx: &AppState, step: &str, chunk: &str) {
-    ctx.events.emit(InstallStepEvent {
-        step: step.to_string(),
-        status: String::new(),
-        message_code: String::new(),
-        params: BTreeMap::new(),
-        output_chunk: Some(chunk.to_string()),
     });
 }
 
@@ -148,6 +138,7 @@ async fn ensure_named_network(env: &EnvironmentContext, dir: &str, name: &str) -
                 dir,
                 env.docker_host.as_deref(),
                 &["docker", "network", action, name],
+                deployment::stop_receiver(),
                 Box::new(|_| {}),
             )
             .await?;
@@ -166,9 +157,9 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     let (source_id, version_dir) = repo
         .resolve_version_dir(&req.source_id, &req.app_key, &req.version)
         .await?;
-    emit_step(ctx, "prepare", "running", "install.prepare_running");
+    emit_step("prepare", "running", "install.prepare_running");
     stacks::config::validate_env_values(&req.env_values)
-        .inspect_err(|_| emit_step(ctx, "prepare", "error", "install.env_validate_failed"))?;
+        .inspect_err(|_| emit_step("prepare", "error", "install.env_validate_failed"))?;
     // Compose interpolates from .env. Substituting values into YAML here would
     // persist passwords in plaintext and make future env edits ineffective.
     let template = version_dir.join("docker-compose.yml");
@@ -180,7 +171,7 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     }
     .await
     .map_err(|e| {
-        emit_step(ctx, "prepare", "error", "install.template_read_failed");
+        emit_step("prepare", "error", "install.template_read_failed");
         AppError::internal("appstore.compose_template_read_failed").with_source(e)
     })?;
     let mut env_vars: Vec<_> = req
@@ -193,9 +184,9 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
         })
         .collect();
     runtime::validate_install(&compose_yaml, &env_vars)
-        .inspect_err(|_| emit_step(ctx, "prepare", "error", "install.env_validate_failed"))?;
+        .inspect_err(|_| emit_step("prepare", "error", "install.env_validate_failed"))?;
     env_vars.sort_by(|a, b| a.key.cmp(&b.key));
-    let _guard = ctx.runtime.deployments.acquire(env_id).await;
+    deployment::check()?;
     let env = ctx.environment_context(env_id).await?;
     let host = env.executor.as_ref();
     let mut input = CreateStackInput {
@@ -208,10 +199,10 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     stacks::config::validate_name(&input.name)?;
     stacks::compose::cli(&env)
         .await
-        .inspect_err(|_| emit_step(ctx, "prepare", "error", "install.start_failed"))?;
-    emit_step(ctx, "prepare", "done", "install.prepare_done");
+        .inspect_err(|_| emit_step("prepare", "error", "install.start_failed"))?;
+    emit_step("prepare", "done", "install.prepare_done");
 
-    emit_step(ctx, "deploy", "running", "install.deploy_running");
+    emit_step("deploy", "running", "install.deploy_running");
     let mut prepared = stacks::prepare(ctx, env_id, host, &input, StackSourceType::Appstore).await;
     if req.stack_name.is_none()
         && prepared.as_ref().is_err_and(|e| {
@@ -229,30 +220,33 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
         );
         prepared = stacks::prepare(ctx, env_id, host, &input, StackSourceType::Appstore).await;
     }
-    let (mut row, backup) =
-        prepared.inspect_err(|_| emit_step(ctx, "deploy", "error", "install.compose_upload_failed"))?;
+    let (mut row, mut backup) =
+        prepared.inspect_err(|_| emit_step("deploy", "error", "install.compose_upload_failed"))?;
     row.source_meta_json =
         Some(serde_json::json!({"source_id":source_id,"app_key":req.app_key,"version":req.version}).to_string());
     // A prepared stack must remain manageable even if Compose fails before creating a container.
     let register: AppResult<()> = async {
+        deployment::check()?;
         let data = version_dir.join("data");
         if fs::try_exists(&data).await? && fs::symlink_metadata(&data).await?.is_dir() {
-            emit_step(ctx, "deploy", "running", "install.data_copy_running");
-            copy_data_dir_to_remote(ctx, host, &data, &format!("{}/data", row.working_dir))
+            emit_step("deploy", "running", "install.data_copy_running");
+            copy_data_dir_to_remote(&mut backup, host, &data, &format!("{}/data", row.working_dir))
                 .await
-                .inspect_err(|_| emit_step(ctx, "deploy", "error", "install.data_copy_failed"))?;
+                .inspect_err(|_| emit_step("deploy", "error", "install.data_copy_failed"))?;
         }
-        emit_step(ctx, "deploy", "done", "install.deploy_done");
+        emit_step("deploy", "done", "install.deploy_done");
 
-        emit_step(ctx, "network", "running", "install.network_running");
+        deployment::check()?;
+        emit_step("network", "running", "install.network_running");
         ensure_network(&env, &row.working_dir, &row.compose_yaml)
             .await
-            .inspect_err(|_| emit_step(ctx, "network", "error", "install.network_failed"))?;
-        emit_step(ctx, "network", "done", "install.network_done");
+            .inspect_err(|_| emit_step("network", "error", "install.network_failed"))?;
+        emit_step("network", "done", "install.network_done");
 
+        deployment::check()?;
         db::stacks::insert(&ctx.db, &row)
             .await
-            .inspect_err(|_| emit_step(ctx, "start", "error", "install.start_failed"))
+            .inspect_err(|_| emit_step("start", "error", "install.start_failed"))
     }
     .await;
     if let Err(error) = register {
@@ -260,19 +254,13 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
         return Err(error);
     }
 
-    emit_step(ctx, "start", "running", "install.start_running");
-    let result = stacks::compose::run(
-        ctx,
-        &env,
-        &row,
-        stacks::compose::Action::Up,
-        Some(&mut |chunk| emit_output(ctx, "start", chunk)),
-    )
-    .await;
+    deployment::emit(DeploymentFrame::Registered(row.id.clone()));
+    emit_step("start", "running", "install.start_running");
+    let result = stacks::compose::run(ctx, &env, &row, stacks::compose::Action::Up).await;
     result
-        .inspect_err(|_| emit_step(ctx, "start", "error", "install.start_failed"))
+        .inspect_err(|_| emit_step("start", "error", "install.start_failed"))
         .map_err(|error| error.param("stack_id", &row.id))?;
-    emit_step(ctx, "start", "done", "install.start_done");
+    emit_step("start", "done", "install.start_done");
     stacks::current_summary(ctx, &row).await
 }
 
@@ -322,6 +310,7 @@ async fn measure_dir_size(path: &Path) -> AppResult<u64> {
 }
 
 async fn upload_dir_recursive(
+    backup: &mut stacks::ConfigBackup,
     host: &dyn HostExecutor,
     local: &Path,
     remote: &str,
@@ -330,6 +319,7 @@ async fn upload_dir_recursive(
     let mut total = 0;
     let mut stack = vec![(local.to_path_buf(), remote.to_owned())];
     while let Some((src, dst)) = stack.pop() {
+        deployment::check()?;
         host.mkdir_all(&dst).await?;
         let mut entries = fs::read_dir(src).await?;
         while let Some(entry) = entries.next_entry().await? {
@@ -338,6 +328,12 @@ async fn upload_dir_recursive(
             if kind.is_dir() {
                 stack.push((entry.path(), path));
             } else if kind.is_file() {
+                deployment::check()?;
+                // Seed missing files only. Never replace or roll back user data.
+                if host.file_exists(&path).await? {
+                    continue;
+                }
+                backup.track_new_file(path.clone());
                 let base = total;
                 total += host
                     .upload_file(&entry.path(), &path, &mut |n| progress(base + n))
@@ -349,15 +345,14 @@ async fn upload_dir_recursive(
 }
 
 async fn copy_data_dir_to_remote(
-    ctx: &AppState,
+    backup: &mut stacks::ConfigBackup,
     host: &dyn HostExecutor,
     local_dir: &Path,
     remote_dir: &str,
 ) -> AppResult<()> {
     debug!(target: "clover_lib::features::appstore", "measuring data dir for upload; local_dir={} remote_dir={}", local_dir.display(), remote_dir);
-    let total_bytes = measure_dir_size(local_dir).await.unwrap_or(0);
+    let total_bytes = deployment::interruptible(measure_dir_size(local_dir)).await?;
     emit_step_with(
-        ctx,
         "deploy",
         "running",
         if total_bytes > 0 {
@@ -372,7 +367,7 @@ async fn copy_data_dir_to_remote(
         ]),
     );
     let mut last_reported = 0u64;
-    let uploaded = upload_dir_recursive(host, local_dir, remote_dir, |transferred| {
+    let uploaded = upload_dir_recursive(backup, host, local_dir, remote_dir, |transferred| {
         if transferred < total_bytes && transferred.saturating_sub(last_reported) < DATA_UPLOAD_PROGRESS_BYTES {
             return;
         }
@@ -383,7 +378,6 @@ async fn copy_data_dir_to_remote(
             0.0
         };
         emit_step_with(
-            ctx,
             "deploy",
             "running",
             if total_bytes > 0 {
@@ -402,7 +396,6 @@ async fn copy_data_dir_to_remote(
     info!(target: "clover_lib::features::appstore", "data dir uploaded; remote_dir={} bytes={}", remote_dir, uploaded);
 
     emit_step_with(
-        ctx,
         "deploy",
         "running",
         if total_bytes > 0 {

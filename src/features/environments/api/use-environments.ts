@@ -17,7 +17,6 @@ import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
 import { discardTasks } from '@/features/tasks/model/tasks'
-import { discardStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { dockerAccessOptions } from '@/features/engine/api/use-docker-access'
 import { getErrorCode, toastAppError } from '@/shared/lib/errors'
 import type { Environment } from '@/features/environments/model/environment-schema'
@@ -61,7 +60,6 @@ export function useUpdateEnvironment() {
     onSuccess: (changed, { id }) => {
       if (!changed) return
       discardTasks(id)
-      discardStackOperation(client, id)
       return client.resetQueries({ queryKey: qk.environment(id) })
     },
   })
@@ -74,7 +72,6 @@ export function useDeleteEnvironment() {
     onSuccess: (_, id) => {
       client.setQueryData<Environment[]>(qk.environments(), (list) => list?.filter((item) => item.id !== id))
       discardTasks(id)
-      discardStackOperation(client, id)
       client.removeQueries({ queryKey: qk.environment(id) })
     },
     invalidate: [qk.environments(), qk.portForwards(), qk.jobs()],

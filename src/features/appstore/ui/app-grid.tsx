@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { PackagePlus, Stone } from 'lucide-react'
+import { PackagePlus, Stone, Loader2 } from 'lucide-react'
 import { useAppIcon } from '@/features/appstore/api/use-appstore'
 import { pickAppShortDesc } from '@/features/appstore/model/app-locale'
 import { usePageParams } from '@/shared/hooks/use-page-params'
@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import type { AppListItem, StackSummary } from '@/types/app-bindings'
 
 interface Props {
+  installing?: string
   apps: AppListItem[]
   stacks?: StackSummary[]
   onOpen: (app: AppListItem, mode: 'readme' | 'install') => void
@@ -19,7 +20,7 @@ const rowHeight = 76
 const gap = 12
 const minimumWidth = 240
 
-export function AppGrid({ apps, stacks, onOpen, onStack }: Props) {
+export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
   const viewport = useRef<HTMLDivElement>(null)
   const [columns, setColumns] = useState(1)
   const params = usePageParams()
@@ -85,6 +86,7 @@ export function AppGrid({ apps, stacks, onOpen, onStack }: Props) {
               <AppCard
                 key={app.key}
                 app={app}
+                installing={installing === app.key}
                 onOpen={onOpen}
                 installed={installed.get(app.key)}
                 onStack={(id) => onStack(id, viewport.current?.scrollTop ?? 0)}
@@ -101,9 +103,11 @@ function AppCard({
   app,
   onOpen,
   installed,
+  installing,
   onStack,
 }: Pick<Props, 'onOpen'> & {
   app: AppListItem
+  installing: boolean
   installed?: StackSummary[]
   onStack: (id: string) => void
 }) {
@@ -127,14 +131,21 @@ function AppCard({
             <h3 className="truncate text-sm font-medium text-foreground">{app.name}</h3>
             {!!installed?.length && <InstalledLink stacks={installed} onStack={onStack} />}
             <button
-              className="ml-auto shrink-0 rounded-md p-1 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-primary/10"
-              title={t('ui.appStore.install')}
+              className={
+                'ml-auto shrink-0 rounded-md p-1 transition-opacity group-hover:opacity-100 hover:bg-primary/10 ' +
+                (installing ? '' : 'opacity-0')
+              }
+              title={t(installing ? 'ui.appstore.installing' : 'ui.appStore.install')}
               onClick={(event) => {
                 event.stopPropagation()
                 onOpen(app, 'install')
               }}
             >
-              <PackagePlus className="size-3.5 text-primary" />
+              {installing ? (
+                <Loader2 className="size-3.5 animate-spin text-primary" />
+              ) : (
+                <PackagePlus className="size-3.5 text-primary" />
+              )}
             </button>
           </div>
           <p className="mt-0.5 line-clamp-1 text-[11px] leading-relaxed text-muted-foreground">

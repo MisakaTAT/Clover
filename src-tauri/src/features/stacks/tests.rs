@@ -1,5 +1,5 @@
 use super::*;
-use crate::events::{InstallStepEvent, StackOpDone, StackOpOutput};
+use crate::events::DeploymentFrame;
 use crate::{
     features::appstore::types::InstallApp,
     features::environments::types::{CreateEnvironmentInput, Environment, EnvironmentConnection, SshAuthMethod},
@@ -416,14 +416,18 @@ async fn unset_variables_block_launch_and_restore_both_files() -> AppResult<()> 
         compose_yaml: YAML.replace("nginx", "redis"),
         env_vars: vec![],
     };
-    let error = stack_up(&ctx, &id, &stack.id, Some(draft)).await.unwrap_err();
+    let error = compose::deploy(&ctx, &id, &stack.id, compose::Action::Up, Some(draft))
+        .await
+        .unwrap_err();
     assert_eq!(error.code, "stack.unset_variables");
     assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, YAML);
     assert_eq!(fs::read_to_string(dir.join(".env")).await?, "# existing\nPORT=80");
     assert_eq!(load(&ctx, &id, &stack.id).await?.compose_yaml, YAML);
-    let mut done = ctx.events.listen::<StackOpDone>();
-    stack_pull_redeploy(&ctx, &id, &stack.id).await?;
-    assert!(!done.recv().await.unwrap().success);
+    assert!(
+        compose::deploy(&ctx, &id, &stack.id, compose::Action::PullRedeploy, None)
+            .await
+            .is_err()
+    );
     assert!(
         !host
             .calls
@@ -440,13 +444,11 @@ async fn save_and_deploy_checks_config_once_before_up() -> AppResult<()> {
     let temp = tempfile::tempdir()?;
     let (ctx, id, host) = recording(temp.path(), 2).await?;
     let stack = create_stack(&ctx, &id, input(&temp.path().join("demo"))).await?;
-    let mut done = ctx.events.listen::<StackOpDone>();
     let draft = UpdateStackInput {
         compose_yaml: YAML.replace("nginx", "redis"),
         env_vars: vec![],
     };
-    stack_up(&ctx, &id, &stack.id, Some(draft.clone())).await?;
-    assert!(done.recv().await.unwrap().success);
+    compose::deploy(&ctx, &id, &stack.id, compose::Action::Up, Some(draft.clone())).await?;
     assert_eq!(load(&ctx, &id, &stack.id).await?.compose_yaml, draft.compose_yaml);
     let calls = host.calls.lock().unwrap();
     assert_eq!(calls.len(), 3);
@@ -460,24 +462,20 @@ async fn lifecycle_streams_and_audits_success_and_failure() -> AppResult<()> {
     let temp = tempfile::tempdir()?;
     let (ctx, id, host) = recording(temp.path(), 2).await?;
     let stack = create_stack(&ctx, &id, input(&temp.path().join("my ' dir"))).await?;
-    let mut output = ctx.events.listen::<StackOpOutput>();
-    let mut done = ctx.events.listen::<StackOpDone>();
     for action in ["up", "down", "restart", "pull_redeploy"] {
-        let op = match action {
-            "up" => stack_up(&ctx, &id, &stack.id, None).await?,
-            "down" => stack_down(&ctx, &id, &stack.id, true).await?,
-            "restart" => stack_restart(&ctx, &id, &stack.id).await?,
-            _ => stack_pull_redeploy(&ctx, &id, &stack.id).await?,
+        let cmd = match action {
+            "up" => compose::Action::Up,
+            "down" => compose::Action::Down(true),
+            "restart" => compose::Action::Restart,
+            _ => compose::Action::PullRedeploy,
         };
-        let line = output.recv().await.unwrap();
-        assert_eq!(line.op_id, op.op_id);
-        assert_eq!(line.stack_id, stack.id);
-        assert_eq!(line.chunk, "chunk");
-        let result = done.recv().await.unwrap();
-        assert_eq!(result.op_id, op.op_id);
-        assert_eq!(result.stack_id, stack.id);
-        assert_eq!(result.success, action != "pull_redeploy");
-        assert_eq!(result.error.is_none(), result.success);
+        let (result, frames) = deployment::capture(compose::deploy(&ctx, &id, &stack.id, cmd, None)).await;
+        assert!(
+            frames
+                .iter()
+                .any(|frame| matches!(frame,DeploymentFrame::Output(s) if s=="chunk"))
+        );
+        assert_eq!(result.is_ok(), action != "pull_redeploy");
     }
     let audit = db::activity::list(&ctx.db, Some(&id), 10).await?;
     assert_eq!(
@@ -520,13 +518,18 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
     let mut request: InstallApp = serde_json::from_value(
         json!({"source_id":"okxlin","app_key":"My.App","version":"1","env_values":{"TOKEN":"secret-value"}}),
     )?;
-    let mut events = ctx.events.listen::<InstallStepEvent>();
-    let result = install_app(&ctx, &id, &request).await?;
-    let start_events: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
-        .filter(|event| event.step == "start")
-        .map(|event| event.output_chunk.unwrap_or(event.status))
-        .collect();
-    assert_eq!(start_events, ["running", "chunk", "done"]);
+    let (result, frames) = deployment::capture(install_app(&ctx, &id, &request)).await;
+    let result = result?;
+    assert!(
+        frames
+            .iter()
+            .any(|frame| matches!(frame,DeploymentFrame::Registered(id) if id==&result.id))
+    );
+    assert!(
+        frames
+            .iter()
+            .any(|frame| matches!(frame,DeploymentFrame::Output(text) if text=="chunk"))
+    );
     assert_eq!(result.name, "my-app");
     assert_eq!(result.source_type, StackSourceType::Appstore);
     assert_eq!(
@@ -646,6 +649,11 @@ async fn failed_template_registration_rolls_back_config_before_start() -> AppRes
     let dir = temp.path().join("clover/stacks/demo");
     fs::create_dir_all(&dir).await?;
     fs::write(dir.join("keep"), "original").await?;
+    fs::create_dir_all(template.join("data")).await?;
+    fs::create_dir_all(dir.join("data")).await?;
+    fs::write(template.join("data/settings"), "default").await?;
+    fs::write(template.join("data/new"), "seed").await?;
+    fs::write(dir.join("data/settings"), "custom").await?;
     sqlx::query("CREATE TRIGGER fail_insert BEFORE INSERT ON stacks BEGIN SELECT RAISE(ABORT,'test'); END")
         .execute(&ctx.db)
         .await?;
@@ -653,6 +661,8 @@ async fn failed_template_registration_rolls_back_config_before_start() -> AppRes
     assert!(!dir.join(DEFAULT_FILE).exists());
     assert!(!dir.join(".env").exists());
     assert_eq!(fs::read_to_string(dir.join("keep")).await?, "original");
+    assert_eq!(fs::read_to_string(dir.join("data/settings")).await?, "custom");
+    assert!(!dir.join("data/new").exists());
     assert!(!host.calls.lock().unwrap().iter().any(|s| s.contains("'up'")));
     sqlx::query("DROP TRIGGER fail_insert").execute(&ctx.db).await?;
     assert_eq!(install_app(&ctx, &id, &request).await?.name, "demo");
@@ -949,18 +959,18 @@ networks:
         compose_yaml: yaml.into(),
         env_vars: vars,
     };
-    let mut done = ctx.events.listen::<StackOpDone>();
     let mut invalid = input.clone();
     invalid.compose_yaml.clear();
-    assert!(stack_up(&ctx, &id, &old.summary.id, Some(invalid)).await.is_err());
+    assert!(
+        compose::deploy(&ctx, &id, &old.summary.id, compose::Action::Up, Some(invalid))
+            .await
+            .is_err()
+    );
     assert_eq!(
         fs::read_to_string(orphan.join(".env")).await?,
         "CONTAINER_NAME=original"
     );
-    let op = stack_up(&ctx, &id, &old.summary.id, Some(input.clone())).await?;
-    let result = done.recv().await.unwrap();
-    assert_eq!(result.op_id, op.op_id);
-    assert!(result.success);
+    compose::deploy(&ctx, &id, &old.summary.id, compose::Action::Up, Some(input.clone())).await?;
     let repaired = get_stack_detail(&ctx, &id, &old.summary.id).await?;
     assert!(repaired.missing_env_vars.is_empty());
     assert_eq!(repaired.env_vars[0].value, "original");
@@ -973,10 +983,7 @@ networks:
             .any(|s| s.contains("'network' 'create' '1panel-network'"))
     );
     fs::write(orphan.join("run.sh"), "# user file").await?;
-    let op = stack_up(&ctx, &id, &old.summary.id, Some(input)).await?;
-    let result = done.recv().await.unwrap();
-    assert_eq!(result.op_id, op.op_id);
-    assert!(result.success);
+    compose::deploy(&ctx, &id, &old.summary.id, compose::Action::Up, Some(input)).await?;
     assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# user file");
     Ok(())
 }

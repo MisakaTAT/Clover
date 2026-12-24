@@ -1,3 +1,4 @@
+import { discardTasks } from '@/features/tasks/model/tasks'
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { AppRouter } from '@/shared/components/app-router'
@@ -12,11 +13,10 @@ import * as dialogs from '@/shared/lib/file-dialogs'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import {
-  events,
   commands,
   type StackSummary,
-  type StackOpDone,
-  type StackOpOutput,
+  type DeploymentFrame,
+  type AppError,
   type StackDetail,
 } from '@/types/app-bindings'
 import { StackListPage } from '@/features/stacks/ui/stack-list-page'
@@ -110,7 +110,28 @@ function input(element: HTMLInputElement, value: string) {
   })
 }
 
+const failure: AppError = {
+  code: 'environment.command_failed',
+  kind: 'unavailable',
+  params: { status: '1' },
+  detail: 'compose failed',
+  retryable: true,
+}
+function stream(...initial: DeploymentFrame[]) {
+  let emit!: (frame: DeploymentFrame) => void
+  const deploy = vi.spyOn(commands, 'startDeployment').mockImplementation(async (_, __, channel) => {
+    emit = (frame) => channel.onmessage(frame)
+    initial.forEach(emit)
+    return 'job'
+  })
+  return { deploy, emit: (frame: DeploymentFrame) => emit(frame) }
+}
+function installed(id = stack.id) {
+  return stream({ type: 'registered', payload: id }, { type: 'done', payload: null }).deploy
+}
 beforeEach(() => {
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  vi.spyOn(commands, 'cancelDeployment').mockResolvedValue(null)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const node = document.createElement('div')
   document.body.append(node)
@@ -122,6 +143,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => root.unmount())
+  discardTasks('dev')
+  discardTasks('remote')
   client.clear()
   document.body.replaceChildren()
   history.replaceState(null, '', '/')
@@ -234,50 +257,31 @@ it('separates port numbers and opens additional published ports without navigati
 it.each([true, false])(
   'correlates early and live operation output and refreshes on completion (success=%s)',
   async (success) => {
-    let output!: (e: StackOpOutput) => void
-    let done!: (e: StackOpDone) => void
-    const release = vi.fn()
-    vi.spyOn(events.stackOpOutput, 'listen').mockImplementation(async (listener) => {
-      output = (payload) => listener({ event: 'stack-op-output', id: 1, payload })
-      return release
-    })
-    vi.spyOn(events.stackOpDone, 'listen').mockImplementation(async (listener) => {
-      done = (payload) => listener({ event: 'stack-op-done', id: 1, payload })
-      return release
-    })
-    const op = { stack_id: 's1', op_id: '42' }
-    vi.spyOn(commands, 'stackUp').mockImplementation(async () => {
-      output({ ...op, chunk: 'first' })
-      output({ ...op, op_id: 'unrelated', chunk: 'ignore' })
-      return op
-    })
+    const { emit } = stream({ type: 'output', payload: 'first' })
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     render(<StackListPage environment={env} />)
     await click(i18n.t('ui.stacks.up'))
-    act(() => {
-      done({ ...op, op_id: 'unrelated', success: true, error: null })
-      output({ ...op, stack_id: 's2', chunk: 'ignore' })
-      output({ ...op, chunk: ' second' })
-    })
+    act(() => emit({ type: 'output', payload: ' second' }))
     expect(document.querySelector('[role=log]')?.textContent).toBe('first second')
     act(() => {
-      output({ ...op, chunk: '\n02738d953c6b Downloading 1MB/2MB\n' })
-      output({ ...op, chunk: '02738d953c6b Pull complete\n' })
+      emit({ type: 'output', payload: '\n02738d953c6b Downloading 1MB/2MB\n' })
+      emit({ type: 'output', payload: '02738d953c6b Pull complete\n' })
     })
     expect(document.querySelector('[role=log]')?.textContent).toBe('first second\n02738d953c6b Pull complete')
     expect(document.body.textContent).toContain(i18n.t('ui.stacks.inProgress'))
-    await act(async () => done({ ...op, success, error: null }))
+    await act(async () => emit({ type: 'done', payload: success ? null : failure }))
     await settle()
     expect(document.body.textContent).toContain(i18n.t(success ? 'ui.stacks.success' : 'ui.stacks.failed'))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stackDetail('dev', 's1') })
     expect(commands.listStacks).toHaveBeenCalledWith('dev')
-    expect(release).toHaveBeenCalledTimes(2)
+    act(() => emit({ type: 'output', payload: 'too late' }))
+    expect(document.body.textContent).not.toContain('too late')
   }
 )
 
 it('keeps stack removal in the actions menu and opens the confirmation before deleting', async () => {
   const remove = vi.spyOn(commands, 'deleteStack')
-  const down = vi.spyOn(commands, 'stackDown')
+  const down = vi.spyOn(commands, 'startDeployment')
   render(<StackListPage environment={env} />)
   expect(document.body.textContent).not.toContain(i18n.t('ui.stacks.down'))
   await click(i18n.t('ui.common.moreActions'))
@@ -337,14 +341,7 @@ const saveAll = () => button(i18n.t('ui.stacks.saveAll'))
 
 it('deploys both drafts together, streams progress and keeps secret metadata', async () => {
   const update = editStack()
-  const op = { stack_id: 's1', op_id: '42' }
-  let output!: (chunk: string) => void
-  vi.spyOn(events.stackOpOutput, 'listen').mockImplementation(async (listener) => {
-    output = (chunk) => listener({ event: 'stack-op-output', id: 1, payload: { ...op, chunk } })
-    return () => undefined
-  })
-  vi.spyOn(events.stackOpDone, 'listen').mockResolvedValue(vi.fn())
-  const deploy = vi.spyOn(commands, 'stackUp').mockResolvedValue(op)
+  const { deploy, emit } = stream({ type: 'saved' })
   render(<StackDetailPage envId="dev" stackId="s1" />)
   const header = document.querySelector('header')!
   expect(header.textContent).toContain('/srv/site/compose.yaml')
@@ -368,11 +365,16 @@ it('deploys both drafts together, streams progress and keeps secret metadata', a
   expect(document.querySelector('textarea')?.value).toBe('TOKEN=changed')
   await click(i18n.t('ui.stacks.redeploy'))
   expect(update).not.toHaveBeenCalled()
-  expect(deploy).toHaveBeenCalledWith('dev', 's1', {
-    compose_yaml: changedYaml,
-    env_vars: [{ key: 'TOKEN', value: 'changed', secret: true }],
-  })
-  act(() => output('starting web'))
+  expect(deploy).toHaveBeenCalledWith(
+    'dev',
+    {
+      kind: 'up',
+      stack_id: 's1',
+      config: { compose_yaml: changedYaml, env_vars: [{ key: 'TOKEN', value: 'changed', secret: true }] },
+    },
+    expect.anything()
+  )
+  act(() => emit({ type: 'output', payload: 'starting web' }))
   expect(document.querySelector('[role=log]')?.textContent).toBe('starting web')
   expect(button(i18n.t('ui.stacks.up')).disabled).toBe(true)
   expect(button(i18n.t('ui.containers.restart')).disabled).toBe(true)
@@ -468,7 +470,7 @@ function renderTemplate(
     readme_en: '',
     readme_zh: '',
   })
-  vi.spyOn(events.installStepEvent, 'listen').mockResolvedValue(vi.fn())
+
   render(
     <StrictMode>
       <AppDetailDialog environment={environment} appKey="_My.App" sourceId="custom" mode={mode} onClose={vi.fn()} />
@@ -483,43 +485,25 @@ it('keeps the template readme separate from the installation form', () => {
 })
 
 it('renders short Compose chunks during installation and retains the last one in StrictMode', async () => {
-  let complete!: (summary: StackSummary) => void
-  const unlisten = vi.fn()
-  const install = vi.spyOn(commands, 'installApp').mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        complete = resolve
-      })
-  )
+  const { deploy: install, emit: receive } = stream()
   renderTemplate(env)
-  expect(events.installStepEvent.listen).not.toHaveBeenCalled()
-  vi.mocked(events.installStepEvent.listen).mockResolvedValue(unlisten)
   await click(i18n.t('ui.common.install'))
-  await settle()
   expect(install).toHaveBeenCalledOnce()
-  const receive = vi.mocked(events.installStepEvent.listen).mock.calls[0][0]
   const params = { transferred: '4 MB', total: '8 MB', percent: '50' }
-  act(() => {
+  act(() =>
     receive({
-      event: 'install-step-event',
-      id: 1,
-      payload: {
-        step: 'deploy',
-        status: 'running',
-        message_code: 'install.data_copy_progress',
-        params,
-        output_chunk: null,
-      },
+      type: 'step',
+      payload: { step: 'deploy', status: 'running', message_code: 'install.data_copy_progress', params },
     })
-  })
+  )
   const header = document.querySelector('[role=status]')!.parentElement!
   expect(header.textContent).toContain(i18n.t('backend.install.data_copy_progress', params))
-  const emit = (output_chunk: string | null, status = '', message_code = '') =>
-    receive({
-      event: 'install-step-event',
-      id: 1,
-      payload: { step: 'start', status, message_code, params: {}, output_chunk },
-    })
+  const emit = (chunk: string | null, status = '', message_code = '') =>
+    receive(
+      chunk === null
+        ? { type: 'step', payload: { step: 'start', status, message_code, params: {} } }
+        : { type: 'output', payload: chunk }
+    )
   act(() => {
     emit(null, 'running', 'install.start_running')
     emit('  \n')
@@ -533,7 +517,6 @@ it('renders short Compose chunks during installation and retains the last one in
     emit('2mCreating <web>\x1b[0m\r\n')
   })
   expect(document.querySelector('pre')?.textContent?.trim()).toBe('Creating <web>')
-  expect(unlisten).not.toHaveBeenCalled()
   act(() => {
     emit('02738d953c6b Downloading [==>       ]  12MB/45MB\n')
     emit('02738d953c6b Downloading [=====>    ]  26MB/45MB\n')
@@ -545,12 +528,12 @@ it('renders short Compose chunks during installation and retains the last one in
     emit('02738d953c6b Pull complete\n')
     emit('Started\n')
     emit(null, 'done')
-    complete(stack)
+    receive({ type: 'registered', payload: stack.id })
+    receive({ type: 'done', payload: null })
   })
   await settle()
   expect(document.querySelector('pre')?.textContent?.trim()).toBe('Creating <web>\n02738d953c6b Pull complete\nStarted')
   expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.appstore.installed'))
-  expect(unlisten).toHaveBeenCalledOnce()
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
   await click(i18n.t('ui.common.copy'))
@@ -558,10 +541,7 @@ it('renders short Compose chunks during installation and retains the last one in
 })
 
 it('keeps the configuration on early failure and removes fields belonging to a previous version', async () => {
-  const install = vi
-    .spyOn(commands, 'installApp')
-    .mockRejectedValueOnce({ kind: 'validation', code: 'stack.already_exists', params: {} })
-    .mockResolvedValueOnce(stack)
+  const install = installed().mockRejectedValueOnce({ kind: 'validation', code: 'stack.already_exists', params: {} })
   renderTemplate(env, { HOST_IP: '127.0.0.1' }, true)
   expect(button(i18n.t('ui.common.install')).disabled).toBe(true)
   await (await openFilter(i18n.t('ui.appstore.version'))).choose('1.2')
@@ -579,17 +559,21 @@ it('keeps the configuration on early failure and removes fields belonging to a p
   await settle()
   expect(install).toHaveBeenLastCalledWith(
     env.id,
-    expect.objectContaining({
-      version: '2.0',
-      env_values: { CONTAINER_NAME: expect.any(String) },
-    })
+    {
+      kind: 'install',
+      input: expect.objectContaining({
+        version: '2.0',
+        env_values: { CONTAINER_NAME: expect.any(String) },
+      }),
+    },
+    expect.anything()
   )
   expect(document.querySelector('pre')).toBeNull()
   expect(document.querySelector('[role=alert]')).toBeNull()
 })
 
 it('requires the host directory and startup command before installing a runtime template', async () => {
-  const install = vi.spyOn(commands, 'installApp').mockResolvedValue(stack)
+  const install = installed()
   const defaults = {
     DOTNET_VERSION: '10.0',
     HOST_IP: '127.0.0.1',
@@ -608,14 +592,18 @@ it('requires the host directory and startup command before installing a runtime 
   await settle()
   expect(install).toHaveBeenCalledWith(
     env.id,
-    expect.objectContaining({
-      env_values: {
-        ...defaults,
-        CONTAINER_NAME: expect.any(String),
-        CODE_DIR: '/srv/web',
-        EXEC_SCRIPT: 'dotnet Web.dll',
-      },
-    })
+    {
+      kind: 'install',
+      input: expect.objectContaining({
+        env_values: {
+          ...defaults,
+          CONTAINER_NAME: expect.any(String),
+          CODE_DIR: '/srv/web',
+          EXEC_SCRIPT: 'dotnet Web.dll',
+        },
+      }),
+    },
+    expect.anything()
   )
 })
 
@@ -646,7 +634,7 @@ it('does not offer installation without shell access in the current environment'
 
 it('installs on the current environment without listing environments and follows the returned stack ID', async () => {
   const list = vi.spyOn(commands, 'listEnvironments')
-  const install = vi.spyOn(commands, 'installApp').mockResolvedValue({ ...stack, environment_id: 'remote', id: 's3' })
+  const install = installed('s3')
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   renderTemplate({ ...env, id: 'remote', name: 'Remote' })
   expect(document.querySelector('[data-slot=select-trigger]')).toBeNull()
@@ -659,12 +647,16 @@ it('installs on the current environment without listing environments and follows
   await settle()
   expect(install).toHaveBeenCalledWith(
     'remote',
-    expect.objectContaining({
-      source_id: 'custom',
-      stack_name: 'custom-name',
-      app_key: '_My.App',
-      version: '1.2',
-    })
+    {
+      kind: 'install',
+      input: expect.objectContaining({
+        source_id: 'custom',
+        stack_name: 'custom-name',
+        app_key: '_My.App',
+        version: '1.2',
+      }),
+    },
+    expect.anything()
   )
   expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stacks('remote') })
   await click(i18n.t('ui.stacks.go'))
@@ -672,7 +664,7 @@ it('installs on the current environment without listing environments and follows
 })
 
 it('opens the registered stack when the first template deployment fails', async () => {
-  vi.spyOn(commands, 'installApp').mockRejectedValue({
+  vi.spyOn(commands, 'startDeployment').mockRejectedValue({
     kind: 'unavailable',
     code: 'environment.command_failed',
     params: { stack_id: 'partial', status: '1' },
@@ -689,7 +681,7 @@ it('opens the registered stack when the first template deployment fails', async 
 
 it('only adopts conflicting template files on explicit request and uses the reported directory', async () => {
   const params = { working_dir: '/home/user/clover/stacks/my-app', compose_file: 'docker-compose.yml' }
-  vi.spyOn(commands, 'installApp').mockRejectedValue({ kind: 'conflict', code: 'stack.files_exist', params })
+  vi.spyOn(commands, 'startDeployment').mockRejectedValue({ kind: 'conflict', code: 'stack.files_exist', params })
   const adopt = vi.spyOn(commands, 'adoptStack').mockResolvedValue(detail)
   renderTemplate(env)
   await click(i18n.t('ui.common.install'))
@@ -746,7 +738,7 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
     ],
   })
   const batch = vi.spyOn(commands, 'batchContainerAction').mockResolvedValue({ items: [] })
-  const down = vi.spyOn(commands, 'stackDown')
+  const down = vi.spyOn(commands, 'startDeployment')
   render(<StackListPage environment={env} />)
   await click(i18n.t(`ui.containers.${kind}`))
   await settle()
@@ -830,58 +822,46 @@ it('opens a read-only comparison for both drafts without exposing secret values'
 
 it('keeps receiving output after navigation and retries an accepted operation without replaying drafts', async () => {
   editStack()
-  const op = { stack_id: 's1', op_id: 'a' }
-  let output!: (chunk: string) => void
-  let done!: () => void
-  const release = vi.fn()
-  vi.spyOn(events.stackOpOutput, 'listen').mockImplementation(async (listener) => {
-    output = (chunk) => listener({ event: 'stack-op-output', id: 1, payload: { ...op, chunk } })
-    return release
-  })
-  vi.spyOn(events.stackOpDone, 'listen').mockImplementation(async (listener) => {
-    done = () => listener({ event: 'stack-op-done', id: 2, payload: { ...op, success: false, error: null } })
-    return release
-  })
-  const deploy = vi.spyOn(commands, 'stackUp').mockResolvedValue(op)
+  const { deploy, emit } = stream({ type: 'saved' })
   render(<StackDetailPage envId="dev" stackId="s1" />)
   input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(document.querySelector('[role=dialog] [data-slot=loading-state]')).toBeTruthy()
   render(null)
-  expect(release).not.toHaveBeenCalled()
-  output('background output')
-  done()
+  emit({ type: 'output', payload: 'background output' })
+  emit({ type: 'done', payload: failure })
   await settle()
-  expect(release).toHaveBeenCalledTimes(2)
+
   render(<StackListPage environment={env} />)
   await click(i18n.t('ui.stacks.operation'))
   expect(document.querySelector('[role=log]')?.textContent).toContain('background output')
   await click(i18n.t('ui.common.retry'))
-  expect(deploy).toHaveBeenLastCalledWith('dev', 's1', null)
+  expect(deploy).toHaveBeenLastCalledWith('dev', { kind: 'up', stack_id: 's1', config: null }, expect.anything())
   expect(document.body.textContent).not.toContain('background output')
-  await act(async () => done())
+  await act(async () => emit({ type: 'done', payload: null }))
 })
 
 it('keeps a rejected draft editable and retries with the latest changes', async () => {
   editStack()
-  const release = vi.fn()
-  vi.spyOn(events.stackOpOutput, 'listen').mockResolvedValue(release)
-  vi.spyOn(events.stackOpDone, 'listen').mockResolvedValue(release)
   const deploy = vi
-    .spyOn(commands, 'stackUp')
+    .spyOn(commands, 'startDeployment')
     .mockRejectedValue({ kind: 'validation', code: 'stack.config_invalid', detail: 'web: invalid property' })
   render(<StackDetailPage envId="dev" stackId="s1" />)
   input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(document.querySelector('[role=alert]')?.textContent).toContain('invalid property')
-  expect(release).toHaveBeenCalledTimes(2)
+
   await click(i18n.t('ui.common.close'))
   expect(yamlField().value).toBe(changedYaml)
   const corrected = changedYaml.replace('nginx', 'httpd')
   input(yamlField(), corrected)
   await click(i18n.t('ui.stacks.operation'))
   await click(i18n.t('ui.common.retry'))
-  expect(deploy).toHaveBeenLastCalledWith('dev', 's1', { compose_yaml: corrected, env_vars: detail.env_vars })
+  expect(deploy).toHaveBeenLastCalledWith(
+    'dev',
+    { kind: 'up', stack_id: 's1', config: { compose_yaml: corrected, env_vars: detail.env_vars } },
+    expect.anything()
+  )
 })
 
 it('opens the Git sync tab from a failed deployment badge and fetches bindings once', async () => {
@@ -913,11 +893,9 @@ it('opens the Git sync tab from a failed deployment badge and fetches bindings o
   expect(location.pathname + location.search).toBe('/env/dev/stacks/s1?tab=git')
 })
 
-it('registers a new stack once and uses the same operation drawer for immediate deployment', async () => {
+it('registers a new stack once and uses the same deployment dialog for immediate deployment', async () => {
   const create = vi.spyOn(commands, 'createStack').mockResolvedValue(stack)
-  const up = vi.spyOn(commands, 'stackUp').mockRejectedValue(new Error('compose failed'))
-  vi.spyOn(events.stackOpOutput, 'listen').mockResolvedValue(vi.fn())
-  vi.spyOn(events.stackOpDone, 'listen').mockResolvedValue(vi.fn())
+  const { deploy: up } = stream({ type: 'registered', payload: stack.id }, { type: 'done', payload: failure })
   render(<StackListPage environment={env} />)
   await click(i18n.t('ui.stacks.create'))
   const dialog = document.querySelector('[role=dialog]')!
@@ -925,8 +903,55 @@ it('registers a new stack once and uses the same operation drawer for immediate 
   await act(async () => dialog.querySelector<HTMLElement>('[role=checkbox]')!.click())
   await click(i18n.t('ui.common.create'))
   await settle()
-  expect(document.querySelector('[role=log]')?.textContent).toContain('compose failed')
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('compose failed')
   await click(i18n.t('ui.common.retry'))
   expect(up).toHaveBeenCalledTimes(2)
-  expect(create).toHaveBeenCalledTimes(1)
+  expect(create).not.toHaveBeenCalled()
+  expect(up.mock.calls.map(([, request]) => request.kind)).toEqual(['create', 'up'])
+})
+it('queues cancellation before the command returns and waits for confirmation', async () => {
+  let accept!: (id: string) => void
+  const deploy = vi.spyOn(commands, 'startDeployment').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        accept = resolve
+      })
+  )
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.stacks.up'))
+  await click(i18n.t('ui.tasks.cancel'))
+  expect(commands.cancelDeployment).not.toHaveBeenCalled()
+  await act(async () => accept('pending'))
+  expect(commands.cancelDeployment).toHaveBeenCalledWith('pending')
+  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.tasks.cancelling'))
+  act(() => deploy.mock.calls[0][2].onmessage({ type: 'done', payload: { ...failure, code: 'stack.cancelled' } }))
+  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.tasks.cancelled'))
+})
+it('reopens the active template stream and does not report unconfirmed SSH cancellation as cancelled', async () => {
+  const { deploy, emit } = stream()
+  renderTemplate(env)
+  await click(i18n.t('ui.common.install'))
+  await click(i18n.t('ui.tasks.background'))
+  render(null)
+  expect(commands.cancelDeployment).not.toHaveBeenCalled()
+  emit({ type: 'output', payload: 'background' })
+  renderTemplate(env)
+  expect(document.querySelector('[role=log]')?.textContent).toBe('background')
+  await click(i18n.t('ui.tasks.cancel'))
+  act(() => emit({ type: 'done', payload: { ...failure, code: 'stack.cancel_unconfirmed' } }))
+  expect(document.querySelector('[role=alert]')).toBeTruthy()
+  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.appstore.failed'))
+  expect(deploy).toHaveBeenCalledOnce()
+})
+
+it('keeps the create form editable if registration fails', async () => {
+  stream({ type: 'done', payload: { ...failure, code: 'stack.already_exists' } })
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.stacks.create'))
+  const dialog = document.querySelector('[role=dialog]')!
+  input(dialog.querySelector('input[required]')!, 'draft-name')
+  await act(async () => dialog.querySelector<HTMLElement>('[role=checkbox]')!.click())
+  await click(i18n.t('ui.common.create'))
+  await click(i18n.t('ui.appstore.editConfig'))
+  expect(document.querySelector<HTMLInputElement>('[role=dialog] input[required]')?.value).toBe('draft-name')
 })

@@ -1,10 +1,11 @@
+use super::deployment;
 use super::{config, load};
-use crate::events::{StackOpDone, StackOpOutput};
+use crate::events::DeploymentFrame as Frame;
 use crate::{
     AppError, AppResult, AppState,
     db::stacks::Stack,
     features::activity,
-    features::stacks::types::{ComposeCliInfo, StackOpResult, UpdateStackInput},
+    features::stacks::types::{ComposeCliInfo, UpdateStackInput},
     transport::{EnvironmentContext, HostExecutor},
 };
 use uuid::Uuid;
@@ -92,13 +93,6 @@ impl Action {
     }
 }
 
-fn operation(row: &Stack) -> StackOpResult {
-    StackOpResult {
-        op_id: Uuid::new_v4().to_string(),
-        stack_id: row.id.clone(),
-    }
-}
-
 fn project_args<'a>(binary: &'a str, row: &'a Stack) -> Vec<&'a str> {
     let mut argv: Vec<_> = binary.split_ascii_whitespace().collect();
     argv.extend(["-p", &row.name, "-f", &row.compose_file]);
@@ -111,7 +105,13 @@ pub(super) async fn check_config(env: &EnvironmentContext, row: &Stack) -> AppRe
     argv.extend(["config", "--quiet"]);
     let result = env
         .executor
-        .exec_docker(&row.working_dir, env.docker_host.as_deref(), &argv, Box::new(|_| {}))
+        .exec_docker(
+            &row.working_dir,
+            env.docker_host.as_deref(),
+            &argv,
+            deployment::stop_receiver(),
+            Box::new(|_| {}),
+        )
         .await?;
     // Both Compose versions warn but exit successfully when substituting an unset variable with "".
     let missing = result
@@ -141,10 +141,9 @@ async fn execute(
     env: &EnvironmentContext,
     row: &Stack,
     action: &Action,
-    op: &StackOpResult,
     config_checked: bool,
-    mut install_output: Option<&mut (dyn FnMut(&str) + Send)>,
 ) -> AppResult<String> {
+    deployment::check()?;
     config::validate_name(&row.name)?;
     config::validate_file(&row.compose_file)?;
     let binary = &cli(env).await?.binary;
@@ -156,6 +155,8 @@ async fn execute(
     }
     let mut output = String::new();
     for command in action.commands() {
+        deployment::check()?;
+        deployment::step(if command[0] == "pull" { "pull" } else { "start" });
         let mut argv = project_args(binary, row);
         argv.extend(command.iter().map(String::as_str));
         output = env
@@ -164,16 +165,8 @@ async fn execute(
                 &row.working_dir,
                 env.docker_host.as_deref(),
                 &argv,
-                Box::new(|chunk| {
-                    if let Some(listener) = install_output.as_mut() {
-                        listener(&chunk);
-                    }
-                    ctx.events.emit(StackOpOutput {
-                        op_id: op.op_id.clone(),
-                        stack_id: row.id.clone(),
-                        chunk,
-                    });
-                }),
+                deployment::stop_receiver(),
+                Box::new(|chunk| deployment::emit(Frame::Output(chunk))),
             )
             .await?
             .checked()?;
@@ -185,7 +178,7 @@ async fn finish(
     ctx: &AppState,
     row: &Stack,
     action: &Action,
-    op: StackOpResult,
+    op: &str,
     result: AppResult<String>,
 ) -> AppResult<String> {
     // Keep command output and secrets out of durable audit logs.
@@ -196,29 +189,17 @@ async fn finish(
         Some(&row.id),
         action.name(),
         result.is_ok(),
-        Some(serde_json::json!({"op_id":op.op_id,"error":result.as_ref().err().map(|e|&e.code)}).to_string()),
+        Some(serde_json::json!({"op_id":op,"error":result.as_ref().err().map(|e|&e.code)}).to_string()),
     )
     .await;
-    ctx.events.emit(StackOpDone {
-        op_id: op.op_id,
-        stack_id: op.stack_id,
-        success: result.is_ok(),
-        error: result.as_ref().err().cloned(),
-    });
     result
 }
 
 // CRUD and template installation must wait for the command before continuing.
-pub(crate) async fn run(
-    ctx: &AppState,
-    env: &EnvironmentContext,
-    row: &Stack,
-    action: Action,
-    install_output: Option<&mut (dyn FnMut(&str) + Send)>,
-) -> AppResult<String> {
-    let op = operation(row);
-    let result = execute(ctx, env, row, &action, &op, false, install_output).await;
-    finish(ctx, row, &action, op, result).await
+pub(crate) async fn run(ctx: &AppState, env: &EnvironmentContext, row: &Stack, action: Action) -> AppResult<String> {
+    let op = Uuid::new_v4().to_string();
+    let result = execute(ctx, env, row, &action, false).await;
+    finish(ctx, row, &action, &op, result).await
 }
 
 // Git sync has already validated the staged files under the same deployment lock.
@@ -229,22 +210,20 @@ pub(crate) async fn deploy_checked_config(
     force: bool,
 ) -> AppResult<String> {
     let action = if force { Action::ForceUp } else { Action::Up };
-    let op = operation(row);
-    let result = execute(ctx, env, row, &action, &op, true, None).await;
-    finish(ctx, row, &action, op.clone(), result).await?;
-    Ok(op.op_id)
+    let op = Uuid::new_v4().to_string();
+    let result = execute(ctx, env, row, &action, true).await;
+    finish(ctx, row, &action, &op, result).await?;
+    Ok(op)
 }
 
-// Return the correlation id before long pulls finish. A failed preflight
-// reaches the caller directly as well as the operation event stream.
-async fn start(
+pub(super) async fn deploy(
     ctx: &AppState,
     env_id: &str,
     stack_id: &str,
     action: Action,
     config: Option<UpdateStackInput>,
-) -> AppResult<StackOpResult> {
-    let guard = ctx.runtime.deployments.acquire(env_id).await;
+) -> AppResult<()> {
+    deployment::check()?;
     let preflight = async {
         Ok((
             ctx.environment_context(env_id).await?,
@@ -256,48 +235,22 @@ async fn start(
         activity::audit(ctx, Some(env_id), "stack", Some(stack_id), action.name(), &preflight).await;
     }
     let (env, mut row) = preflight?;
-    let op = operation(&row);
+    let op = Uuid::new_v4().to_string();
     if let Err(error) = cli(&env).await {
-        finish(ctx, &row, &action, op.clone(), Err(error)).await?;
+        finish(ctx, &row, &action, &op, Err(error)).await?;
     }
     // Keep the same environment lock from the file write through Compose up.
     let config_checked = config.is_some();
     if let Some(config) = config {
+        deployment::check()?;
+        deployment::step("save");
         let saved = super::save_config(ctx, &env, &mut row, config.compose_yaml, &config.env_vars, true).await;
         activity::audit(ctx, Some(env_id), "stack", Some(stack_id), "update", &saved).await;
         saved?;
+        deployment::emit(Frame::Saved);
     }
-    let ctx = ctx.clone();
-    let handle = op.clone();
-    tokio::spawn(activity::with_actor(activity::actor(), async move {
-        let _guard = guard;
-        let result = execute(&ctx, &env, &row, &action, &op, config_checked, None).await;
-        let _ = finish(&ctx, &row, &action, op, result).await;
-    }));
-    Ok(handle)
-}
-
-pub async fn stack_up(
-    ctx: &AppState,
-    env_id: &str,
-    stack_id: &str,
-    config: Option<UpdateStackInput>,
-) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::Up, config).await
-}
-pub async fn stack_down(
-    ctx: &AppState,
-    env_id: &str,
-    stack_id: &str,
-    remove_volumes: bool,
-) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::Down(remove_volumes), None).await
-}
-pub async fn stack_restart(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::Restart, None).await
-}
-pub async fn stack_pull_redeploy(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackOpResult> {
-    start(ctx, env_id, stack_id, Action::PullRedeploy, None).await
+    let result = execute(ctx, &env, &row, &action, config_checked).await;
+    finish(ctx, &row, &action, &op, result).await.map(|_| ())
 }
 
 pub async fn get_stack_logs(
@@ -324,7 +277,6 @@ pub async fn get_stack_logs(
             timestamps,
             service,
         },
-        None,
     )
     .await
 }

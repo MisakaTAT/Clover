@@ -10,7 +10,7 @@ import { useComposeCli, useStackDetail, useUpdateStack } from '@/features/stacks
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { resolveEnv, type EnvDraft } from '@/features/stacks/model/env-vars'
 import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
-import { StackOpLogDrawer } from '@/features/stacks/ui/stack-op-log-drawer'
+import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
 import { ComposeEditor, EnvEditor } from '@/features/stacks/ui/stack-editors'
 import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { GitSyncBar } from '@/features/stacks/ui/git-sync-bar'
@@ -66,8 +66,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const service = useContainerAction(envId)
   const syncing = useIsMutating({ mutationKey: qk.gitBindings(envId) }) > 0
   const powerPending = useIsMutating({ mutationKey: qk.stackDetail(envId, stackId) }) > 0
-  const busy =
-    update.isPending || operation.log?.status === 'inProgress' || powerPending || service.isPending || syncing
+  const busy = update.isPending || operation.busy || powerPending || service.isPending || syncing
   const isGit = stack?.source_type === 'git'
   // GitSyncBar keeps this binding current while its tab is mounted.
   const { data: binding } = useQuery<GitStackBinding>({ queryKey: qk.gitBinding(envId, stackId), queryFn: skipToken })
@@ -91,10 +90,14 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   }
   const changed = dirty.compose || dirty.env
   const retry = changed
-    ? operation.log?.draftRejected && operation.log.stack.id === stackId && vars && yaml.trim()
+    ? operation.current?.deployment.saving &&
+      !operation.current.deployment.saved &&
+      operation.current.deployment.stackId === stackId &&
+      vars &&
+      yaml.trim()
       ? () => void save(true)
       : undefined
-    : operation.retry
+    : undefined
   async function save(deploy = false, leave?: () => void) {
     if (!stack || !changed || busy) return
     if (!yaml.trim()) {
@@ -109,7 +112,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
     const config = { compose_yaml: yaml, env_vars: vars }
     try {
       if (deploy) {
-        const result = await operation.run(stack, 'up', config)
+        const result = await operation.run(stack, 'up', config)?.ready
         if (!result) return
         if (!result.started) throw result.error
       } else {
@@ -294,7 +297,15 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           onClose={() => setCompare(false)}
         />
       )}
-      <StackOpLogDrawer {...operation} retry={busy ? undefined : retry} />
+      {operation.task && (
+        <DeploymentDialog
+          key={operation.task.id}
+          task={operation.task}
+          close={() => operation.setOpen(false)}
+          select={changed ? undefined : operation.select}
+          retry={busy ? undefined : retry}
+        />
+      )}
     </PageShell>
   )
 }

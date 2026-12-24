@@ -112,14 +112,22 @@ pub struct ImageTransferProgress {
     pub percent: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct InstallStepEvent {
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
+pub enum DeploymentFrame {
+    Step(DeploymentStep),
+    Registered(String),
+    Saved,
+    Output(String),
+    Done(Option<AppError>),
+}
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct DeploymentStep {
     pub step: String,
     pub status: String,
     /// 词条 key（install.<name>），文案与插值由前端决定
     pub message_code: String,
     pub params: std::collections::BTreeMap<String, String>,
-    pub output_chunk: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
@@ -129,21 +137,6 @@ pub struct AppstoreSyncProgress {
     pub total_objects: u32,
     pub indexed_objects: u32,
     pub percent: f64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct StackOpOutput {
-    pub op_id: String,
-    pub stack_id: String,
-    pub chunk: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct StackOpDone {
-    pub op_id: String,
-    pub stack_id: String,
-    pub success: bool,
-    pub error: Option<AppError>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

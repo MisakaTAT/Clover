@@ -1,3 +1,4 @@
+import { taskStateLabels } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { statusLabels, sourceLabels } from '@/features/stacks/model/env-vars'
 import { useState } from 'react'
@@ -73,7 +74,7 @@ export function StackActions({
 }) {
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState(false)
-  const { log, run, setOpen } = operation
+  const { current, run, setOpen } = operation
   const envId = stack.environment_id
   // Compose down also removes resources. Start and stop only affect existing containers.
   const power = useInvalidatingMutation({
@@ -108,7 +109,7 @@ export function StackActions({
     },
   })
   const deployLabel = t(onSaveAndDeploy ? 'ui.stacks.redeploy' : 'ui.stacks.up')
-  const busy = disabled || log?.status === 'inProgress' || power.isPending
+  const busy = disabled || operation.busy || power.isPending
   const controls = [
     ['start', Play, t('ui.containers.start')],
     ['stop', Square, t('ui.containers.stop')],
@@ -116,14 +117,12 @@ export function StackActions({
   ] as const
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {log?.stack.id === stack.id && (
+      {current?.deployment.stackId === stack.id && (
         <Button
           variant="ghost"
           size={compact ? 'icon-sm' : 'icon'}
-          title={t('ui.stacks.operation') + ' · ' + t(`ui.stacks.${log.status}`)}
-          className={
-            log.status === 'failed' ? 'text-destructive' : log.status === 'inProgress' ? 'text-primary' : undefined
-          }
+          title={t('ui.stacks.operation') + ' · ' + t(taskStateLabels[current.state])}
+          className={current.state === 'failed' ? 'text-destructive' : operation.busy ? 'text-primary' : undefined}
           aria-label={t('ui.stacks.operation')}
           onClick={() => setOpen(true)}
         >

@@ -1,7 +1,8 @@
+import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
+import { taskAction } from '@/features/tasks/model/task-presentation'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import {
   taskStateLabels,
@@ -13,37 +14,33 @@ import {
 } from '@/features/tasks/model/tasks'
 import { statusButton } from '@/layouts/topbar/status-button'
 import { DynamicTaskIcon } from '@/features/tasks/ui/dynamic-task-icon'
-import { taskAction } from '@/features/tasks/model/task-presentation'
 import { TaskList } from '@/features/tasks/ui/task-list'
 import { TaskErrorDialog } from '@/features/tasks/ui/task-error-dialog'
 import { ReportDialog } from '@/features/security/ui/report-dialog'
 import { CleanupResultsDialog } from '@/features/engine/ui/cleanup-results-dialog'
-import { StackLogDrawer } from '@/features/stacks/ui/stack-op-log-drawer'
-import { latestStackTask } from '@/features/stacks/api/use-stack-operation'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { Button } from '@/shared/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 
-function TaskDetail({ task, environment, close }: { task: OperationTask; environment: string; close: () => void }) {
+function TaskDetail({
+  task,
+  environment,
+  close,
+  select,
+}: {
+  select: (id: string) => void
+  task: OperationTask
+  environment: string
+  close: () => void
+}) {
   if (task.kind === 'report' && task.state === 'completed' && task.reportId && task.envId)
     return <ReportDialog envId={task.envId} scanId={task.reportId} close={close} />
   if (task.kind === 'cleanup' && task.steps?.length)
     return <CleanupResultsDialog steps={task.steps} state={task.state} close={close} />
   if (task.kind === 'stack')
-    return (
-      <StackLogDrawer
-        open
-        setOpen={close}
-        name={task.name}
-        environment={environment}
-        action={taskAction(task)}
-        status={task.state === 'failed' ? 'failed' : 'success'}
-        text={task.output ?? ''}
-        error={task.error}
-      />
-    )
+    return <DeploymentDialog key={task.id} select={select} task={task} close={close} environment={environment} />
   return <TaskErrorDialog task={task} environment={environment} close={close} />
 }
 
@@ -52,7 +49,6 @@ export function WorkspaceTasks() {
   const { environments } = useEnvironmentContext()
   const [location, navigate] = useLocation()
   const params = usePageParams()
-  const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState('')
   const tasks = useTasks()
@@ -69,8 +65,6 @@ export function WorkspaceTasks() {
   function select(task: Task) {
     setOpen(false)
     if (task.kind === 'image') return go(environmentPath(task.envId, 'images'), task.id)
-    if (task.kind === 'stack' && task.envId && latestStackTask(client, task.envId) === task.id)
-      return go(environmentPath(task.envId, 'stacks', task.stackId), task.stackId)
     setSelected(task.id)
   }
   const title = t('ui.tasks.title')
@@ -123,7 +117,12 @@ export function WorkspaceTasks() {
       </Popover>
       <DialogPresence>
         {detail && detail.kind !== 'image' && (
-          <TaskDetail task={detail} environment={environment(detail)} close={() => setSelected('')} />
+          <TaskDetail
+            select={setSelected}
+            task={detail}
+            environment={environment(detail)}
+            close={() => setSelected('')}
+          />
         )}
       </DialogPresence>
     </>

@@ -1,16 +1,15 @@
 import { LoadingState, FilterSelect } from '@/shared/components'
 import { useState } from 'react'
-import { useLocation } from 'wouter'
-import { environmentPath } from '@/shared/lib/app-router'
+
 import { defaultStackName, validStackName } from '@/features/stacks/model/env-vars'
-import { useAdoptStack } from '@/features/stacks/api/use-stacks'
+import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
-import { getErrorMessage, normalizeAppError } from '@/shared/lib/errors'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { Controller, useForm } from 'react-hook-form'
-import { ChevronDown, FileCode2, Globe, Loader2, Stone } from 'lucide-react'
-import { useAppDetail, useInstallApp } from '@/features/appstore/api/use-appstore'
+import { ChevronDown, FileCode2, Globe, Stone } from 'lucide-react'
+import { useAppDetail } from '@/features/appstore/api/use-appstore'
 import { AppTags } from '@/features/appstore/ui/app-tags'
-import { InstallProgress } from '@/features/appstore/ui/install-progress'
+import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
 import { Expandable } from '@/shared/components/expandable'
 import { useIsLightMode } from '@/app/theme'
 import { cn } from '@/shared/lib/utils'
@@ -61,13 +60,15 @@ interface AppDetailDialogProps {
 export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }: AppDetailDialogProps) {
   const { t, i18n } = useTranslation()
   const { data: detail, error } = useAppDetail(sourceId, appKey)
-  const { install, step, output } = useInstallApp(environment.id)
-  const adopt = useAdoptStack(environment.id)
-  const installError = install.isError ? normalizeAppError(install.error) : null
-  const stackId = install.data?.id ?? installError?.params.stack_id
-  const conflict = installError?.code === 'stack.files_exist' ? installError.params : null
-  const busy = install.isPending || adopt.isPending
-  const [, navigate] = useLocation()
+  const operation = useStackOperation(environment.id)
+  const [resume] = useState(() => {
+    const d = operation.current?.deployment
+    return mode === 'install' && operation.busy && d?.template?.source === sourceId && d.template.key === appKey
+      ? operation.current?.id
+      : undefined
+  })
+  const task = operation.task ?? (resume === operation.current?.id ? operation.current : undefined)
+  const busy = operation.busy
   const canInstall = environment.capabilities.host_shell
   const [stackName, setStackName] = useState(() => defaultStackName(appKey))
   const [version, setVersion] = useState('')
@@ -93,21 +94,18 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
     reset(defaults)
   }
 
-  const handleOpenChange = (open: boolean) => {
-    if (!open && !busy) onClose()
-  }
-
-  const openStack = (id: string) => navigate(environmentPath(environment.id, 'stacks', id))
-
   const handleInstall = (values: Record<string, string>) => {
-    if (!detail || !selectedVersion || !canInstall || !validStackName(stackName) || install.isPending) return
+    if (!detail || !selectedVersion || !canInstall || !validStackName(stackName) || busy) return
 
-    install.mutate({
-      source_id: sourceId,
-      stack_name: stackName,
-      app_key: detail.key,
-      version: selectedVersion.version,
-      env_values: values,
+    operation.start(stackName, {
+      kind: 'install',
+      input: {
+        source_id: sourceId,
+        stack_name: stackName,
+        app_key: detail.key,
+        version: selectedVersion.version,
+        env_values: values,
+      },
     })
   }
 
@@ -117,10 +115,21 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
 
   const icon = mode === 'install' ? detail?.icon : null
 
+  if (task)
+    return (
+      <DeploymentDialog
+        key={task.id}
+        task={task}
+        environment={environment.name}
+        close={onClose}
+        select={operation.select}
+        edit={resume ? undefined : () => operation.setOpen(false)}
+      />
+    )
   return (
     <StandardDialog
       open
-      onOpenChange={handleOpenChange}
+      onOpenChange={onClose}
       title={
         icon ? (
           <span className="flex items-center gap-2">
@@ -133,42 +142,15 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
       }
       icon={icon ? undefined : Stone}
       widthClassName={cn('w-[640px]', mode === 'readme' && 'h-[min(80vh,640px)]')}
-      disableClose={busy}
       footer={
-        !detail || mode === 'readme' || !canInstall || !versions.length ? null : install.isIdle ? (
+        !detail || mode === 'readme' || !canInstall || !versions.length ? null : (
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>
               {t('ui.common.cancel')}
             </Button>
-            <Button type="submit" form="install-app" disabled={!selectedVersion || !validStackName(stackName)}>
+            <Button type="submit" form="install-app" disabled={busy || !selectedVersion || !validStackName(stackName)}>
               {t('ui.common.install')}
             </Button>
-          </div>
-        ) : install.isPending ? null : (
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="outline" disabled={busy} onClick={onClose}>
-              {t('ui.common.close')}
-            </Button>
-            {install.isError && !stackId && (
-              <Button variant={conflict ? 'outline' : 'default'} disabled={busy} onClick={() => install.reset()}>
-                {t('ui.appstore.editConfig')}
-              </Button>
-            )}
-            {stackId && <Button onClick={() => openStack(stackId)}>{t('ui.stacks.go')}</Button>}
-            {conflict && (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  adopt.mutate(
-                    { project_name: stackName, working_dir: conflict.working_dir, compose_file: conflict.compose_file },
-                    { onSuccess: ({ summary }) => openStack(summary.id) }
-                  )
-                }
-              >
-                {adopt.isPending && <Loader2 className="size-3.5 animate-spin" />}
-                {t('ui.stacks.adopt')}
-              </Button>
-            )}
           </div>
         )
       }
@@ -223,15 +205,6 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
           </div>
           {readme ? <MarkdownViewer content={readme} /> : null}
         </div>
-      ) : !install.isIdle ? (
-        <InstallProgress
-          name={install.data?.name ?? stackName}
-          version={install.variables.version}
-          step={step}
-          output={output}
-          error={installError}
-          success={install.isSuccess}
-        />
       ) : !canInstall ? (
         <p className="text-sm text-muted-foreground">{t('ui.stacks.unsupported')}</p>
       ) : !versions.length ? (

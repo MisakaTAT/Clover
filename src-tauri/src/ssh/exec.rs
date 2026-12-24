@@ -5,12 +5,16 @@ use crate::{
     transport::executor::{ChunkCallback, ExecOutput, OutputBuffer},
 };
 
-pub(super) async fn run(
+pub(crate) async fn run(
     mut channel: Channel<client::Msg>,
     cmd: &str,
     stdin: &[u8],
     mut on_chunk: ChunkCallback<'_>,
+    mut stop: Option<tokio::sync::watch::Receiver<bool>>,
 ) -> AppResult<ExecOutput> {
+    if stop.as_ref().is_some_and(|rx| *rx.borrow()) {
+        return Err(AppError::conflict("stack.cancelled"));
+    }
     channel
         .exec(true, cmd)
         .await
@@ -28,7 +32,22 @@ pub(super) async fn run(
     let mut out = OutputBuffer::default();
     let mut err = OutputBuffer::default();
     let mut code = None;
-    while let Some(msg) = channel.wait().await {
+    let controlled = stop.is_some();
+    let mut cancelling = false;
+    let unknown = || AppError::unavailable("stack.cancel_unconfirmed");
+    let mut deadline = tokio::time::Instant::now();
+    loop {
+        let msg = tokio::select! {
+            biased;
+            _=crate::transport::executor::stopped(&mut stop), if !cancelling && code.is_none()=>{
+                cancelling=true;
+                deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(8);
+                tokio::time::timeout_at(deadline,channel.signal(russh::Sig::TERM)).await.map_err(|_|unknown())?.map_err(|_|unknown())?;
+                continue;
+            },
+            _=tokio::time::sleep_until(deadline),if cancelling=>return Err(unknown()),
+            msg=channel.wait()=>match msg {Some(msg)=>msg,None=>break},
+        };
         match msg {
             ChannelMsg::Data { data } => out.push(&data, &mut on_chunk),
             ChannelMsg::ExtendedData { data, .. } => err.push(&data, &mut on_chunk),
@@ -37,10 +56,17 @@ pub(super) async fn run(
                 err.push(error_message.as_bytes(), &mut on_chunk);
                 code = Some(-1);
             }
+            ChannelMsg::Failure if cancelling => return Err(unknown()),
             ChannelMsg::Failure => return Err(AppError::unavailable("ssh.exec_failed")),
             ChannelMsg::Close => break,
             _ => {}
         }
+    }
+    if controlled && code.is_none() {
+        return Err(unknown());
+    }
+    if cancelling && code != Some(0) {
+        return Err(AppError::conflict("stack.cancelled"));
     }
     Ok(ExecOutput {
         stdout: out.finish(&mut on_chunk),

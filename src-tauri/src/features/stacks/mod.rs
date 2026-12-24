@@ -1,10 +1,11 @@
 pub(crate) mod commands;
 pub(crate) mod compose;
 pub(crate) mod config;
+pub(crate) mod deployment;
 mod projects;
 pub(crate) mod types;
 
-pub use compose::{detect_compose_cli, get_stack_logs, stack_down, stack_pull_redeploy, stack_restart, stack_up};
+pub use compose::{detect_compose_cli, get_stack_logs};
 pub(crate) use projects::current_summary;
 pub use projects::{discover_external_stacks, get_stack_detail, list_stacks};
 
@@ -81,6 +82,10 @@ fn new_row(
 pub(crate) struct ConfigBackup(Vec<(String, Option<Vec<u8>>)>);
 
 impl ConfigBackup {
+    pub(crate) fn track_new_file(&mut self, path: String) {
+        self.0.push((path, None));
+    }
+
     pub(crate) async fn restore(self, host: &dyn HostExecutor) {
         for (path, bytes) in self.0.into_iter().rev() {
             let result = match bytes {
@@ -146,6 +151,7 @@ pub(crate) async fn prepare(
     let dir = config::working_dir(&host.home_dir().await?, input.working_dir.as_deref(), &input.name)?;
     let row = new_row(ctx, env_id, input, dir, source)?;
     check_available(ctx, env_id, &row.name, &row.working_dir).await?;
+    deployment::check()?;
     let backup = write_config(host, &row, &input.env_vars, true).await?;
     Ok((row, backup))
 }
@@ -167,14 +173,24 @@ pub async fn create_stack(ctx: &AppState, env_id: &str, input: CreateStackInput)
 
 async fn create_stack_inner(ctx: &AppState, env_id: &str, input: CreateStackInput) -> AppResult<StackSummary> {
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
+    let row = create_locked(ctx, env_id, input).await?;
+    current_summary(ctx, &row).await
+}
+
+async fn create_locked(ctx: &AppState, env_id: &str, input: CreateStackInput) -> AppResult<Stack> {
     let env = ctx.environment_context(env_id).await?;
     let host = env.executor.as_ref();
     let (row, backup) = prepare(ctx, env_id, host, &input, StackSourceType::Manual).await?;
-    if let Err(error) = stacks::insert(&ctx.db, &row).await {
+    if let Err(error) = async {
+        deployment::check()?;
+        stacks::insert(&ctx.db, &row).await
+    }
+    .await
+    {
         backup.restore(host).await;
         return Err(error);
     }
-    current_summary(ctx, &row).await
+    Ok(row)
 }
 
 pub async fn update_stack(
@@ -217,7 +233,7 @@ pub(crate) async fn save_config(
     row.env_enc = Some(config::encode(ctx, vars)?);
     row.updated_at = db::now();
     let backup = write_config(host, row, vars, false).await?;
-    if deploy && let Err(error) = compose::check_config(env, row).await {
+    if deploy && let Err(error) = compose::check_config(env, row).await.and_then(|_| deployment::check()) {
         backup.restore(host).await;
         return Err(error);
     }
@@ -277,7 +293,7 @@ async fn cleanup_stack(ctx: &AppState, row: &Stack, opts: DeleteStackOptions) ->
         return Err(AppError::not_found("stack.compose_file_missing"));
     }
     if opts.down_first {
-        compose::run(ctx, &env, row, compose::Action::Down(opts.remove_volumes), None).await?;
+        compose::run(ctx, &env, row, compose::Action::Down(opts.remove_volumes)).await?;
     }
     if opts.remove_files {
         host.remove_dir_all(&row.working_dir).await?;

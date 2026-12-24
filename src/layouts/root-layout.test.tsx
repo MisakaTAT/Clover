@@ -1201,11 +1201,16 @@ it('keeps task summaries inline, revealing only completed local files and openin
   }
 })
 
-it('opens historical task output in the read-only stack log drawer', async () => {
+it('opens historical task output in the read-only deployment dialog', async () => {
   const { beginTask, discardTasks } = await import('@/features/tasks/model/tasks')
-  const op = { kind: 'stack', title: 'ui.stacks.up', name: 'web', stackId: 'web' } as const
-  beginTask(local.id, op).update({ state: 'failed', output: 'old output', error: new Error('old error') })
-  beginTask(local.id, op).update({ state: 'completed', output: 'new output' })
+  const { Deployment } = await import('@/features/stacks/model/deployment')
+  function op(output: string) {
+    const deployment = new Deployment(local.id, 'web', { kind: 'up', stack_id: 'web', config: null })
+    deployment.output.write(output)
+    return beginTask(local.id, { kind: 'stack', title: 'ui.stacks.up', name: 'web', deployment })
+  }
+  op('old output').update({ state: 'failed', error: new Error('old error') })
+  op('new output').update({ state: 'completed' })
   mount('/env/remote/dashboard', [local, tls])
   try {
     await click(bar, i18n.t('ui.tasks.title'))

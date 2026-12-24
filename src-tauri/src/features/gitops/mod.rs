@@ -152,7 +152,7 @@ async fn create(ctx: &AppState, env_id: &str, input: CreateGitStackInput) -> App
         return Err(e);
     }
     if input.deploy_now {
-        let deploy = compose::run(ctx, &env, &row, compose::Action::Up, None).await;
+        let deploy = compose::run(ctx, &env, &row, compose::Action::Up).await;
         let status = if deploy.is_ok() { "deployed" } else { "deploy_failed" };
         bindings::record_sync(&ctx.db, &row.id, None, status, deploy.as_ref().err()).await?;
         deploy?;

@@ -28,29 +28,23 @@ export function CreateStackDialog({
   const [yaml, setYaml] = useState(DEFAULT_COMPOSE)
   const [draft, setDraft] = useState<EnvDraft>({ vars: [] })
   const [deploy, setDeploy] = useState(false)
-  const create = useCreateStack(envId, (stack) => {
-    if (deploy) {
-      onClose()
-      void operation.run(stack, 'up')
-    }
-  })
-  const deploying = operation.log?.status === 'inProgress'
+  const create = useCreateStack(envId, (stack) => navigate(environmentPath(envId, 'stacks', stack.id)))
+  const deploying = operation.busy
   const { vars } = resolveEnv(draft)
   function submit() {
     if (!vars) return
-    create.mutate(
-      {
-        name,
-        working_dir: directory.trim() || null,
-        compose_file: file.trim() || null,
-        compose_yaml: yaml,
-        env_vars: vars,
-      },
-      {
-        onSuccess: (stack) => !deploy && navigate(environmentPath(envId, 'stacks', stack.id)),
-      }
-    )
+    const input = {
+      name,
+      working_dir: directory.trim() || null,
+      compose_file: file.trim() || null,
+      compose_yaml: yaml,
+      env_vars: vars,
+    }
+    if (deploy) {
+      operation.start(name, { kind: 'create', input })
+    } else create.mutate(input)
   }
+  if (operation.task) return null
   return (
     <StandardDialog
       open

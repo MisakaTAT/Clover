@@ -31,6 +31,15 @@
         }
       },
       "stack": {
+        "cancelled": {
+          "message": "Deployment cancelled"
+        },
+        "cancel_unconfirmed": {
+          "message": "Could not confirm command termination. Check the stack before retrying."
+        },
+        "task_failed": {
+          "message": "Could not start the deployment"
+        },
         "already_exists": {
           "message": "A stack already uses this name or working directory"
         },
@@ -1073,9 +1082,6 @@
       "installing": "Installing",
       "installed": "Installed",
       "failed": "Installation failed",
-      "output": "Installation output",
-      "outputTail": "Showing recent output only",
-      "outputCopied": "Installation output copied",
       "editConfig": "Edit configuration",
       "stepPrepare": "Template",
       "stepDeploy": "Files",
@@ -2268,7 +2274,6 @@
       "savedVersion": "Saved configuration",
       "draftVersion": "Current draft",
       "valueChanged": "Changed",
-      "noOutput": "The command returned no output",
       "operation": "Operation log",
       "inProgress": "In progress",
       "success": "Succeeded",
@@ -2635,6 +2640,15 @@
       "hostKeys": "Search hosts, ports, fingerprints or environments"
     },
     "tasks": {
+      "background": "Run in background",
+      "output": "Command output",
+      "outputTail": "Showing recent output only",
+      "outputCopied": "Command output copied",
+      "waitingDeployment": "Waiting for another deployment to finish",
+      "checkConfig": "Check configuration",
+      "saveConfig": "Save configuration",
+      "pullImages": "Pull images",
+      "createStack": "Create stack",
       "title": "Background tasks",
       "clearFinished": "Clear finished",
       "running": "Running",

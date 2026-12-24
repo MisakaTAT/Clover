@@ -30,7 +30,7 @@ import { CreateGitStackDialog } from '@/features/stacks/ui/create-git-stack-dial
 import { CreateStackDialog } from '@/features/stacks/ui/create-stack-dialog'
 import { AdoptStackDialog } from '@/features/stacks/ui/adopt-stack-dialog'
 import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
-import { StackOpLogDrawer } from '@/features/stacks/ui/stack-op-log-drawer'
+import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { environmentPath } from '@/shared/lib/app-router'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -230,7 +230,18 @@ export function StackListPage({ environment }: { environment: Environment }) {
       <DialogPresence>
         {dialog === 'adopt' && <AdoptStackDialog envId={envId} onClose={() => setDialog(null)} />}
       </DialogPresence>
-      <StackOpLogDrawer {...operation} />
+      {operation.task && (
+        <DeploymentDialog
+          key={operation.task.id}
+          task={operation.task}
+          close={() => {
+            operation.setOpen(false)
+            setDialog(null)
+          }}
+          edit={dialog === 'create' ? () => operation.setOpen(false) : undefined}
+          select={operation.select}
+        />
+      )}
     </PageShell>
   )
 }

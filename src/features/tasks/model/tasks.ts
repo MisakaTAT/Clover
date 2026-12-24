@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ParseKeys } from 'i18next'
+import type { Deployment } from '@/features/stacks/model/deployment'
 import type { ImageTask } from '@/features/images/model/image-tasks'
 import type { CleanupStep } from '@/features/engine/api/use-disk-cleanup'
 import type { AppstoreSyncProgress, GitSyncResult } from '@/types/app-bindings'
@@ -28,7 +29,7 @@ export interface TaskInfo {
   error?: unknown
 }
 type Operation = { title: ParseKeys; name: string } & (
-  | { kind: 'stack'; stackId: string; output?: string; release?: () => void }
+  | { kind: 'stack'; deployment: Deployment }
   | { kind: 'report'; reportId?: string }
   | { kind: 'git'; force: boolean; result?: GitSyncResult }
   | { kind: 'transfer'; path: string; target: string; destination?: string; bytes?: number; total?: number }
@@ -62,13 +63,9 @@ export function useTask<K extends Task['kind']>(kind: K, envId: string | null, i
   )
 }
 function publish(next: Task[]) {
-  const previous = snapshot
   snapshot = next
   const nextImages = next.filter((item): item is ImageTask => item.kind === 'image')
   if (images.length !== nextImages.length || images.some((task, i) => task !== nextImages[i])) images = nextImages
-  for (const task of previous) {
-    if (task.kind === 'stack' && !next.some((row) => row.id === task.id)) task.release?.()
-  }
   listeners.forEach((fn) => fn())
 }
 export function addTask(task: Task) {
@@ -88,13 +85,16 @@ export function clearFinished() {
 export function discardTasks(envId: string) {
   const removed = snapshot.filter((task) => task.envId === envId)
   publish(snapshot.filter((task) => task.envId !== envId))
-  for (const task of removed) if (task.kind === 'image' && isActive(task)) task.cancel()
+  for (const task of removed) {
+    if (!isActive(task)) continue
+    if (task.kind === 'image') task.cancel()
+    if (task.kind === 'stack') task.deployment.cancel()
+  }
 }
 
 type Patch = {
   state?: TaskState
   error?: unknown
-  output?: string
   steps?: CleanupStep[]
   sync?: AppstoreSyncProgress
   bytes?: number

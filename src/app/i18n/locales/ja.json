@@ -31,6 +31,15 @@
         }
       },
       "stack": {
+        "cancelled": {
+          "message": "デプロイをキャンセルしました"
+        },
+        "cancel_unconfirmed": {
+          "message": "コマンドの停止を確認できません。スタックの状態を確認してください。"
+        },
+        "task_failed": {
+          "message": "デプロイを開始できませんでした"
+        },
         "already_exists": {
           "message": "この名前または作業ディレクトリは別のスタックが使用しています"
         },
@@ -1073,9 +1082,6 @@
       "installing": "インストール中",
       "installed": "インストール完了",
       "failed": "インストール失敗",
-      "output": "インストール出力",
-      "outputTail": "直近の出力のみ表示",
-      "outputCopied": "インストール出力をコピーしました",
       "editConfig": "設定を編集",
       "stepPrepare": "テンプレート",
       "stepDeploy": "ファイル配置",
@@ -2268,7 +2274,6 @@
       "savedVersion": "保存済みの設定",
       "draftVersion": "編集中の設定",
       "valueChanged": "変更済み",
-      "noOutput": "コマンドの出力はありません",
       "operation": "操作ログ",
       "inProgress": "実行中",
       "success": "成功",
@@ -2635,6 +2640,15 @@
       "hostKeys": "ホスト、ポート、フィンガープリント、環境を検索"
     },
     "tasks": {
+      "background": "バックグラウンドで実行",
+      "output": "実行出力",
+      "outputTail": "直近の出力のみ表示",
+      "outputCopied": "実行出力をコピーしました",
+      "waitingDeployment": "デプロイ待ち",
+      "checkConfig": "設定の確認",
+      "saveConfig": "設定の保存",
+      "pullImages": "イメージの取得",
+      "createStack": "スタックの作成",
       "title": "バックグラウンドタスク",
       "clearFinished": "終了済みをクリア",
       "running": "実行中",

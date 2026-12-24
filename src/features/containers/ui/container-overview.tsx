@@ -193,10 +193,8 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
     [t('ui.workbench.hostname'), d.hostname || '—', true],
     [t('ui.run.user'), d.user || '—', true],
     [t('ui.workbench.directory'), d.working_dir || '—', true],
-    [
-      'TTY / stdin',
-      `${t(d.tty ? 'ui.common.enabled' : 'ui.common.disabled')} · ${t(d.open_stdin ? 'ui.common.enabled' : 'ui.common.disabled')}`,
-    ],
+    ['TTY', t(d.tty ? 'ui.common.enabled' : 'ui.common.disabled')],
+    ['stdin', t(d.open_stdin ? 'ui.common.enabled' : 'ui.common.disabled')],
     [t('ui.run.cpuShares'), d.cpu_shares ? String(d.cpu_shares) : '—', true],
     [t('ui.run.cpuQuota'), d.cpu_quota_cores ? String(d.cpu_quota_cores) : '—', true],
     [t('ui.run.memoryLimit'), d.memory_mb ? formatBytes(d.memory_mb * 1024 * 1024) : '—', true],

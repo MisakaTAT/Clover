@@ -156,8 +156,9 @@ export function useContainerTable() {
           const s = stats?.get(row.original.id)
           return s ? (
             <div title={s.mem_usage + ' / ' + s.mem_limit}>
-              <span className="text-xs">
-                {s.mem_usage} · {s.mem_percent ?? 0}%
+              <span className="flex items-baseline justify-between gap-1 text-xs tabular-nums">
+                <span>{s.mem_usage}</span>
+                <span className="text-muted-foreground">{s.mem_percent ?? 0}%</span>
               </span>
               <progress className="block h-1 w-full accent-primary" max={100} value={s.mem_percent ?? 0} />
             </div>

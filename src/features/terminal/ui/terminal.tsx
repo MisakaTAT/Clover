@@ -91,10 +91,16 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       {isContainerExec && terminalVisible && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-card px-3 py-1.5">
           <TerminalIcon className="size-4 text-muted-foreground" />
-          <span className="flex-1 truncate font-mono text-xs">
-            {execUser.trim() && execUser.trim() + ' · '}
-            {shell}
-          </span>
+          <div className="flex min-w-0 flex-1 items-baseline gap-3 font-mono text-xs">
+            <span className="truncate" title={shell}>
+              {shell}
+            </span>
+            {execUser.trim() && (
+              <span className="truncate text-muted-foreground" title={execUser.trim()}>
+                {execUser.trim()}
+              </span>
+            )}
+          </div>
           <Button
             variant="ghost"
             size="icon-sm"

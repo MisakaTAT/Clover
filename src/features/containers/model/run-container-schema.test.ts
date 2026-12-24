@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { runContainerFormDefaultValues, runContainerFormSchema } from '@/features/containers/model/run-container-schema'
+import {
+  runContainerFormDefaultValues,
+  runContainerFormSchema,
+  runContainerSections,
+} from '@/features/containers/model/run-container-schema'
 import { buildRunParamsFromForm } from '@/features/containers/lib/docker-run-cli'
 
 describe('runContainerFormSchema', () => {
+  it('assigns each field to one section and keeps image validation first', () => {
+    const fields = Object.values(runContainerSections).flatMap((section) => Object.keys(section))
+    expect(fields.sort()).toEqual(Object.keys(runContainerFormDefaultValues).sort())
+    const result = runContainerFormSchema.safeParse({
+      ...runContainerFormDefaultValues,
+      image: '',
+      name: '#',
+      memoryMb: '-1',
+    })
+    expect(result.error?.issues[0].path).toEqual(['image'])
+  })
+
   it('accepts structured env, labels, command, and entrypoint values', () => {
     const result = runContainerFormSchema.safeParse({
       ...runContainerFormDefaultValues,

@@ -21,6 +21,7 @@ import { buildRunParamsFromForm } from '@/features/containers/lib/docker-run-cli
 import {
   runContainerFormDefaultValues,
   runContainerFormSchema,
+  runContainerSections as sections,
   type RunContainerFormValues,
 } from '@/features/containers/model/run-container-schema'
 import { BasicFields } from '@/features/containers/ui/run-container/basic-fields'
@@ -36,112 +37,12 @@ import { useRunContainerFlow } from '@/features/containers/ui/run-container/use-
 import { PullProgress } from '@/features/containers/ui/run-container/pull-progress'
 
 type Props = { envId: string; editor: ContainerEditor }
-const sections = {
-  basic: [
-    'image',
-    'name',
-    'pullPolicy',
-    'platform',
-    'network',
-    'ipv4Address',
-    'ipv6Address',
-    'ports',
-    'publishAllPorts',
-    'volumes',
-    'restartPolicy',
-    'restartMaxRetry',
-    'autoRemove',
-  ],
-  env: [
-    'envEntries',
-    'labelEntries',
-    'commandMode',
-    'commandText',
-    'commandArgs',
-    'entrypointMode',
-    'entrypointText',
-    'entrypointArgs',
-    'user',
-    'workingDir',
-    'hostname',
-    'tty',
-    'openStdin',
-    'init',
-    'stopSignal',
-    'stopTimeout',
-    'attach',
-  ],
-  networkStorage: [
-    'networkAliases',
-    'domainname',
-    'macAddress',
-    'dns',
-    'dnsOptions',
-    'dnsSearch',
-    'links',
-    'extraHosts',
-    'exposedPorts',
-    'volumeDriver',
-    'volumesFrom',
-    'tmpfs',
-    'storageOpt',
-  ],
-  resources: [
-    'cpuShares',
-    'cpuQuotaCores',
-    'cpuPeriodUs',
-    'cpuQuotaUs',
-    'cpuRealtimePeriodUs',
-    'cpuRealtimeRuntimeUs',
-    'cpusetCpus',
-    'cpusetMems',
-    'memoryMb',
-    'memoryReservationMb',
-    'memorySwapMb',
-    'memorySwappiness',
-    'shmSizeMb',
-    'pidsLimit',
-    'blkioWeight',
-    'oomKillDisable',
-    'oomScoreAdj',
-    'ulimits',
-    'gpus',
-    'devices',
-    'deviceCgroupRules',
-  ],
-  runtime: [
-    'privileged',
-    'readOnly',
-    'capAdd',
-    'capDrop',
-    'securityOpt',
-    'sysctls',
-    'groupAdd',
-    'cgroupParent',
-    'runtime',
-    'isolation',
-    'pidMode',
-    'ipcMode',
-    'usernsMode',
-    'cgroupnsMode',
-    'utsMode',
-  ],
-  health: [
-    'healthCmd',
-    'healthInterval',
-    'healthTimeout',
-    'healthRetries',
-    'healthStartPeriod',
-    'healthStartInterval',
-    'noHealthcheck',
-    'logDriver',
-    'logOptions',
-  ],
-} satisfies Record<string, (keyof RunContainerFormValues)[]>
 
 type Tab = keyof typeof sections
 const tabs = Object.keys(sections) as Tab[]
-const fieldTabs = new Map<string, Tab>(tabs.flatMap((tab) => sections[tab].map((name) => [name, tab] as const)))
+const fieldTabs = new Map<string, Tab>(
+  tabs.flatMap((tab) => Object.keys(sections[tab]).map((name) => [name, tab] as const))
+)
 function fieldTab(field: string) {
   return fieldTabs.get(field) ?? 'basic'
 }

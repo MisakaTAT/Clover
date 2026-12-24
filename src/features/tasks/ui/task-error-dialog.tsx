@@ -14,11 +14,17 @@ export function TaskErrorDialog({
   close: () => void
 }) {
   const { message, detail, action } = resolveAppError(task.error)
-  const context = [environment, task.name, task.kind === 'transfer' && task.target].filter(Boolean).join(' · ')
+  const target = task.kind === 'transfer' ? task.target : undefined
   return (
     <StandardDialog open onOpenChange={close} icon={CircleAlert} title={taskAction(task)}>
       <div className="space-y-2 text-sm wrap-anywhere select-text">
-        {context && <p className="text-xs text-muted-foreground">{context}</p>}
+        {(environment || task.name || target) && (
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {task.name && <span className="font-medium text-foreground">{task.name}</span>}
+            {target && <code>{target}</code>}
+            {environment && <span className="ml-auto">{environment}</span>}
+          </p>
+        )}
         {task.kind === 'transfer' && <p className="font-mono text-xs">{task.path}</p>}
         <p role="alert" className="whitespace-pre-wrap text-destructive">
           {message}

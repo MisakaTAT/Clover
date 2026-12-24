@@ -36,7 +36,8 @@ function TaskDetail({ task, environment, close }: { task: OperationTask; environ
       <StackLogDrawer
         open
         setOpen={close}
-        name={[environment, task.name].join(' · ')}
+        name={task.name}
+        environment={environment}
         action={taskAction(task)}
         status={task.state === 'failed' ? 'failed' : 'success'}
         text={task.output ?? ''}
@@ -89,7 +90,7 @@ export function WorkspaceTasks() {
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
-          title={title + ' · ' + summary}
+          title={title + '\n' + summary}
           aria-label={title}
           aria-description={summary}
           className={statusButton({ tone })}

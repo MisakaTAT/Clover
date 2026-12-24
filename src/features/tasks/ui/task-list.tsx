@@ -20,45 +20,66 @@ function ImageRow({ task, environment, select }: { task: ImageTask; environment:
 }
 function TaskRow({ task, select, view }: { task: Task; select: SelectTask; view: TaskPresentation }) {
   const { t } = useTranslation()
-  const { title, subtitle, hint, detail, destination, status, percent } = view
+  const { title, environment, action, summary, failure, hint, detail, destination, status, percent } = view
   const progress = isActive(task) && percent != null ? Math.min(100, Math.max(0, percent)) : null
   const content = (
-    <>
-      <span className="min-w-0 flex-1 space-y-1">
-        <span className="block truncate font-medium" title={hint || title}>
+    <span className="min-w-0 space-y-1">
+      <span className="flex items-center justify-between gap-3">
+        <span className="truncate font-medium" title={hint || title}>
           {title}
         </span>
-        {subtitle && (
-          <span className="block truncate text-muted-foreground" title={subtitle}>
-            {subtitle}
-          </span>
-        )}
-        {progress != null && (
-          <span
-            role="progressbar"
-            aria-label={title}
-            aria-valuenow={Math.round(progress)}
-            className="block h-1 overflow-hidden rounded-full bg-muted"
-          >
-            <span
-              className="block h-full bg-primary motion-safe:transition-[width]"
-              style={{ width: progress + '%' }}
-            />
-          </span>
-        )}
+        <TaskStatus
+          state={task.state}
+          label={status ?? (progress != null && task.state === 'running' ? Math.round(progress) + '%' : undefined)}
+        />
       </span>
-      <TaskStatus
-        state={task.state}
-        label={status ?? (progress != null && task.state === 'running' ? Math.round(progress) + '%' : undefined)}
-      />
-    </>
+      {(environment || action || summary || failure) && (
+        <span className="flex items-baseline gap-2 text-muted-foreground">
+          {(environment || action) && (
+            <span className="flex min-w-0 items-baseline gap-2">
+              {environment && (
+                <span className="truncate text-foreground/80" title={environment}>
+                  {environment}
+                </span>
+              )}
+              {action && (
+                <span className="truncate" title={action}>
+                  {action}
+                </span>
+              )}
+            </span>
+          )}
+          {(summary || failure) && (
+            <span className="ml-auto flex max-w-[70%] shrink-0 gap-2 tabular-nums first:ml-0 first:max-w-full">
+              {summary && (
+                <span className="truncate" title={summary}>
+                  {summary}
+                </span>
+              )}
+              {failure && <span className="shrink-0 text-destructive">{failure}</span>}
+            </span>
+          )}
+        </span>
+      )}
+      {progress != null && (
+        <span
+          role="progressbar"
+          aria-label={title}
+          aria-valuenow={Math.round(progress)}
+          className="block h-1 overflow-hidden rounded-full bg-muted"
+        >
+          <span className="block h-full bg-primary motion-safe:transition-[width]" style={{ width: progress + '%' }} />
+        </span>
+      )}
+    </span>
   )
-  const row = 'flex w-full items-center gap-3 px-3 py-2.5 text-left text-xs'
+  const row =
+    'grid w-full grid-cols-[minmax(0,1fr)_minmax(1.75rem,max-content)] items-center gap-1.5 py-2.5 pr-1.5 pl-3 text-left text-xs'
   if (detail)
     return (
       <button type="button" className={row + ' cursor-pointer hover:bg-muted/60'} onClick={() => select(task)}>
         {content}
-        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+        <ChevronRight className="size-3.5 justify-self-center text-muted-foreground" />
       </button>
     )
   return (

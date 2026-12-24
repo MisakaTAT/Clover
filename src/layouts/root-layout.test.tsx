@@ -1186,6 +1186,7 @@ it('keeps task summaries inline, revealing only completed local files and openin
     })
     expect(popover.querySelector('[role=progressbar]')).toBeNull()
     expect(button(i18n.t('ui.tasks.syncTemplates'))).toBeUndefined()
+    expect(popover.querySelector('[title="4 KiB"]')?.textContent).toBe('4 KiB')
     await click(selector, i18n.t('ui.tasks.reveal'))
     expect(invoke).toHaveBeenCalledWith('plugin:opener|reveal_item_in_dir', { paths: ['/tmp/data.tar.gz'] }, undefined)
     await act(async () => button('redis:latest').click())

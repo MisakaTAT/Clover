@@ -32,12 +32,23 @@ interface LogProps {
   setOpen: (open: boolean) => void
   retry?: () => void
   name: string
+  environment?: string
   action: string
   text: string
   status: OperationLog['status']
   error?: unknown
 }
-export function StackLogDrawer({ open, setOpen, retry, name, action, text, status, error: failure }: LogProps) {
+export function StackLogDrawer({
+  open,
+  setOpen,
+  retry,
+  name,
+  environment,
+  action,
+  text,
+  status,
+  error: failure,
+}: LogProps) {
   const { t } = useTranslation()
   const output = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
@@ -59,9 +70,17 @@ export function StackLogDrawer({ open, setOpen, retry, name, action, text, statu
       >
         <header className="flex items-center gap-2">
           <Terminal className="size-4" />
-          <DialogTitle className="truncate">
-            {t('ui.stacks.operation')} · {name} / {action}
+          <DialogTitle className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate" title={name}>
+              {name}
+            </span>
+            <span className="shrink-0 text-sm font-normal text-muted-foreground">{action}</span>
           </DialogTitle>
+          {environment && (
+            <span className="truncate text-xs text-muted-foreground" title={environment}>
+              {environment}
+            </span>
+          )}
           <ToneBadge
             dot
             pulse={status === 'inProgress'}

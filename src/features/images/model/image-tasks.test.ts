@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { commands, type AppError, type ImageTaskFrame } from '@/types/app-bindings'
+import i18n from '@/app/i18n'
 import { imagePresentation } from '@/features/tasks/model/task-presentation'
 import { clearFinished, discardTasks, getTasks } from '@/features/tasks/model/tasks'
 import { imageTasks, startImageTask } from '@/features/images/model/image-tasks'
@@ -82,11 +83,29 @@ it('keeps partial check results and refreshes only update badges after a batch f
   channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.rate_limited' } })
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.imageUpdates('a') }))
   expect(imageTasks('a')[0].state).toBe('partial')
-  expect(imageTasks('a')[0].progress.read().results?.[0]).toEqual(row)
+  const task = imageTasks('a')[0]
+  expect(task.progress.read().results?.[0]).toEqual(row)
+  expect(imagePresentation(task, task.progress.read(), 'Local')).toMatchObject({
+    environment: 'Local',
+    summary: i18n.t('ui.tasks.updates_one', { count: 1 }),
+    failure: i18n.t('ui.tasks.failures', { total: 1 }),
+  })
   expect(toast.warning).toHaveBeenCalledOnce()
   expect(toast.error).not.toHaveBeenCalled()
   clearFinished()
   expect(imageTasks('a')).toHaveLength(0)
+})
+
+it('does not report skipped images as up to date', async () => {
+  startImageTask(client, 'a', { kind: 'check', images: ['demo:v1'] })
+  channels[0]({ type: 'checked', payload: [] })
+  channels[0]({ type: 'done', payload: null })
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('completed'))
+  const task = imageTasks('a')[0]
+  expect(imagePresentation(task, task.progress.read(), 'Local')).toMatchObject({
+    summary: i18n.t('ui.tasks.skipped', { total: 1 }),
+    status: undefined,
+  })
 })
 
 it('queues one early cancellation and waits for its terminal frame', async () => {

@@ -1,10 +1,16 @@
-import { useMemo, useCallback } from 'react'
+import { memo, useMemo, useCallback } from 'react'
 import i18n from '@/app/i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/shared/lib/sanitize-html'
 
-export function MarkdownViewer({ content }: { content: string }) {
+export const MarkdownViewer = memo(function MarkdownViewer({
+  content,
+  baseUrl,
+}: {
+  content: string
+  baseUrl?: string
+}) {
   const html = useMemo(() => {
     try {
       const rendered = marked.parse(content, { async: false }) as string
@@ -14,14 +20,20 @@ export function MarkdownViewer({ content }: { content: string }) {
     }
   }, [content])
 
-  const handleClick = useCallback((e: React.MouseEvent) => {
-    const target = e.target as HTMLElement
-    const anchor = target.closest('a')
-    if (anchor?.href) {
-      e.preventDefault()
-      openUrl(anchor.href)
-    }
-  }, [])
+  const handleClick = useCallback(
+    (e: React.MouseEvent) => {
+      const target = e.target as HTMLElement
+      const anchor = target.closest('a')
+      if (anchor?.href) {
+        e.preventDefault()
+        const href = anchor.getAttribute('href')
+        if (!href || !URL.canParse(href, baseUrl ?? document.baseURI)) return
+        const url = new URL(href, baseUrl ?? document.baseURI)
+        if (url.protocol === 'https:' || url.protocol === 'http:') void openUrl(url.href)
+      }
+    },
+    [baseUrl]
+  )
 
   return (
     <div
@@ -30,4 +42,4 @@ export function MarkdownViewer({ content }: { content: string }) {
       onClick={handleClick}
     />
   )
-}
+})

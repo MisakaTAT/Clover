@@ -23,7 +23,7 @@ import type { FormField_Serialize } from '@/types/app-bindings'
 import type { ParseKeys } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { CodeViewer } from '@/shared/components/code-viewer'
-import { MarkdownViewer } from '@/features/appstore/ui/markdown-viewer'
+import { MarkdownViewer } from '@/shared/components/markdown-viewer'
 import { pickAppReadme, pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
 
 function buildDefaultContainerName(appKey: string) {

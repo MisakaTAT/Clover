@@ -1,8 +1,10 @@
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { MarkdownViewer } from '@/shared/components/markdown-viewer'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { check, type Update } from '@tauri-apps/plugin-updater'
-import { APP_NAME, getAppInfo } from '@/shared/lib/app-info'
-import { Check, Download, Languages, Loader2, Palette, RefreshCw, Package } from 'lucide-react'
+import { APP_NAME, REPOSITORY_URL, getAppInfo } from '@/shared/lib/app-info'
+import { ArrowUpRight, Check, Download, Languages, Loader2, Palette, RefreshCw, Package } from 'lucide-react'
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, type LanguageSetting } from '@/app/i18n'
 import { useAppSettings } from '@/app/settings-store'
 import { runThemeTransition, useTheme } from '@/app/theme'
@@ -80,8 +82,7 @@ export function GeneralSettingsPanel() {
     if (!Number.isFinite(downloadedBytes) || downloadedBytes <= 0)
       return t('ui.settings.general.update.progressPreparing')
     if (totalBytes && Number.isFinite(totalBytes) && totalBytes > 0) {
-      const progress = Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
-      return `${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)} (${progress}%)`
+      return `${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}`
     }
     return t('ui.settings.general.update.progressDownloaded', { size: formatBytes(downloadedBytes) })
   }
@@ -133,9 +134,6 @@ export function GeneralSettingsPanel() {
 
       setPendingUpdate(update)
       setUpdateStatus('available')
-      toast.info(t('ui.settings.general.update.toastFound', { version: update.version }), {
-        description: update.body?.trim() || t('ui.settings.general.update.toastFoundDesc'),
-      })
     } catch (error) {
       setUpdateStatus('error')
       toast.error(getErrorMessage(error, t('ui.settings.general.update.toastCheckFailed')), {
@@ -178,6 +176,22 @@ export function GeneralSettingsPanel() {
     }
   }
 
+  const notes = pendingUpdate?.body?.trim()
+  const releaseUrl = pendingUpdate
+    ? REPOSITORY_URL + '/releases/tag/v' + encodeURIComponent(pendingUpdate.version.replace(/^v/, ''))
+    : ''
+  const releaseLink = pendingUpdate && (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="text-muted-foreground"
+      onClick={() => void openUrl(releaseUrl).catch((error) => toast.error(getErrorMessage(error)))}
+    >
+      {t('ui.settings.general.update.viewRelease')}
+      <ArrowUpRight />
+    </Button>
+  )
+  const percent = totalBytes && totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : null
   const updateDescription =
     updateStatus === 'downloading'
       ? t('ui.settings.general.update.downloadingDesc', { progress: formatProgress(downloadedBytes, totalBytes) })
@@ -198,7 +212,7 @@ export function GeneralSettingsPanel() {
     updateStatus === 'checking'
       ? t('ui.settings.general.update.checking')
       : updateStatus === 'downloading'
-        ? t('ui.settings.general.update.downloadingAction')
+        ? t('ui.settings.general.update.downloadingAction') + (percent == null ? '' : ' ' + percent + '%')
         : pendingUpdate
           ? t('ui.settings.general.update.install', { version: pendingUpdate.version })
           : t('ui.settings.general.update.check')
@@ -298,22 +312,41 @@ export function GeneralSettingsPanel() {
             </span>
           }
           action={
-            <Button
-              variant={pendingUpdate ? 'default' : 'outline'}
-              onClick={() => void (pendingUpdate ? handleInstallUpdate() : handleCheckUpdate())}
-              disabled={updateStatus === 'checking' || updateStatus === 'downloading' || updateStatus === 'installed'}
-            >
-              {updateStatus === 'checking' || updateStatus === 'downloading' ? (
-                <Loader2 className="animate-spin" />
-              ) : pendingUpdate ? (
-                <Download />
-              ) : (
-                <RefreshCw />
-              )}
-              {updateStatus === 'installed' ? updateSummary : updateActionLabel}
-            </Button>
+            <>
+              {!notes && releaseLink}
+              <Button
+                variant={pendingUpdate ? 'default' : 'outline'}
+                onClick={() => void (pendingUpdate ? handleInstallUpdate() : handleCheckUpdate())}
+                disabled={updateStatus === 'checking' || updateStatus === 'downloading' || updateStatus === 'installed'}
+              >
+                {updateStatus === 'checking' || updateStatus === 'downloading' ? (
+                  <Loader2 className="animate-spin" />
+                ) : pendingUpdate ? (
+                  <Download />
+                ) : (
+                  <RefreshCw />
+                )}
+                {updateStatus === 'installed' ? updateSummary : updateActionLabel}
+              </Button>
+            </>
           }
         />
+        {notes && (
+          <div className="min-w-0 px-4 pb-4">
+            <div className="flex items-center justify-between gap-3 pt-2.5 pb-1.5">
+              <h3 className="text-sm font-semibold">{t('ui.settings.about.releaseNotes')}</h3>
+              {releaseLink}
+            </div>
+            <div
+              role="region"
+              aria-label={t('ui.settings.about.releaseNotes')}
+              tabIndex={0}
+              className="max-h-[min(34vh,20rem)] overflow-auto overscroll-contain pr-2 wrap-anywhere select-text focus-visible:outline-ring [&_div>*:first-child]:mt-0"
+            >
+              <MarkdownViewer content={notes} baseUrl={releaseUrl} />
+            </div>
+          </div>
+        )}
       </SettingsGroup>
     </>
   )

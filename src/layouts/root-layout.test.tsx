@@ -1273,6 +1273,9 @@ it('shares template sync progress across page changes without opening another po
   let report!: (percent: number) => void
   let finish!: () => void
   const ipc = mockCommands({
+    getAppstoreSettings: () => ({
+      sources: [{ id: '1panel', name: '1Panel', repo_url: 'https://example.org/templates.git', enabled: true }],
+    }),
     listApps: () => [],
     syncAppstore: ({ progress }) =>
       new Promise((resolve) => {

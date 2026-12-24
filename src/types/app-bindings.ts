@@ -3,6 +3,7 @@
 import { invoke as __TAURI_INVOKE, Channel } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
 import * as __TAURI_EVENT from "@tauri-apps/api/event";
+import { mockIPC as __TAURI_MOCK_IPC } from "@tauri-apps/api/mocks";
 
 /** Commands */
 export const commands = {
@@ -1540,4 +1541,426 @@ function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload:
     });
 
     return Object.assign(fn, base);
+}
+
+/* Tauri Specta mocks */
+
+/** A handler for each generated command, keyed by its `commands` accessor. */
+export type MockCommandHandlers = {
+    listScheduledJobs: () => ScheduledJob[] | Promise<ScheduledJob[]>,
+    createScheduledJob: (args: { input: CreateScheduledJobInput }) => ScheduledJob | Promise<ScheduledJob>,
+    updateScheduledJob: (args: { id: string; input: CreateScheduledJobInput }) => ScheduledJob | Promise<ScheduledJob>,
+    deleteScheduledJob: (args: { id: string }) => null | Promise<null>,
+    runScheduledJobNow: (args: { id: string }) => ScheduledJobRunResult | Promise<ScheduledJobRunResult>,
+    listNotificationChannels: () => NotificationChannelSummary[] | Promise<NotificationChannelSummary[]>,
+    createNotificationChannel: (args: { input: CreateNotificationChannelInput }) => NotificationChannelSummary | Promise<NotificationChannelSummary>,
+    updateNotificationChannel: (args: { id: string; input: UpdateNotificationChannelInput }) => NotificationChannelSummary | Promise<NotificationChannelSummary>,
+    deleteNotificationChannel: (args: { id: string }) => null | Promise<null>,
+    testNotificationChannel: (args: { id: string }) => null | Promise<null>,
+    listActivityLogs: (args: { query: ActivityLogQuery }) => ActivityLogPage | Promise<ActivityLogPage>,
+    clearActivityLogs: (args: { olderThanDays: number | null }) => null | Promise<null>,
+    scannerAvailability: (args: { envId: string }) => ScannerAvailability | Promise<ScannerAvailability>,
+    getSecurityPolicy: (args: { envId: string }) => SecurityPolicy | Promise<SecurityPolicy>,
+    updateSecurityPolicy: (args: { envId: string; input: UpdateSecurityPolicyInput }) => SecurityPolicy | Promise<SecurityPolicy>,
+    listVulnerabilityScans: (args: { envId: string; query: VulnerabilityScanQuery }) => VulnerabilityScanPage | Promise<VulnerabilityScanPage>,
+    getVulnerabilityScanOverview: (args: { envId: string }) => VulnerabilityScanOverview | Promise<VulnerabilityScanOverview>,
+    getVulnerabilityScanDetail: (args: { envId: string; scanId: string }) => VulnerabilityScanDetail | Promise<VulnerabilityScanDetail>,
+    importSecurityReport: (args: { envId: string; input: ImportSecurityReportInput }) => VulnerabilityScanDetail | Promise<VulnerabilityScanDetail>,
+    scanImage: (args: { envId: string; imageRef: string }) => VulnerabilityScanDetail | Promise<VulnerabilityScanDetail>,
+    getPendingHostKey: () => HostKeyPrompt | null | Promise<HostKeyPrompt | null>,
+    trustHostKey: (args: { host: string; port: number; fingerprint: string }) => null | Promise<null>,
+    listKnownHosts: () => KnownHostEntry[] | Promise<KnownHostEntry[]>,
+    forgetHostKey: (args: { host: string; port: number }) => boolean | Promise<boolean>,
+    clearKnownHosts: () => number | Promise<number>,
+    probeHostKey: (args: { host: string; port: number }) => string | Promise<string>,
+    listContainers: (args: { envId: string }) => Container[] | Promise<Container[]>,
+    startLogStreamFiltered: (args: { envId: string; containerId: string; query: ContainerLogsQuery; output: Channel<LogFrame> }) => string | Promise<string>,
+    listContainersInlineStats: (args: { envId: string; containerIds: string[] }) => ContainerInlineStats[] | Promise<ContainerInlineStats[]>,
+    getContainerStatsHistory: (args: { envId: string; containerId: string }) => ContainerStatsPoint[] | Promise<ContainerStatsPoint[]>,
+    getContainerLogsStructured: (args: { envId: string; containerId: string; query: ContainerLogsQuery }) => ContainerLogLine[] | Promise<ContainerLogLine[]>,
+    batchContainerAction: (args: { envId: string; containerIds: string[]; action: BatchContainerAction }) => BatchActionResult | Promise<BatchActionResult>,
+    recreateContainer: (args: { envId: string; containerId: string; spec: RunContainer; pullImage: boolean }) => string | Promise<string>,
+    getContainerRecreateSpec: (args: { envId: string; containerId: string }) => RunContainer | Promise<RunContainer>,
+    getContainerDetail: (args: { envId: string; containerId: string }) => ContainerDetail | Promise<ContainerDetail>,
+    startContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
+    stopContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
+    restartContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
+    removeContainer: (args: { envId: string; containerId: string; force: boolean }) => null | Promise<null>,
+    pruneStoppedContainers: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
+    runContainer: (args: { envId: string; params: RunContainer }) => string | Promise<string>,
+    listGitRepositories: () => GitRepositorySummary[] | Promise<GitRepositorySummary[]>,
+    createGitRepository: (args: { input: CreateGitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
+    updateGitRepository: (args: { id: string; input: UpdateGitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
+    deleteGitRepository: (args: { id: string }) => null | Promise<null>,
+    testGitRepository: (args: { id: string }) => GitRepositoryTestResult | Promise<GitRepositoryTestResult>,
+    createGitStack: (args: { envId: string; input: CreateGitStackInput }) => StackSummary | Promise<StackSummary>,
+    listGitStackBindings: (args: { envId: string }) => GitStackEntry[] | Promise<GitStackEntry[]>,
+    getGitStackBinding: (args: { envId: string; stackId: string }) => GitStackBinding | Promise<GitStackBinding>,
+    updateGitStackBinding: (args: { envId: string; stackId: string; input: UpdateGitStackBindingInput }) => GitStackBinding | Promise<GitStackBinding>,
+    syncGitStack: (args: { envId: string; stackId: string; forceRedeploy: boolean }) => GitSyncResult | Promise<GitSyncResult>,
+    getNetworkSettings: () => NetworkSettings | Promise<NetworkSettings>,
+    updateNetworkSettings: (args: { settings: NetworkSettings; password: string | null }) => NetworkSettings | Promise<NetworkSettings>,
+    testNetworkProxy: (args: { settings: NetworkSettings; password: string | null }) => null | Promise<null>,
+    listRegistries: () => RegistrySummary[] | Promise<RegistrySummary[]>,
+    createRegistry: (args: { input: CreateRegistryInput }) => RegistrySummary | Promise<RegistrySummary>,
+    updateRegistry: (args: { id: string; input: UpdateRegistryInput }) => RegistrySummary | Promise<RegistrySummary>,
+    deleteRegistry: (args: { id: string }) => null | Promise<null>,
+    testRegistryConnection: (args: { id: string }) => null | Promise<null>,
+    tagImage: (args: { envId: string; input: ImageTagInput }) => null | Promise<null>,
+    getCachedImageUpdates: (args: { envId: string }) => ImageUpdateCheckResult[] | Promise<ImageUpdateCheckResult[]>,
+    listImages: (args: { envId: string }) => Image[] | Promise<Image[]>,
+    inspectImage: (args: { envId: string; imageId: string }) => string | Promise<string>,
+    getImageHistory: (args: { envId: string; imageId: string }) => ImageLayer[] | Promise<ImageLayer[]>,
+    removeImage: (args: { envId: string; imageId: string; force: boolean }) => null | Promise<null>,
+    pruneDanglingImages: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
+    pruneUnusedImages: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
+    pruneBuilderCache: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
+    startImageTask: (args: { envId: string; operation: ImageOperation; output: Channel<ImageTaskFrame> }) => string | Promise<string>,
+    cancelImageTask: (args: { streamId: string }) => null | Promise<null>,
+    listNetworks: (args: { envId: string }) => Network[] | Promise<Network[]>,
+    createNetwork: (args: { envId: string; params: NetworkCreate }) => null | Promise<null>,
+    getNetworkDetail: (args: { envId: string; networkId: string }) => NetworkDetail | Promise<NetworkDetail>,
+    connectContainerToNetwork: (args: { envId: string; networkId: string; input: NetworkConnectInput }) => null | Promise<null>,
+    disconnectContainerFromNetwork: (args: { envId: string; networkId: string; input: NetworkDisconnectInput }) => null | Promise<null>,
+    removeNetwork: (args: { envId: string; networkId: string }) => null | Promise<null>,
+    pruneUnusedNetworks: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
+    saveTextFile: (args: { path: string; content: string }) => null | Promise<null>,
+    listContainerFiles: (args: { envId: string; containerId: string; path: string }) => FileEntry[] | Promise<FileEntry[]>,
+    readContainerFile: (args: { envId: string; containerId: string; path: string }) => FileReadResult | Promise<FileReadResult>,
+    writeContainerFile: (args: { envId: string; containerId: string; input: FileWriteInput }) => null | Promise<null>,
+    deleteContainerPath: (args: { envId: string; containerId: string; path: string }) => null | Promise<null>,
+    mkdirContainerDir: (args: { envId: string; containerId: string; path: string }) => null | Promise<null>,
+    uploadContainerFile: (args: { envId: string; containerId: string; dirPath: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
+    downloadContainerFile: (args: { envId: string; containerId: string; path: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
+    listVolumeFiles: (args: { envId: string; name: string; path: string }) => FileEntry[] | Promise<FileEntry[]>,
+    readVolumeFile: (args: { envId: string; name: string; path: string }) => FileReadResult | Promise<FileReadResult>,
+    writeVolumeFile: (args: { envId: string; name: string; input: FileWriteInput }) => null | Promise<null>,
+    deleteVolumePath: (args: { envId: string; name: string; path: string }) => null | Promise<null>,
+    mkdirVolumeDir: (args: { envId: string; name: string; path: string }) => null | Promise<null>,
+    uploadVolumeFile: (args: { envId: string; name: string; dirPath: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
+    downloadVolumeFile: (args: { envId: string; name: string; path: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
+    backupVolumeTarGz: (args: { envId: string; name: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
+    restoreVolumeArchive: (args: { envId: string; name: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
+    listVolumes: (args: { envId: string }) => Volume[] | Promise<Volume[]>,
+    createVolume: (args: { envId: string; name: string; driver: string | null; driverOpts: { [key in string]: string } | null }) => null | Promise<null>,
+    inspectVolume: (args: { envId: string; name: string }) => string | Promise<string>,
+    removeVolume: (args: { envId: string; name: string }) => null | Promise<null>,
+    pruneUnusedVolumes: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
+    checkDockerAccess: (args: { envId: string }) => DockerEngineInfo | Promise<DockerEngineInfo>,
+    listSystemFonts: () => string[] | Promise<string[]>,
+    getDashboardSummary: (args: { envId: string }) => DashboardSummary | Promise<DashboardSummary>,
+    getHostMetrics: (args: { envId: string }) => HostMetrics | null | Promise<HostMetrics | null>,
+    getHostDiskUsage: (args: { envId: string }) => HostDiskUsage | null | Promise<HostDiskUsage | null>,
+    getDockerDiskUsage: (args: { envId: string }) => DockerDiskUsage | Promise<DockerDiskUsage>,
+    getDockerDiskDetails: (args: { envId: string }) => DockerDiskDetails | Promise<DockerDiskDetails>,
+    getTopologyGraph: (args: { envId: string }) => TopologyGraph | Promise<TopologyGraph>,
+    getDockerInfo: (args: { envId: string }) => DockerEngineInfo | Promise<DockerEngineInfo>,
+    getDockerDaemonSettings: (args: { envId: string }) => DaemonSettings | Promise<DaemonSettings>,
+    updateDockerDaemonSettings: (args: { envId: string; params: DaemonUpdate }) => null | Promise<null>,
+    restartDockerDaemon: (args: { envId: string; sudoPassword: string | null }) => null | Promise<null>,
+    openDevtools: () => null | Promise<null>,
+    checkAppUpdate: (args: { channel: UpdateChannel; autoDownload: boolean }) => AppUpdate | null | Promise<AppUpdate | null>,
+    installAppUpdate: (args: { channel: UpdateChannel; version: string; progress: Channel<UpdateProgress> }) => InstallOutcome | Promise<InstallOutcome>,
+    cancelAppUpdate: (args: { background: boolean }) => null | Promise<null>,
+    getLogLevel: () => string | Promise<string>,
+    updateLogLevel: (args: { level: string }) => string | Promise<string>,
+    getDependencyLogLevel: () => string | Promise<string>,
+    updateDependencyLogLevel: (args: { level: string }) => string | Promise<string>,
+    stopLogStream: (args: { streamId: string }) => null | Promise<null>,
+    startEventStream: (args: { envId: string }) => EventSubscription | Promise<EventSubscription>,
+    stopEventStream: (args: { envId: string; subscriptionId: string }) => null | Promise<null>,
+    listLocalAddresses: () => LocalAddress[] | Promise<LocalAddress[]>,
+    listPortForwardsAll: () => PortForward[] | Promise<PortForward[]>,
+    forwardTargets: (args: { envId: string; containerId: string }) => ForwardTargets | Promise<ForwardTargets>,
+    savePortForward: (args: { id: string | null; input: ForwardInput; start: boolean }) => PortForward | Promise<PortForward>,
+    applyPortForwardAction: (args: { ids: string[]; action: ForwardAction }) => ForwardOutcome[] | Promise<ForwardOutcome[]>,
+    openTerminal: (args: { envId: string; cols: number; rows: number; output: Channel<TerminalEvent> }) => string | Promise<string>,
+    openContainerExecTerminal: (args: { envId: string; params: ContainerExecTerminalParams; output: Channel<TerminalEvent> }) => string | Promise<string>,
+    writeTerminal: (args: { sessionId: string; bytes: number[] }) => null | Promise<null>,
+    resizeTerminal: (args: { sessionId: string; cols: number; rows: number }) => null | Promise<null>,
+    closeTerminal: (args: { sessionId: string }) => null | Promise<null>,
+    detectComposeCli: (args: { envId: string }) => ComposeCliInfo | Promise<ComposeCliInfo>,
+    listStacks: (args: { envId: string }) => StackSummary[] | Promise<StackSummary[]>,
+    getStackDetail: (args: { envId: string; stackId: string }) => StackDetail | Promise<StackDetail>,
+    createStack: (args: { envId: string; input: CreateStackInput }) => StackSummary | Promise<StackSummary>,
+    updateStack: (args: { envId: string; stackId: string; input: UpdateStackInput }) => StackDetail | Promise<StackDetail>,
+    deleteStack: (args: { envId: string; stackId: string; opts: DeleteStackOptions }) => null | Promise<null>,
+    discoverExternalStacks: (args: { envId: string }) => DiscoveredExternalStack[] | Promise<DiscoveredExternalStack[]>,
+    adoptStack: (args: { envId: string; input: AdoptStackInput }) => StackDetail | Promise<StackDetail>,
+    startDeployment: (args: { envId: string; request: DeploymentRequest; output: Channel<DeploymentFrame> }) => string | Promise<string>,
+    cancelDeployment: (args: { taskId: string }) => null | Promise<null>,
+    getStackLogs: (args: { envId: string; stackId: string; tail: number; timestamps: boolean; service: string | null }) => string | Promise<string>,
+    syncAppstore: () => AppstoreSyncProgress[] | Promise<AppstoreSyncProgress[]>,
+    listApps: (args: { sourceId: string | null }) => AppListItem[] | Promise<AppListItem[]>,
+    getAppstoreSettings: () => AppstoreSettings | Promise<AppstoreSettings>,
+    updateAppstoreSettings: (args: { settings: AppstoreSettings }) => AppstoreSettings | Promise<AppstoreSettings>,
+    getAppstoreCacheInfo: () => AppstoreCacheInfo | Promise<AppstoreCacheInfo>,
+    clearAppstoreCache: () => null | Promise<null>,
+    getAppDetail: (args: { sourceId: string; appKey: string }) => AppDetail | Promise<AppDetail>,
+    getAppIcon: (args: { sourceId: string; appKey: string }) => string | Promise<string>,
+    listEnvironments: () => EnvironmentSummary[] | Promise<EnvironmentSummary[]>,
+    createEnvironment: (args: { input: CreateEnvironmentInput }) => string | Promise<string>,
+    updateEnvironment: (args: { id: string; input: UpdateEnvironmentInput }) => boolean | Promise<boolean>,
+    deleteEnvironment: (args: { id: string }) => null | Promise<null>,
+    testEnvironmentConnection: (args: { input: EnvironmentConnectionTest }) => string | null | Promise<string | null>,
+    detectLocalSockets: () => DetectedLocalSocket[] | Promise<DetectedLocalSocket[]>,
+    listSshConfigHosts: () => SshConfigHost[] | Promise<SshConfigHost[]>,
+};
+
+/**
+ * One command invocation observed by a set of mock handlers.
+ *
+ * `command` is the `commands` accessor that was called, e.g. `greet`. A command the
+ * bindings do not generate has no accessor to record, so it keeps the raw Tauri command
+ * name the frontend passed to `invoke` — which is not cased like an accessor. That is why
+ * it is `string` rather than a union of accessor names: such a union would be a lie for
+ * those calls.
+ */
+export type MockCall = {
+    /**
+     * The generated command accessor, e.g. `greet`, or, for a command the bindings don't
+     * generate, its raw Tauri command name.
+     */
+    readonly command: string;
+    /**
+     * The arguments `invoke` received, not a copy, so it is `unknown`: the generated
+     * `commands` accessor passes `{}` for a command with no arguments, and a raw `invoke`
+     * can also pass Tauri's array and buffer payload shapes.
+     */
+    readonly args: unknown;
+};
+
+/** The handle `mockCommands` returns for the handlers it installed. */
+export type MockCommandsHandle = {
+    /**
+     * Every call observed since this handle's handlers were installed, oldest first. The
+     * array is live, so it keeps growing for as long as those handlers stay installed.
+     */
+    readonly calls: readonly MockCall[];
+    /** Drop the recorded calls. The handlers stay installed. */
+    clear(): void;
+};
+
+/**
+ * Install typed mock handlers for the generated commands.
+ *
+ * Handlers are installed through `@tauri-apps/api/mocks`'s `mockIPC`, so the application
+ * under test keeps importing the real `commands` object and still runs the result transform
+ * and channel mapping the bindings wrap around each call.
+ *
+ * A handler receives the command's arguments and returns its success value; throw (or
+ * return a rejected promise) to make the command fail. A command with no handler rejects
+ * with an error rather than resolving `undefined`, so a test can't pass by accident.
+ *
+ * The returned handle records every call these handlers observe, so a test can assert
+ * what was invoked:
+ *
+ * ```ts
+ * const calls = mockCommands({ greet: ({ myName }) => `Hello, ${myName}!` });
+ * await commands.greet("Brendan");
+ * expect(calls.calls).toEqual([{ command: "greet", args: { myName: "Brendan" } }]);
+ * ```
+ *
+ * `calls` is the live history, oldest first, and grows for as long as these handlers stay
+ * installed. Each entry holds the `commands` accessor that was called and the arguments
+ * `invoke` received — not a copy, and not narrowed to an object, since a raw `invoke` may
+ * pass Tauri's array or buffer payload shapes. `clear()` empties it without uninstalling
+ * anything. Every call is recorded before it is dispatched, including one that fails
+ * because it has no handler or because its handler throws. A command the bindings do not
+ * generate is recorded under its raw Tauri command name, since it has no `commands`
+ * accessor.
+ *
+ * Calling `mockCommands` again installs a fresh set of handlers and returns a fresh handle
+ * with an empty history; the previous handle keeps its calls but stops growing.
+ *
+ * Tauri's event mocking is enabled as part of the install (`shouldMockEvents`), so
+ * `events` and `tauriEvents` keep working under test without a second installer fighting
+ * this one, and the event plugin's internal invokes never reach the record. Note that
+ * Tauri's own mock does not implement `emitTo`, which resolves without reaching any
+ * listener. Call `clearMocks` from `@tauri-apps/api/mocks` between tests; it uninstalls
+ * the handlers but leaves a handle's history alone.
+ */
+export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockCommandsHandle {
+    // A copy with no prototype, so a command named after an `Object.prototype` member
+    // (`toString`, `constructor`, …) reports that it is unregistered instead of calling
+    // whatever the prototype happens to provide.
+    const mockHandlers: Partial<MockCommandHandlers> = Object.create(null);
+    Object.assign(mockHandlers, handlers);
+    const calls: MockCall[] = [];
+    __TAURI_MOCK_IPC((cmd, args) => {
+        switch (cmd) {
+            case "list_scheduled_jobs": calls.push({ command: "listScheduledJobs", args }); return mockCommandHandler(mockHandlers.listScheduledJobs, "list_scheduled_jobs", args);
+            case "create_scheduled_job": calls.push({ command: "createScheduledJob", args }); return mockCommandHandler(mockHandlers.createScheduledJob, "create_scheduled_job", args);
+            case "update_scheduled_job": calls.push({ command: "updateScheduledJob", args }); return mockCommandHandler(mockHandlers.updateScheduledJob, "update_scheduled_job", args);
+            case "delete_scheduled_job": calls.push({ command: "deleteScheduledJob", args }); return mockCommandHandler(mockHandlers.deleteScheduledJob, "delete_scheduled_job", args);
+            case "run_scheduled_job_now": calls.push({ command: "runScheduledJobNow", args }); return mockCommandHandler(mockHandlers.runScheduledJobNow, "run_scheduled_job_now", args);
+            case "list_notification_channels": calls.push({ command: "listNotificationChannels", args }); return mockCommandHandler(mockHandlers.listNotificationChannels, "list_notification_channels", args);
+            case "create_notification_channel": calls.push({ command: "createNotificationChannel", args }); return mockCommandHandler(mockHandlers.createNotificationChannel, "create_notification_channel", args);
+            case "update_notification_channel": calls.push({ command: "updateNotificationChannel", args }); return mockCommandHandler(mockHandlers.updateNotificationChannel, "update_notification_channel", args);
+            case "delete_notification_channel": calls.push({ command: "deleteNotificationChannel", args }); return mockCommandHandler(mockHandlers.deleteNotificationChannel, "delete_notification_channel", args);
+            case "test_notification_channel": calls.push({ command: "testNotificationChannel", args }); return mockCommandHandler(mockHandlers.testNotificationChannel, "test_notification_channel", args);
+            case "list_activity_logs": calls.push({ command: "listActivityLogs", args }); return mockCommandHandler(mockHandlers.listActivityLogs, "list_activity_logs", args);
+            case "clear_activity_logs": calls.push({ command: "clearActivityLogs", args }); return mockCommandHandler(mockHandlers.clearActivityLogs, "clear_activity_logs", args);
+            case "scanner_availability": calls.push({ command: "scannerAvailability", args }); return mockCommandHandler(mockHandlers.scannerAvailability, "scanner_availability", args);
+            case "get_security_policy": calls.push({ command: "getSecurityPolicy", args }); return mockCommandHandler(mockHandlers.getSecurityPolicy, "get_security_policy", args);
+            case "update_security_policy": calls.push({ command: "updateSecurityPolicy", args }); return mockCommandHandler(mockHandlers.updateSecurityPolicy, "update_security_policy", args);
+            case "list_vulnerability_scans": calls.push({ command: "listVulnerabilityScans", args }); return mockCommandHandler(mockHandlers.listVulnerabilityScans, "list_vulnerability_scans", args);
+            case "get_vulnerability_scan_overview": calls.push({ command: "getVulnerabilityScanOverview", args }); return mockCommandHandler(mockHandlers.getVulnerabilityScanOverview, "get_vulnerability_scan_overview", args);
+            case "get_vulnerability_scan_detail": calls.push({ command: "getVulnerabilityScanDetail", args }); return mockCommandHandler(mockHandlers.getVulnerabilityScanDetail, "get_vulnerability_scan_detail", args);
+            case "import_security_report": calls.push({ command: "importSecurityReport", args }); return mockCommandHandler(mockHandlers.importSecurityReport, "import_security_report", args);
+            case "scan_image": calls.push({ command: "scanImage", args }); return mockCommandHandler(mockHandlers.scanImage, "scan_image", args);
+            case "get_pending_host_key": calls.push({ command: "getPendingHostKey", args }); return mockCommandHandler(mockHandlers.getPendingHostKey, "get_pending_host_key", args);
+            case "trust_host_key": calls.push({ command: "trustHostKey", args }); return mockCommandHandler(mockHandlers.trustHostKey, "trust_host_key", args);
+            case "list_known_hosts": calls.push({ command: "listKnownHosts", args }); return mockCommandHandler(mockHandlers.listKnownHosts, "list_known_hosts", args);
+            case "forget_host_key": calls.push({ command: "forgetHostKey", args }); return mockCommandHandler(mockHandlers.forgetHostKey, "forget_host_key", args);
+            case "clear_known_hosts": calls.push({ command: "clearKnownHosts", args }); return mockCommandHandler(mockHandlers.clearKnownHosts, "clear_known_hosts", args);
+            case "probe_host_key": calls.push({ command: "probeHostKey", args }); return mockCommandHandler(mockHandlers.probeHostKey, "probe_host_key", args);
+            case "list_containers": calls.push({ command: "listContainers", args }); return mockCommandHandler(mockHandlers.listContainers, "list_containers", args);
+            case "start_log_stream_filtered": calls.push({ command: "startLogStreamFiltered", args }); return mockCommandHandler(mockHandlers.startLogStreamFiltered, "start_log_stream_filtered", args);
+            case "list_containers_inline_stats": calls.push({ command: "listContainersInlineStats", args }); return mockCommandHandler(mockHandlers.listContainersInlineStats, "list_containers_inline_stats", args);
+            case "get_container_stats_history": calls.push({ command: "getContainerStatsHistory", args }); return mockCommandHandler(mockHandlers.getContainerStatsHistory, "get_container_stats_history", args);
+            case "get_container_logs_structured": calls.push({ command: "getContainerLogsStructured", args }); return mockCommandHandler(mockHandlers.getContainerLogsStructured, "get_container_logs_structured", args);
+            case "batch_container_action": calls.push({ command: "batchContainerAction", args }); return mockCommandHandler(mockHandlers.batchContainerAction, "batch_container_action", args);
+            case "recreate_container": calls.push({ command: "recreateContainer", args }); return mockCommandHandler(mockHandlers.recreateContainer, "recreate_container", args);
+            case "get_container_recreate_spec": calls.push({ command: "getContainerRecreateSpec", args }); return mockCommandHandler(mockHandlers.getContainerRecreateSpec, "get_container_recreate_spec", args);
+            case "get_container_detail": calls.push({ command: "getContainerDetail", args }); return mockCommandHandler(mockHandlers.getContainerDetail, "get_container_detail", args);
+            case "start_container": calls.push({ command: "startContainer", args }); return mockCommandHandler(mockHandlers.startContainer, "start_container", args);
+            case "stop_container": calls.push({ command: "stopContainer", args }); return mockCommandHandler(mockHandlers.stopContainer, "stop_container", args);
+            case "restart_container": calls.push({ command: "restartContainer", args }); return mockCommandHandler(mockHandlers.restartContainer, "restart_container", args);
+            case "remove_container": calls.push({ command: "removeContainer", args }); return mockCommandHandler(mockHandlers.removeContainer, "remove_container", args);
+            case "prune_stopped_containers": calls.push({ command: "pruneStoppedContainers", args }); return mockCommandHandler(mockHandlers.pruneStoppedContainers, "prune_stopped_containers", args);
+            case "run_container": calls.push({ command: "runContainer", args }); return mockCommandHandler(mockHandlers.runContainer, "run_container", args);
+            case "list_git_repositories": calls.push({ command: "listGitRepositories", args }); return mockCommandHandler(mockHandlers.listGitRepositories, "list_git_repositories", args);
+            case "create_git_repository": calls.push({ command: "createGitRepository", args }); return mockCommandHandler(mockHandlers.createGitRepository, "create_git_repository", args);
+            case "update_git_repository": calls.push({ command: "updateGitRepository", args }); return mockCommandHandler(mockHandlers.updateGitRepository, "update_git_repository", args);
+            case "delete_git_repository": calls.push({ command: "deleteGitRepository", args }); return mockCommandHandler(mockHandlers.deleteGitRepository, "delete_git_repository", args);
+            case "test_git_repository": calls.push({ command: "testGitRepository", args }); return mockCommandHandler(mockHandlers.testGitRepository, "test_git_repository", args);
+            case "create_git_stack": calls.push({ command: "createGitStack", args }); return mockCommandHandler(mockHandlers.createGitStack, "create_git_stack", args);
+            case "list_git_stack_bindings": calls.push({ command: "listGitStackBindings", args }); return mockCommandHandler(mockHandlers.listGitStackBindings, "list_git_stack_bindings", args);
+            case "get_git_stack_binding": calls.push({ command: "getGitStackBinding", args }); return mockCommandHandler(mockHandlers.getGitStackBinding, "get_git_stack_binding", args);
+            case "update_git_stack_binding": calls.push({ command: "updateGitStackBinding", args }); return mockCommandHandler(mockHandlers.updateGitStackBinding, "update_git_stack_binding", args);
+            case "sync_git_stack": calls.push({ command: "syncGitStack", args }); return mockCommandHandler(mockHandlers.syncGitStack, "sync_git_stack", args);
+            case "get_network_settings": calls.push({ command: "getNetworkSettings", args }); return mockCommandHandler(mockHandlers.getNetworkSettings, "get_network_settings", args);
+            case "update_network_settings": calls.push({ command: "updateNetworkSettings", args }); return mockCommandHandler(mockHandlers.updateNetworkSettings, "update_network_settings", args);
+            case "test_network_proxy": calls.push({ command: "testNetworkProxy", args }); return mockCommandHandler(mockHandlers.testNetworkProxy, "test_network_proxy", args);
+            case "list_registries": calls.push({ command: "listRegistries", args }); return mockCommandHandler(mockHandlers.listRegistries, "list_registries", args);
+            case "create_registry": calls.push({ command: "createRegistry", args }); return mockCommandHandler(mockHandlers.createRegistry, "create_registry", args);
+            case "update_registry": calls.push({ command: "updateRegistry", args }); return mockCommandHandler(mockHandlers.updateRegistry, "update_registry", args);
+            case "delete_registry": calls.push({ command: "deleteRegistry", args }); return mockCommandHandler(mockHandlers.deleteRegistry, "delete_registry", args);
+            case "test_registry_connection": calls.push({ command: "testRegistryConnection", args }); return mockCommandHandler(mockHandlers.testRegistryConnection, "test_registry_connection", args);
+            case "tag_image": calls.push({ command: "tagImage", args }); return mockCommandHandler(mockHandlers.tagImage, "tag_image", args);
+            case "get_cached_image_updates": calls.push({ command: "getCachedImageUpdates", args }); return mockCommandHandler(mockHandlers.getCachedImageUpdates, "get_cached_image_updates", args);
+            case "list_images": calls.push({ command: "listImages", args }); return mockCommandHandler(mockHandlers.listImages, "list_images", args);
+            case "inspect_image": calls.push({ command: "inspectImage", args }); return mockCommandHandler(mockHandlers.inspectImage, "inspect_image", args);
+            case "get_image_history": calls.push({ command: "getImageHistory", args }); return mockCommandHandler(mockHandlers.getImageHistory, "get_image_history", args);
+            case "remove_image": calls.push({ command: "removeImage", args }); return mockCommandHandler(mockHandlers.removeImage, "remove_image", args);
+            case "prune_dangling_images": calls.push({ command: "pruneDanglingImages", args }); return mockCommandHandler(mockHandlers.pruneDanglingImages, "prune_dangling_images", args);
+            case "prune_unused_images": calls.push({ command: "pruneUnusedImages", args }); return mockCommandHandler(mockHandlers.pruneUnusedImages, "prune_unused_images", args);
+            case "prune_builder_cache": calls.push({ command: "pruneBuilderCache", args }); return mockCommandHandler(mockHandlers.pruneBuilderCache, "prune_builder_cache", args);
+            case "start_image_task": calls.push({ command: "startImageTask", args }); return mockCommandHandler(mockHandlers.startImageTask, "start_image_task", args);
+            case "cancel_image_task": calls.push({ command: "cancelImageTask", args }); return mockCommandHandler(mockHandlers.cancelImageTask, "cancel_image_task", args);
+            case "list_networks": calls.push({ command: "listNetworks", args }); return mockCommandHandler(mockHandlers.listNetworks, "list_networks", args);
+            case "create_network": calls.push({ command: "createNetwork", args }); return mockCommandHandler(mockHandlers.createNetwork, "create_network", args);
+            case "get_network_detail": calls.push({ command: "getNetworkDetail", args }); return mockCommandHandler(mockHandlers.getNetworkDetail, "get_network_detail", args);
+            case "connect_container_to_network": calls.push({ command: "connectContainerToNetwork", args }); return mockCommandHandler(mockHandlers.connectContainerToNetwork, "connect_container_to_network", args);
+            case "disconnect_container_from_network": calls.push({ command: "disconnectContainerFromNetwork", args }); return mockCommandHandler(mockHandlers.disconnectContainerFromNetwork, "disconnect_container_from_network", args);
+            case "remove_network": calls.push({ command: "removeNetwork", args }); return mockCommandHandler(mockHandlers.removeNetwork, "remove_network", args);
+            case "prune_unused_networks": calls.push({ command: "pruneUnusedNetworks", args }); return mockCommandHandler(mockHandlers.pruneUnusedNetworks, "prune_unused_networks", args);
+            case "save_text_file": calls.push({ command: "saveTextFile", args }); return mockCommandHandler(mockHandlers.saveTextFile, "save_text_file", args);
+            case "list_container_files": calls.push({ command: "listContainerFiles", args }); return mockCommandHandler(mockHandlers.listContainerFiles, "list_container_files", args);
+            case "read_container_file": calls.push({ command: "readContainerFile", args }); return mockCommandHandler(mockHandlers.readContainerFile, "read_container_file", args);
+            case "write_container_file": calls.push({ command: "writeContainerFile", args }); return mockCommandHandler(mockHandlers.writeContainerFile, "write_container_file", args);
+            case "delete_container_path": calls.push({ command: "deleteContainerPath", args }); return mockCommandHandler(mockHandlers.deleteContainerPath, "delete_container_path", args);
+            case "mkdir_container_dir": calls.push({ command: "mkdirContainerDir", args }); return mockCommandHandler(mockHandlers.mkdirContainerDir, "mkdir_container_dir", args);
+            case "upload_container_file": calls.push({ command: "uploadContainerFile", args }); return mockCommandHandler(mockHandlers.uploadContainerFile, "upload_container_file", args);
+            case "download_container_file": calls.push({ command: "downloadContainerFile", args }); return mockCommandHandler(mockHandlers.downloadContainerFile, "download_container_file", args);
+            case "list_volume_files": calls.push({ command: "listVolumeFiles", args }); return mockCommandHandler(mockHandlers.listVolumeFiles, "list_volume_files", args);
+            case "read_volume_file": calls.push({ command: "readVolumeFile", args }); return mockCommandHandler(mockHandlers.readVolumeFile, "read_volume_file", args);
+            case "write_volume_file": calls.push({ command: "writeVolumeFile", args }); return mockCommandHandler(mockHandlers.writeVolumeFile, "write_volume_file", args);
+            case "delete_volume_path": calls.push({ command: "deleteVolumePath", args }); return mockCommandHandler(mockHandlers.deleteVolumePath, "delete_volume_path", args);
+            case "mkdir_volume_dir": calls.push({ command: "mkdirVolumeDir", args }); return mockCommandHandler(mockHandlers.mkdirVolumeDir, "mkdir_volume_dir", args);
+            case "upload_volume_file": calls.push({ command: "uploadVolumeFile", args }); return mockCommandHandler(mockHandlers.uploadVolumeFile, "upload_volume_file", args);
+            case "download_volume_file": calls.push({ command: "downloadVolumeFile", args }); return mockCommandHandler(mockHandlers.downloadVolumeFile, "download_volume_file", args);
+            case "backup_volume_tar_gz": calls.push({ command: "backupVolumeTarGz", args }); return mockCommandHandler(mockHandlers.backupVolumeTarGz, "backup_volume_tar_gz", args);
+            case "restore_volume_archive": calls.push({ command: "restoreVolumeArchive", args }); return mockCommandHandler(mockHandlers.restoreVolumeArchive, "restore_volume_archive", args);
+            case "list_volumes": calls.push({ command: "listVolumes", args }); return mockCommandHandler(mockHandlers.listVolumes, "list_volumes", args);
+            case "create_volume": calls.push({ command: "createVolume", args }); return mockCommandHandler(mockHandlers.createVolume, "create_volume", args);
+            case "inspect_volume": calls.push({ command: "inspectVolume", args }); return mockCommandHandler(mockHandlers.inspectVolume, "inspect_volume", args);
+            case "remove_volume": calls.push({ command: "removeVolume", args }); return mockCommandHandler(mockHandlers.removeVolume, "remove_volume", args);
+            case "prune_unused_volumes": calls.push({ command: "pruneUnusedVolumes", args }); return mockCommandHandler(mockHandlers.pruneUnusedVolumes, "prune_unused_volumes", args);
+            case "check_docker_access": calls.push({ command: "checkDockerAccess", args }); return mockCommandHandler(mockHandlers.checkDockerAccess, "check_docker_access", args);
+            case "list_system_fonts": calls.push({ command: "listSystemFonts", args }); return mockCommandHandler(mockHandlers.listSystemFonts, "list_system_fonts", args);
+            case "get_dashboard_summary": calls.push({ command: "getDashboardSummary", args }); return mockCommandHandler(mockHandlers.getDashboardSummary, "get_dashboard_summary", args);
+            case "get_host_metrics": calls.push({ command: "getHostMetrics", args }); return mockCommandHandler(mockHandlers.getHostMetrics, "get_host_metrics", args);
+            case "get_host_disk_usage": calls.push({ command: "getHostDiskUsage", args }); return mockCommandHandler(mockHandlers.getHostDiskUsage, "get_host_disk_usage", args);
+            case "get_docker_disk_usage": calls.push({ command: "getDockerDiskUsage", args }); return mockCommandHandler(mockHandlers.getDockerDiskUsage, "get_docker_disk_usage", args);
+            case "get_docker_disk_details": calls.push({ command: "getDockerDiskDetails", args }); return mockCommandHandler(mockHandlers.getDockerDiskDetails, "get_docker_disk_details", args);
+            case "get_topology_graph": calls.push({ command: "getTopologyGraph", args }); return mockCommandHandler(mockHandlers.getTopologyGraph, "get_topology_graph", args);
+            case "get_docker_info": calls.push({ command: "getDockerInfo", args }); return mockCommandHandler(mockHandlers.getDockerInfo, "get_docker_info", args);
+            case "get_docker_daemon_settings": calls.push({ command: "getDockerDaemonSettings", args }); return mockCommandHandler(mockHandlers.getDockerDaemonSettings, "get_docker_daemon_settings", args);
+            case "update_docker_daemon_settings": calls.push({ command: "updateDockerDaemonSettings", args }); return mockCommandHandler(mockHandlers.updateDockerDaemonSettings, "update_docker_daemon_settings", args);
+            case "restart_docker_daemon": calls.push({ command: "restartDockerDaemon", args }); return mockCommandHandler(mockHandlers.restartDockerDaemon, "restart_docker_daemon", args);
+            case "open_devtools": calls.push({ command: "openDevtools", args }); return mockCommandHandler(mockHandlers.openDevtools, "open_devtools", args);
+            case "check_app_update": calls.push({ command: "checkAppUpdate", args }); return mockCommandHandler(mockHandlers.checkAppUpdate, "check_app_update", args);
+            case "install_app_update": calls.push({ command: "installAppUpdate", args }); return mockCommandHandler(mockHandlers.installAppUpdate, "install_app_update", args);
+            case "cancel_app_update": calls.push({ command: "cancelAppUpdate", args }); return mockCommandHandler(mockHandlers.cancelAppUpdate, "cancel_app_update", args);
+            case "get_log_level": calls.push({ command: "getLogLevel", args }); return mockCommandHandler(mockHandlers.getLogLevel, "get_log_level", args);
+            case "update_log_level": calls.push({ command: "updateLogLevel", args }); return mockCommandHandler(mockHandlers.updateLogLevel, "update_log_level", args);
+            case "get_dependency_log_level": calls.push({ command: "getDependencyLogLevel", args }); return mockCommandHandler(mockHandlers.getDependencyLogLevel, "get_dependency_log_level", args);
+            case "update_dependency_log_level": calls.push({ command: "updateDependencyLogLevel", args }); return mockCommandHandler(mockHandlers.updateDependencyLogLevel, "update_dependency_log_level", args);
+            case "stop_log_stream": calls.push({ command: "stopLogStream", args }); return mockCommandHandler(mockHandlers.stopLogStream, "stop_log_stream", args);
+            case "start_event_stream": calls.push({ command: "startEventStream", args }); return mockCommandHandler(mockHandlers.startEventStream, "start_event_stream", args);
+            case "stop_event_stream": calls.push({ command: "stopEventStream", args }); return mockCommandHandler(mockHandlers.stopEventStream, "stop_event_stream", args);
+            case "list_local_addresses": calls.push({ command: "listLocalAddresses", args }); return mockCommandHandler(mockHandlers.listLocalAddresses, "list_local_addresses", args);
+            case "list_port_forwards_all": calls.push({ command: "listPortForwardsAll", args }); return mockCommandHandler(mockHandlers.listPortForwardsAll, "list_port_forwards_all", args);
+            case "forward_targets": calls.push({ command: "forwardTargets", args }); return mockCommandHandler(mockHandlers.forwardTargets, "forward_targets", args);
+            case "save_port_forward": calls.push({ command: "savePortForward", args }); return mockCommandHandler(mockHandlers.savePortForward, "save_port_forward", args);
+            case "apply_port_forward_action": calls.push({ command: "applyPortForwardAction", args }); return mockCommandHandler(mockHandlers.applyPortForwardAction, "apply_port_forward_action", args);
+            case "open_terminal": calls.push({ command: "openTerminal", args }); return mockCommandHandler(mockHandlers.openTerminal, "open_terminal", args);
+            case "open_container_exec_terminal": calls.push({ command: "openContainerExecTerminal", args }); return mockCommandHandler(mockHandlers.openContainerExecTerminal, "open_container_exec_terminal", args);
+            case "write_terminal": calls.push({ command: "writeTerminal", args }); return mockCommandHandler(mockHandlers.writeTerminal, "write_terminal", args);
+            case "resize_terminal": calls.push({ command: "resizeTerminal", args }); return mockCommandHandler(mockHandlers.resizeTerminal, "resize_terminal", args);
+            case "close_terminal": calls.push({ command: "closeTerminal", args }); return mockCommandHandler(mockHandlers.closeTerminal, "close_terminal", args);
+            case "detect_compose_cli": calls.push({ command: "detectComposeCli", args }); return mockCommandHandler(mockHandlers.detectComposeCli, "detect_compose_cli", args);
+            case "list_stacks": calls.push({ command: "listStacks", args }); return mockCommandHandler(mockHandlers.listStacks, "list_stacks", args);
+            case "get_stack_detail": calls.push({ command: "getStackDetail", args }); return mockCommandHandler(mockHandlers.getStackDetail, "get_stack_detail", args);
+            case "create_stack": calls.push({ command: "createStack", args }); return mockCommandHandler(mockHandlers.createStack, "create_stack", args);
+            case "update_stack": calls.push({ command: "updateStack", args }); return mockCommandHandler(mockHandlers.updateStack, "update_stack", args);
+            case "delete_stack": calls.push({ command: "deleteStack", args }); return mockCommandHandler(mockHandlers.deleteStack, "delete_stack", args);
+            case "discover_external_stacks": calls.push({ command: "discoverExternalStacks", args }); return mockCommandHandler(mockHandlers.discoverExternalStacks, "discover_external_stacks", args);
+            case "adopt_stack": calls.push({ command: "adoptStack", args }); return mockCommandHandler(mockHandlers.adoptStack, "adopt_stack", args);
+            case "start_deployment": calls.push({ command: "startDeployment", args }); return mockCommandHandler(mockHandlers.startDeployment, "start_deployment", args);
+            case "cancel_deployment": calls.push({ command: "cancelDeployment", args }); return mockCommandHandler(mockHandlers.cancelDeployment, "cancel_deployment", args);
+            case "get_stack_logs": calls.push({ command: "getStackLogs", args }); return mockCommandHandler(mockHandlers.getStackLogs, "get_stack_logs", args);
+            case "sync_appstore": calls.push({ command: "syncAppstore", args }); return mockCommandHandler(mockHandlers.syncAppstore, "sync_appstore", args);
+            case "list_apps": calls.push({ command: "listApps", args }); return mockCommandHandler(mockHandlers.listApps, "list_apps", args);
+            case "get_appstore_settings": calls.push({ command: "getAppstoreSettings", args }); return mockCommandHandler(mockHandlers.getAppstoreSettings, "get_appstore_settings", args);
+            case "update_appstore_settings": calls.push({ command: "updateAppstoreSettings", args }); return mockCommandHandler(mockHandlers.updateAppstoreSettings, "update_appstore_settings", args);
+            case "get_appstore_cache_info": calls.push({ command: "getAppstoreCacheInfo", args }); return mockCommandHandler(mockHandlers.getAppstoreCacheInfo, "get_appstore_cache_info", args);
+            case "clear_appstore_cache": calls.push({ command: "clearAppstoreCache", args }); return mockCommandHandler(mockHandlers.clearAppstoreCache, "clear_appstore_cache", args);
+            case "get_app_detail": calls.push({ command: "getAppDetail", args }); return mockCommandHandler(mockHandlers.getAppDetail, "get_app_detail", args);
+            case "get_app_icon": calls.push({ command: "getAppIcon", args }); return mockCommandHandler(mockHandlers.getAppIcon, "get_app_icon", args);
+            case "list_environments": calls.push({ command: "listEnvironments", args }); return mockCommandHandler(mockHandlers.listEnvironments, "list_environments", args);
+            case "create_environment": calls.push({ command: "createEnvironment", args }); return mockCommandHandler(mockHandlers.createEnvironment, "create_environment", args);
+            case "update_environment": calls.push({ command: "updateEnvironment", args }); return mockCommandHandler(mockHandlers.updateEnvironment, "update_environment", args);
+            case "delete_environment": calls.push({ command: "deleteEnvironment", args }); return mockCommandHandler(mockHandlers.deleteEnvironment, "delete_environment", args);
+            case "test_environment_connection": calls.push({ command: "testEnvironmentConnection", args }); return mockCommandHandler(mockHandlers.testEnvironmentConnection, "test_environment_connection", args);
+            case "detect_local_sockets": calls.push({ command: "detectLocalSockets", args }); return mockCommandHandler(mockHandlers.detectLocalSockets, "detect_local_sockets", args);
+            case "list_ssh_config_hosts": calls.push({ command: "listSshConfigHosts", args }); return mockCommandHandler(mockHandlers.listSshConfigHosts, "list_ssh_config_hosts", args);
+            default:
+                calls.push({ command: cmd, args });
+                throw new Error(`No mock handler registered for command '${cmd}'`);
+        }
+    }, { shouldMockEvents: true });
+    return Object.freeze({
+        calls,
+        clear: () => {
+            calls.length = 0;
+        },
+    });
+}
+
+function mockCommandHandler(handler: ((args: any) => unknown) | undefined, name: string, args: unknown): unknown {
+    if (handler === undefined) throw new Error(`No mock handler registered for command '${name}'`);
+    return handler(args);
 }

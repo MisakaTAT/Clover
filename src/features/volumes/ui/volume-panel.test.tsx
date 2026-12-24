@@ -2,11 +2,13 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { Channel } from '@tauri-apps/api/core'
+import { clearMocks } from '@tauri-apps/api/mocks'
 import { save } from '@tauri-apps/plugin-dialog'
 import { AppSettingsProvider } from '@/app/settings-provider'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
-import { commands, type Volume } from '@/types/app-bindings'
+import { mockCommands, type Volume } from '@/types/app-bindings'
 import i18n from '@/app/i18n'
 import VolumePanel from '@/features/volumes/ui/volume-panel'
 
@@ -29,27 +31,24 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     data,
     { ...data, name: 'cache', mounts: [mount, { ...mount, destination: '/cache', read_only: false }] },
   ]
-  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   const client = createQueryClient()
   client.setQueryData(qk.volumes('dev'), rows)
-  vi.spyOn(commands, 'listVolumes').mockResolvedValue(rows)
   vi.mocked(save).mockResolvedValue('/tmp/data.tar.gz')
   let finish!: () => void
-  const backup = vi.spyOn(commands, 'backupVolumeTarGz').mockImplementation(
-    () =>
+  let finishPrune!: () => void
+  const ipc = mockCommands({
+    listVolumes: () => rows,
+    backupVolumeTarGz: () =>
       new Promise((resolve) => {
         finish = () => resolve({ file_name: 'data.tar.gz', size: 10 })
-      })
-  )
-  let finishPrune!: () => void
-  vi.spyOn(commands, 'pruneUnusedVolumes').mockImplementation(
-    () =>
+      }),
+    pruneUnusedVolumes: () =>
       new Promise((resolve) => {
         finishPrune = () => resolve({ deleted_count: 0, reclaimed: '0 B' })
-      })
-  )
+      }),
+  })
   const node = document.createElement('div')
   document.body.append(node)
   const root = createRoot(node)
@@ -77,7 +76,12 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     await render(1)
     expect(action(1, i18n.t('ui.volumes.inUse')).disabled).toBe(true)
     await act(async () => action(0, i18n.t('ui.files.backup')).click())
-    expect(backup).toHaveBeenCalledOnce()
+    expect(ipc.calls.filter(({ command }) => command === 'backupVolumeTarGz')).toEqual([
+      {
+        command: 'backupVolumeTarGz',
+        args: { envId: 'dev', name: 'data', destination: '/tmp/data.tar.gz', progress: expect.any(Channel) },
+      },
+    ])
     await render(2)
     expect(pruneButton().disabled).toBe(true)
     expect(action(0, i18n.t('ui.files.restore')).disabled).toBe(true)
@@ -98,7 +102,7 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     act(() => root.unmount())
     node.remove()
     client.clear()
-    vi.restoreAllMocks()
+    clearMocks()
     vi.unstubAllGlobals()
   }
 })

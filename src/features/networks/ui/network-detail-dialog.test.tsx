@@ -2,10 +2,11 @@ import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { clearMocks } from '@tauri-apps/api/mocks'
 import { expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
-import { commands } from '@/types/app-bindings'
+import { mockCommands } from '@/types/app-bindings'
 import i18n from '@/app/i18n'
 import NetworkDetailDialog from '@/features/networks/ui/network-detail-dialog'
 
@@ -48,10 +49,12 @@ it('excludes connected short IDs, connects with static IP and aliases, then forc
   ]
   client.setQueryData(qk.containers('dev'), rows)
   client.setQueryData(qk.networkDetail('dev', 'n'), detail)
-  vi.spyOn(commands, 'listContainers').mockResolvedValue(rows)
-  const inspect = vi.spyOn(commands, 'getNetworkDetail').mockResolvedValue(detail)
-  const connect = vi.spyOn(commands, 'connectContainerToNetwork').mockResolvedValue(null)
-  const disconnect = vi.spyOn(commands, 'disconnectContainerFromNetwork').mockResolvedValue(null)
+  const ipc = mockCommands({
+    listContainers: () => rows,
+    getNetworkDetail: () => detail,
+    connectContainerToNetwork: () => null,
+    disconnectContainerFromNetwork: () => null,
+  })
   const click = (label: string) =>
     act(async () => {
       Array.from(document.querySelectorAll('button'))
@@ -81,17 +84,19 @@ it('excludes connected short IDs, connects with static IP and aliases, then forc
       }
     })
     await click(i18n.t('ui.networks.connect'))
-    expect(connect).toHaveBeenCalledWith('dev', 'n', {
-      container_id: 'other',
-      ipv4_address: '10.0.0.4',
-      ipv6_address: 'fd00::4',
-      aliases: ['worker', 'api'],
+    expect(ipc.calls).toContainEqual({
+      command: 'connectContainerToNetwork',
+      args: {
+        envId: 'dev',
+        networkId: 'n',
+        input: { container_id: 'other', ipv4_address: '10.0.0.4', ipv6_address: 'fd00::4', aliases: ['worker', 'api'] },
+      },
     })
     await act(async () => {
       await vi.waitFor(() => expect(client.isMutating()).toBe(0))
     })
     await click(i18n.t('ui.networks.disconnect'))
-    expect(disconnect).not.toHaveBeenCalled()
+    expect(ipc.calls.some(({ command }) => command === 'disconnectContainerFromNetwork')).toBe(false)
     const checkbox = () => document.querySelector<HTMLElement>('[role=alertdialog] [role=checkbox]')!
     await act(async () => checkbox().click())
     await click(i18n.t('ui.common.cancel'))
@@ -102,13 +107,16 @@ it('excludes connected short IDs, connects with static IP and aliases, then forc
       (b) => b.textContent === i18n.t('ui.networks.disconnect')
     )!
     await act(async () => confirm.click())
-    expect(disconnect).toHaveBeenCalledWith('dev', 'n', { container_id: id, force: true })
-    expect(inspect.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(ipc.calls).toContainEqual({
+      command: 'disconnectContainerFromNetwork',
+      args: { envId: 'dev', networkId: 'n', input: { container_id: id, force: true } },
+    })
+    expect(ipc.calls.filter(({ command }) => command === 'getNetworkDetail').length).toBeGreaterThanOrEqual(2)
   } finally {
     act(() => root.unmount())
     node.remove()
     client.clear()
-    vi.restoreAllMocks()
+    clearMocks()
     vi.unstubAllGlobals()
   }
 })

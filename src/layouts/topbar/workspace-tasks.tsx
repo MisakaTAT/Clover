@@ -13,7 +13,7 @@ import {
   type OperationTask,
 } from '@/features/tasks/model/tasks'
 import { statusButton } from '@/layouts/topbar/status-button'
-import { TaskIndicator } from '@/layouts/topbar/task-indicator'
+import { DynamicTaskIcon } from '@/features/tasks/ui/dynamic-task-icon'
 import { TaskStatus } from '@/features/tasks/ui/task-status'
 import { TaskState } from '@/features/images/ui/image-task-row'
 import { titles, label, checkSummary } from '@/features/images/model/image-task-labels'
@@ -152,7 +152,7 @@ export function WorkspaceTasks() {
           aria-description={summary}
           className={statusButton({ tone })}
         >
-          <TaskIndicator task={latest} active={active} />
+          <DynamicTaskIcon running={active > 0} />
           {active > 0 && active}
         </PopoverTrigger>
         <PopoverContent

@@ -73,7 +73,11 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={disabled || sync.busy} onClick={() => sync.run({ stackId })}>
+        <Button
+          size="sm"
+          disabled={disabled || sync.busy}
+          onClick={() => sync.run({ stackId, target: repository_name })}
+        >
           <RefreshCw className={sync.pendingId === stackId ? 'animate-spin' : ''} />
           {t('ui.gitops.sync')}
         </Button>
@@ -81,7 +85,7 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
           size="sm"
           variant="outline"
           disabled={disabled || sync.busy}
-          onClick={() => sync.run({ stackId, force: true })}
+          onClick={() => sync.run({ stackId, target: repository_name, force: true })}
         >
           {t('ui.gitops.force')}
         </Button>

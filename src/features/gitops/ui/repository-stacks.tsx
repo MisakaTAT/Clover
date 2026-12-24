@@ -37,7 +37,7 @@ export function RepositoryStacks({
   const close = () => setDialog(undefined)
   function run(entry: GitStackEntry, force = false) {
     if (!env || sync.busy || !supported) return
-    sync.run({ stackId: entry.binding.stack_id, force, target: env.name + ' / ' + entry.stack_name })
+    sync.run({ stackId: entry.binding.stack_id, force, target: entry.stack_name })
   }
 
   return (

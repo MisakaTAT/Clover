@@ -1,3 +1,4 @@
+import { trackTask } from '@/features/tasks/model/tasks'
 import { useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { qk } from '@/shared/api/query-keys'
@@ -25,8 +26,16 @@ export function useGitStackSync(envId: string) {
   })
   const sync = useInvalidatingMutation({
     mutationKey,
-    mutationFn: ({ stackId, force = false }: { stackId: string; force?: boolean; target?: string }) =>
-      commands.syncGitStack(envId, stackId, force),
+    mutationFn: ({ stackId, force = false, target }: { stackId: string; force?: boolean; target?: string }) =>
+      trackTask(
+        envId,
+        { kind: 'git', stackId, title: force ? 'ui.gitops.force' : 'ui.gitops.sync', name: target ?? stackId },
+        async (update) => {
+          const result = await commands.syncGitStack(envId, stackId, force)
+          update({ result })
+          return result
+        }
+      ),
     onSuccess: (result, { target }) => {
       toast.success(t(result.deployed ? 'ui.gitops.deployed' : 'ui.gitops.unchanged'), { description: target })
     },

@@ -195,6 +195,7 @@ jobs:
           tagName: ${{ needs.prepare-release.outputs.release_tag }}
           releaseName: Clover ${{ needs.prepare-release.outputs.release_tag }}
           releaseDraft: false
+          includeUpdaterJson: false
           prerelease: ${{ fromJSON(needs.prepare-release.outputs.prerelease) }}
           tauriScript: pnpm tauri
           args: --target ${{ matrix.target }}
@@ -298,12 +299,14 @@ jobs:
           find release-assets -maxdepth 1 -type f | grep -Eq '\.sig$'
           find release-assets -maxdepth 1 -type f | grep -Eiq '(arm64|aarch64)'
 
-      - name: Upload Linux ARM assets to release
+      - name: Stage Linux ARM assets for the completed release
         if: needs.prepare-release.outputs.should_publish == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${{ needs.prepare-release.outputs.release_tag }}" release-assets/* --clobber
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-arm64-release
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload Linux ARM preview artifacts
         if: needs.prepare-release.outputs.should_publish != 'true'
@@ -319,13 +322,19 @@ jobs:
     if: needs.prepare-release.outputs.should_publish == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Audit GitHub Release assets
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-arm64-release
+          path: release-assets
+      - name: Upload Linux ARM assets and audit the complete release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
           gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name' | tee assets.txt
 
           grep -Eq 'setup\.exe$' assets.txt
@@ -333,5 +342,37 @@ jobs:
           grep -Eq '(\.app$|\.app\.tar\.gz$)' assets.txt
           grep -Eq '(\.AppImage$|_amd64\.deb$|x86_64\.rpm$)' assets.txt
           grep -Eiq '(arm64|aarch64).*(\.AppImage|\.deb|\.rpm)$' assets.txt
-          grep -Eq 'latest.*\.json$' assets.txt
           grep -Eq '\.sig$' assets.txt
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.16.0"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Assemble signed updater manifest for all platforms
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
+        run: node scripts/update-feeds.mjs manifest
+
+  publish-update-channels:
+    name: Publish stable and preview update channels
+    needs: [prepare-release, verify-release-assets]
+    if: needs.prepare-release.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: clover-update-channels
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.16.0"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Refresh updater prerelease assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/update-feeds.mjs channels

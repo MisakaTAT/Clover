@@ -30,9 +30,7 @@ pub fn run() {
     let specta_builder = bindings::bindings();
 
     #[cfg(debug_assertions)]
-    if let Err(error) = bindings::write_bindings(&specta_builder) {
-        eprintln!("导出 Tauri Specta TypeScript 绑定失败: {error}");
-    }
+    bindings::write_bindings(&specta_builder).expect("导出 Tauri Specta TypeScript 绑定失败");
 
     let invoke_handler = specta_builder.invoke_handler();
 

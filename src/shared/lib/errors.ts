@@ -7,8 +7,6 @@ export interface ResolvedAppError extends AppError {
   action: string | null
 }
 
-const translate = i18n.t.bind(i18n) as (key: string, params?: Record<string, string>) => string
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -60,10 +58,12 @@ export function resolveAppError(error: unknown, fallback?: string): ResolvedAppE
   const hasEntry = i18n.exists(`${base}.message`)
 
   const message = hasEntry
-    ? translate(`${base}.message`, normalized.params)
-    : (fallback ?? normalized.detail ?? translate('backend.errors.unknown.message'))
+    ? i18n.t(`${base}.message`, { ...normalized.params, defaultValue: normalized.code })
+    : (fallback ?? normalized.detail ?? i18n.t('backend.errors.unknown.message'))
 
-  const action = i18n.exists(`${base}.action`) ? translate(`${base}.action`, normalized.params) : null
+  const action = i18n.exists(`${base}.action`)
+    ? i18n.t(`${base}.action`, { ...normalized.params, defaultValue: '' })
+    : null
 
   return {
     ...normalized,

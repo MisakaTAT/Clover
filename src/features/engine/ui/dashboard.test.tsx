@@ -86,6 +86,7 @@ const diskDetails: DockerDiskDetails = {
 }
 function mountDisk() {
   stubChartSize()
+  vi.useFakeTimers()
   const client = createQueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   const read = vi.spyOn(commands, 'getDockerDiskDetails').mockResolvedValue(diskDetails)
@@ -102,10 +103,8 @@ function mountDisk() {
   async function open(index = 0) {
     expect(read).not.toHaveBeenCalled()
     await act(async () => node.querySelectorAll<HTMLButtonElement>('tbody button')[index].click())
-    await vi.waitFor(async () => {
-      await act(async () => {})
-      expect(checkboxes()).toHaveLength(4)
-    })
+    await advance(0)
+    expect(checkboxes()).toHaveLength(4)
     expect(review().disabled).toBe(true)
   }
   async function confirm(...indices: number[]) {
@@ -195,10 +194,8 @@ it('reattaches to running disk cleanup and returns to a fresh preview', async ()
         .find((b) => b.getAttribute('aria-label') === i18n.t('ui.dashboard.reviewAgain'))!
         .click()
     )
-    await vi.waitFor(async () => {
-      await act(async () => {})
-      expect(checkboxes()).toHaveLength(4)
-    })
+    await advance(0)
+    expect(checkboxes()).toHaveLength(4)
     expect(read).toHaveBeenCalledTimes(3)
     expect(prune[0]).toHaveBeenCalledOnce()
   } finally {
@@ -362,6 +359,8 @@ function stubChartSize() {
       disconnect = vi.fn()
     }
   )
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(210)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 210))
 }
 

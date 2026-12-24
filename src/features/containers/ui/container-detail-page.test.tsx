@@ -140,6 +140,8 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
       disconnect = vi.fn()
     }
   )
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(175)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     return this.classList.contains('recharts-responsive-container')
       ? new DOMRect(0, 0, 640, 175)

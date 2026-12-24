@@ -27,8 +27,7 @@ const sections = [
 ] as const
 export type EnvironmentSection = (typeof sections)[number]
 export type ContainerEditor =
-  | { mode: 'create'; containerId?: never }
-  | { mode: 'duplicate' | 'recreate'; containerId: string }
+  { mode: 'create'; containerId?: never } | { mode: 'duplicate' | 'recreate'; containerId: string }
 export type EnvironmentRoute = {
   envId: string
   section: EnvironmentSection

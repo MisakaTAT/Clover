@@ -13,14 +13,7 @@ import {
 } from 'lucide-react'
 
 type SettingsSectionKey =
-  | 'general'
-  | 'network'
-  | 'appstore'
-  | 'hotkeys'
-  | 'terminal'
-  | 'about'
-  | 'debug'
-  | 'ssh-security'
+  'general' | 'network' | 'appstore' | 'hotkeys' | 'terminal' | 'about' | 'debug' | 'ssh-security'
 
 interface SettingsSection {
   key: SettingsSectionKey

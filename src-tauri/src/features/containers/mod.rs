@@ -149,6 +149,7 @@ pub async fn remove_container(ctx: &Arc<AppState>, env_id: String, container_id:
 
 pub async fn prune_stopped_containers(ctx: &Arc<AppState>, env_id: String) -> AppResult<CleanupResult> {
     let result = async {
+        let _exclusive = ctx.runtime.container_pruning.get(&env_id).write_owned().await;
         info!(target: "clover_lib::features::containers", "pruning containers; env_id={}", env_id);
         let response = ctx
             .environment_context(&env_id)

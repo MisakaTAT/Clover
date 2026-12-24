@@ -34,6 +34,8 @@ async fn recreate_container_inner(
 ) -> AppResult<String> {
     let env = ctx.environment_context(&env_id).await?;
     let docker = env.docker.docker().await?;
+    // Keep even an already stopped rollback target alive through inspection and recovery.
+    let _protected = ctx.runtime.container_pruning.get(&env_id).read_owned().await;
     let original = inspect::inspect(ctx, &env_id, &container_id).await?;
     let name = original.name.as_deref().unwrap_or_default().trim_start_matches('/');
     let id = original.id.as_deref().unwrap_or_default();

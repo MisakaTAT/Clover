@@ -49,6 +49,7 @@ pub struct RuntimeRegistry {
     pub(crate) git_caches: KeyedLocks,
     pub(crate) deployments: KeyedLocks,
     pub(crate) sessions: KeyedLocks,
+    pub(crate) container_pruning: KeyedLocks<tokio::sync::RwLock<()>>,
     pub(crate) recreating: ActiveOperations<(String, String)>,
     terminals: RwLock<HashMap<String, TerminalHandle>>,
     streams: Mutex<HashMap<String, StreamHandle>>,
@@ -157,21 +158,24 @@ pub(crate) fn lock_write<'a, T>(lock: &'a RwLock<T>, code: &'static str) -> AppR
 
 /// Waiters and owners keep the same lock alive even when the transport is replaced.
 #[derive(Default)]
-pub(crate) struct KeyedLocks(Mutex<HashMap<String, std::sync::Weak<tokio::sync::Mutex<()>>>>);
+pub(crate) struct KeyedLocks<T = tokio::sync::Mutex<()>>(Mutex<HashMap<String, std::sync::Weak<T>>>);
+
+impl<T: Default> KeyedLocks<T> {
+    pub(crate) fn get(&self, id: &str) -> Arc<T> {
+        let mut locks = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        locks.retain(|_, lock| lock.strong_count() > 0);
+        let entry = locks.entry(id.to_owned()).or_default();
+        entry.upgrade().unwrap_or_else(|| {
+            let lock = Arc::default();
+            *entry = Arc::downgrade(&lock);
+            lock
+        })
+    }
+}
 
 impl KeyedLocks {
     pub(crate) async fn acquire(&self, id: &str) -> tokio::sync::OwnedMutexGuard<()> {
-        let mutex = {
-            let mut locks = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            locks.retain(|_, lock| lock.strong_count() > 0);
-            let entry = locks.entry(id.to_owned()).or_default();
-            entry.upgrade().unwrap_or_else(|| {
-                let lock = Arc::default();
-                *entry = Arc::downgrade(&lock);
-                lock
-            })
-        };
-        mutex.lock_owned().await
+        self.get(id).lock_owned().await
     }
 }
 

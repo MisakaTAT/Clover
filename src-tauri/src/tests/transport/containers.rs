@@ -7,6 +7,9 @@ struct Engine {
     calls: Mutex<Vec<String>>,
     fail: &'static str,
     samples: AtomicUsize,
+    pause_start: std::sync::atomic::AtomicBool,
+    starting: tokio::sync::Notify,
+    resume: tokio::sync::Notify,
     created_config: Mutex<serde_json::Value>,
     pull_auth: Mutex<Option<serde_json::Value>>,
 }
@@ -67,8 +70,14 @@ async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io:
     socket.read_exact(&mut payload).await?;
     let failure = !engine.fail.is_empty() && path.contains(engine.fail);
     engine.calls.lock().unwrap().push(path.clone());
+    if path.contains("/new/start") && engine.pause_start.load(Ordering::Relaxed) {
+        engine.starting.notify_one();
+        engine.resume.notified().await;
+    }
     let body = if failure {
         json!({"message":"mock failure"}).to_string()
+    } else if path.contains("/containers/prune") {
+        json!({"ContainersDeleted":[],"SpaceReclaimed":0}).to_string()
     } else if path.ends_with("/version") {
         json!({"ApiVersion":"1.41"}).to_string()
     } else if path.contains("/new/json") {
@@ -208,6 +217,36 @@ async fn recreate_container_rolls_back_start_failure() -> AppResult<()> {
     assert!(last[0].contains("/containers/new?") && last[0].contains("force=true"));
     assert!(last[1].ends_with("/old/rename?name=web"));
     assert!(last[2].contains("/old/start"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn prune_waits_until_recreate_has_restored_the_original() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("/new/start").await?;
+    let spec = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    engine.pause_start.store(true, Ordering::Relaxed);
+    let recreate = recreate_container(&ctx, env.clone(), "old".into(), spec, false);
+    let cleanup = async {
+        engine.starting.notified().await;
+        assert!(ctx.runtime.container_pruning.get(&env).try_write().is_err());
+        assert!(ctx.runtime.container_pruning.get(&env).try_read().is_ok());
+        assert!(ctx.runtime.container_pruning.get("other").try_write().is_ok());
+        let prune = prune_stopped_containers(&ctx, env.clone());
+        tokio::pin!(prune);
+        assert!(futures_util::poll!(&mut prune).is_pending());
+        engine.resume.notify_one();
+        prune.await
+    };
+    let (recreated, pruned) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(recreate, cleanup)
+    })
+    .await
+    .expect("prune and recreate deadlocked");
+    assert!(recreated.is_err());
+    pruned?;
+    let calls = engine.calls.lock().unwrap();
+    assert!(calls[calls.len() - 2].contains("/old/start"));
+    assert!(calls.last().unwrap().contains("/containers/prune"));
     Ok(())
 }
 

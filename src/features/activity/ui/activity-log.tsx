@@ -17,13 +17,15 @@ type LogRowProps = {
   time: string
 }
 
-function describeDetail(detail: string | null) {
-  if (!detail?.startsWith('{')) return { text: detail, error: detail }
+function describeDetail(detail: ActivityLogEntry['detail'], translateError?: (code: string) => string) {
+  if (!detail) return null
+  if (!detail.startsWith('{')) return translateError ? translateError(detail) : detail
   try {
     const parsed = JSON.parse(detail)
-    return { text: JSON.stringify(parsed, null, 2), error: typeof parsed.error === 'string' ? parsed.error : null }
+    if (translateError && typeof parsed.error === 'string') parsed.error = translateError(parsed.error)
+    return JSON.stringify(parsed, null, 2)
   } catch {
-    return { text: detail, error: detail }
+    return detail
   }
 }
 
@@ -32,9 +34,11 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
   const Icon = resourceTypes.get(entry.resource_type)?.icon ?? CircleDot
   const Scope = entry.environment_id ? Server : Globe
   const success = entry.status === 'ok'
-  const detail = describeDetail(entry.detail)
-  const message =
-    !success && detail.error ? t(`backend.errors.${detail.error}.message`, { defaultValue: detail.error }) : null
+  const translateError = (code: string) => {
+    const message = t(`backend.errors.${code}.message`, { defaultValue: code })
+    return message.includes('{{') ? code : message
+  }
+  const detail = describeDetail(entry.detail, success ? undefined : translateError)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(JSON.stringify(entry, null, 2))
@@ -57,8 +61,8 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
         environment
       ),
     ],
-    [t('ui.activity.resource'), entry.resource_type],
-    [t('ui.activity.action'), entry.action],
+    [t('ui.activity.resource'), resource],
+    [t('ui.activity.action'), action],
     [t('ui.activity.resourceId'), entry.resource_id ?? '—'],
   ]
   return (
@@ -83,9 +87,6 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
               </code>
             )}
           </span>
-          {message && (
-            <span className="truncate text-xs text-destructive">{message.includes('{{') ? detail.error : message}</span>
-          )}
           <span className="flex items-center gap-2 truncate text-xs text-muted-foreground @3xl:hidden">
             <time dateTime={entry.created_at} className="shrink-0 font-mono @xl:hidden">
               {time}
@@ -128,14 +129,14 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
             </div>
           ))}
         </dl>
-        {detail.text && (
+        {detail && (
           <pre
             className={cn(
               'mt-3 max-h-52 overflow-auto rounded-lg border bg-card p-3 wrap-anywhere whitespace-pre-wrap',
               !success && 'text-destructive'
             )}
           >
-            {detail.text}
+            {detail}
           </pre>
         )}
       </div>

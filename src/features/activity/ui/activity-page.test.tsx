@@ -36,7 +36,16 @@ it('shows the actor and result, paginates and combines filters starting from pag
         resource_id: 'web-01',
         action: 'restart',
         status: 'error',
-        detail: 'stack.unavailable',
+        detail: JSON.stringify({ op_id: 'op1', error: 'stack.task_failed' }),
+      },
+      {
+        id: 41,
+        created_at: '2026-01-01T00:00:00Z',
+        actor: 'local',
+        resource_type: 'notification_channel',
+        action: 'send',
+        status: 'error',
+        detail: 'notifications.delivery_failed',
       },
     ],
   })
@@ -61,19 +70,35 @@ it('shows the actor and result, paginates and combines filters starting from pag
       'web-01',
       i18n.t('ui.activity.actions.restart'),
       i18n.t('ui.activity.error'),
-      'stack.unavailable',
     ]) {
       expect(node.querySelector('summary')?.textContent).toContain(value)
     }
-    const entry = node.querySelector('details')!
+    const [entry, notification] = node.querySelectorAll('details')
+    const message = i18n.t('backend.errors.notifications.delivery_failed.message')
+    expect(notification.querySelector('summary')?.textContent).not.toContain(message)
+    expect(notification.querySelector('summary')?.textContent).toContain(i18n.t('ui.activity.error'))
+    act(() => notification.querySelector('summary')!.click())
+    expect(notification.querySelector('pre')?.textContent).toBe(message)
+    expect(notification.querySelector('dl')?.textContent).toContain(i18n.t('ui.activity.types.notification_channel'))
+    expect(notification.querySelector('dl')?.textContent).toContain(i18n.t('ui.activity.actions.send'))
     expect(entry.open).toBe(false)
     act(() => entry.querySelector('summary')!.click())
     expect(entry.open).toBe(true)
-    expect(entry.querySelector('dl')?.textContent).toContain('restart')
+    expect(entry.querySelector('dl')?.textContent).toContain(i18n.t('ui.activity.actions.restart'))
+    expect(JSON.parse(entry.querySelector('pre')!.textContent!)).toEqual({
+      op_id: 'op1',
+      error: i18n.t('backend.errors.stack.task_failed.message'),
+    })
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
     await act(async () => entry.querySelector('button')!.click())
-    expect(JSON.parse(writeText.mock.calls[0][0])).toMatchObject({ id: 42, action: 'restart', resource_id: 'web-01' })
+    expect(JSON.parse(writeText.mock.calls[0][0])).toMatchObject({
+      id: 42,
+      action: 'restart',
+      resource_type: 'stack',
+      resource_id: 'web-01',
+      detail: JSON.stringify({ op_id: 'op1', error: 'stack.task_failed' }),
+    })
     act(() => node.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('ui.activity.next')}"]`)!.click())
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 25, offset: 25 }))
     expect(node.querySelector('[data-slot=loading-state]')).toBeNull()

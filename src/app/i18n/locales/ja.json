@@ -1090,9 +1090,7 @@
     "appStore": {
       "installed": "インストール済み",
       "loadFailed": "テンプレートを読み込めませんでした",
-      "firstSyncBody": "アプリストアのリポジトリを取得しています。完了すると一覧が表示されます",
       "firstSyncHint": "初回の同期には少し時間がかかります",
-      "firstSyncTitle": "初回同期中",
       "indexed": "、{{count}} 件を処理済み",
       "install": "インストール",
       "noDescription": "説明はありません",
@@ -1106,8 +1104,6 @@
       "syncing": "同期中",
       "syncingTitle": "アプリストアを同期しています",
       "syncNow": "今すぐ同期",
-      "syncProgress": "同期の進捗",
-      "updatingBody": "有効なアプリストアリポジトリを更新しています",
       "waitingRemote": "リモートからのオブジェクト情報を待っています",
       "moreTags": "その他のタグ"
     },

@@ -1197,3 +1197,45 @@ it('opens historical task output in the read-only stack log drawer', async () =>
     act(() => discardTasks(local.id))
   }
 })
+
+it('shares template sync progress across page changes without opening another popover', async () => {
+  const { events } = await import('@/types/app-bindings')
+  const { clearFinished } = await import('@/features/tasks/model/tasks')
+  const stop = vi.fn()
+  const listen = vi.spyOn(events.appstoreSyncProgress, 'listen').mockResolvedValue(stop)
+  vi.spyOn(commands, 'listApps').mockResolvedValue([])
+  vi.spyOn(toast, 'success').mockReturnValue(1)
+  let finish!: () => void
+  vi.spyOn(commands, 'syncAppstore').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve(null)
+      })
+  )
+  const node = mount('/env/local/templates', [local])
+  try {
+    await waitForButton(i18n.t('ui.appStore.syncNow'))
+    await act(async () => button(i18n.t('ui.appStore.syncNow')).click())
+    await act(async () => appLocation.navigate('/env/local/dashboard'))
+    act(() =>
+      listen.mock.calls[0][0]({
+        event: 'appstore-sync-progress',
+        id: 1,
+        payload: { phase: 'clone', received_objects: 7, total_objects: 10, indexed_objects: 0, percent: 70 },
+      })
+    )
+    await act(async () => appLocation.navigate('/env/local/templates'))
+    expect(node.textContent?.match(/70%/g)).toHaveLength(1)
+    expect(listen).toHaveBeenCalledOnce()
+    expect(document.querySelector('[data-slot=popover-content]')).toBeNull()
+    await act(async () => finish())
+    expect(stop).toHaveBeenCalledOnce()
+    expect(toast.success).toHaveBeenCalledWith(i18n.t('ui.appstore.syncDone'))
+  } finally {
+    await act(async () => {
+      finish?.()
+      await Promise.resolve()
+      clearFinished()
+    })
+  }
+})

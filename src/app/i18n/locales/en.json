@@ -1090,9 +1090,7 @@
     "appStore": {
       "installed": "Installed",
       "loadFailed": "Unable to load templates",
-      "firstSyncBody": "Fetching the app store repository. The app list appears once it's done",
       "firstSyncHint": "The first sync may take a while",
-      "firstSyncTitle": "First sync",
       "indexed": ", {{count}} objects indexed",
       "install": "Install",
       "noDescription": "No description",
@@ -1106,8 +1104,6 @@
       "syncing": "Syncing",
       "syncingTitle": "Syncing the app store",
       "syncNow": "Sync now",
-      "syncProgress": "Sync progress",
-      "updatingBody": "Updating the enabled app store repositories",
       "waitingRemote": "Waiting for the remote to report objects",
       "moreTags": "More tags"
     },

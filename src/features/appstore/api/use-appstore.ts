@@ -1,35 +1,19 @@
-import { trackTask } from '@/features/tasks/model/tasks'
+import { trackTask, useTask } from '@/features/tasks/model/tasks'
 import { useState } from 'react'
 import { ComposeOutput } from '@/features/stacks/model/compose-output'
-import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
-import {
-  events,
-  commands,
-  type AppstoreSettings,
-  type AppstoreSyncProgress,
-  type InstallApp,
-  type InstallStepEvent,
-} from '@/types/app-bindings'
+import { events, commands, type AppstoreSettings, type InstallApp, type InstallStepEvent } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import i18n from '@/app/i18n'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
-const syncKey = ['appstore', 'sync'] as const
-function useAppStoreSyncing() {
-  return useIsMutating({ mutationKey: syncKey }) > 0
-}
-
 export function useAppStoreSync() {
-  const client = useQueryClient()
-  const syncing = useAppStoreSyncing()
-  const progress = useQuery<AppstoreSyncProgress | null>({ queryKey: syncKey, queryFn: skipToken }).data ?? null
+  const task = useTask('templates', null)
   const sync = useInvalidatingMutation({
-    mutationKey: syncKey,
     mutationFn: () =>
-      trackTask(null, { kind: 'templates', title: 'ui.appStore.sync', name: '' }, async (update) => {
+      trackTask(null, { kind: 'templates', title: 'ui.tasks.syncTemplates', name: '' }, async (update) => {
         const unlisten = await events.appstoreSyncProgress.listen(({ payload }) => {
-          client.setQueryData(syncKey, payload)
           update({ sync: payload })
         })
         try {
@@ -38,15 +22,12 @@ export function useAppStoreSync() {
           unlisten()
         }
       }),
-    onSettled: () => {
-      client.setQueryData(syncKey, null)
-    },
     invalidate: [['appstore']],
     onSuccess: () => {
       toast.success(i18n.t('ui.appstore.syncDone'))
     },
   })
-  return { syncing, progress, start: sync.mutate }
+  return { syncing: !!task || sync.isPending, progress: task?.sync, start: sync.mutate }
 }
 
 export function useApps(sourceId: string | null) {

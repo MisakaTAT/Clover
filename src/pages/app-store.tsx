@@ -14,7 +14,6 @@ import { useAppSettings } from '@/app/settings-store'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { PageShell, PageToolbar, PageContent, ToolbarSearch, EmptyState, FilterSelect } from '@/shared/components'
-import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import { TagFilterBar } from '@/features/appstore/ui/tag-filter-bar'
 import type { AppListItem, AppstoreSyncProgress } from '@/types/app-bindings'
@@ -22,14 +21,13 @@ import { APP_PATHS } from '@/shared/lib/app-router'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
 import { pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
-import { cn } from '@/shared/lib/utils'
 
 export default function AppStorePage({ environment }: { environment: Environment }) {
   const { t, i18n } = useTranslation()
   const [location, navigate] = useLocation()
   const params = usePageParams()
   const { settings: appSettings } = useAppSettings()
-  const { syncing, progress: syncPercent, start } = useAppStoreSync()
+  const { syncing, progress, start } = useAppStoreSync()
   const enabledSources = useMemo(
     () => appSettings.appstore.sources.filter((source) => source.enabled && source.repoUrl.trim()),
     [appSettings.appstore.sources]
@@ -122,16 +120,18 @@ export default function AppStorePage({ environment }: { environment: Environment
               />
             )}
             <ButtonGroup aria-label={t('ui.appStore.selectSource')}>
-              {syncing ? (
-                <SyncProgressPopover progress={syncPercent} initialSync={isEmpty} />
-              ) : (
-                !isEmpty && (
+              {!isEmpty &&
+                (syncing ? (
+                  <Button variant="outline" disabled aria-label={t('ui.appStore.syncing')}>
+                    <Loader2 className="animate-spin" />
+                    {progress?.percent != null && <span className="tabular-nums">{Math.round(progress.percent)}%</span>}
+                  </Button>
+                ) : (
                   <Button variant="outline" onClick={() => start()} disabled={enabledSources.length === 0}>
                     <RefreshCw />
                     {t('ui.appStore.sync')}
                   </Button>
-                )
-              )}
+                ))}
               <Button
                 size="icon"
                 variant="outline"
@@ -177,7 +177,7 @@ export default function AppStorePage({ environment }: { environment: Environment
             description={t(syncing ? 'ui.appStore.firstSyncHint' : 'ui.appStore.notSyncedBody')}
             action={
               syncing ? (
-                <SyncProgressBar progress={syncPercent} className="w-64 text-left" compact />
+                <SyncProgressBar progress={progress} />
               ) : (
                 <Button onClick={() => start()} disabled={!enabledSources.length}>
                   {t('ui.appStore.syncNow')}
@@ -213,78 +213,24 @@ export default function AppStorePage({ environment }: { environment: Environment
   )
 }
 
-function SyncProgressBar({
-  progress,
-  className,
-  compact = false,
-}: {
-  progress: AppstoreSyncProgress | null
-  className?: string
-  compact?: boolean
-}) {
+function SyncProgressBar({ progress }: { progress?: AppstoreSyncProgress }) {
   const { t } = useTranslation()
-  const percent = progress ? Math.min(Math.max(Math.round(progress.percent ?? 0), 0), 100) : 0
-  const hasStarted = !!progress && progress.total_objects > 0
-  const detail = hasStarted
-    ? t('ui.appStore.objectCount', { received: progress.received_objects, total: progress.total_objects })
-    : t('ui.appStore.waitingRemote')
-  const indexed =
-    progress && progress.indexed_objects > 0 ? t('ui.appStore.indexed', { count: progress.indexed_objects }) : ''
-
+  const percent = Math.round(progress?.percent ?? 0)
   return (
-    <div className={cn(compact ? 'space-y-3' : 'space-y-2', className)}>
-      <div className={cn('flex items-end justify-between gap-3', compact ? 'justify-center' : '')}>
-        {!compact ? <span className="text-xs text-muted-foreground">{t('ui.appStore.syncProgress')}</span> : null}
-        <span className="shrink-0 text-sm font-medium text-foreground tabular-nums">{percent}%</span>
-      </div>
-
+    <div className="w-64 space-y-3 text-center">
+      <span className="text-sm font-medium tabular-nums">{percent}%</span>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted/80">
         <div
-          className={cn(
-            'h-full rounded-full bg-primary duration-500 ease-out motion-safe:transition-[width]',
-            hasStarted ? '' : 'opacity-0'
-          )}
-          style={{ width: `${percent}%` }}
+          className="h-full bg-primary duration-500 ease-out motion-safe:transition-[width]"
+          style={{ width: percent + '%' }}
         />
       </div>
-
-      <p className={cn('text-[11px] text-muted-foreground', compact ? 'text-center' : '')}>
-        {detail}
-        {indexed}
+      <p className="text-[11px] text-muted-foreground">
+        {progress?.total_objects
+          ? t('ui.appStore.objectCount', { received: progress.received_objects, total: progress.total_objects })
+          : t('ui.appStore.waitingRemote')}
+        {progress && progress.indexed_objects > 0 && t('ui.appStore.indexed', { count: progress.indexed_objects })}
       </p>
     </div>
-  )
-}
-
-function SyncProgressPopover({
-  progress,
-  initialSync,
-}: {
-  progress: AppstoreSyncProgress | null
-  initialSync: boolean
-}) {
-  const { t } = useTranslation()
-  const percent = progress ? Math.min(Math.max(Math.round(progress.percent ?? 0), 0), 100) : 0
-
-  return (
-    <Popover>
-      <PopoverTrigger data-slot="button" render={<Button variant="outline" aria-label={t('ui.appStore.syncing')} />}>
-        <Loader2 className="animate-spin" />
-        <span className="tabular-nums">{percent}%</span>
-      </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} className="w-72 p-3">
-        <div className="space-y-3">
-          <div>
-            <h3 className="text-sm font-medium text-foreground">
-              {initialSync ? t('ui.appStore.firstSyncTitle') : t('ui.appStore.syncing')}
-            </h3>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {initialSync ? t('ui.appStore.firstSyncBody') : t('ui.appStore.updatingBody')}
-            </p>
-          </div>
-          <SyncProgressBar progress={progress} />
-        </div>
-      </PopoverContent>
-    </Popover>
   )
 }

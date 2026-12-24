@@ -1090,9 +1090,7 @@
     "appStore": {
       "installed": "已安装",
       "loadFailed": "应用模板加载失败",
-      "firstSyncBody": "正在拉取应用商店仓库，完成后将自动展示应用列表",
       "firstSyncHint": "首次同步可能需要一点时间",
-      "firstSyncTitle": "首次同步中",
       "indexed": "，已处理 {{count}} 个对象",
       "install": "安装",
       "noDescription": "暂无描述",
@@ -1106,8 +1104,6 @@
       "syncing": "同步中",
       "syncingTitle": "正在同步应用商店",
       "syncNow": "立即同步",
-      "syncProgress": "同步进度",
-      "updatingBody": "正在更新已启用的应用商店仓库",
       "waitingRemote": "正在等待远端返回对象信息",
       "moreTags": "更多标签"
     },

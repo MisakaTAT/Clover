@@ -1,13 +1,15 @@
-use crate::AppState;
+use crate::{AppResult, AppState, events::AppstoreSyncProgress};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{State, ipc::Channel};
 
 use super::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings};
-use crate::AppResult;
 
 #[tauri::command]
-pub async fn sync_appstore(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<crate::events::AppstoreSyncProgress>> {
-    super::sync::run(ctx.inner()).await
+pub async fn sync_appstore(
+    progress: Channel<AppstoreSyncProgress>,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<Vec<AppstoreSyncProgress>> {
+    super::sync::run(ctx.inner(), &progress).await
 }
 
 #[tauri::command]

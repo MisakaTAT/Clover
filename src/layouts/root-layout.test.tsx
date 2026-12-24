@@ -2,6 +2,7 @@ import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { clearMocks } from '@tauri-apps/api/mocks'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { APP_SETTINGS_STORAGE_KEY } from '@/app/settings-store'
 import { appLocation as router } from '@/shared/lib/app-router'
@@ -11,7 +12,7 @@ import { AppSettingsProvider } from '@/app/settings-provider'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
-import { commands, type DockerEngineInfo, type ImageTaskFrame } from '@/types/app-bindings'
+import { commands, mockCommands, type DockerEngineInfo, type ImageTaskFrame } from '@/types/app-bindings'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import Layout from '@/layouts/root-layout'
 import i18n from '@/app/i18n'
@@ -130,6 +131,7 @@ function mount(path: string, environments: Environment[], checked = environments
 
 afterEach(() => {
   act(() => root.unmount())
+  clearMocks()
   stream.status = 'connected'
   client.clear()
   document.body.replaceChildren()
@@ -1250,55 +1252,45 @@ it('opens historical task output in the read-only deployment dialog', async () =
 })
 
 it('shares template sync progress across page changes without opening another popover', async () => {
-  const { events } = await import('@/types/app-bindings')
-  const { clearFinished } = await import('@/features/tasks/model/tasks')
-  const stop = vi.fn()
-  const listen = vi.spyOn(events.appstoreSyncProgress, 'listen').mockResolvedValue(stop)
-  vi.spyOn(commands, 'listApps').mockResolvedValue([])
+  const { clearFinished, getTasks } = await import('@/features/tasks/model/tasks')
   vi.spyOn(toast, 'success').mockReturnValue(1)
+  const source = { source_id: '1panel', source_name: '1Panel', error: null }
+  let report!: (percent: number) => void
   let finish!: () => void
-  vi.spyOn(commands, 'syncAppstore').mockImplementation(
-    () =>
+  const ipc = mockCommands({
+    listApps: () => [],
+    syncAppstore: ({ progress }) =>
       new Promise((resolve) => {
-        finish = () =>
-          resolve([{ source_id: '1panel', source_name: '1Panel', phase: 'updated', percent: null, error: null }])
-      })
-  )
+        report = (percent) => progress.onmessage({ ...source, phase: 'downloading', percent })
+        finish = () => resolve([{ ...source, phase: 'updated', percent: null }])
+      }),
+  })
   const node = mount('/env/local/templates', [local])
   try {
     await waitForButton(i18n.t('ui.appStore.syncNow'))
     await act(async () => button(i18n.t('ui.appStore.syncNow')).click())
     await act(async () => appLocation.navigate('/env/local/dashboard'))
-    act(() =>
-      listen.mock.calls[0][0]({
-        event: 'appstore-sync-progress',
-        id: 1,
-        payload: { source_id: '1panel', source_name: '1Panel', phase: 'downloading', error: null, percent: 70 },
-      })
-    )
+    act(() => report(70))
     await act(async () => appLocation.navigate('/env/local/templates'))
     expect(node.textContent?.match(/70%/g)).toHaveLength(1)
-    expect(listen).toHaveBeenCalledOnce()
+    expect(ipc.calls.filter((call) => call.command === 'syncAppstore')).toHaveLength(1)
     const popup = () => document.querySelector('[data-slot=popover-content]')
     expect(popup()).toBeNull()
     await click(bar, i18n.t('ui.tasks.title'))
     expect(popup()?.textContent).toContain('70%')
-    act(() =>
-      listen.mock.calls[0][0]({
-        event: 'appstore-sync-progress',
-        id: 1,
-        payload: { source_id: '1panel', source_name: '1Panel', phase: 'downloading', error: null, percent: 100 },
-      })
-    )
+    act(() => report(100))
     await click(bar, i18n.t('ui.tasks.title'))
     expect(popup()).toBeNull()
     await click(bar, i18n.t('ui.tasks.title'))
     expect(popup()?.textContent).toContain('100%')
     await keyDown('Escape')
     expect(popup()).toBeNull()
-    expect(stop).not.toHaveBeenCalled()
     await act(async () => finish())
-    expect(stop).toHaveBeenCalledOnce()
+    act(() => report(90))
+    expect(getTasks().find((task) => task.kind === 'templates')).toMatchObject({
+      state: 'completed',
+      sync: [{ ...source, phase: 'updated', percent: null }],
+    })
     expect(toast.success).toHaveBeenCalledWith(i18n.t('ui.appstore.syncDone'))
   } finally {
     await act(async () => {

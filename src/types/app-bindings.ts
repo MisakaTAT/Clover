@@ -150,7 +150,7 @@ export const commands = {
 	startDeployment: (envId: string, request: DeploymentRequest, output: Channel<DeploymentFrame>, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_deployment", { envId, request, output }, options),
 	cancelDeployment: (taskId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_deployment", { taskId }, options),
 	getStackLogs: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_stack_logs", { envId, stackId, tail, timestamps, service }, options),
-	syncAppstore: (options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSyncProgress[]>("sync_appstore", undefined, options),
+	syncAppstore: (progress: Channel<AppstoreSyncProgress>, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSyncProgress[]>("sync_appstore", { progress }, options),
 	listApps: (sourceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AppListItem[]>("list_apps", { sourceId }, options),
 	getAppstoreSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("get_appstore_settings", undefined, options),
 	updateAppstoreSettings: (settings: AppstoreSettings, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("update_appstore_settings", { settings }, options),
@@ -169,7 +169,6 @@ export const commands = {
 
 /** Events */
 export const events = {
-	appstoreSyncProgress: makeEvent<AppstoreSyncProgress, AppstoreSyncProgress>("appstore-sync-progress"),
 	dockerStreamEvent: makeEvent<DockerStreamEvent, DockerStreamEvent>("docker-stream-event"),
 	forwardTraffic: makeEvent<ForwardTraffic, ForwardTraffic>("forward-traffic"),
 	hostKeyPromptRequired: makeEvent<HostKeyPromptRequired, HostKeyPromptRequired>("host-key-prompt-required"),
@@ -1690,7 +1689,7 @@ export type MockCommandHandlers = {
     startDeployment: (args: { envId: string; request: DeploymentRequest; output: Channel<DeploymentFrame> }) => string | Promise<string>,
     cancelDeployment: (args: { taskId: string }) => null | Promise<null>,
     getStackLogs: (args: { envId: string; stackId: string; tail: number; timestamps: boolean; service: string | null }) => string | Promise<string>,
-    syncAppstore: () => AppstoreSyncProgress[] | Promise<AppstoreSyncProgress[]>,
+    syncAppstore: (args: { progress: Channel<AppstoreSyncProgress> }) => AppstoreSyncProgress[] | Promise<AppstoreSyncProgress[]>,
     listApps: (args: { sourceId: string | null }) => AppListItem[] | Promise<AppListItem[]>,
     getAppstoreSettings: () => AppstoreSettings | Promise<AppstoreSettings>,
     updateAppstoreSettings: (args: { settings: AppstoreSettings }) => AppstoreSettings | Promise<AppstoreSettings>,

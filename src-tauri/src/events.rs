@@ -118,7 +118,7 @@ pub struct DeploymentStep {
     pub params: std::collections::BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct AppstoreSyncProgress {
     pub source_id: String,
     pub source_name: String,
@@ -126,7 +126,7 @@ pub struct AppstoreSyncProgress {
     pub percent: Option<u32>,
     pub error: Option<AppError>,
 }
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum AppstoreSyncPhase {
     Checking,

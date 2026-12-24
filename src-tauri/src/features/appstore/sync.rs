@@ -7,8 +7,9 @@ use futures_util::{StreamExt, stream};
 use git2::{AutotagOption, FetchOptions, ProxyOptions, Repository, ResetType};
 use log::{info, warn};
 use std::{fs, path::Path, time::Instant};
+use tauri::ipc::Channel;
 
-pub(super) async fn run(ctx: &AppState) -> AppResult<Vec<Progress>> {
+pub(super) async fn run(ctx: &AppState, output: &Channel<Progress>) -> AppResult<Vec<Progress>> {
     let _sync = ctx.runtime.appstore_sync.lock().await;
     let repo = AppstoreRepo::new(ctx);
     let sources = repo
@@ -33,14 +34,17 @@ pub(super) async fn run(ctx: &AppState) -> AppResult<Vec<Progress>> {
                 percent: None,
                 error: None,
             };
-            ctx.events.emit(&status);
+            // Progress is best effort. A closed webview must not interrupt a cache update.
+            let _ = output.send(status.clone());
             let job = ctx.clone();
             let snapshot = status.clone();
-            let result =
-                tokio::task::spawn_blocking(move || sync_source(&job, &source, &dir, proxy?.as_deref(), &snapshot))
-                    .await
-                    .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))
-                    .and_then(|r| r);
+            let progress = output.clone();
+            let result = tokio::task::spawn_blocking(move || {
+                sync_source(&job, &source, &dir, proxy?.as_deref(), &snapshot, &progress)
+            })
+            .await
+            .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))
+            .and_then(|r| r);
             status.phase = match result {
                 Ok(true) => Phase::Updated,
                 Ok(false) => Phase::Unchanged,
@@ -49,7 +53,7 @@ pub(super) async fn run(ctx: &AppState) -> AppResult<Vec<Progress>> {
                     Phase::Failed
                 }
             };
-            ctx.events.emit(&status);
+            let _ = output.send(status.clone());
             status
         }
     });
@@ -76,6 +80,7 @@ fn sync_source(
     dir: &Path,
     proxy: Option<&str>,
     status: &Progress,
+    output: &Channel<Progress>,
 ) -> AppResult<bool> {
     let start = Instant::now();
     let err = |e| sync_error(e, proxy);
@@ -99,7 +104,7 @@ fn sync_source(
     let local = remote
         .url()
         .is_ok_and(|url| url.starts_with("file://") || Path::new(url).is_absolute());
-    let mut options = build_fetch_options(proxy, ctx.events.clone(), status.clone())?;
+    let mut options = build_fetch_options(proxy, output, status)?;
     if !local {
         options.depth(1);
     }
@@ -124,7 +129,7 @@ fn sync_source(
     {
         return Err(AppError::validation("appstore.apps_dir_read_failed"));
     }
-    ctx.events.emit(&Progress {
+    let _ = output.send(Progress {
         phase: Phase::Applying,
         ..status.clone()
     });
@@ -207,17 +212,17 @@ impl TransferProgress {
     }
 }
 
-fn build_fetch_options(
+fn build_fetch_options<'a>(
     proxy: Option<&str>,
-    events: crate::state::AppEvents,
-    status: Progress,
-) -> AppResult<FetchOptions<'static>> {
+    output: &'a Channel<Progress>,
+    status: &'a Progress,
+) -> AppResult<FetchOptions<'a>> {
     let mut fetch_options = FetchOptions::new();
     let mut callbacks = git2::RemoteCallbacks::new();
     let mut progress = TransferProgress::default();
     callbacks.transfer_progress(move |stats| {
         if let Some(percent) = progress.advance(stats.received_objects(), stats.total_objects()) {
-            events.emit(&Progress {
+            let _ = output.send(Progress {
                 phase: Phase::Downloading,
                 percent: Some(percent as u32),
                 ..status.clone()
@@ -279,13 +284,29 @@ mod tests {
         settings.sources[0].repo_url = url.clone();
         settings.sources[1].repo_url = temp.path().join("missing").display().to_string();
         AppstoreRepo::new(&ctx).save_settings(settings.clone()).await?;
-        let results = run(&ctx).await?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let output = Channel::new(move |message| {
+            tx.send(message.deserialize::<Progress>().unwrap()).unwrap();
+            Ok(())
+        });
+        let results = run(&ctx, &output).await?;
         assert!(results.iter().any(|r| matches!(r.phase, Phase::Updated)), "{results:?}");
         assert!(results.iter().any(|r| matches!(r.phase, Phase::Failed)));
+        let frames: Vec<_> = rx.try_iter().collect();
+        for result in &results {
+            let mut source = frames.iter().filter(|frame| frame.source_id == result.source_id);
+            assert_eq!(source.next().unwrap().phase, Phase::Checking);
+            assert_eq!(source.next_back().unwrap().phase, result.phase);
+        }
+        assert!(frames.iter().any(|frame| matches!(frame.phase, Phase::Applying)));
         let cache = temp.path().join("appstore_cache/1panel");
-        assert!(run(&ctx).await?.iter().any(|r| matches!(r.phase, Phase::Unchanged)));
+        let disconnected = Channel::new(|_| Err(tauri::Error::FailedToReceiveMessage));
+        let cached = run(&ctx, &disconnected).await?;
+        assert!(cached.iter().any(|r| r.phase == Phase::Unchanged));
         commit(&origin, "v2");
-        assert!(run(&ctx).await?.iter().any(|r| matches!(r.phase, Phase::Updated)));
+        let updated = run(&ctx, &disconnected).await?;
+        assert!(updated.iter().any(|r| r.phase == Phase::Updated));
+        assert!(rx.try_recv().is_err());
         assert_eq!(fs::read_to_string(cache.join("apps/test"))?, "v2");
         let repo = Repository::open(&cache).unwrap();
         let mut cfg = repo.config().unwrap();
@@ -294,7 +315,8 @@ mod tests {
         assert!(reusable(&cache, &url).is_some());
         settings.sources[0].repo_url = settings.sources[1].repo_url.clone();
         AppstoreRepo::new(&ctx).save_settings(settings).await?;
-        assert!(run(&ctx).await?.iter().all(|r| matches!(r.phase, Phase::Failed)));
+        let failed = run(&ctx, &output).await?;
+        assert!(failed.iter().all(|r| r.phase == Phase::Failed));
         assert_eq!(fs::read_to_string(cache.join("apps/test"))?, "v2");
         Ok(())
     }

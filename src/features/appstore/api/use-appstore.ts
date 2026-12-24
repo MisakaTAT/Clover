@@ -1,7 +1,8 @@
+import { Channel } from '@tauri-apps/api/core'
 import { batchState, trackTask, useTask } from '@/features/tasks/model/tasks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
-import { events, commands, type AppstoreSyncProgress, type AppstoreSettings } from '@/types/app-bindings'
+import { commands, type AppstoreSyncProgress, type AppstoreSettings } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import i18n from '@/app/i18n'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -12,22 +13,15 @@ export function useAppStoreSync() {
     mutationFn: () =>
       trackTask(null, { kind: 'templates', title: 'ui.tasks.syncTemplates', name: '' }, async (update) => {
         const sources = new Map<string, AppstoreSyncProgress>()
-        const unlisten = await events.appstoreSyncProgress.listen(({ payload }) => {
-          sources.set(payload.source_id, payload)
+        const progress = new Channel<AppstoreSyncProgress>((source) => {
+          sources.set(source.source_id, source)
           update({ sync: Array.from(sources.values()) })
         })
-        try {
-          const result = await commands.syncAppstore()
-          for (const source of result) sources.set(source.source_id, source)
-          const failures = result.filter((s) => s.phase === 'failed')
-          update({
-            state: batchState(result.length - failures.length, failures.length),
-            sync: Array.from(sources.values()),
-          })
-          return result
-        } finally {
-          unlisten()
-        }
+        const result = await commands.syncAppstore(progress)
+        for (const source of result) sources.set(source.source_id, source)
+        const failures = result.filter((s) => s.phase === 'failed').length
+        update({ state: batchState(result.length - failures, failures), sync: Array.from(sources.values()) })
+        return result
       }),
     invalidate: ({ data }) => {
       const changed = data.filter((s) => s.phase === 'updated')

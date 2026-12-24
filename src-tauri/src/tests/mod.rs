@@ -35,21 +35,26 @@ impl AppEvents {
 
 #[tokio::test]
 async fn specta_delivers_structured_errors_to_each_listener() {
-    use crate::{AppError, events::DockerStreamError};
+    use crate::AppError;
+    use crate::events::{DockerStreamEvent, DockerStreamFrame};
     let events = AppEvents::mock();
-    let mut a = events.listen::<DockerStreamError>();
-    let mut b = events.listen::<DockerStreamError>();
-    events.emit(&DockerStreamError {
+    let mut a = events.listen::<DockerStreamEvent>();
+    let mut b = events.listen::<DockerStreamEvent>();
+    let error = AppError::auth(crate::error::HOST_KEY_CHANGED)
+        .param("port", 22)
+        .retryable(true);
+    events.emit(&DockerStreamEvent {
         stream_id: "s".into(),
-        error: AppError::auth(crate::error::HOST_KEY_CHANGED)
-            .param("port", 22)
-            .retryable(true),
+        frame: DockerStreamFrame::Error(error),
     });
     for payload in [a.try_recv().unwrap(), b.try_recv().unwrap()] {
         assert_eq!(payload.stream_id, "s");
-        assert!(payload.error.is_host_key());
-        assert_eq!(payload.error.params["port"], "22");
-        assert!(payload.error.retryable);
+        let DockerStreamFrame::Error(error) = payload.frame else {
+            panic!("expected an error frame");
+        };
+        assert!(error.is_host_key());
+        assert_eq!(error.params["port"], "22");
+        assert!(error.retryable);
     }
 }
 

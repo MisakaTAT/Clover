@@ -4,10 +4,8 @@ import {
   events,
   commands,
   type DockerEvent,
-  type DockerStreamError,
-  type DockerStreamPayload,
-  type DockerStreamRefresh,
-  type DockerStreamStatus,
+  type DockerResource,
+  type DockerStreamEvent,
   type EventSubscription,
   type EventStreamStatus,
 } from '@/types/app-bindings'
@@ -22,7 +20,7 @@ const EVENT_FLUSH_INTERVAL_MS = 100
 interface UseEngineEventsOptions {
   envId: string
   enabled?: boolean
-  onRefresh?: (resources: DockerStreamRefresh['resources']) => void
+  onRefresh?: (resources: DockerResource[]) => void
 }
 
 export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineEventsOptions) {
@@ -61,80 +59,78 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
     let subscription: EventSubscription | undefined
     let errorStreak = 0
     let lastToast: { key: string; at: number } | undefined
-    const unlisten: Array<() => void> = []
-    const pending: Array<(streamId: string) => void> = []
+    let unlisten: (() => void) | undefined
+    const pending: DockerStreamEvent[] = []
+
+    function stop(current: EventSubscription) {
+      void commands.stopEventStream(envId, current.subscription_id).catch(() => {})
+    }
 
     function dispose() {
+      if (disposed) return
       disposed = true
       pending.length = 0
       clearPendingEvents()
-      for (const off of unlisten.splice(0)) off()
-      if (subscription) {
-        void commands.stopEventStream(envId, subscription.subscription_id).catch(() => {})
-        subscription = undefined
+      unlisten?.()
+      if (subscription) stop(subscription)
+    }
+
+    function receive(event: DockerStreamEvent) {
+      if (disposed) return
+      // The shared stream can emit before the start command returns its ID.
+      if (!subscription) {
+        pending.push(event)
+        return
       }
-    }
-
-    // Listeners can resolve after cleanup, including when a sibling fails to register.
-    async function register(listener: Promise<() => void>) {
-      const off = await listener
-      if (disposed) off()
-      else unlisten.push(off)
-    }
-
-    function receive<T extends { stream_id: string }>(apply: (payload: T) => void) {
-      return ({ payload }: { payload: T }) => {
-        if (disposed) return
-        if (subscription) {
-          if (payload.stream_id === subscription.stream_id) apply(payload)
-        } else {
-          pending.push((id) => {
-            if (payload.stream_id === id) apply(payload)
-          })
+      if (event.stream_id !== subscription.stream_id) return
+      const { frame } = event
+      switch (frame.type) {
+        case 'data': {
+          const { payload } = frame
+          if (pendingEventIdsRef.current.has(payload.event_id)) return
+          pendingEventIdsRef.current.add(payload.event_id)
+          pendingEventsRef.current.push(payload)
+          if (pendingEventsRef.current.length > MAX_EVENTS) {
+            const oldest = pendingEventsRef.current.shift()!
+            pendingEventIdsRef.current.delete(oldest.event_id)
+          }
+          if (flushTimerRef.current === null) {
+            flushTimerRef.current = setTimeout(flushEvents, EVENT_FLUSH_INTERVAL_MS)
+          }
+          return
+        }
+        case 'status':
+          if (frame.payload === 'connected') {
+            errorStreak = 0
+            lastToast = undefined
+          }
+          setStatus(frame.payload)
+          return
+        case 'refresh':
+          onRefreshRef.current?.(frame.payload)
+          return
+        case 'error': {
+          if (++errorStreak < ERROR_TOAST_THRESHOLD) return
+          const { code, detail } = frame.payload
+          const key = code + ':' + (detail ?? '')
+          const now = Date.now()
+          if (lastToast?.key === key && now - lastToast.at < ERROR_TOAST_COOLDOWN_MS) return
+          lastToast = { key, at: now }
+          toastAppError(frame.payload, i18n.t('ui.events.streamFailed'))
+          return
         }
       }
     }
 
     async function start() {
-      const applyPayload = (p: DockerStreamPayload) => {
-        if (pendingEventIdsRef.current.has(p.event.event_id)) return
-        pendingEventIdsRef.current.add(p.event.event_id)
-        pendingEventsRef.current.push(p.event)
-        if (pendingEventsRef.current.length > MAX_EVENTS) {
-          const oldest = pendingEventsRef.current.shift()!
-          pendingEventIdsRef.current.delete(oldest.event_id)
-        }
-        if (flushTimerRef.current === null) {
-          flushTimerRef.current = setTimeout(flushEvents, EVENT_FLUSH_INTERVAL_MS)
-        }
-      }
-      const applyStatus = (p: DockerStreamStatus) => {
-        if (p.status === 'connected') {
-          errorStreak = 0
-          lastToast = undefined
-        }
-        setStatus(p.status)
-      }
-      const applyError = (p: DockerStreamError) => {
-        if (++errorStreak < ERROR_TOAST_THRESHOLD) return
-        const key = p.error.code + ':' + (p.error.detail ?? '')
-        const now = Date.now()
-        if (lastToast?.key === key && now - lastToast.at < ERROR_TOAST_COOLDOWN_MS) return
-        lastToast = { key, at: now }
-        toastAppError(p.error, i18n.t('ui.events.streamFailed'))
-      }
-      const applyRefresh = (p: DockerStreamRefresh) => onRefreshRef.current?.(p.resources)
-
-      await Promise.all([
-        register(events.dockerStreamPayload.listen(receive(applyPayload))),
-        register(events.dockerStreamStatus.listen(receive(applyStatus))),
-        register(events.dockerStreamRefresh.listen(receive(applyRefresh))),
-        register(events.dockerStreamError.listen(receive(applyError))),
-      ])
-      if (disposed) return
-      subscription = await commands.startEventStream(envId)
-      if (disposed) return dispose()
-      for (const apply of pending.splice(0)) apply(subscription.stream_id)
+      const off = await events.dockerStreamEvent.listen(({ payload }) => receive(payload))
+      if (disposed) return off()
+      unlisten = off
+      const current = await commands.startEventStream(envId)
+      if (disposed) return stop(current)
+      subscription = current
+      for (const event of pending) receive(event)
+      pending.length = 0
     }
 
     void start().catch(() => {

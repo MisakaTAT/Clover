@@ -188,10 +188,7 @@ fn export_bindings() {
 
 pub(crate) fn app_events() -> tauri_specta::Events {
     collect_events![
-        DockerStreamPayload,
-        DockerStreamStatus,
-        DockerStreamRefresh,
-        DockerStreamError,
+        DockerStreamEvent,
         AppstoreSyncProgress,
         HostKeyPromptRequired,
         PortForwardsChanged,

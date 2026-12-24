@@ -12,11 +12,12 @@ use crate::config::timeouts::{DOCKER_EVENT_RECONNECT_DELAYS_SECS, DOCKER_EVENT_R
 use crate::docker::client::map_bollard_error;
 use crate::error::{AppError, AppResult};
 use crate::events::{
-    DockerEvent, DockerEventAttribute, DockerResource, DockerStreamError, DockerStreamPayload, DockerStreamRefresh,
-    DockerStreamStatus, EventStreamStatus, EventSubscription,
+    DockerEvent, DockerEventAttribute, DockerResource, DockerStreamEvent, DockerStreamFrame, EventStreamStatus,
+    EventSubscription,
 };
 
 use crate::runtime::{EventStreamHandle, lock_read, lock_write};
+use crate::state::AppEvents;
 use crate::utils::formatting::format_unix_seconds_time;
 use crate::utils::id::generate_id;
 
@@ -124,6 +125,13 @@ fn parse_docker_event(raw: EventMessage) -> DockerEvent {
     }
 }
 
+fn emit_frame(events: &AppEvents, stream_id: &str, frame: DockerStreamFrame) {
+    events.emit(&DockerStreamEvent {
+        stream_id: stream_id.to_owned(),
+        frame,
+    });
+}
+
 #[derive(Default)]
 struct PendingRefresh(BTreeSet<DockerResource>);
 
@@ -158,14 +166,12 @@ impl PendingRefresh {
         Some(resource)
     }
 
-    fn flush(&mut self, events: &crate::state::AppEvents, id: &str) {
+    fn flush(&mut self, events: &AppEvents, id: &str) {
         if self.0.is_empty() {
             return;
         }
-        events.emit(&DockerStreamRefresh {
-            stream_id: id.into(),
-            resources: std::mem::take(&mut self.0).into_iter().collect(),
-        });
+        let resources = std::mem::take(&mut self.0).into_iter().collect();
+        emit_frame(events, id, DockerStreamFrame::Refresh(resources));
     }
 }
 
@@ -183,10 +189,7 @@ fn emit_stream_status(
     if let Ok(mut current) = lock_write(status_slot, "docker_events.status_lock_failed") {
         *current = status;
     }
-    ctx.events.emit(&DockerStreamStatus {
-        stream_id: stream_id.to_string(),
-        status,
-    });
+    emit_frame(&ctx.events, stream_id, DockerStreamFrame::Status(status));
 }
 
 async fn run_event_stream_task(
@@ -262,10 +265,7 @@ async fn run_event_stream_task(
                                     ctx.runtime.invalidate_container_summaries(&env_id);
                                 }
                                 attempt = 0;
-                                ctx.events.emit(&DockerStreamPayload {
-                                    stream_id: stream_id.clone(),
-                                    event,
-                                });
+                                emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Data(Box::new(event)));
                             }
                             Some(Err(error)) => {
                                 let error = map_bollard_error(error);
@@ -302,20 +302,14 @@ async fn run_event_stream_task(
                 attempt += 1;
                 if let Some(error) = error {
                     warn!(target: "clover_lib::features::docker_events", "event stream scheduling reconnect; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt, error.code, error, error.detail);
-                    ctx.events.emit(&DockerStreamError {
-                        stream_id: stream_id.clone(),
-                        error,
-                    });
+                    emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Error(error));
                 } else {
                     warn!(target: "clover_lib::features::docker_events", "event stream scheduling reconnect after EOF; stream_id={} env_id={} attempt={}", stream_id, env_id, attempt);
                 }
             }
             Err(error) => {
                 error!(target: "clover_lib::features::docker_events", "event stream loop failed; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt + 1, error.code, error, error.detail);
-                ctx.events.emit(&DockerStreamError {
-                    stream_id: stream_id.clone(),
-                    error,
-                });
+                emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Error(error));
                 attempt += 1;
             }
         }
@@ -360,10 +354,7 @@ pub(super) async fn subscribe(ctx: &Arc<AppState>, env_id: String, subscriber: O
         if let Some(id) = subscriber {
             let status = *lock_read(&existing.status, "docker_events.status_lock_failed")?;
             existing.subscribers.insert(id);
-            ctx.events.emit(&DockerStreamStatus {
-                stream_id: existing.stream_id.clone(),
-                status,
-            });
+            emit_frame(&ctx.events, &existing.stream_id, DockerStreamFrame::Status(status));
         } else {
             existing.watcher = true;
         }
@@ -524,8 +515,8 @@ mod tests {
     #[test]
     fn refresh_batches_mixed_resources_once() {
         use DockerResource::*;
-        let events = crate::state::AppEvents::mock();
-        let mut rx = events.listen::<DockerStreamRefresh>();
+        let events = AppEvents::mock();
+        let mut rx = events.listen::<DockerStreamEvent>();
         let mut pending = PendingRefresh::default();
         for (kind, action) in [
             ("network", "create"),
@@ -538,7 +529,12 @@ mod tests {
         }
         pending.flush(&events, "stream");
         pending.flush(&events, "stream");
-        assert_eq!(rx.try_recv().unwrap().resources, [Container, Image, Network, Volume]);
+        let event = rx.try_recv().unwrap();
+        assert_eq!(event.stream_id, "stream");
+        let DockerStreamFrame::Refresh(resources) = event.frame else {
+            panic!("expected a refresh frame");
+        };
+        assert_eq!(resources, [Container, Image, Network, Volume]);
         assert!(rx.try_recv().is_err());
     }
 

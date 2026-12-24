@@ -45,21 +45,18 @@ pub struct DockerEventAttribute {
 }
 
 #[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct DockerStreamPayload {
+pub struct DockerStreamEvent {
     pub stream_id: String,
-    pub event: DockerEvent,
+    pub frame: DockerStreamFrame,
 }
 
-#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct DockerStreamStatus {
-    pub stream_id: String,
-    pub status: EventStreamStatus,
-}
-
-#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct DockerStreamRefresh {
-    pub stream_id: String,
-    pub resources: Vec<DockerResource>,
+#[derive(Debug, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
+pub enum DockerStreamFrame {
+    Data(Box<DockerEvent>),
+    Status(EventStreamStatus),
+    Refresh(Vec<DockerResource>),
+    Error(AppError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Type)]
@@ -75,12 +72,6 @@ pub enum DockerResource {
 pub struct EventSubscription {
     pub stream_id: String,
     pub subscription_id: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
-pub struct DockerStreamError {
-    pub stream_id: String,
-    pub error: AppError,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

@@ -2,11 +2,16 @@ import { act, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { commands, events, type EventSubscription } from '@/types/app-bindings'
+import { commands, events, type DockerStreamFrame, type EventSubscription } from '@/types/app-bindings'
 import { refreshKeys, useDockerEventInvalidation } from '@/shared/api/events'
 import { useEngineEvents } from '@/shared/api/events/use-engine-events'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
+import * as errors from '@/shared/lib/errors'
+
+function message(frame: DockerStreamFrame, stream_id = 's') {
+  return { event: 'docker-stream-event', id: 1, payload: { stream_id, frame } }
+}
 
 const refresh = vi.fn()
 function Probe({ id }: { id: string }) {
@@ -31,15 +36,10 @@ it('releases only the late subscription and accepts early frames for the mounted
   const late = new Promise<EventSubscription>((resolve) => {
     finish = resolve
   })
-  vi.spyOn(events.dockerStreamPayload, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamError, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamStatus, 'listen').mockImplementation(async (listen) => {
-    listen({ event: 'status', id: 1, payload: { stream_id: 'shared', status: 'connected' } })
-    listen({ event: 'status', id: 2, payload: { stream_id: 'other', status: 'stopped' } })
-    return off
-  })
-  vi.spyOn(events.dockerStreamRefresh, 'listen').mockImplementation(async (listen) => {
-    listen({ event: 'refresh', id: 1, payload: { stream_id: 'shared', resources: ['network', 'container'] } })
+  vi.spyOn(events.dockerStreamEvent, 'listen').mockImplementation(async (listen) => {
+    listen(message({ type: 'status', payload: 'connected' }, 'shared'))
+    listen(message({ type: 'status', payload: 'stopped' }, 'other'))
+    listen(message({ type: 'refresh', payload: ['network', 'container'] }, 'shared'))
     return off
   })
   vi.spyOn(commands, 'startEventStream')
@@ -54,43 +54,80 @@ it('releases only the late subscription and accepts early frames for the mounted
   expect(stop.mock.calls).toEqual([['env', 'old']])
   act(() => root.unmount())
   expect(stop).toHaveBeenLastCalledWith('env', 'current')
-  expect(off).toHaveBeenCalledTimes(8)
+  expect(off).toHaveBeenCalledTimes(2)
 })
 
-it('cleans up partial registration including listeners resolved after failure', async () => {
-  const node = document.createElement('div')
-  const root = createRoot(node)
+it('releases a listener registered after unmount without starting the stream', async () => {
+  const root = createRoot(document.createElement('div'))
   const off = vi.fn()
   let finish!: (value: () => void) => void
-  vi.spyOn(events.dockerStreamPayload, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamStatus, 'listen').mockRejectedValue(new Error('unavailable'))
-  vi.spyOn(events.dockerStreamRefresh, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamError, 'listen').mockReturnValue(
+  vi.spyOn(events.dockerStreamEvent, 'listen').mockReturnValue(
     new Promise((resolve) => {
       finish = resolve
     })
   )
   const start = vi.spyOn(commands, 'startEventStream')
   await act(async () => root.render(<Probe id="env" />))
-  await act(async () => finish(off))
-  expect(node.textContent).toBe('disconnected')
-  expect(start).not.toHaveBeenCalled()
   act(() => root.unmount())
-  expect(off).toHaveBeenCalledTimes(3)
+  await act(async () => finish(off))
+  expect(start).not.toHaveBeenCalled()
+  expect(off).toHaveBeenCalledOnce()
 })
 
-it('publishes event batches to history subscribers without rerendering the workspace', async () => {
+it.each(['listen', 'start'])('disconnects and cleans up once when %s fails', async (step) => {
+  const node = document.createElement('div')
+  const root = createRoot(node)
+  const off = vi.fn()
+  const listen = vi.spyOn(events.dockerStreamEvent, 'listen').mockResolvedValue(off)
+  if (step === 'listen') listen.mockRejectedValue(new Error('unavailable'))
+  const start = vi.spyOn(commands, 'startEventStream').mockRejectedValue(new Error('unavailable'))
+  await act(async () => root.render(<Probe id="env" />))
+  expect(node.textContent).toBe('disconnected')
+  act(() => root.unmount())
+  expect(start).toHaveBeenCalledTimes(step === 'listen' ? 0 : 1)
+  expect(off).toHaveBeenCalledTimes(step === 'listen' ? 0 : 1)
+})
+
+it('throttles repeated errors on the active stream and resets after reconnecting', async () => {
+  const root = createRoot(document.createElement('div'))
+  const toast = vi.spyOn(errors, 'toastAppError').mockImplementation(() => {})
+  const listen = vi.spyOn(events.dockerStreamEvent, 'listen').mockResolvedValue(vi.fn())
+  vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 's', subscription_id: 'id' })
+  vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
+  await act(async () => root.render(<Probe id="env" />))
+  const send = listen.mock.calls[0][0]
+  const error: DockerStreamFrame = {
+    type: 'error',
+    payload: { code: 'docker.events_start_failed', kind: 'unavailable', detail: null, params: {}, retryable: true },
+  }
+  send(message(error, 'other'))
+  send(message(error))
+  send(message(error))
+  expect(toast).not.toHaveBeenCalled()
+  send(message(error))
+  send(message(error))
+  expect(toast).toHaveBeenCalledOnce()
+  act(() => send(message({ type: 'status', payload: 'connected' })))
+  send(message(error))
+  send(message(error))
+  expect(toast).toHaveBeenCalledOnce()
+  send(message(error))
+  expect(toast).toHaveBeenCalledTimes(2)
+  act(() => root.unmount())
+})
+
+it('preserves the new event batch when a previous subscription resolves late without rerendering the workspace', async () => {
   const root = createRoot(document.createElement('div'))
   const render = vi.fn()
   let stream!: ReturnType<typeof useEngineEvents>
-  function Workspace() {
-    stream = useEngineEvents({ envId: 'test' })
+  function Workspace({ id }: { id: string }) {
+    stream = useEngineEvents({ envId: id })
     render()
     return null
   }
   const off = vi.fn()
-  vi.spyOn(events.dockerStreamPayload, 'listen').mockImplementation(async (listen) => {
-    for (const id of [1, 2]) {
+  vi.spyOn(events.dockerStreamEvent, 'listen').mockImplementation(async (listen) => {
+    for (const id of [1, 2, 1]) {
       const event = {
         event_id: String(id),
         event_type: 'image',
@@ -105,18 +142,25 @@ it('publishes event batches to history subscribers without rerendering the works
         detail: '',
         attributes: [],
       }
-      listen({ id, event: 'payload', payload: { stream_id: 's', event } })
+      listen(message({ type: 'data', payload: event }))
     }
     return off
   })
-  vi.spyOn(events.dockerStreamError, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamStatus, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamRefresh, 'listen').mockResolvedValue(off)
-  vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 's', subscription_id: 'id' })
-  vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
+  let finish!: (value: EventSubscription) => void
+  vi.spyOn(commands, 'startEventStream')
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    .mockResolvedValue({ stream_id: 's', subscription_id: 'id' })
+  const stop = vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
   vi.useFakeTimers()
   try {
-    await act(async () => root.render(<Workspace />))
+    await act(async () => root.render(<Workspace id="old" />))
+    await act(async () => root.render(<Workspace id="test" />))
+    await act(async () => finish({ stream_id: 'old', subscription_id: 'old-token' }))
+    expect(stop.mock.calls).toEqual([['old', 'old-token']])
     const notify = vi.fn()
     const unsubscribe = stream.history.subscribe(notify)
     act(() => {
@@ -128,7 +172,7 @@ it('publishes event batches to history subscribers without rerendering the works
     stream.clearEvents()
     expect(stream.history.getSnapshot()).toEqual([])
     expect(notify).toHaveBeenCalledTimes(1)
-    expect(render).toHaveBeenCalledTimes(1)
+    expect(render).toHaveBeenCalledTimes(2)
   } finally {
     act(() => root.unmount())
     vi.useRealTimers()
@@ -139,10 +183,7 @@ it('drops the previous host and container metrics on environment switch but keep
   const client = createQueryClient()
   const root = createRoot(document.createElement('div'))
   const off = vi.fn()
-  vi.spyOn(events.dockerStreamPayload, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamRefresh, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamError, 'listen').mockResolvedValue(off)
-  vi.spyOn(events.dockerStreamStatus, 'listen').mockResolvedValue(off)
+  vi.spyOn(events.dockerStreamEvent, 'listen').mockResolvedValue(off)
   vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 'stream', subscription_id: 'token' })
   vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
   function Workspace({ id }: { id: string }) {

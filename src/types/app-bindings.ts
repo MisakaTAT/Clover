@@ -169,10 +169,7 @@ export const commands = {
 /** Events */
 export const events = {
 	appstoreSyncProgress: makeEvent<AppstoreSyncProgress, AppstoreSyncProgress>("appstore-sync-progress"),
-	dockerStreamError: makeEvent<DockerStreamError, DockerStreamError>("docker-stream-error"),
-	dockerStreamPayload: makeEvent<DockerStreamPayload, DockerStreamPayload>("docker-stream-payload"),
-	dockerStreamRefresh: makeEvent<DockerStreamRefresh, DockerStreamRefresh>("docker-stream-refresh"),
-	dockerStreamStatus: makeEvent<DockerStreamStatus, DockerStreamStatus>("docker-stream-status"),
+	dockerStreamEvent: makeEvent<DockerStreamEvent, DockerStreamEvent>("docker-stream-event"),
 	forwardTraffic: makeEvent<ForwardTraffic, ForwardTraffic>("forward-traffic"),
 	hostKeyPromptRequired: makeEvent<HostKeyPromptRequired, HostKeyPromptRequired>("host-key-prompt-required"),
 	portForwardsChanged: makeEvent<PortForwardsChanged, PortForwardsChanged>("port-forwards-changed"),
@@ -724,25 +721,12 @@ export type DockerEventAttribute = {
 
 export type DockerResource = "container" | "image" | "network" | "volume";
 
-export type DockerStreamError = {
+export type DockerStreamEvent = {
 	stream_id: string,
-	error: AppError,
+	frame: DockerStreamFrame,
 };
 
-export type DockerStreamPayload = {
-	stream_id: string,
-	event: DockerEvent,
-};
-
-export type DockerStreamRefresh = {
-	stream_id: string,
-	resources: DockerResource[],
-};
-
-export type DockerStreamStatus = {
-	stream_id: string,
-	status: EventStreamStatus,
-};
+export type DockerStreamFrame = { type: "data"; payload: DockerEvent } | { type: "status"; payload: EventStreamStatus } | { type: "refresh"; payload: DockerResource[] } | { type: "error"; payload: AppError };
 
 export type EnvironmentCapabilities = {
 	host_shell: boolean,

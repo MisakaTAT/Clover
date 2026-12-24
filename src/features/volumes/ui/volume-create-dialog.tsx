@@ -10,12 +10,11 @@ import {
 } from '@/features/volumes/model/volume-create-schema'
 import { Loader2, Plus } from 'lucide-react'
 import { VolumeIcon } from '@/shared/lib/resource-icons'
-import { FormFieldRow } from '@/shared/components/form-field'
+import { FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
-import { Input } from '@/shared/ui/input'
 import { useCreateVolume } from '@/features/volumes/api/use-volumes'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { toast } from '@/shared/components/toast'
@@ -98,25 +97,13 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
     >
       <form id={`${formId}-vol-create`} onSubmit={onSubmit} className="contents">
         <FieldGroup className="gap-4">
-          <Controller
-            control={form.control}
-            name="name"
-            render={({ field, fieldState }) => (
-              <FormFieldRow
-                label={t('ui.common.name')}
-                htmlFor={`${formId}-name`}
-                required
-                invalid={fieldState.invalid}
-              >
-                <Input
-                  id={`${formId}-name`}
-                  {...field}
-                  placeholder="my-volume"
-                  disabled={submitting}
-                  aria-invalid={fieldState.invalid}
-                />
-              </FormFieldRow>
-            )}
+          <FormTextField
+            label={t('ui.common.name')}
+            {...form.register('name')}
+            invalid={!!form.formState.errors.name}
+            placeholder="my-volume"
+            disabled={submitting}
+            required
           />
           <Controller
             control={form.control}
@@ -137,85 +124,37 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
 
           {enableNfs ? (
             <>
-              <Controller
-                control={form.control}
-                name="nfsAddr"
-                render={({ field, fieldState }) => (
-                  <FormFieldRow
-                    label={t('ui.volumes.nfsAddr')}
-                    htmlFor={`${formId}-nfs-addr`}
-                    required
-                    invalid={fieldState.invalid}
-                  >
-                    <Input
-                      id={`${formId}-nfs-addr`}
-                      {...field}
-                      placeholder={t('ui.volumes.nfsAddrPlaceholder')}
-                      disabled={submitting}
-                      aria-invalid={fieldState.invalid}
-                    />
-                  </FormFieldRow>
-                )}
+              <FormTextField
+                label={t('ui.volumes.nfsAddr')}
+                {...form.register('nfsAddr')}
+                invalid={!!form.formState.errors.nfsAddr}
+                placeholder={t('ui.volumes.nfsAddrPlaceholder')}
+                disabled={submitting}
+                required
               />
               <div className="grid grid-cols-2 gap-3">
-                <Controller
-                  control={form.control}
-                  name="nfsVersion"
-                  render={({ field, fieldState }) => (
-                    <FormFieldRow
-                      label={t('ui.volumes.nfsVersion')}
-                      htmlFor={`${formId}-nfs-ver`}
-                      invalid={fieldState.invalid}
-                    >
-                      <Input
-                        id={`${formId}-nfs-ver`}
-                        {...field}
-                        placeholder="4.1"
-                        disabled={submitting}
-                        aria-invalid={fieldState.invalid}
-                      />
-                    </FormFieldRow>
-                  )}
+                <FormTextField
+                  label={t('ui.volumes.nfsVersion')}
+                  {...form.register('nfsVersion')}
+                  invalid={!!form.formState.errors.nfsVersion}
+                  placeholder="4.1"
+                  disabled={submitting}
                 />
-                <Controller
-                  control={form.control}
-                  name="nfsMount"
-                  render={({ field, fieldState }) => (
-                    <FormFieldRow
-                      label={t('ui.volumes.nfsMount')}
-                      htmlFor={`${formId}-nfs-mount`}
-                      required
-                      invalid={fieldState.invalid}
-                    >
-                      <Input
-                        id={`${formId}-nfs-mount`}
-                        {...field}
-                        placeholder="/nfs-share"
-                        disabled={submitting}
-                        aria-invalid={fieldState.invalid}
-                      />
-                    </FormFieldRow>
-                  )}
+                <FormTextField
+                  label={t('ui.volumes.nfsMount')}
+                  {...form.register('nfsMount')}
+                  invalid={!!form.formState.errors.nfsMount}
+                  placeholder="/nfs-share"
+                  disabled={submitting}
+                  required
                 />
               </div>
-              <Controller
-                control={form.control}
-                name="nfsOptions"
-                render={({ field, fieldState }) => (
-                  <FormFieldRow
-                    label={t('ui.volumes.nfsOptions')}
-                    htmlFor={`${formId}-nfs-opt`}
-                    invalid={fieldState.invalid}
-                  >
-                    <Input
-                      id={`${formId}-nfs-opt`}
-                      {...field}
-                      placeholder="rw,noatime,rsize=8192,wsize=8192,tcp,timeo=14"
-                      disabled={submitting}
-                      aria-invalid={fieldState.invalid}
-                    />
-                  </FormFieldRow>
-                )}
+              <FormTextField
+                label={t('ui.volumes.nfsOptions')}
+                {...form.register('nfsOptions')}
+                invalid={!!form.formState.errors.nfsOptions}
+                placeholder="rw,noatime,rsize=8192,wsize=8192,tcp,timeo=14"
+                disabled={submitting}
               />
             </>
           ) : null}

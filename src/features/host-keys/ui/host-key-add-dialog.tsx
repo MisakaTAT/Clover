@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
 import { Fingerprint, Loader2 } from 'lucide-react'
-import { FormFieldHint, FormFieldRow } from '@/shared/components/form-field'
+import { FormFieldHint, FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { FieldGroup } from '@/shared/ui/field'
@@ -71,27 +71,15 @@ export default function HostKeyAddDialog({ open, onOpenChange }: HostKeyAddDialo
     >
       <form id={`${formId}-host-key-add`} onSubmit={onSubmit} className="contents">
         <FieldGroup className="gap-4">
-          <Controller
-            control={form.control}
-            name="host"
-            render={({ field, fieldState }) => (
-              <FormFieldRow
-                label={t('ui.hostKeys.hostLabel')}
-                htmlFor={`${formId}-host`}
-                required
-                invalid={fieldState.invalid}
-              >
-                <Input
-                  id={`${formId}-host`}
-                  placeholder={t('ui.hostKeys.hostPlaceholder')}
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={submitting}
-                  aria-invalid={fieldState.invalid}
-                  {...field}
-                />
-              </FormFieldRow>
-            )}
+          <FormTextField
+            label={t('ui.hostKeys.hostLabel')}
+            {...form.register('host')}
+            invalid={!!form.formState.errors.host}
+            placeholder={t('ui.hostKeys.hostPlaceholder')}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={submitting}
+            required
           />
 
           <Controller
@@ -124,29 +112,17 @@ export default function HostKeyAddDialog({ open, onOpenChange }: HostKeyAddDialo
             )}
           />
 
-          <Controller
-            control={form.control}
-            name="fingerprint"
-            render={({ field, fieldState }) => (
-              <FormFieldRow
-                label={t('ui.hostKeys.fingerprintLabel')}
-                htmlFor={`${formId}-fingerprint`}
-                required
-                invalid={fieldState.invalid}
-                description={<FormFieldHint>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</FormFieldHint>}
-              >
-                <Input
-                  id={`${formId}-fingerprint`}
-                  className="font-mono"
-                  placeholder="SHA256:"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={submitting}
-                  aria-invalid={fieldState.invalid}
-                  {...field}
-                />
-              </FormFieldRow>
-            )}
+          <FormTextField
+            label={t('ui.hostKeys.fingerprintLabel')}
+            {...form.register('fingerprint')}
+            invalid={!!form.formState.errors.fingerprint}
+            description={<FormFieldHint>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</FormFieldHint>}
+            className="font-mono"
+            placeholder="SHA256:"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={submitting}
+            required
           />
         </FieldGroup>
       </form>

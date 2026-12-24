@@ -1,6 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { RequiredFieldLabel, RequiredFieldTitle } from '@/shared/components/form-label'
 import { Field, FieldContent, FieldDescription } from '@/shared/ui/field'
+import { Input } from '@/shared/ui/input'
 import { cn } from '@/shared/lib/utils'
 
 type FieldVariant = 'label' | 'title'
@@ -63,4 +64,16 @@ type FormFieldDescriptionProps = ComponentProps<typeof FieldDescription>
 
 export function FormFieldHint({ className, ...props }: FormFieldDescriptionProps) {
   return <FieldDescription className={cn(className)} {...props} />
+}
+
+type FormTextFieldProps = ComponentProps<typeof Input> & Pick<FormFieldRowProps, 'label' | 'invalid' | 'description'>
+
+export function FormTextField({ label, required, invalid, description, id, ...props }: FormTextFieldProps) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  return (
+    <FormFieldRow label={label} htmlFor={inputId} required={required} invalid={invalid} description={description}>
+      <Input {...props} id={inputId} aria-invalid={invalid} />
+    </FormFieldRow>
+  )
 }

@@ -11,12 +11,11 @@ import {
 import type { NetworkCreate } from '@/types/app-bindings'
 import { Loader2, Plus } from 'lucide-react'
 import { NetworkIcon } from '@/shared/lib/resource-icons'
-import { FormFieldHint, FormFieldRow } from '@/shared/components/form-field'
+import { FormFieldHint, FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
-import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { useCreateNetwork } from '@/features/networks/api/use-networks'
 import { StandardDialog } from '@/shared/components/standard-dialog'
@@ -100,25 +99,13 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
       <form id={`${formId}-net-create`} onSubmit={onSubmit} className="contents">
         <FieldGroup className="gap-4">
           <div className="grid grid-cols-[3fr_2fr] gap-3">
-            <Controller
-              control={form.control}
-              name="name"
-              render={({ field, fieldState }) => (
-                <FormFieldRow
-                  label={t('ui.common.name')}
-                  htmlFor={`${formId}-name`}
-                  required
-                  invalid={fieldState.invalid}
-                >
-                  <Input
-                    id={`${formId}-name`}
-                    {...field}
-                    placeholder="my-net"
-                    disabled={submitting}
-                    aria-invalid={fieldState.invalid}
-                  />
-                </FormFieldRow>
-              )}
+            <FormTextField
+              label={t('ui.common.name')}
+              {...form.register('name')}
+              invalid={!!form.formState.errors.name}
+              placeholder="my-net"
+              disabled={submitting}
+              required
             />
             <Controller
               control={form.control}
@@ -142,35 +129,19 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Controller
-              control={form.control}
-              name="subnet"
-              render={({ field, fieldState }) => (
-                <FormFieldRow label={t('ui.networks.subnet')} htmlFor={`${formId}-subnet`} invalid={fieldState.invalid}>
-                  <Input
-                    id={`${formId}-subnet`}
-                    {...field}
-                    placeholder="172.28.0.0/16"
-                    disabled={submitting}
-                    aria-invalid={fieldState.invalid}
-                  />
-                </FormFieldRow>
-              )}
+            <FormTextField
+              label={t('ui.networks.subnet')}
+              {...form.register('subnet')}
+              invalid={!!form.formState.errors.subnet}
+              placeholder="172.28.0.0/16"
+              disabled={submitting}
             />
-            <Controller
-              control={form.control}
-              name="gateway"
-              render={({ field, fieldState }) => (
-                <FormFieldRow label={t('ui.networks.gateway')} htmlFor={`${formId}-gw`} invalid={fieldState.invalid}>
-                  <Input
-                    id={`${formId}-gw`}
-                    {...field}
-                    placeholder="172.28.0.1"
-                    disabled={submitting}
-                    aria-invalid={fieldState.invalid}
-                  />
-                </FormFieldRow>
-              )}
+            <FormTextField
+              label={t('ui.networks.gateway')}
+              {...form.register('gateway')}
+              invalid={!!form.formState.errors.gateway}
+              placeholder="172.28.0.1"
+              disabled={submitting}
             />
           </div>
           <FormFieldHint>{t('ui.networks.subnetHint')}</FormFieldHint>

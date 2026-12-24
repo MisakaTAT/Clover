@@ -1,130 +1,201 @@
 import { useState } from 'react'
 import { useLocation } from 'wouter'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, ListTodo, Loader2 } from 'lucide-react'
-import { useAppStoreSyncing } from '@/features/appstore/api/use-appstore'
-import { useTransfers } from '@/features/files/api/use-transfers'
-import { clearFinished, isActive, useImageTasks } from '@/features/images/model/image-tasks'
-import { ImageTaskRow } from '@/features/images/ui/image-task-row'
-import { usePendingReports } from '@/features/security/model/use-pending-reports'
-import { useStackLog } from '@/features/stacks/api/use-stack-operation'
+import { ChevronRight, ListTodo } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEnvironmentContext } from '@/features/environments/model/environment-context'
+import { clearFinished, isActive, useTasks, type Task, type OperationTask } from '@/features/tasks/model/tasks'
+import { TaskStatus } from '@/features/tasks/ui/task-status'
+import { TaskState } from '@/features/images/ui/image-task-row'
+import { titles, label, checkSummary } from '@/features/images/model/image-task-labels'
+import { ReportDialog } from '@/features/security/ui/report-dialog'
+import { CleanupResults } from '@/features/engine/ui/disk-cleanup-dialog'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
-import { resourcePath } from '@/shared/lib/workspace-nav'
+import { qk } from '@/shared/api/query-keys'
+import { formatBytes } from '@/shared/lib/format'
+import { getErrorMessage, getErrorDescription } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
+import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 
-export function WorkspaceTasks({ envId }: { envId: string }) {
+function progress(task: OperationTask) {
+  if (task.kind === 'templates' && task.sync?.percent != null) return Math.round(task.sync.percent) + '%'
+  if (task.kind === 'transfer' && task.bytes != null)
+    return task.total ? Math.round((task.bytes / task.total) * 100) + '%' : formatBytes(task.bytes)
+  if (task.kind === 'cleanup' && task.steps)
+    return (
+      task.steps.filter((step) => step.status === 'success' || step.status === 'failed').length +
+      ' / ' +
+      task.steps.length
+    )
+}
+function TaskDetail({ task, environment, close }: { task: OperationTask; environment: string; close: () => void }) {
   const { t } = useTranslation()
+  if (task.kind === 'report' && task.reportId && task.envId)
+    return <ReportDialog envId={task.envId} scanId={task.reportId} close={close} />
+  return (
+    <StandardDialog
+      open
+      onOpenChange={close}
+      icon={ListTodo}
+      title={t(task.title)}
+      headerActions={<TaskStatus state={task.state} progress={progress(task)} />}
+      widthClassName="w-[min(600px,94vw)]"
+      footer={
+        <div className="flex justify-end">
+          <Button onClick={close}>{t(isActive(task) ? 'ui.images.background' : 'ui.common.close')}</Button>
+        </div>
+      }
+    >
+      <div className="space-y-3 text-sm wrap-anywhere select-text">
+        <p className="text-xs text-muted-foreground">{environment}</p>
+        {task.kind === 'transfer' ? (
+          <>
+            <p className="font-mono text-xs">
+              {task.target} · {task.path}
+            </p>
+            {task.bytes != null && (
+              <p>
+                {formatBytes(task.bytes)}
+                {task.total != null ? ' / ' + formatBytes(task.total) : ''}
+              </p>
+            )}
+          </>
+        ) : (
+          task.name && <p>{task.name}</p>
+        )}
+        {task.kind === 'git' && task.result && (
+          <p>
+            {t(task.result.deployed ? 'ui.gitops.deployed' : 'ui.gitops.unchanged')} ·{' '}
+            {task.result.current_commit.slice(0, 12)}
+          </p>
+        )}
+        {task.kind === 'templates' && (
+          <p>
+            {task.sync?.total_objects
+              ? t('ui.appStore.objectCount', { received: task.sync.received_objects, total: task.sync.total_objects })
+              : t('ui.nav.templates')}
+          </p>
+        )}
+        {task.kind === 'cleanup' && task.steps && <CleanupResults steps={task.steps} />}
+        {task.kind === 'stack' && task.output && (
+          <pre className="max-h-[45vh] overflow-auto bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+            {task.output}
+          </pre>
+        )}
+        {task.error != null && (
+          <p role="alert" className="text-xs whitespace-pre-wrap text-destructive">
+            {[getErrorMessage(task.error), getErrorDescription(task.error)].filter(Boolean).join('\n')}
+          </p>
+        )}
+      </div>
+    </StandardDialog>
+  )
+}
+
+export function WorkspaceTasks() {
+  const { t } = useTranslation()
+  const { environments } = useEnvironmentContext()
   const [location, navigate] = useLocation()
   const params = usePageParams()
+  const client = useQueryClient()
   const [open, setOpen] = useState(false)
-  const images = useImageTasks(envId)
-  const { log, stream } = useStackLog(envId)
-  const volumes = useTransfers(envId)
-  const files = useTransfers(envId, false)
-  const reports = usePendingReports(envId)
-  const syncing = useAppStoreSyncing()
-  const deploying = log?.status === 'inProgress'
-  const active =
-    images.filter(isActive).length + Number(deploying) + volumes.size + files.size + reports.length + Number(syncing)
-  const finished = images.some((item) => !isActive(item)) || (log && !deploying)
-  if (!active && !finished) return null
-
-  function go(path: string, task?: string) {
-    setOpen(false)
-    if (!task) return navigate(path)
-    const next = new URLSearchParams(path === location ? params : undefined)
-    next.set('task', task)
+  const [selected, setSelected] = useState('')
+  const tasks = useTasks()
+  if (!tasks.length) return null
+  const active = tasks.filter(isActive).length
+  const detail = tasks.find((task) => task.id === selected)
+  const environment = (task: Task) =>
+    task.envId ? (environments.find((env) => env.id === task.envId)?.name ?? task.envId) : t('ui.activity.global')
+  function go(path: string, id: string) {
+    const next = new URLSearchParams(location === path ? params : undefined)
+    next.set('task', id)
     navigate(path + '?' + next)
   }
-  const rows = [
-    ...Array.from(files, ([name, kind]) => ({
-      label: t(kind === 'upload' ? 'ui.files.upload' : 'ui.files.download'),
-      name,
-      path: environmentPath(envId, 'containers', name) + '?tab=files',
-    })),
-    ...Array.from(volumes, ([name, kind]) => ({
-      label: t(`ui.files.${kind}`),
-      name,
-      path: resourcePath(envId, 'volumes', name),
-    })),
-    ...reports.map((name) => ({ label: t('ui.security.report'), name, path: resourcePath(envId, 'images', name) })),
-    ...(syncing
-      ? [{ label: t('ui.appStore.syncing'), name: t('ui.nav.templates'), path: environmentPath(envId, 'templates') }]
-      : []),
-  ]
+  function select(task: Task) {
+    setOpen(false)
+    if (task.kind === 'image') return go(environmentPath(task.envId, 'images'), task.id)
+    if (task.kind === 'stack' && task.envId) {
+      const stream = client.getQueryData<{ getLog: () => { taskId: string } | null }>(qk.stackOperation(task.envId))
+      if (stream?.getLog()?.taskId === task.id)
+        return go(environmentPath(task.envId, 'stacks', task.stackId), task.stackId)
+    }
+    setSelected(task.id)
+  }
   const title = t('ui.topbar.tasks')
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        title={title}
-        aria-label={title}
-        className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground tabular-nums hover:bg-muted data-popup-open:bg-muted"
-      >
-        <ListTodo className="size-4" />
-        {active > 0 && <span className="font-medium text-primary">{active}</span>}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-[26rem] max-w-(--available-width) gap-0 overflow-hidden p-0">
-        <div className="flex h-11 items-center justify-between border-b px-3">
-          <PopoverTitle>{title}</PopoverTitle>
-          {finished && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                clearFinished(envId)
-                if (stream.getLog()?.status !== 'inProgress') stream.clear()
-                if (!active) setOpen(false)
-              }}
-            >
-              {t('ui.topbar.clearFinished')}
-            </Button>
-          )}
-        </div>
-        <div className="max-h-[min(52vh,26rem)] divide-y overflow-y-auto overscroll-contain *:rounded-none *:px-3">
-          {rows.map(({ label, name, path }) => (
-            <button
-              key={path}
-              type="button"
-              onClick={() => go(path)}
-              className="flex w-full cursor-pointer items-center gap-3 py-3 text-left text-xs hover:bg-muted/60"
-            >
-              <span className="shrink-0 text-muted-foreground">{label}</span>
-              <span className="flex-1 truncate" title={name}>
-                {name}
-              </span>
-              <Loader2 className="size-3.5 animate-spin text-primary" />
-              <ChevronRight className="size-3.5 text-muted-foreground" />
-            </button>
-          ))}
-          {log && (
-            <button
-              type="button"
-              onClick={() => go(environmentPath(envId, 'stacks', log.stack.id), log.stack.id)}
-              className="flex w-full cursor-pointer items-center gap-3 py-3 text-left text-xs hover:bg-muted/60"
-            >
-              <span className="shrink-0 text-muted-foreground">
-                {t(log.action === 'restart' ? 'ui.containers.restart' : `ui.stacks.${log.action}`)}
-              </span>
-              <span className="flex-1 truncate font-mono" title={log.stack.name}>
-                {log.stack.name}
-              </span>
-              <span
-                className={
-                  log.status === 'failed' ? 'text-destructive' : deploying ? 'text-primary' : 'text-emerald-600'
-                }
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          data-tasks=""
+          title={title}
+          aria-label={title}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground tabular-nums hover:bg-muted data-popup-open:bg-muted"
+        >
+          <ListTodo className="size-4" />
+          {active > 0 && <span className="font-medium text-primary">{active}</span>}
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-[28rem] max-w-(--available-width) gap-0 overflow-hidden p-0">
+          <div className="flex h-11 items-center justify-between border-b px-3">
+            <PopoverTitle>{title}</PopoverTitle>
+            {active < tasks.length && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  clearFinished()
+                  if (!active) setOpen(false)
+                }}
               >
-                {t(`ui.stacks.${log.status}`)}
-              </span>
-              <ChevronRight className="size-3.5 text-muted-foreground" />
-            </button>
-          )}
-          {images.map((task) => (
-            <ImageTaskRow key={task.id} item={task} select={(id) => go(environmentPath(envId, 'images'), id)} />
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+                {t('ui.topbar.clearFinished')}
+              </Button>
+            )}
+          </div>
+          <div className="max-h-[min(52vh,26rem)] divide-y overflow-y-auto overscroll-contain">
+            {tasks.map((task) => {
+              const action = task.kind === 'image' ? t(titles[task.request.kind]) : t(task.title)
+              const results = task.kind === 'image' ? task.progress.read().results : undefined
+              const name =
+                task.kind === 'image'
+                  ? task.request.kind === 'check' && results
+                    ? checkSummary(results, task.request.images.length)
+                    : label(task.request)
+                  : task.kind === 'templates'
+                    ? t('ui.nav.templates')
+                    : task.kind === 'cleanup'
+                      ? t('ui.dashboard.usage')
+                      : task.name
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => select(task)}
+                  className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-xs hover:bg-muted/60"
+                >
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="block truncate font-medium" title={name}>
+                      {name}
+                    </span>
+                    <span className="block truncate text-muted-foreground">
+                      {environment(task)} · {action}
+                    </span>
+                  </span>
+                  {task.kind === 'image' ? (
+                    <TaskState task={task} />
+                  ) : (
+                    <TaskStatus state={task.state} progress={progress(task)} />
+                  )}
+                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+              )
+            })}
+          </div>
+        </PopoverContent>
+      </Popover>
+      {detail && detail.kind !== 'image' && (
+        <TaskDetail task={detail} environment={environment(detail)} close={() => setSelected('')} />
+      )}
+    </>
   )
 }

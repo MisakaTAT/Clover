@@ -18,29 +18,85 @@ pub(super) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> AppResult<T>
         .map_err(|e| AppError::internal("files.archive").with_source(e))?
 }
 
+// Measure the Docker archive stream. Downloads do not advertise a total size.
+fn meter(channel: Option<ProgressChannel>, total: Option<u64>) -> impl FnMut(usize) {
+    struct Meter {
+        channel: Option<ProgressChannel>,
+        bytes: u64,
+        sent: u64,
+    }
+    impl Meter {
+        fn send(&mut self, total: Option<u64>) {
+            if let Some(channel) = &self.channel {
+                let _ = channel.send(TransferProgress {
+                    bytes: self.bytes,
+                    total,
+                });
+                self.sent = self.bytes;
+            }
+        }
+    }
+    impl Drop for Meter {
+        fn drop(&mut self) {
+            if self.bytes != self.sent {
+                self.send(None);
+            }
+        }
+    }
+    let mut meter = Meter {
+        channel,
+        bytes: 0,
+        sent: 0,
+    };
+    let mut last = None;
+    move |size| {
+        if meter.channel.is_none() {
+            return;
+        }
+        meter.bytes += size as u64;
+        let now = std::time::Instant::now();
+        if total == Some(meter.bytes) || last.is_none_or(|at| now.duration_since(at).as_millis() >= 150) {
+            last = Some(now);
+            meter.send(total);
+        }
+    }
+}
 impl Session {
     pub(super) async fn get<T: Send + 'static>(
         &self,
         path: &str,
         parse: impl FnOnce(&mut dyn Read) -> AppResult<T> + Send + 'static,
     ) -> AppResult<T> {
+        self.get_with_progress(path, None, parse).await
+    }
+    pub(super) async fn get_with_progress<T: Send + 'static>(
+        &self,
+        path: &str,
+        channel: Option<ProgressChannel>,
+        parse: impl FnOnce(&mut dyn Read) -> AppResult<T> + Send + 'static,
+    ) -> AppResult<T> {
+        let mut tick = meter(channel, None);
         let options = DownloadFromContainerOptionsBuilder::default()
             .path(&self.physical(path))
             .build();
         let mut body = self.docker.download_from_container(&self.id, Some(options));
         let first = body.try_next().await.map_err(map_bollard_error)?.ok_or_else(invalid)?;
-        let stream = stream::iter([Ok(first)]).chain(body.map_err(io::Error::other));
+        let stream = stream::iter([Ok(first)])
+            .chain(body.map_err(io::Error::other))
+            .inspect_ok(move |chunk| tick(chunk.len()));
         let mut reader = SyncIoBridge::new(StreamReader::new(stream));
         blocking(move || parse(&mut reader)).await
     }
 
-    pub(super) async fn put(&self, dir: &str, archive: File) -> AppResult<()> {
+    pub(super) async fn put(&self, dir: &str, archive: File, channel: Option<ProgressChannel>) -> AppResult<()> {
         let options = UploadToContainerOptionsBuilder::default()
             .path(&self.physical(dir))
             .no_overwrite_dir_non_dir("true")
             .copy_uidgid("true")
             .build();
-        let body = ReaderStream::with_capacity(tokio::fs::File::from_std(archive), 64 * 1024);
+        let mut tick = meter(channel, Some(archive.metadata()?.len()));
+        let body = ReaderStream::with_capacity(tokio::fs::File::from_std(archive), 64 * 1024)
+            .inspect_ok(move |chunk| tick(chunk.len()));
         self.docker
             .upload_to_container(&self.id, Some(options), bollard::body_try_stream(body))
             .await

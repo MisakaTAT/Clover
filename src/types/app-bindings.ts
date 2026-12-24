@@ -93,17 +93,17 @@ export const commands = {
 	writeContainerFile: (envId: string, containerId: string, input: FileWriteInput) => __TAURI_INVOKE<null>("write_container_file", { envId, containerId, input }),
 	deleteContainerPath: (envId: string, containerId: string, path: string) => __TAURI_INVOKE<null>("delete_container_path", { envId, containerId, path }),
 	mkdirContainerDir: (envId: string, containerId: string, path: string) => __TAURI_INVOKE<null>("mkdir_container_dir", { envId, containerId, path }),
-	uploadContainerFile: (envId: string, containerId: string, dirPath: string, source: string) => __TAURI_INVOKE<null>("upload_container_file", { envId, containerId, dirPath, source }),
-	downloadContainerFile: (envId: string, containerId: string, path: string, destination: string) => __TAURI_INVOKE<FileTransferResult>("download_container_file", { envId, containerId, path, destination }),
+	uploadContainerFile: (envId: string, containerId: string, dirPath: string, source: string, progress: Channel<TransferProgress>) => __TAURI_INVOKE<null>("upload_container_file", { envId, containerId, dirPath, source, progress }),
+	downloadContainerFile: (envId: string, containerId: string, path: string, destination: string, progress: Channel<TransferProgress>) => __TAURI_INVOKE<FileTransferResult>("download_container_file", { envId, containerId, path, destination, progress }),
 	listVolumeFiles: (envId: string, name: string, path: string) => __TAURI_INVOKE<FileEntry[]>("list_volume_files", { envId, name, path }),
 	readVolumeFile: (envId: string, name: string, path: string) => __TAURI_INVOKE<FileReadResult>("read_volume_file", { envId, name, path }),
 	writeVolumeFile: (envId: string, name: string, input: FileWriteInput) => __TAURI_INVOKE<null>("write_volume_file", { envId, name, input }),
 	deleteVolumePath: (envId: string, name: string, path: string) => __TAURI_INVOKE<null>("delete_volume_path", { envId, name, path }),
 	mkdirVolumeDir: (envId: string, name: string, path: string) => __TAURI_INVOKE<null>("mkdir_volume_dir", { envId, name, path }),
-	uploadVolumeFile: (envId: string, name: string, dirPath: string, source: string) => __TAURI_INVOKE<null>("upload_volume_file", { envId, name, dirPath, source }),
-	downloadVolumeFile: (envId: string, name: string, path: string, destination: string) => __TAURI_INVOKE<FileTransferResult>("download_volume_file", { envId, name, path, destination }),
-	backupVolumeTarGz: (envId: string, name: string, destination: string) => __TAURI_INVOKE<FileTransferResult>("backup_volume_tar_gz", { envId, name, destination }),
-	restoreVolumeArchive: (envId: string, name: string, source: string) => __TAURI_INVOKE<null>("restore_volume_archive", { envId, name, source }),
+	uploadVolumeFile: (envId: string, name: string, dirPath: string, source: string, progress: Channel<TransferProgress>) => __TAURI_INVOKE<null>("upload_volume_file", { envId, name, dirPath, source, progress }),
+	downloadVolumeFile: (envId: string, name: string, path: string, destination: string, progress: Channel<TransferProgress>) => __TAURI_INVOKE<FileTransferResult>("download_volume_file", { envId, name, path, destination, progress }),
+	backupVolumeTarGz: (envId: string, name: string, destination: string, progress: Channel<TransferProgress>) => __TAURI_INVOKE<FileTransferResult>("backup_volume_tar_gz", { envId, name, destination, progress }),
+	restoreVolumeArchive: (envId: string, name: string, source: string, progress: Channel<TransferProgress>) => __TAURI_INVOKE<null>("restore_volume_archive", { envId, name, source, progress }),
 	listVolumes: (envId: string) => __TAURI_INVOKE<Volume[]>("list_volumes", { envId }),
 	createVolume: (envId: string, name: string, driver: string | null, driverOpts: { [key in string]: string } | null) => __TAURI_INVOKE<null>("create_volume", { envId, name, driver, driverOpts }),
 	inspectVolume: (envId: string, name: string) => __TAURI_INVOKE<string>("inspect_volume", { envId, name }),
@@ -1470,6 +1470,11 @@ export type TopologyNode = {
 };
 
 export type TopologyNodeKind = "stack" | "container" | "network" | "volume";
+
+export type TransferProgress = {
+	bytes: number,
+	total: number | null,
+};
 
 /**  Full replacement of public fields. An omitted or empty secret keeps its previous value. */
 export type UpdateEnvironmentInput = UpdateEnvironmentInput_Serialize | UpdateEnvironmentInput_Deserialize;

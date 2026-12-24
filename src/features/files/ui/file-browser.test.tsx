@@ -30,6 +30,7 @@ afterEach(() => {
 })
 
 async function mount(volume = false) {
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const el = document.createElement('div')
   document.body.append(el)
@@ -109,7 +110,7 @@ it.each([true, false])('keeps binary or truncated volume files download-only (bi
   expect(el.querySelector('[data-language]')).toBeNull()
   await click(i18n.t('ui.files.download'))
   expect(save).toHaveBeenCalledWith({ defaultPath: 'data.bin' })
-  expect(download).toHaveBeenCalledWith('dev', 'one', '/data.bin', '/tmp/data.bin')
+  expect(download).toHaveBeenCalledWith('dev', 'one', '/data.bin', '/tmp/data.bin', expect.anything())
 })
 
 it.each([true, false])('confirms before replacing an edited volume file (save=%s)', async (persist) => {
@@ -183,7 +184,7 @@ it('shows the archive and target before restoring, closes stale files and refres
     (b) => b.textContent === i18n.t('ui.files.restore')
   )!
   await act(async () => confirm.click())
-  expect(restore).toHaveBeenCalledWith('dev', 'one', '/tmp/snapshot.tar.gz')
+  expect(restore).toHaveBeenCalledWith('dev', 'one', '/tmp/snapshot.tar.gz', expect.anything())
   expect(list).toHaveBeenCalledTimes(2)
   expect(el.querySelector('[data-language]')).toBeNull()
 })

@@ -100,7 +100,7 @@ export function Topbar({ collapsed, onToggle }: { collapsed: boolean; onToggle: 
         {route && active ? <WorkspaceBreadcrumbs route={route} /> : <SettingsBreadcrumbs />}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-        {route && active && <WorkspaceTasks envId={active.id} />}
+        <WorkspaceTasks />
         {route && active && <WorkspaceStatus id={active.id} />}
         <ForwardStatus />
       </div>

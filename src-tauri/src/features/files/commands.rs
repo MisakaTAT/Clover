@@ -100,12 +100,13 @@ pub async fn upload_container_file(
     container_id: String,
     dir_path: String,
     source: String,
+    progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
     let (file_name, source) = open_source(&app, source).await?;
     FileTarget::Container(container_id)
-        .upload(ctx.inner(), &env_id, &dir_path, &file_name, source)
+        .upload(ctx.inner(), &env_id, &dir_path, &file_name, source, progress)
         .await
 }
 
@@ -116,6 +117,7 @@ pub async fn download_container_file(
     container_id: String,
     path: String,
     destination: String,
+    progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<FileTransferResult> {
@@ -123,7 +125,7 @@ pub async fn download_container_file(
         &app,
         destination,
         FileTarget::Container(container_id)
-            .download(ctx.inner(), &env_id, &path)
+            .download(ctx.inner(), &env_id, &path, progress)
             .await?,
     )
     .await
@@ -191,12 +193,13 @@ pub async fn upload_volume_file(
     name: String,
     dir_path: String,
     source: String,
+    progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
     let (file_name, source) = open_source(&app, source).await?;
     FileTarget::Volume(name)
-        .upload(ctx.inner(), &env_id, &dir_path, &file_name, source)
+        .upload(ctx.inner(), &env_id, &dir_path, &file_name, source, progress)
         .await
 }
 
@@ -207,13 +210,16 @@ pub async fn download_volume_file(
     name: String,
     path: String,
     destination: String,
+    progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<FileTransferResult> {
     save(
         &app,
         destination,
-        FileTarget::Volume(name).download(ctx.inner(), &env_id, &path).await?,
+        FileTarget::Volume(name)
+            .download(ctx.inner(), &env_id, &path, progress)
+            .await?,
     )
     .await
 }
@@ -224,13 +230,14 @@ pub async fn backup_volume_tar_gz(
     env_id: String,
     name: String,
     destination: String,
+    progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<FileTransferResult> {
     save(
         &app,
         destination,
-        files::backup_volume(ctx.inner(), &env_id, &name).await?,
+        files::backup_volume(ctx.inner(), &env_id, &name, progress).await?,
     )
     .await
 }
@@ -241,11 +248,12 @@ pub async fn restore_volume_archive(
     env_id: String,
     name: String,
     source: String,
+    progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
     let (_, source) = open_source(&app, source).await?;
-    files::restore_volume(ctx.inner(), &env_id, &name, source).await
+    files::restore_volume(ctx.inner(), &env_id, &name, source, progress).await
 }
 
 #[tauri::command]

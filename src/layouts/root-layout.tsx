@@ -9,6 +9,7 @@ import { usePageFind } from '@/shared/hooks/use-page-find'
 import { PLATFORM_NAV } from '@/shared/lib/navigation'
 import { NavigationDrawer } from '@/layouts/sider/navigation-drawer'
 import { ForwardStatus } from '@/layouts/topbar/status-pills'
+import { WorkspaceTasks } from '@/layouts/topbar/workspace-tasks'
 import { Topbar } from '@/layouts/topbar/topbar'
 import { CommandPaletteHost } from '@/features/command-palette/ui/command-palette-host'
 import { EnvironmentContext } from '@/features/environments/model/environment-context'
@@ -127,9 +128,10 @@ function GlobalShell() {
           <Sider collapsed={collapsed} />
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {platform && (
-              <header className="flex shrink-0 items-center gap-2 px-4 pt-3 lg:sr-only">
+              <header className="flex shrink-0 items-center gap-2 px-4 pt-3 lg:justify-end lg:[&:not(:has([data-tasks]))]:sr-only">
                 <NavigationDrawer />
-                <h1 className="text-sm font-medium">{t(platform.title)}</h1>
+                <h1 className="mr-auto text-sm font-medium lg:sr-only">{t(platform.title)}</h1>
+                <WorkspaceTasks />
               </header>
             )}
             {validRoute && active && route ? (

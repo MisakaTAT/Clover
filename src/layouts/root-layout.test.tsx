@@ -535,7 +535,7 @@ it('opens each global page directly from the rail and restores the workspace wit
     expect(labeled(bar, i18n.t('ui.common.search'))).toBeNull()
     expect(labeled(rail, i18n.t('ui.palette.title'))).toBeTruthy()
     expect(labeled(bar, i18n.t('ui.nav.openMenu'))).toBeTruthy()
-    expect(node.querySelector(bar)?.classList.contains('lg:sr-only')).toBe(true)
+    expect(labeled(bar, i18n.t('ui.topbar.tasks'))).toBeNull()
     expect(node.querySelector(`${bar} h1`)?.textContent).toBe(label)
     if (path === '/environments') expect(node.querySelector('main [name=environment-search]')).toBeTruthy()
     expect(node.querySelector('[data-terminal="ssh"]')).toBe(terminal)
@@ -1044,7 +1044,7 @@ it('finds an image from a task link containing a repository and tag', () => {
 })
 
 it('keeps an image update check visible across pages and shows the finished batch', async () => {
-  const { discardImageTasks } = await import('@/features/images/model/image-tasks')
+  const { discardTasks } = await import('@/features/tasks/model/tasks')
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.spyOn(toast, 'success').mockReturnValue(1)
   const base = { repository: 'demo', size: '4 MB', created_at: '', created_ago: '', used_by_count: 0 }
@@ -1085,12 +1085,13 @@ it('keeps an image update check visible across pages and shows the finished batc
     expect(detail).toContain('demo:v2')
     expect(detail).toContain(i18n.t('ui.images.available'))
   } finally {
-    act(() => discardImageTasks(local.id))
+    act(() => discardTasks(local.id))
   }
 })
 
-it('shows image tasks for the active environment and opens their existing progress dialog', async () => {
-  const { startImageTask, discardImageTasks } = await import('@/features/images/model/image-tasks')
+it('shows image tasks across environments and global pages and opens their original environment', async () => {
+  const { discardTasks } = await import('@/features/tasks/model/tasks')
+  const { startImageTask } = await import('@/features/images/model/image-tasks')
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.spyOn(commands, 'listImages').mockResolvedValue([])
   vi.spyOn(commands, 'cancelImageTask').mockResolvedValue(null)
@@ -1109,8 +1110,10 @@ it('shows image tasks for the active environment and opens their existing progre
     })
     expect(labeled(bar, label)?.textContent).toBe('1')
     await act(async () => appLocation.navigate('/env/remote/dashboard'))
-    expect(labeled(bar, label)).toBeNull()
-    await act(async () => appLocation.navigate('/env/local/dashboard'))
+    expect(labeled(bar, label)?.textContent).toBe('1')
+    await act(async () => appLocation.navigate('/settings'))
+    expect(labeled(bar, label)?.textContent).toBe('1')
+    await act(async () => appLocation.navigate('/environments'))
     await click(bar, label)
     const task = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot=popover-content] button')).find(
       (b) => b.textContent?.includes('demo:v1')
@@ -1123,6 +1126,6 @@ it('shows image tasks for the active environment and opens their existing progre
     await act(async () => finish())
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.images.completed'))
   } finally {
-    act(() => discardImageTasks(local.id))
+    act(() => discardTasks(local.id))
   }
 })

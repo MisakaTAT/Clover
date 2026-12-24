@@ -1,3 +1,4 @@
+import { beginTask } from '@/features/tasks/model/tasks'
 import { useState, useSyncExternalStore } from 'react'
 import { ComposeOutput } from '@/features/stacks/model/compose-output'
 import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -16,6 +17,7 @@ import {
 type OperationAction = 'up' | 'down' | 'restart' | 'pull'
 type OperationEvent = StackOpOutput | StackOpDone
 export interface OperationLog {
+  taskId: string
   stack: StackSummary
   action: OperationAction
   status: 'inProgress' | 'success' | 'failed'
@@ -55,7 +57,23 @@ class StackOperation {
     config: UpdateStackInput | null
   ) {
     if (this.log?.status === 'inProgress') return
-    const current = { stack, action, status: 'inProgress' } as const
+    const task = beginTask(envId, {
+      kind: 'stack',
+      stackId: stack.id,
+      name: stack.name,
+      title: (
+        {
+          restart: 'ui.containers.restart',
+          pull: 'ui.stacks.pull',
+          up: 'ui.stacks.up',
+          down: 'ui.stacks.down',
+        } as const
+      )[action],
+      release: () => {
+        if (this.log?.taskId === task.id) this.clear()
+      },
+    })
+    const current = { taskId: task.id, stack, action, status: 'inProgress' } as const
     const output = new ComposeOutput(512 * 1024)
     this.output = output
     this.log = current
@@ -77,6 +95,7 @@ class StackOperation {
       this.detach = undefined
       output.finish()
       this.log = { ...current, status, error, draftRejected: !id && config !== null }
+      task.update({ state: status === 'failed' ? 'failed' : 'completed', error, output: output.text })
       this.notify()
     }
     const handle = (event: OperationEvent) => {

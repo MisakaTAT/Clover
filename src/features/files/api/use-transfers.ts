@@ -1,8 +1,10 @@
+import { trackTask } from '@/features/tasks/model/tasks'
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { qk } from '@/shared/api/query-keys'
 import { useTranslation } from 'react-i18next'
-import { commands } from '@/types/app-bindings'
+import { Channel } from '@tauri-apps/api/core'
+import { commands, type TransferProgress } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import { toastAppError } from '@/shared/lib/errors'
 import { pickDownloadPath, pickFile } from '@/shared/lib/file-dialogs'
@@ -26,6 +28,33 @@ export function useTransfers(envId: string, volume = true) {
   return useMemo(() => new Map(pending.map(({ name, kind }) => [name, kind])), [pending])
 }
 
+function transferFile<R>(
+  envId: string,
+  kind: ActiveTransfer,
+  target: string,
+  path: string,
+  run: (channel: Channel<TransferProgress>) => Promise<R>
+) {
+  const name = path.split(/[\\/]/).pop() || path
+  return trackTask(
+    envId,
+    {
+      kind: 'transfer',
+      title: (
+        {
+          upload: 'ui.files.upload',
+          download: 'ui.files.download',
+          backup: 'ui.files.backup',
+          restore: 'ui.files.restore',
+        } as const
+      )[kind],
+      target,
+      path,
+      name,
+    },
+    (update) => run(new Channel<TransferProgress>(({ bytes, total }) => update({ bytes, total: total ?? undefined })))
+  )
+}
 export function useFileTransfer(envId: string, volume: boolean) {
   const client = useQueryClient()
   return useMutation({
@@ -43,15 +72,14 @@ export function useFileTransfer(envId: string, volume: boolean) {
       local: string
     }) => {
       if (kind === 'download') {
-        const result = await (volume ? commands.downloadVolumeFile : commands.downloadContainerFile)(
-          envId,
-          name,
-          path,
-          local
+        const result = await transferFile(envId, kind, name, path, (channel) =>
+          (volume ? commands.downloadVolumeFile : commands.downloadContainerFile)(envId, name, path, local, channel)
         )
         toast.success(i18n.t('ui.files.downloaded', { name: result.file_name }))
       } else {
-        await (volume ? commands.uploadVolumeFile : commands.uploadContainerFile)(envId, name, path, local)
+        await transferFile(envId, kind, name, local, (channel) =>
+          (volume ? commands.uploadVolumeFile : commands.uploadContainerFile)(envId, name, path, local, channel)
+        )
         toast.success(i18n.t('ui.files.uploaded'))
         await client.invalidateQueries({ queryKey: qk.files(envId, volume ? 'volume' : 'container', name, path) })
       }
@@ -70,10 +98,12 @@ export function useVolumeTransferActions(envId: string, onRestored?: () => void)
       if (kind === 'backup') {
         const path = await pickDownloadPath(name + '.tar.gz')
         if (!path) return
-        await commands.backupVolumeTarGz(envId, name, path)
+        await transferFile(envId, kind, name, path, (channel) => commands.backupVolumeTarGz(envId, name, path, channel))
         toast.success(t('ui.files.backedUp'))
       } else if (archive) {
-        await commands.restoreVolumeArchive(envId, name, archive)
+        await transferFile(envId, kind, name, archive, (channel) =>
+          commands.restoreVolumeArchive(envId, name, archive, channel)
+        )
         toast.success(t('ui.files.restored'))
       } else {
         return pickFile({ title: t('ui.files.restore'), filters: [{ name: 'Tar', extensions: ['tar', 'gz'] }] })

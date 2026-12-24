@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { commands, type AppError, type ImageTaskFrame } from '@/types/app-bindings'
-import { clearFinished, discardImageTasks, imageTasks, startImageTask } from '@/features/images/model/image-tasks'
+import { clearFinished, discardTasks, getTasks } from '@/features/tasks/model/tasks'
+import { imageTasks, startImageTask } from '@/features/images/model/image-tasks'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 
@@ -27,8 +28,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   channels.length = 0
-  clearFinished('a')
-  clearFinished('b')
+  discardTasks('a')
+  discardTasks('b')
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -40,14 +41,15 @@ it('deduplicates canonical tags, keeping other images and environments independe
   startImageTask(client, 'b', pull)
   startImageTask(client, 'a', { kind: 'push', image: 'demo:v1' })
   expect(channels).toHaveLength(3)
+  const all = getTasks()
   const snapshot = imageTasks('a')
   channels[2]({ type: 'output', payload: 'Pushed' })
-  expect(imageTasks('a')).toBe(snapshot)
+  expect(getTasks()).toBe(all)
   expect(snapshot[0].progress.read().log).toBe('Pushed')
   expect(snapshot[1].progress.read().log).toBeUndefined()
   channels[2]({ type: 'done', payload: null })
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.images('a') }))
-  clearFinished('a')
+  clearFinished()
   expect(imageTasks('a').map((t) => t.id)).toEqual([id])
   expect(imageTasks('b')[0].state).toBe('running')
   channels[0]({ type: 'done', payload: null })
@@ -80,7 +82,7 @@ it('keeps partial check results and refreshes only update badges after a batch f
   expect(imageTasks('a')[0].state).toBe('failed')
   expect(imageTasks('a')[0].progress.read().results?.[0]).toEqual(row)
   expect(toast.error).toHaveBeenCalledOnce()
-  clearFinished('a')
+  clearFinished()
   expect(imageTasks('a')).toHaveLength(0)
 })
 
@@ -119,7 +121,7 @@ it('restores the running task when cancellation fails and allows retry after fai
 it('discards late frames when an environment target changes, even before the stream ID arrives', async () => {
   const cancel = vi.spyOn(commands, 'cancelImageTask').mockResolvedValue(null)
   startImageTask(client, 'a', pull)
-  discardImageTasks('a')
+  discardTasks('a')
   const id = startImageTask(client, 'a', pull)
   await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith('stream-1'))
   channels[0]({ type: 'done', payload: null })

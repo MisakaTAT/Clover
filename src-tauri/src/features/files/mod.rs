@@ -182,6 +182,7 @@ impl FileTarget {
         path: String,
         source: Option<FileSource>,
         action: &'static str,
+        progress: Option<ProgressChannel>,
     ) -> AppResult<()> {
         let (dir, name) = path.rsplit_once('/').unwrap();
         check_name(name)?;
@@ -199,7 +200,7 @@ impl FileTarget {
                 None
             };
             let file = archive::blocking(move || archive::pack(name, source, old)).await?;
-            s.put(&dir, file).await
+            s.put(&dir, file, progress).await
         })
         .await
     }
@@ -211,6 +212,7 @@ impl FileTarget {
                 normalize_posix_path(&input.path)?,
                 Some(FileSource::Bytes(input.content.into_bytes())),
                 "write",
+                None,
             )
             .await
         })
@@ -218,11 +220,20 @@ impl FileTarget {
     }
     pub async fn mkdir(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<()> {
         self.mutation(ctx, env, "mkdir", path, async {
-            self.put(ctx, env, normalize_posix_path(path)?, None, "mkdir").await
+            self.put(ctx, env, normalize_posix_path(path)?, None, "mkdir", None)
+                .await
         })
         .await
     }
-    pub async fn upload(&self, ctx: &AppState, env: &str, dir: &str, name: &str, source: FileSource) -> AppResult<()> {
+    pub async fn upload(
+        &self,
+        ctx: &AppState,
+        env: &str,
+        dir: &str,
+        name: &str,
+        source: FileSource,
+        progress: ProgressChannel,
+    ) -> AppResult<()> {
         self.mutation(ctx, env, "upload", &join(dir, name), async {
             check_name(name)?;
             self.put(
@@ -231,6 +242,7 @@ impl FileTarget {
                 join(&normalize_posix_path(dir)?, name),
                 Some(source),
                 "upload",
+                Some(progress),
             )
             .await
         })
@@ -251,7 +263,13 @@ impl FileTarget {
         })
         .await
     }
-    pub async fn download(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<FileDownload> {
+    pub async fn download(
+        &self,
+        ctx: &AppState,
+        env: &str,
+        path: &str,
+        progress: ProgressChannel,
+    ) -> AppResult<FileDownload> {
         let path = normalize_posix_path(path)?;
         let name = if path == "/" {
             "root"
@@ -260,34 +278,61 @@ impl FileTarget {
         }
         .to_owned();
         self.run(ctx, env, true, move |s| async move {
-            s.get(&path, move |reader| archive::download(reader, name, false)).await
+            s.get_with_progress(&path, Some(progress), move |reader| {
+                archive::download(reader, name, false)
+            })
+            .await
         })
         .await
     }
 }
 
-pub async fn backup_volume(ctx: &AppState, env: &str, name: &str) -> AppResult<FileDownload> {
+pub async fn backup_volume(
+    ctx: &AppState,
+    env: &str,
+    name: &str,
+    progress: ProgressChannel,
+) -> AppResult<FileDownload> {
     let file_name = format!("{name}.tar.gz");
     FileTarget::Volume(name.into())
         .run(ctx, env, true, move |s| async move {
             // The trailing /. archives the contents without adding a volume/ prefix.
-            s.get("/.", move |reader| archive::download(reader, file_name, true))
-                .await
+            s.get_with_progress("/.", Some(progress), move |reader| {
+                archive::download(reader, file_name, true)
+            })
+            .await
         })
         .await
 }
 
-pub async fn restore_volume(ctx: &AppState, env: &str, name: &str, source: FileSource) -> AppResult<()> {
+pub async fn restore_volume(
+    ctx: &AppState,
+    env: &str,
+    name: &str,
+    source: FileSource,
+    progress: ProgressChannel,
+) -> AppResult<()> {
     let target = FileTarget::Volume(name.into());
     target
         .mutation(ctx, env, "restore", "/", async {
             let tar = archive::blocking(move || archive::restore(source)).await?;
             target
-                .run(ctx, env, false, move |s| async move { s.put("/", tar).await })
+                .run(ctx, env, false, move |s| async move {
+                    s.put("/", tar, Some(progress)).await
+                })
                 .await
         })
         .await
 }
+#[derive(serde::Serialize, specta::Type)]
+pub struct TransferProgress {
+    #[specta(type = specta_typescript::Number)]
+    bytes: u64,
+    #[specta(type = Option<specta_typescript::Number>)]
+    total: Option<u64>,
+}
+type ProgressChannel = tauri::ipc::Channel<TransferProgress>;
+
 #[cfg(test)]
 mod tests {
     use super::*;

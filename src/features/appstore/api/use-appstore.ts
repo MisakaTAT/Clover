@@ -1,3 +1,4 @@
+import { trackTask } from '@/features/tasks/model/tasks'
 import { useState } from 'react'
 import { ComposeOutput } from '@/features/stacks/model/compose-output'
 import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,7 +16,7 @@ import i18n from '@/app/i18n'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
 const syncKey = ['appstore', 'sync'] as const
-export function useAppStoreSyncing() {
+function useAppStoreSyncing() {
   return useIsMutating({ mutationKey: syncKey }) > 0
 }
 
@@ -25,14 +26,18 @@ export function useAppStoreSync() {
   const progress = useQuery<AppstoreSyncProgress | null>({ queryKey: syncKey, queryFn: skipToken }).data ?? null
   const sync = useInvalidatingMutation({
     mutationKey: syncKey,
-    mutationFn: async () => {
-      const unlisten = await events.appstoreSyncProgress.listen(({ payload }) => client.setQueryData(syncKey, payload))
-      try {
-        return await commands.syncAppstore()
-      } finally {
-        unlisten()
-      }
-    },
+    mutationFn: () =>
+      trackTask(null, { kind: 'templates', title: 'ui.appStore.sync', name: '' }, async (update) => {
+        const unlisten = await events.appstoreSyncProgress.listen(({ payload }) => {
+          client.setQueryData(syncKey, payload)
+          update({ sync: payload })
+        })
+        try {
+          return await commands.syncAppstore()
+        } finally {
+          unlisten()
+        }
+      }),
     onSettled: () => {
       client.setQueryData(syncKey, null)
     },

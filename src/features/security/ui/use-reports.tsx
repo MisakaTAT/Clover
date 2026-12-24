@@ -1,3 +1,4 @@
+import { trackTask } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
@@ -46,7 +47,12 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
   const image = useRef('')
   const upload = useInvalidatingMutation({
     mutationKey: [...qk.securityScans(envId), 'report'],
-    mutationFn: ({ imageRef, source }: { imageRef: string; source: File }) => readReport(source, imageRef, envId),
+    mutationFn: ({ imageRef, source }: { imageRef: string; source: File }) =>
+      trackTask(envId, { kind: 'report', title: 'ui.security.import', name: imageRef }, async (update) => {
+        const doc = await readReport(source, imageRef, envId)
+        update({ reportId: doc.summary.id })
+        return doc
+      }),
     invalidate: [qk.securityScans(envId), qk.securityOverview(envId)],
     onSuccess: (doc) => {
       client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
@@ -55,7 +61,12 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
   })
   const scan = useInvalidatingMutation({
     mutationKey: [...qk.securityScans(envId), 'report'],
-    mutationFn: (imageRef: string) => commands.scanImage(envId, imageRef),
+    mutationFn: (imageRef: string) =>
+      trackTask(envId, { kind: 'report', title: 'ui.security.scan', name: imageRef }, async (update) => {
+        const doc = await commands.scanImage(envId, imageRef)
+        update({ reportId: doc.summary.id })
+        return doc
+      }),
     // Failed scans can also create a history entry.
     onSettled: () => {
       void client.invalidateQueries({ queryKey: qk.securityScans(envId) })

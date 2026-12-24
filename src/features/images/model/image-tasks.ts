@@ -1,4 +1,13 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo } from 'react'
+import {
+  addTask,
+  getTasks,
+  isActive,
+  replaceTask,
+  useImageSnapshot,
+  type Task,
+  type TaskInfo,
+} from '@/features/tasks/model/tasks'
 import type { QueryClient } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import {
@@ -15,7 +24,6 @@ import { streamImageTask } from '@/features/images/lib/image-task-stream'
 import { imageUpdateKey } from '@/features/images/lib/image-updates'
 import { toImagePullViewModel, type ImagePullViewModel } from '@/features/images/lib/image-pull-view'
 
-const MAX_FINISHED_TASKS = 20
 const MAX_LOG_CHARS = 65536
 
 interface Progress {
@@ -50,46 +58,24 @@ function progressStore() {
   }
 }
 
-export interface ImageTask {
-  id: string
+export interface ImageTask extends TaskInfo {
+  kind: 'image'
+  envId: string
   request: ImageOperation
   key: string
-  state: 'running' | 'cancelling' | 'cancelled' | 'failed' | 'completed'
   progress: ReturnType<typeof progressStore>
   cancel: () => void
-  error?: unknown
 }
 
-export function isActive(task: ImageTask) {
-  return task.state === 'running' || task.state === 'cancelling'
-}
-
-const empty: ImageTask[] = []
-const environments = new Map<string, ImageTask[]>()
-const listeners = new Set<() => void>()
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+function forEnvironment(tasks: Task[], envId: string) {
+  return tasks.filter((task): task is ImageTask => task.kind === 'image' && task.envId === envId)
 }
 export function imageTasks(envId: string) {
-  return environments.get(envId) ?? empty
+  return forEnvironment(getTasks(), envId)
 }
 export function useImageTasks(envId: string) {
-  return useSyncExternalStore(subscribe, () => imageTasks(envId))
-}
-function publish(envId: string, tasks: ImageTask[]) {
-  if (tasks.length) environments.set(envId, tasks)
-  else environments.delete(envId)
-  listeners.forEach((notify) => notify())
-}
-export function discardImageTasks(envId: string) {
-  const tasks = imageTasks(envId)
-  if (!tasks.length) return
-  publish(envId, [])
-  for (const task of tasks) if (isActive(task)) task.cancel()
-}
-export function clearFinished(envId: string) {
-  publish(envId, imageTasks(envId).filter(isActive))
+  const tasks = useImageSnapshot()
+  return useMemo(() => forEnvironment(tasks, envId), [tasks, envId])
 }
 
 function successMessage(request: ImageOperation, progress: Progress) {
@@ -123,21 +109,13 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
   const progress = progressStore()
   let streamId: string | undefined
   let state: ImageTask['state'] = 'running'
-  const task: ImageTask = { id, key, request, progress, state, cancel }
-  publish(envId, [task, ...imageTasks(envId)])
+  const task: ImageTask = { kind: 'image', envId, id, key, request, progress, state, cancel }
+  addTask(task)
 
-  const attached = () => imageTasks(envId).some((item) => item.id === id)
+  const attached = () => getTasks().some((item) => item.id === id)
   function transition(next: ImageTask['state'], error?: unknown) {
     state = next
-    if (!attached()) return
-    const updated = { ...task, state, error }
-    const remaining = imageTasks(envId).filter((item) => item.id !== id)
-    const active = remaining.filter(isActive)
-    const recent = remaining.filter((item) => !isActive(item))
-    publish(
-      envId,
-      isActive(updated) ? [updated, ...remaining] : [...active, updated, ...recent.slice(0, MAX_FINISHED_TASKS - 1)]
-    )
+    replaceTask({ ...task, state, error })
   }
 
   function stop(id: string) {

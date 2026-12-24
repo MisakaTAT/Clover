@@ -189,7 +189,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
   )
 }
 
-function CleanupResults({ steps }: { steps: CleanupStep[] }) {
+export function CleanupResults({ steps }: { steps: CleanupStep[] }) {
   const { t } = useTranslation()
   return (
     <ul aria-live="polite" className="divide-y text-sm">

@@ -29,6 +29,7 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     data,
     { ...data, name: 'cache', mounts: [mount, { ...mount, destination: '/cache', read_only: false }] },
   ]
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   const client = createQueryClient()

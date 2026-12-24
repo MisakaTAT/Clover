@@ -8,14 +8,6 @@ export const titles = {
   import: 'ui.images.importTitle',
   export: 'ui.images.exportTitle',
 } as const
-export const states = {
-  running: 'ui.images.running',
-  cancelling: 'ui.images.cancelling',
-  cancelled: 'ui.images.cancelled',
-  failed: 'ui.images.failed',
-  completed: 'ui.images.completed',
-} as const
-
 export function label(request: ImageOperation) {
   if (request.kind === 'check') return i18n.t('ui.images.checkCount', { total: request.images.length })
   return request.kind === 'import' ? request.path : request.image

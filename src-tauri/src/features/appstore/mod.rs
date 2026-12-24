@@ -17,7 +17,7 @@ use crate::features::stacks::deployment;
 use crate::{
     db,
     features::stacks,
-    features::stacks::types::{CreateStackInput, StackEnvVar, StackSourceType, StackSummary},
+    features::stacks::types::{CreateStackInput, StackEnvVar, StackSourceType},
     transport::EnvironmentContext,
 };
 use catalog::AppstoreRepo;
@@ -147,7 +147,7 @@ async fn ensure_named_network(env: &EnvironmentContext, dir: &str, name: &str) -
     Ok(())
 }
 
-pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppResult<StackSummary> {
+pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppResult<String> {
     let files = ctx.runtime.appstore_files.read().await;
     let repo = AppstoreRepo::new(ctx);
     let (source_id, version_dir) = repo
@@ -258,7 +258,7 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
         .inspect_err(|_| emit_step("start", "error", "install.start_failed"))
         .map_err(|error| error.param("stack_id", &row.id))?;
     emit_step("start", "done", "install.start_done");
-    stacks::current_summary(ctx, &row).await
+    Ok(row.id)
 }
 
 fn format_bytes(bytes: u64) -> String {

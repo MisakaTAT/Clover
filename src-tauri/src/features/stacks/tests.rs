@@ -526,7 +526,8 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
         json!({"source_id":"okxlin","app_key":"My.App","version":"1","env_values":{"TOKEN":"secret-value"}}),
     )?;
     let (result, frames) = deployment::capture(install_app(&ctx, &id, &request)).await;
-    let result = result?;
+    let installed = result?;
+    let result = get_stack_detail(&ctx, &id, &installed).await?.summary;
     assert!(
         frames
             .iter()
@@ -562,7 +563,7 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
             .any(|s| s.contains("'network' 'create' '1panel-network'"))
     );
     let second = install_app(&ctx, &id, &request).await?;
-    assert!(second.name.starts_with("my-app-"));
+    assert!(load(&ctx, &id, &second).await?.name.starts_with("my-app-"));
     request.stack_name = Some("my-app".into());
     assert_eq!(
         install_app(&ctx, &id, &request).await.unwrap_err().code,
@@ -581,7 +582,10 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
         "stack.already_exists"
     );
     request.stack_name = Some("custom-name".into());
-    assert_eq!(install_app(&ctx, &id, &request).await?.name, "custom-name");
+    assert_eq!(
+        load(&ctx, &id, &install_app(&ctx, &id, &request).await?).await?.name,
+        "custom-name"
+    );
     Ok(())
 }
 
@@ -672,7 +676,10 @@ async fn failed_template_registration_rolls_back_config_before_start() -> AppRes
     assert!(!dir.join("data/new").exists());
     assert!(!host.calls.lock().unwrap().iter().any(|s| s.contains("'up'")));
     sqlx::query("DROP TRIGGER fail_insert").execute(&ctx.db).await?;
-    assert_eq!(install_app(&ctx, &id, &request).await?.name, "demo");
+    assert_eq!(
+        load(&ctx, &id, &install_app(&ctx, &id, &request).await?).await?.name,
+        "demo"
+    );
     Ok(())
 }
 
@@ -956,7 +963,7 @@ networks:
     req.env_values.insert("APP_PORT".into(), "8080".into());
     let installed = install_app(&ctx, &id, &req).await?;
     assert_eq!(fs::read_to_string(dir.join("run.sh")).await?, "# fixture");
-    let installed = get_stack_detail(&ctx, &id, &installed.id).await?;
+    let installed = get_stack_detail(&ctx, &id, &installed).await?;
     assert!(installed.missing_env_vars.is_empty());
     assert_eq!(installed.compose_yaml, yaml);
 

@@ -35,7 +35,7 @@ export default function HostResources({
       meta: loadingCores ? (
         <LoadingState compact className="h-4" />
       ) : ncpu ? (
-        t('ui.dashboard.cores') + ' · ' + ncpu
+        t(ncpu === '1' ? 'ui.dashboard.cores_one' : 'ui.dashboard.cores_other', { count: Number(ncpu) })
       ) : (
         '—'
       ),

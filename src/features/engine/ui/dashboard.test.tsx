@@ -388,7 +388,10 @@ it('shows the dashboard grid directly below the header even when there are probl
     await act(async () => vi.dynamicImportSettled())
     const header = node.querySelector('header')!
     expect(header.querySelector('h1')?.textContent).toBe('lab-host')
-    expect(header.querySelector('p')?.textContent).toBe('Linux · arm64 · 6.12')
+    expect([...header.querySelectorAll('p span')].map((el) => el.textContent)).toEqual([
+      'Linux arm64',
+      i18n.t('ui.overview.kernel') + ' 6.12',
+    ])
     expect([...header.querySelectorAll('dt')].map((el) => el.textContent)).toEqual([
       i18n.t('ui.dashboard.uptime'),
       i18n.t('ui.dashboard.load'),
@@ -407,7 +410,7 @@ it('shows the dashboard grid directly below the header even when there are probl
     })
     const [host, workload, disk, engine] = cards
     expect(host.querySelectorAll('dt')).toHaveLength(3)
-    expect(host.textContent).toContain(i18n.t('ui.dashboard.cores') + ' · 8')
+    expect(host.textContent).toContain('8 cores')
     expect(host.textContent).toContain('8 GiB / 16 GiB')
     expect(host.textContent).toContain('30 GiB / 40 GiB')
     expect([...host.querySelectorAll<HTMLElement>('dd > div')].map((bar) => bar.style.width)).toEqual([
@@ -433,16 +436,24 @@ it('shows the dashboard grid directly below the header even when there are probl
       '1',
       '3',
     ])
-    expect(buttons[0].textContent).toContain('12 Running · 1 Paused · 3 Stopped')
+    expect(
+      [...buttons[0].querySelectorAll('strong')].map((el) => [el.previousElementSibling?.textContent, el.textContent])
+    ).toEqual([
+      ['Running', '12'],
+      ['Paused', '1'],
+      ['Stopped', '3'],
+    ])
     expect(buttons[1].textContent).toContain('5')
-    expect(buttons[2].textContent).toContain('18· 2 KiB')
-    expect(buttons[3].textContent).toContain('7· 1 KiB')
+    expect(buttons[2].querySelector('strong')?.textContent).toBe('18')
+    expect(buttons[2].textContent).toContain('2 KiB')
+    expect(buttons[3].querySelector('strong')?.textContent).toBe('7')
+    expect(buttons[3].textContent).toContain('1 KiB')
     expect(disk.textContent).toContain(i18n.t('ui.dashboard.reclaimable') + ' 1 KiB')
     expect(disk.querySelector<HTMLButtonElement>('tbody tr:last-child button')?.disabled).toBe(true)
     expect(engine.textContent).not.toContain('16 GiB')
     expect(engine.textContent).toContain('json-file')
     expect(engine.textContent).toContain('runc')
-    expect(engine.textContent).toContain('systemd · v2')
+    expect(engine.textContent).toContain('systemd v2')
     expect(engine.textContent).not.toContain('Engine notice')
     const [details, settings] = engine.querySelectorAll('button')
     expect(details.textContent).toBe(i18n.t('ui.engineDetails.details'))
@@ -540,7 +551,7 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
   )
   try {
     const header = node.querySelector('header')!
-    expect(header.querySelector('p')?.textContent).toBe('Linux · arm64')
+    expect(header.querySelector('p')?.textContent).toBe('Linux arm64')
     expect(header.textContent).not.toContain(i18n.t('ui.dashboard.uptime'))
     expect(header.textContent).not.toContain(i18n.t('ui.dashboard.load'))
     expect(node.querySelector('[role=status]')).toBeNull()
@@ -552,13 +563,17 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
     expect(disk.classList.contains('xl:col-span-12')).toBe(true)
     expect(workload.querySelector('button span[style]')).toBeNull()
     expect(workload.textContent).not.toContain(i18n.t('ui.nav.stacks'))
-    expect(workload.textContent).toContain('0 Running · 0 Paused · 0 Stopped')
-    expect(engine.textContent).toContain('8 · 16 GiB')
+    expect([...workload.querySelector('button')!.querySelectorAll('strong')].map((el) => el.textContent)).toEqual([
+      '0',
+      '0',
+      '0',
+    ])
+    expect([...engine.querySelectorAll('dd')].map((el) => el.textContent)).toEqual(
+      expect.arrayContaining(['8', '16 GiB', 'systemd'])
+    )
     expect([...engine.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
       i18n.t('ui.engineDetails.details'),
     ])
-    expect(engine.textContent).toContain('systemd')
-    expect(engine.textContent).not.toContain('systemd ·')
     expect(disk.querySelectorAll('tbody tr')).toHaveLength(4)
   } finally {
     close()

@@ -37,11 +37,12 @@ export function DiskUsage({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 className="text-sm font-semibold">{t('ui.dashboard.usage')}</h2>
+        <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+          {t('ui.dashboard.usage')}
+          {usage && <strong className="text-xs font-medium tabular-nums">{formatBytes(usage.total_bytes)}</strong>}
+        </h2>
         {usage && (
           <div className="flex items-center text-xs tabular-nums">
-            <strong className="font-semibold">{formatBytes(usage.total_bytes)}</strong>
-            <span className="mx-2 text-muted-foreground">·</span>
             <span className="text-chart-3">
               {t('ui.dashboard.reclaimable')} {formatBytes(usage.total_reclaimable_bytes)}
             </span>
@@ -94,7 +95,7 @@ function UsageBreakdown({ usage, open }: { usage: DockerDiskUsage; open: (key: s
               key={key}
               className={color + ' transition-opacity hover:opacity-75'}
               style={{ width: share + '%' }}
-              title={t(label) + ' · ' + formatBytes(usage[key].size_bytes) + ' · ' + share.toFixed(1) + '%'}
+              title={t(label) + '\n' + formatBytes(usage[key].size_bytes) + ' (' + share.toFixed(1) + '%)'}
             />
           )
         })}

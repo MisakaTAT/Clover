@@ -46,8 +46,15 @@ export function DiskItems({
         ...flex(140),
         cell: ({ row: { original: item } }) => {
           const short = item.id.replace(/^sha256:/, '').slice(0, 12)
-          const name = category === 'build_cache' && item.name !== item.id ? item.name + ' · ' + short : item.name
-          if (category === 'build_cache') return <TableText value={name} title={item.id} />
+          if (category === 'build_cache')
+            return (
+              <span className="flex items-baseline justify-between gap-2">
+                {item.name !== item.id && <TableText value={item.name} />}
+                <code className="shrink-0 text-xs text-muted-foreground" title={item.id}>
+                  {short}
+                </code>
+              </span>
+            )
           const path =
             category === 'images'
               ? resourcePath(envId, 'images', short)
@@ -64,7 +71,7 @@ export function DiskItems({
               className="block max-w-full truncate text-left hover:underline"
               onClick={() => navigate(path)}
             >
-              {name}
+              {item.name}
             </button>
           )
         },

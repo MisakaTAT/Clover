@@ -53,12 +53,14 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
         : category.description
     )
   const amount = (category: (typeof categories)[number]) =>
-    category.incomplete
-      ? t('ui.stacks.unknown')
-      : t('ui.dashboard.estimateItems', {
-          count: String(category.candidates.length),
-          size: formatBytes(category.bytes),
-        })
+    category.incomplete ? (
+      t('ui.stacks.unknown')
+    ) : (
+      <span className="flex flex-wrap justify-between gap-x-2">
+        <span>{t('ui.dashboard.estimateItems', { count: String(category.candidates.length) })}</span>
+        <span className="font-medium whitespace-nowrap text-foreground">{formatBytes(category.bytes)}</span>
+      </span>
+    )
   return (
     <StandardDialog
       open
@@ -130,7 +132,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
                       onClick={() => onChange(c.key)}
                     >
                       <span className="text-sm font-medium">{t(c.label)}</span>
-                      <span className="text-xs text-muted-foreground tabular-nums">{amount(c)}</span>
+                      <span className="w-full text-xs text-muted-foreground tabular-nums">{amount(c)}</span>
                     </button>
                   </div>
                 )
@@ -157,7 +159,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
                     {chosen.map((c) => (
                       <li key={c.key} className="flex justify-between gap-3 py-2">
                         <span>{t(c.label)}</span>
-                        <span>{amount(c)}</span>
+                        <span className="min-w-36 text-muted-foreground">{amount(c)}</span>
                       </li>
                     ))}
                     <li className="py-2 text-right font-medium">

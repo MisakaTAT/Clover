@@ -48,7 +48,7 @@ export default function EnvironmentOverview({
     refreshing,
   } = useDashboard(envId, canMonitorHost)
   const info = data?.info ?? engine
-  const hostPlatform = [info?.os, info?.architecture, info?.kernel_version].filter(Boolean).join(' · ')
+  const hostPlatform = [info?.os, info?.architecture].filter(Boolean).join(' ')
   const uptime = metrics?.uptime_secs
   const hostLoader = (
     <section className="flex min-h-72 min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
@@ -64,9 +64,18 @@ export default function EnvironmentOverview({
               {info?.name || t('ui.nav.dashboard')}
             </h1>
             {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-[1.25em] text-xs" />}
-            {hostPlatform && (
-              <p className="mt-0.5 truncate text-xs leading-tight text-muted-foreground" title={hostPlatform}>
-                {hostPlatform}
+            {(hostPlatform || info?.kernel_version) && (
+              <p className="mt-0.5 flex gap-3 text-xs leading-tight text-muted-foreground">
+                {hostPlatform && (
+                  <span className="truncate" title={hostPlatform}>
+                    {hostPlatform}
+                  </span>
+                )}
+                {info?.kernel_version && (
+                  <span className="truncate" title={info.kernel_version}>
+                    {t('ui.overview.kernel')} {info.kernel_version}
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -121,8 +130,9 @@ export default function EnvironmentOverview({
             role="alert"
             className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 px-4 py-2 text-xs text-destructive"
           >
-            <span className="break-all">
-              {t(label)} · {getErrorMessage(query.error)}
+            <span className="flex flex-wrap gap-x-3 wrap-anywhere">
+              <strong className="font-medium">{t(label)}</strong>
+              <span>{getErrorMessage(query.error)}</span>
             </span>
             <Button
               size="xs"
@@ -275,8 +285,14 @@ function WorkloadOverview({
                 ) : null
               )}
             </span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {statuses.map(({ count, label }) => (Number.isFinite(count) ? count : '—') + ' ' + label).join(' · ')}
+            <span className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              {statuses.map(({ count, label, color }) => (
+                <span key={label} className="inline-flex items-center gap-1">
+                  <span aria-hidden className={cn('size-1.5 rounded-full', color)} />
+                  <span>{label}</span>
+                  <strong className="font-medium text-foreground">{Number.isFinite(count) ? count : '—'}</strong>
+                </span>
+              ))}
             </span>
           </>
         )}
@@ -296,9 +312,11 @@ function WorkloadOverview({
                 {label}
               </span>
               <span className="flex items-center gap-2 tabular-nums">
-                {count ?? (loading ? null : '—')}
+                {size != null && <span className="text-xs text-muted-foreground">{formatBytes(size)}</span>}
                 {loading && <LoadingState compact className="size-4" label={label} />}
-                {size != null && <span className="text-xs text-muted-foreground">· {formatBytes(size)}</span>}
+                {(count != null || !loading) && (
+                  <strong className="min-w-7 text-right font-medium">{count ?? '—'}</strong>
+                )}
                 <ChevronRight className="size-4 text-muted-foreground" />
               </span>
             </button>
@@ -359,7 +377,7 @@ function EngineInfo({
 
 function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapacity: boolean }) {
   const { t } = useTranslation()
-  const cgroup = [info.cgroup_driver, info.cgroup_version && 'v' + info.cgroup_version].filter(Boolean).join(' · ')
+  const cgroup = [info.cgroup_driver, info.cgroup_version && 'v' + info.cgroup_version].filter(Boolean).join(' ')
   const specs = [
     [t('ui.dashboard.version'), info.server_version],
     [t('ui.dashboard.apiVersion'), info.api_version],
@@ -369,8 +387,7 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
     [t('ui.run.logDriver'), info.logging_driver],
     [t('ui.overview.cgroupDriver'), cgroup],
   ]
-  if (showCapacity)
-    specs.push(['CPU / ' + t('ui.overview.memory'), [info.ncpu, info.mem_total].filter(Boolean).join(' · ')])
+  if (showCapacity) specs.push(['CPU', info.ncpu], [t('ui.overview.memory'), info.mem_total])
   return (
     <dl className="mt-2 grid grow auto-rows-fr divide-y divide-border text-xs tabular-nums *:flex *:min-w-0 *:items-center *:justify-between *:gap-4 *:py-0.5">
       {specs.map(([label, value]) => (

@@ -72,10 +72,7 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
   return (
     <StandardDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && submitting) return
-        onOpenChange(next)
-      }}
+      onOpenChange={onOpenChange}
       title={t('ui.networks.createTitle')}
       icon={NetworkIcon}
       disableClose={submitting}

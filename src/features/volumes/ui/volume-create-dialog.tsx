@@ -71,10 +71,7 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
   return (
     <StandardDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && submitting) return
-        onOpenChange(next)
-      }}
+      onOpenChange={onOpenChange}
       title={t('ui.volumes.createTitle')}
       icon={VolumeIcon}
       disableClose={submitting}

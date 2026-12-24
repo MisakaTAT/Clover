@@ -53,10 +53,7 @@ export default function HostKeyAddDialog({ open, onOpenChange }: HostKeyAddDialo
   return (
     <StandardDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && submitting) return
-        onOpenChange(next)
-      }}
+      onOpenChange={onOpenChange}
       title={t('ui.hostKeys.addTitle')}
       icon={Fingerprint}
       disableClose={submitting}

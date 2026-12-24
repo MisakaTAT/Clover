@@ -53,10 +53,7 @@ export default function DockerSudoPasswordDialog({
   return (
     <StandardDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && busy) return
-        onOpenChange(next)
-      }}
+      onOpenChange={onOpenChange}
       title={t('ui.sudo.title')}
       icon={KeyRound}
       disableClose={busy}

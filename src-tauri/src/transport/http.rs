@@ -15,7 +15,7 @@ use hyper::{
 };
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 use tokio_util::sync::CancellationToken;
 
 use super::{BoxedHijackIo, DockerHijackConnection, DockerResponse, DockerTransport, hijack};
@@ -73,6 +73,17 @@ impl<C: DockerConnector> HttpTransport<C> {
         Ok(sender)
     }
 
+    async fn ready_slot(&self, index: usize) -> MutexGuard<'_, Option<Sender>> {
+        let mut slot = self.slots[index % self.slots.len()].lock().await;
+        // Keep the sender in the pool if a different slot wins while this body drains.
+        if let Some(sender) = slot.as_mut()
+            && sender.ready().await.is_err()
+        {
+            *slot = None;
+        }
+        slot
+    }
+
     fn normalize(&self, mut request: BollardRequest) -> Result<BollardRequest, BollardError> {
         *request.uri_mut() = request
             .uri()
@@ -91,16 +102,15 @@ impl<C: DockerConnector> DockerTransport for HttpTransport<C> {
     async fn send_pooled(&self, request: BollardRequest) -> DockerResponse {
         let request = self.normalize(request)?;
         let index = self.next.fetch_add(1, Ordering::Relaxed) % self.slots.len();
-        let mut slot = self.slots[index].lock().await;
-        // Replace a stale connection before dispatch. Never replay a submitted request.
+        // Rotate the first choice, but wait for any ready connection before dispatch.
+        let mut slot = tokio::select! {
+            biased;
+            slot = self.ready_slot(index) => slot,
+            slot = self.ready_slot(index + 1) => slot,
+            slot = self.ready_slot(index + 2) => slot,
+        };
         let mut sender = match slot.take() {
-            Some(mut sender) => {
-                if sender.ready().await.is_ok() {
-                    sender
-                } else {
-                    self.sender().await?
-                }
-            }
+            Some(sender) => sender,
             None => self.sender().await?,
         };
         if self.closed.is_cancelled() {

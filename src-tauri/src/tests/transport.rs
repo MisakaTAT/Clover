@@ -292,6 +292,38 @@ async fn local_pool_dedicated_and_hijack() -> AppResult<()> {
 }
 
 #[tokio::test]
+async fn pooled_requests_skip_a_busy_connection_without_replaying() -> AppResult<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let endpoint = format!("tcp://{}", listener.local_addr()?);
+    let transport = Arc::new(TcpTlsDockerTransport::new(&endpoint, false, None, None, None)?);
+    let first = transport.clone();
+    let slow = tokio::spawn(async move { first.send_pooled(request()).await });
+    let (socket, _) = listener.accept().await?;
+    let state = Arc::new(Mock::default());
+    let mock = state.clone();
+    let task = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(serve(stream, mock.clone()));
+        }
+    });
+    // Leave the first request waiting for headers while the rotation wraps around.
+    tokio::time::timeout(Duration::from_secs(3), async {
+        for _ in 0..3 {
+            let response = transport.send_pooled(request()).await.unwrap();
+            assert_eq!(response.into_body().collect().await.unwrap().to_bytes(), "OK");
+        }
+    })
+    .await
+    .expect("idle slots should handle all three requests");
+    assert_eq!(state.connections.load(Ordering::SeqCst), 2);
+    assert!(!slow.is_finished());
+    tokio::spawn(serve(socket, state));
+    assert!(slow.await.unwrap().unwrap().status().is_success());
+    task.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn events_connect_only_after_successful_headers_even_when_idle() -> AppResult<()> {
     use crate::events::{DockerStreamEvent, DockerStreamFrame, EventStreamStatus};
     use crate::features::docker_events::{start_event_stream, stop_event_stream};

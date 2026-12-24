@@ -79,6 +79,7 @@ export default function EventPanel({
   const displayedEvents = paused ? snapshot : events
   const snapshotIds = useMemo(() => new Set(snapshot.map((event) => event.event_id)), [snapshot])
   const unseen = paused ? getLatestEvents().filter((event) => !snapshotIds.has(event.event_id)).length : 0
+  const unseenLabel = unseen > 999 ? '999+' : unseen > 0 ? '+' + unseen : undefined
 
   useEffect(() => {
     if (!paused) return
@@ -236,7 +237,9 @@ export default function EventPanel({
           <>
             <ToolbarButton
               iconOnly
+              size={unseen > 0 ? 'default' : 'icon'}
               icon={paused ? Play : Pause}
+              aria-description={unseenLabel}
               label={t(paused ? 'ui.events.resume' : 'ui.events.pause')}
               disabled={!events.length && !snapshot.length}
               onClick={() => {
@@ -250,7 +253,7 @@ export default function EventPanel({
                 }
               }}
             >
-              {paused && unseen > 0 && <span className="text-xs tabular-nums">+{unseen}</span>}
+              {unseenLabel && <span className="text-xs tabular-nums">{unseenLabel}</span>}
             </ToolbarButton>
             <ColumnSettings {...controls} />
             <ToolbarButton

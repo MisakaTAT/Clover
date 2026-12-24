@@ -97,7 +97,11 @@ it('pauses table updates, counts buffered events and resumes with the latest his
     const resume = view.container.querySelector<HTMLButtonElement>(
       'button[aria-label="' + i18n.t('ui.events.resume') + '"]'
     )!
+    view.render([...Array.from({ length: 123 }, (_, i) => event('worker-' + i)), first])
+    expect(resume.textContent).toBe('+123')
+    expect(resume.getAttribute('aria-description')).toBe('+123')
     act(() => resume.click())
+    expect(view.container.textContent).not.toContain('+123')
     view.render([event('worker'), first])
     expect(view.container.querySelectorAll('tbody tr')).toHaveLength(2)
   } finally {

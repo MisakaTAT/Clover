@@ -1,15 +1,12 @@
 use crate::{AppState, db::kv};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use git2::{AutotagOption, FetchOptions, ProxyOptions, Repository, ResetType, build::RepoBuilder};
-use log::{debug, info, warn};
+use log::debug;
 use std::path::{Path, PathBuf};
 use tokio::fs;
 use tokio::task;
-use tokio::time::{Duration, sleep};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
-use crate::features::appstore::emit_appstore_sync_progress;
 use crate::features::appstore::types::{
     AppDetail, AppListItem, AppManifest, AppVersionInfo, AppstoreCacheInfo, AppstoreSettings, AppstoreSource,
     VersionManifest,
@@ -19,16 +16,6 @@ use crate::utils::formatting::format_bytes_u64;
 const APPSTORE_SETTINGS: &str = "appstore_settings";
 const DEFAULT_APPSTORE_1PANEL_REPO_URL: &str = "https://github.com/1Panel-dev/appstore.git";
 const DEFAULT_APPSTORE_OKXLIN_REPO_URL: &str = "https://github.com/okxlin/appstore.git";
-
-const APPSTORE_CACHE_REMOVE_RETRIES: usize = 3;
-const APPSTORE_CACHE_REMOVE_RETRY_DELAY_MS: u64 = 250;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CacheRepoState {
-    Missing,
-    Ready,
-    ResetRequired,
-}
 
 pub(crate) struct AppstoreRepo {
     db: sqlx::SqlitePool,
@@ -42,24 +29,6 @@ impl AppstoreRepo {
             cache_root_dir: ctx.data_dir.join("appstore_cache"),
         }
     }
-    pub(crate) async fn sync_enabled_with_progress(ctx: &AppState) -> AppResult<Vec<PathBuf>> {
-        let root_repo = Self::new(ctx);
-        let settings = root_repo.load_settings().await?;
-        let enabled_sources: Vec<AppstoreSource> =
-            settings.sources.into_iter().filter(|source| source.enabled).collect();
-        if enabled_sources.is_empty() {
-            return Err(AppError::validation("appstore.no_enabled_source"));
-        }
-
-        let proxies = crate::features::network_settings::appstore_proxy(ctx).await?;
-        let mut synced_dirs = Vec::with_capacity(enabled_sources.len());
-        for source in enabled_sources {
-            let proxy = proxies.for_source(&source.repo_url)?;
-            synced_dirs.push(root_repo.sync_with_progress(ctx, source, proxy).await?);
-        }
-        Ok(synced_dirs)
-    }
-
     fn apps_dir(&self, cache_dir: &Path) -> PathBuf {
         cache_dir.join("apps")
     }
@@ -76,7 +45,7 @@ impl AppstoreRepo {
         self.apps_dir(cache_dir).join(app_key)
     }
 
-    fn cache_dir_for_source(&self, source: &AppstoreSource) -> PathBuf {
+    pub(super) fn cache_dir_for_source(&self, source: &AppstoreSource) -> PathBuf {
         self.cache_root_dir.join(&source.id)
     }
 
@@ -111,39 +80,6 @@ impl AppstoreRepo {
         Err(AppError::not_found("appstore.version_not_found")
             .param("app", app_key)
             .param("version", version))
-    }
-
-    async fn sync_with_progress(
-        &self,
-        ctx: &AppState,
-        source: AppstoreSource,
-        proxy: Option<String>,
-    ) -> AppResult<PathBuf> {
-        let cache_dir = self.cache_dir_for_source(&source);
-        info!(target: "clover_lib::features::appstore_repo", "syncing appstore; source_id={} cache_dir={}", source.id, cache_dir.display());
-
-        match detect_cache_repo_state(cache_dir.clone(), &source.repo_url).await? {
-            CacheRepoState::Ready => {
-                git_sync_existing_repo(cache_dir.clone(), proxy, source.clone(), ctx.events.clone()).await?;
-                info!(target: "clover_lib::features::appstore_repo", "appstore sync completed; source_id={} cache_dir={}", source.id, cache_dir.display());
-                return Ok(cache_dir);
-            }
-            CacheRepoState::ResetRequired => {
-                warn!(
-                    target: "clover_lib::features::appstore_repo",
-                    "appstore cache requires reset before sync; source_id={} cache_dir={} active_repo={}",
-                    source.id,
-                    cache_dir.display(),
-                    source.repo_url
-                );
-                recover_incomplete_cache_dir(&cache_dir).await?;
-            }
-            CacheRepoState::Missing => {}
-        }
-
-        git_clone_repo(cache_dir.clone(), proxy, source.clone(), ctx.events.clone()).await?;
-        info!(target: "clover_lib::features::appstore_repo", "appstore clone completed; source_id={} cache_dir={}", source.id, cache_dir.display());
-        Ok(cache_dir)
     }
 
     pub(crate) async fn load_settings(&self) -> AppResult<AppstoreSettings> {
@@ -406,149 +342,6 @@ impl AppstoreRepo {
     }
 }
 
-async fn git_sync_existing_repo(
-    cache_dir: PathBuf,
-    proxy: Option<String>,
-    source: AppstoreSource,
-    events: crate::state::AppEvents,
-) -> AppResult<()> {
-    task::spawn_blocking(move || sync_existing_repo_blocking(&cache_dir, proxy.as_deref(), &source, events))
-        .await
-        .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))?
-}
-
-async fn git_clone_repo(
-    cache_dir: PathBuf,
-    proxy: Option<String>,
-    source: AppstoreSource,
-    events: crate::state::AppEvents,
-) -> AppResult<()> {
-    task::spawn_blocking(move || clone_repo_blocking(&cache_dir, proxy.as_deref(), &source, events))
-        .await
-        .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))?
-}
-
-fn sync_error(error: git2::Error, proxy: Option<&str>) -> AppError {
-    let failure = AppError::unavailable("appstore.sync_failed");
-    if proxy.is_some_and(|url| url.contains('@')) {
-        failure
-    } else {
-        failure.with_source(error)
-    }
-}
-
-fn sync_existing_repo_blocking(
-    cache_dir: &Path,
-    proxy: Option<&str>,
-    source: &AppstoreSource,
-    events: crate::state::AppEvents,
-) -> AppResult<()> {
-    let repo = Repository::open(cache_dir).map_err(|e| sync_error(e, proxy))?;
-
-    let current_url = repo
-        .find_remote("origin")
-        .ok()
-        .and_then(|remote| remote.url().map(|url| url.trim().to_string()))
-        .unwrap_or_default();
-    if current_url != source.repo_url.trim() {
-        repo.remote_set_url("origin", source.repo_url.trim())
-            .map_err(|e| sync_error(e, proxy))?;
-    }
-    let mut remote = repo
-        .find_remote("origin")
-        .or_else(|_| repo.remote("origin", &source.repo_url))
-        .map_err(|e| sync_error(e, proxy))?;
-
-    let mut fetch_options = build_fetch_options("fetch", proxy, events);
-    remote
-        .fetch(&["HEAD"], Some(&mut fetch_options), None)
-        .map_err(|e| sync_error(e, proxy))?;
-
-    let target = repo.revparse_single("FETCH_HEAD").map_err(|e| sync_error(e, proxy))?;
-
-    repo.reset(&target, ResetType::Hard, None)
-        .map_err(|e| sync_error(e, proxy))?;
-    Ok(())
-}
-
-fn clone_repo_blocking(
-    cache_dir: &Path,
-    proxy: Option<&str>,
-    source: &AppstoreSource,
-    events: crate::state::AppEvents,
-) -> AppResult<()> {
-    let fetch_options = build_fetch_options("clone", proxy, events);
-    let mut builder = RepoBuilder::new();
-    builder.fetch_options(fetch_options);
-    builder
-        .clone(&source.repo_url, cache_dir)
-        .map_err(|e| sync_error(e, proxy))?;
-    Ok(())
-}
-
-// libgit2 keeps reporting 100% received while it indexes the pack. Publish
-// each transfer milestone only once so indexing cannot flood the webview.
-#[derive(Default)]
-struct TransferProgress {
-    last_percent: usize,
-}
-
-impl TransferProgress {
-    fn advance(&mut self, received: usize, total: usize) -> Option<usize> {
-        let percent = received.saturating_mul(100).checked_div(total)?.min(100);
-        if percent < (self.last_percent + 5).min(100) || self.last_percent == 100 {
-            return None;
-        }
-        self.last_percent = percent;
-        Some(percent)
-    }
-}
-
-fn build_fetch_options(
-    phase: &'static str,
-    proxy: Option<&str>,
-    events: crate::state::AppEvents,
-) -> FetchOptions<'static> {
-    let mut fetch_options = FetchOptions::new();
-
-    let mut callbacks = git2::RemoteCallbacks::new();
-    let mut progress = TransferProgress::default();
-    callbacks.transfer_progress(move |stats| {
-        let total = stats.total_objects();
-        let received = stats.received_objects();
-        let indexed = stats.indexed_objects();
-        if let Some(percent) = progress.advance(received, total) {
-            debug!(
-                target: "clover_lib::features::appstore_repo",
-                "appstore {} progress; received={}/{} indexed={} percent={}%",
-                phase,
-                received,
-                total,
-                indexed,
-                percent
-            );
-            emit_appstore_sync_progress(
-                &events,
-                phase,
-                u32::try_from(received).unwrap_or(u32::MAX),
-                u32::try_from(total).unwrap_or(u32::MAX),
-                u32::try_from(indexed).unwrap_or(u32::MAX),
-                percent as f64,
-            );
-        }
-        true
-    });
-    fetch_options.remote_callbacks(callbacks);
-    if let Some(url) = proxy {
-        let mut proxy_options = ProxyOptions::new();
-        proxy_options.url(url);
-        fetch_options.proxy_options(proxy_options);
-    }
-    fetch_options.download_tags(AutotagOption::None);
-    fetch_options.depth(1);
-    fetch_options
-}
-
 fn default_appstore_settings() -> AppstoreSettings {
     AppstoreSettings {
         sources: default_appstore_sources(),
@@ -576,104 +369,6 @@ fn dir_size(path: &Path) -> AppResult<u64> {
         }
     }
     Ok(total)
-}
-
-fn detect_cache_repo_state_blocking(cache_dir: &Path, expected_repo_url: &str) -> AppResult<CacheRepoState> {
-    if !cache_dir.exists() {
-        return Ok(CacheRepoState::Missing);
-    }
-    if !cache_dir.join(".git").exists() {
-        return Ok(CacheRepoState::ResetRequired);
-    }
-    let repo = match Repository::open(cache_dir) {
-        Ok(repo) => repo,
-        Err(_) => return Ok(CacheRepoState::ResetRequired),
-    };
-    let remote = match repo.find_remote("origin") {
-        Ok(remote) => remote,
-        Err(_) => return Ok(CacheRepoState::ResetRequired),
-    };
-    let current_url = remote.url().unwrap_or_default().trim();
-    if current_url.is_empty() || current_url != expected_repo_url.trim() {
-        return Ok(CacheRepoState::ResetRequired);
-    }
-    Ok(CacheRepoState::Ready)
-}
-
-async fn detect_cache_repo_state(cache_dir: PathBuf, expected_repo_url: &str) -> AppResult<CacheRepoState> {
-    let expected_repo_url = expected_repo_url.to_string();
-    task::spawn_blocking(move || detect_cache_repo_state_blocking(&cache_dir, &expected_repo_url))
-        .await
-        .map_err(|e| AppError::internal("appstore.cache_state_join_failed").with_source(e))?
-}
-
-async fn recover_incomplete_cache_dir(cache_dir: &Path) -> AppResult<()> {
-    if !fs::try_exists(cache_dir).await.unwrap_or(false) {
-        return Ok(());
-    }
-
-    if try_remove_dir_all(cache_dir).await? {
-        return Ok(());
-    }
-
-    let parent = cache_dir
-        .parent()
-        .ok_or_else(|| AppError::internal("appstore.cache_parent_missing"))?;
-    let file_name = cache_dir
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| AppError::internal("appstore.cache_dir_name_invalid"))?;
-    let quarantine_dir = parent.join(format!("{file_name}.stale-{}", Uuid::new_v4()));
-
-    fs::rename(cache_dir, &quarantine_dir).await.map_err(|e| {
-        AppError::internal("appstore.cache_recover_rename_failed").with_detail(format!(
-            "rename {} -> {}: {}",
-            cache_dir.display(),
-            quarantine_dir.display(),
-            e
-        ))
-    })?;
-
-    info!(
-        target: "clover_lib::features::appstore_repo",
-        "quarantined incomplete appstore cache; from={} to={}",
-        cache_dir.display(),
-        quarantine_dir.display()
-    );
-
-    let cleanup_dir = quarantine_dir.clone();
-    tokio::spawn(async move {
-        if let Err(error) = try_remove_dir_all(&cleanup_dir).await {
-            warn!(
-                target: "clover_lib::features::appstore_repo",
-                "failed to remove quarantined appstore cache; path={} detail={}",
-                cleanup_dir.display(),
-                error.detail.unwrap_or(error.code)
-            );
-        }
-    });
-
-    Ok(())
-}
-
-async fn try_remove_dir_all(path: &Path) -> AppResult<bool> {
-    for attempt in 0..APPSTORE_CACHE_REMOVE_RETRIES {
-        match fs::remove_dir_all(path).await {
-            Ok(_) => return Ok(true),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
-            Err(error) => {
-                warn!(
-                    target: "clover_lib::features::appstore_repo",
-                    "remove appstore cache dir failed; path={} attempt={} detail={}",
-                    path.display(),
-                    attempt + 1,
-                    error
-                );
-                sleep(Duration::from_millis(APPSTORE_CACHE_REMOVE_RETRY_DELAY_MS)).await;
-            }
-        }
-    }
-    Ok(!fs::try_exists(path).await.unwrap_or(true))
 }
 
 fn default_appstore_sources() -> Vec<AppstoreSource> {
@@ -747,16 +442,6 @@ async fn is_directory(path: &Path) -> AppResult<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn indexing_does_not_repeat_transfer_completion() {
-        let mut progress = TransferProgress::default();
-        assert_eq!(progress.advance(0, 0), None);
-        assert_eq!(progress.advance(98, 100), Some(98));
-        assert_eq!(progress.advance(99, 100), None);
-        assert_eq!(progress.advance(100, 100), Some(100));
-        assert!((0..10_000).all(|_| progress.advance(100, 100).is_none()));
-    }
 
     #[test]
     fn rejects_path_traversal_components() {

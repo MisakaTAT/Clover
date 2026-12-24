@@ -1,0 +1,301 @@
+use super::{catalog::AppstoreRepo, types::AppstoreSource};
+use crate::{
+    AppError, AppResult, AppState,
+    events::{AppstoreSyncPhase as Phase, AppstoreSyncProgress as Progress},
+};
+use futures_util::{StreamExt, stream};
+use git2::{AutotagOption, FetchOptions, ProxyOptions, Repository, ResetType};
+use log::{info, warn};
+use std::{fs, path::Path, time::Instant};
+
+pub(super) async fn run(ctx: &AppState) -> AppResult<Vec<Progress>> {
+    let _sync = ctx.runtime.appstore_sync.lock().await;
+    let repo = AppstoreRepo::new(ctx);
+    let sources = repo
+        .load_settings()
+        .await?
+        .sources
+        .into_iter()
+        .filter(|s| s.enabled)
+        .collect::<Vec<_>>();
+    if sources.is_empty() {
+        return Err(AppError::validation("appstore.no_enabled_source"));
+    }
+    let proxies = crate::features::network_settings::appstore_proxy(ctx).await?;
+    let jobs = sources.into_iter().map(|source| {
+        let proxy = proxies.for_source(&source.repo_url);
+        let dir = repo.cache_dir_for_source(&source);
+        async move {
+            let mut status = Progress {
+                source_id: source.id.clone(),
+                source_name: source.name.clone(),
+                phase: Phase::Checking,
+                percent: None,
+                error: None,
+            };
+            ctx.events.emit(status.clone());
+            let job = ctx.clone();
+            let snapshot = status.clone();
+            let result =
+                tokio::task::spawn_blocking(move || sync_source(&job, &source, &dir, proxy?.as_deref(), &snapshot))
+                    .await
+                    .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))
+                    .and_then(|r| r);
+            status.phase = match result {
+                Ok(true) => Phase::Updated,
+                Ok(false) => Phase::Unchanged,
+                Err(error) => {
+                    status.error = Some(error);
+                    Phase::Failed
+                }
+            };
+            ctx.events.emit(status.clone());
+            status
+        }
+    });
+    Ok(stream::iter(jobs).buffer_unordered(2).collect().await)
+}
+
+fn reusable(dir: &Path, url: &str) -> Option<Repository> {
+    if !dir.join(".git").is_dir() {
+        return None;
+    }
+    let repo = Repository::open(dir).ok()?;
+    // remote.url() includes insteadOf rewrites. Only the stored URL identifies this cache.
+    let config = repo.config().ok()?.open_level(git2::ConfigLevel::Local).ok()?;
+    let stored = config.get_string(&format!("remote.{}.url", "origin")).ok()?;
+    if stored.trim() != url.trim() || repo.head().and_then(|head| head.peel_to_commit()).is_err() {
+        return None;
+    }
+    Some(repo)
+}
+
+fn sync_source(
+    ctx: &AppState,
+    source: &AppstoreSource,
+    dir: &Path,
+    proxy: Option<&str>,
+    status: &Progress,
+) -> AppResult<bool> {
+    let start = Instant::now();
+    let err = |e| sync_error(e, proxy);
+    let url = source.repo_url.trim();
+    let mut staging = None;
+    let repo = if let Some(existing) = reusable(dir, url) {
+        existing
+    } else {
+        let parent = dir
+            .parent()
+            .ok_or_else(|| AppError::internal("appstore.cache_parent_missing"))?;
+        fs::create_dir_all(parent)?;
+        let tmp = tempfile::Builder::new().prefix(".sync-").tempdir_in(parent)?;
+        let new = Repository::init(tmp.path()).map_err(err)?;
+        new.remote_with_fetch("origin", url, "+HEAD:refs/remotes/origin/default")
+            .map_err(err)?;
+        staging = Some(tmp);
+        new
+    };
+    let mut remote = repo.find_remote("origin").map_err(err)?;
+    let local = remote
+        .url()
+        .is_some_and(|url| url.starts_with("file://") || Path::new(url).is_absolute());
+    let mut options = build_fetch_options(proxy, ctx.events.clone(), status.clone());
+    if !local {
+        options.depth(1);
+    }
+    remote.fetch(&["HEAD"], Some(&mut options), None).map_err(err)?;
+    drop(remote);
+    let target = repo
+        .revparse_single("FETCH_HEAD")
+        .map_err(err)?
+        .peel_to_commit()
+        .map_err(err)?;
+    let fetch_ms = start.elapsed().as_millis();
+    let old = repo.head().ok().and_then(|h| h.target());
+    if old == Some(target.id()) && dir.join("apps").is_dir() {
+        info!("templates source={} unchanged fetch_ms={}", source.id, fetch_ms);
+        return Ok(false);
+    }
+    if !target
+        .tree()
+        .map_err(err)?
+        .get_name("apps")
+        .is_some_and(|entry| entry.kind() == Some(git2::ObjectType::Tree))
+    {
+        return Err(AppError::validation("appstore.apps_dir_read_failed"));
+    }
+    ctx.events.emit(Progress {
+        phase: Phase::Applying,
+        ..status.clone()
+    });
+    let checkout = Instant::now();
+    let guard = if staging.is_none() {
+        Some(ctx.runtime.appstore_files.blocking_write())
+    } else {
+        None
+    };
+    if let Err(error) = repo.reset(target.as_object(), ResetType::Hard, None) {
+        if let Some(previous) = old.and_then(|id| repo.find_commit(id).ok())
+            && let Err(rollback) = repo.reset(previous.as_object(), ResetType::Hard, None)
+        {
+            warn!("template rollback failed: {}", rollback);
+        }
+        return Err(err(error));
+    }
+    drop(target);
+    drop(repo);
+    let _guard = guard.unwrap_or_else(|| ctx.runtime.appstore_files.blocking_write());
+    if let Some(tmp) = staging {
+        publish(tmp, dir)?;
+    }
+    ctx.runtime.invalidate_appstore_apps(Some(&source.id));
+    info!(
+        "templates source={} updated fetch_ms={} checkout_ms={}",
+        source.id,
+        fetch_ms,
+        checkout.elapsed().as_millis()
+    );
+    Ok(true)
+}
+
+fn publish(tmp: tempfile::TempDir, dir: &Path) -> AppResult<()> {
+    let backup = dir.with_file_name(format!(".old-{}", uuid::Uuid::new_v4()));
+    let had_old = dir.try_exists()?;
+    let rename_error = |e| AppError::internal("appstore.cache_recover_rename_failed").with_source(e);
+    if had_old {
+        fs::rename(dir, &backup).map_err(rename_error)?;
+    }
+    if let Err(error) = fs::rename(tmp.path(), dir) {
+        if had_old {
+            fs::rename(&backup, dir).map_err(rename_error)?;
+        }
+        return Err(rename_error(error));
+    }
+    if had_old {
+        tokio::task::spawn_blocking(move || {
+            if let Err(error) = fs::remove_dir_all(&backup) {
+                warn!("template cache cleanup: {}", error);
+            }
+        });
+    }
+    Ok(())
+}
+fn sync_error(error: git2::Error, proxy: Option<&str>) -> AppError {
+    let failure = AppError::unavailable("appstore.sync_failed");
+    if proxy.is_some_and(|url| url.contains('@')) {
+        failure
+    } else {
+        failure.with_source(error)
+    }
+}
+
+// libgit2 keeps reporting 100% received while it indexes the pack. Publish
+// each transfer milestone only once so indexing cannot flood the webview.
+#[derive(Default)]
+struct TransferProgress {
+    last_percent: usize,
+}
+
+impl TransferProgress {
+    fn advance(&mut self, received: usize, total: usize) -> Option<usize> {
+        let percent = received.saturating_mul(100).checked_div(total)?.min(100);
+        if percent < (self.last_percent + 5).min(100) || self.last_percent == 100 {
+            return None;
+        }
+        self.last_percent = percent;
+        Some(percent)
+    }
+}
+
+fn build_fetch_options(
+    proxy: Option<&str>,
+    events: crate::state::AppEvents,
+    status: Progress,
+) -> FetchOptions<'static> {
+    let mut fetch_options = FetchOptions::new();
+    let mut callbacks = git2::RemoteCallbacks::new();
+    let mut progress = TransferProgress::default();
+    callbacks.transfer_progress(move |stats| {
+        if let Some(percent) = progress.advance(stats.received_objects(), stats.total_objects()) {
+            events.emit(Progress {
+                phase: Phase::Downloading,
+                percent: Some(percent as u32),
+                ..status.clone()
+            });
+        }
+        true
+    });
+    fetch_options.remote_callbacks(callbacks);
+    if let Some(url) = proxy {
+        let mut proxy_options = ProxyOptions::new();
+        proxy_options.url(url);
+        fetch_options.proxy_options(proxy_options);
+    }
+    fetch_options.download_tags(AutotagOption::None);
+
+    fetch_options
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn indexing_does_not_repeat_transfer_completion() {
+        let mut progress = TransferProgress::default();
+        assert_eq!(progress.advance(0, 0), None);
+        assert_eq!(progress.advance(98, 100), Some(98));
+        assert_eq!(progress.advance(99, 100), None);
+        assert_eq!(progress.advance(100, 100), Some(100));
+        assert!((0..10_000).all(|_| progress.advance(100, 100).is_none()));
+    }
+
+    fn commit(repo: &Repository, value: &str) {
+        let path = repo.workdir().unwrap().join("apps");
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("test"), value).unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("apps/test")).unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let parent = repo.head().ok().map(|h| h.peel_to_commit().unwrap());
+        let sig = git2::Signature::now("test", "test@example.org").unwrap();
+        repo.commit(
+            Some("HEAD"),
+            &sig,
+            &sig,
+            value,
+            &tree,
+            &parent.iter().collect::<Vec<_>>(),
+        )
+        .unwrap();
+    }
+    #[tokio::test]
+    async fn incremental_sync_preserves_cache_and_isolates_failures() -> AppResult<()> {
+        let temp = tempfile::tempdir()?;
+        let ctx = AppState::for_test(temp.path(), [7; 32]).await?;
+        let origin = Repository::init(temp.path().join("origin")).unwrap();
+        commit(&origin, "v1");
+        let mut settings = AppstoreRepo::new(&ctx).load_settings().await?;
+        let url = origin.workdir().unwrap().to_str().unwrap().to_string();
+        settings.sources[0].repo_url = url.clone();
+        settings.sources[1].repo_url = temp.path().join("missing").display().to_string();
+        AppstoreRepo::new(&ctx).save_settings(settings.clone()).await?;
+        let results = run(&ctx).await?;
+        assert!(results.iter().any(|r| matches!(r.phase, Phase::Updated)), "{results:?}");
+        assert!(results.iter().any(|r| matches!(r.phase, Phase::Failed)));
+        let cache = temp.path().join("appstore_cache/1panel");
+        assert!(run(&ctx).await?.iter().any(|r| matches!(r.phase, Phase::Unchanged)));
+        commit(&origin, "v2");
+        assert!(run(&ctx).await?.iter().any(|r| matches!(r.phase, Phase::Updated)));
+        assert_eq!(fs::read_to_string(cache.join("apps/test"))?, "v2");
+        let repo = Repository::open(&cache).unwrap();
+        let mut cfg = repo.config().unwrap();
+        cfg.set_str("url.https://mirror.invalid/.insteadOf", &url).unwrap();
+        assert_ne!(repo.find_remote("origin").unwrap().url(), Some(url.as_str()));
+        assert!(reusable(&cache, &url).is_some());
+        settings.sources[0].repo_url = settings.sources[1].repo_url.clone();
+        AppstoreRepo::new(&ctx).save_settings(settings).await?;
+        assert!(run(&ctx).await?.iter().all(|r| matches!(r.phase, Phase::Failed)));
+        assert_eq!(fs::read_to_string(cache.join("apps/test"))?, "v2");
+        Ok(())
+    }
+}

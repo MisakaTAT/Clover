@@ -34,7 +34,7 @@ type Operation = { title: ParseKeys; name: string } & (
   | { kind: 'git'; force: boolean; result?: GitSyncResult }
   | { kind: 'transfer'; path: string; target: string; destination?: string; bytes?: number; total?: number }
   | { kind: 'cleanup'; steps?: CleanupStep[] }
-  | { kind: 'templates'; sync?: AppstoreSyncProgress }
+  | { kind: 'templates'; sync?: AppstoreSyncProgress[] }
 )
 export type OperationTask = TaskInfo & Operation
 export type Task = ImageTask | OperationTask
@@ -96,7 +96,7 @@ type Patch = {
   state?: TaskState
   error?: unknown
   steps?: CleanupStep[]
-  sync?: AppstoreSyncProgress
+  sync?: AppstoreSyncProgress[]
   bytes?: number
   total?: number
   result?: GitSyncResult

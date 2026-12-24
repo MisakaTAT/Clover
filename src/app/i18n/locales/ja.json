@@ -124,9 +124,6 @@
         "cache_clear_join_failed": {
           "message": "アプリストアのキャッシュを削除できませんでした"
         },
-        "cache_dir_name_invalid": {
-          "message": "アプリストアのキャッシュディレクトリ名が不正です"
-        },
         "cache_entry_failed": {
           "message": "アプリストアのキャッシュディレクトリの項目を読み取れませんでした"
         },
@@ -145,9 +142,6 @@
         },
         "cache_stat_failed": {
           "message": "アプリストアのキャッシュ情報を読み取れませんでした"
-        },
-        "cache_state_join_failed": {
-          "message": "アプリストアのキャッシュ状態を確認できませんでした"
         },
         "compose_template_read_failed": {
           "message": "デプロイテンプレートを読み取れませんでした"
@@ -1094,19 +1088,23 @@
       "installed": "インストール済み",
       "loadFailed": "テンプレートを読み込めませんでした",
       "firstSyncHint": "初回の同期には少し時間がかかります",
-      "indexed": "、{{count}} 件を処理済み",
       "install": "インストール",
       "noDescription": "説明はありません",
       "noMatch": "一致するアプリがありません",
       "notSyncedBody": "同期すると、厳選された数百のアプリを閲覧・検索し、バージョンを選んでサーバーへ配置できます",
       "notSyncedTitle": "アプリストアが未同期です",
-      "objectCount": "{{received}} / {{total}} オブジェクト",
       "openSettings": "アプリストアの設定を開く",
       "selectSource": "ソースを選択",
       "sync": "同期",
       "syncing": "同期中",
       "syncingTitle": "アプリストアを同期しています",
       "syncNow": "今すぐ同期",
+      "checking": "更新を確認中",
+      "downloading": "ダウンロード中",
+      "applying": "ファイルを更新中",
+      "updated": "更新済み",
+      "unchanged": "最新です",
+      "sourcesFailed": "同期に失敗したソース {{names}}",
       "waitingRemote": "リモートからのオブジェクト情報を待っています",
       "moreTags": "その他のタグ"
     },

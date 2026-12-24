@@ -157,6 +157,7 @@ pub(crate) async fn prepare_launch(ctx: &AppState, env: &EnvironmentContext, row
             }
             ("1panel", runtime.app, version)
         };
+        let _read = ctx.runtime.appstore_files.read().await;
         let (_, dir) = AppstoreRepo::new(ctx)
             .resolve_version_dir(source, app, selected)
             .await

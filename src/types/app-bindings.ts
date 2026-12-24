@@ -163,7 +163,7 @@ export const commands = {
 	startDeployment: (envId: string, request: DeploymentRequest, output: Channel<DeploymentFrame>) => __TAURI_INVOKE<string>("start_deployment", { envId, request, output }),
 	cancelDeployment: (taskId: string) => __TAURI_INVOKE<null>("cancel_deployment", { taskId }),
 	getStackLogs: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null) => __TAURI_INVOKE<string>("get_stack_logs", { envId, stackId, tail, timestamps, service }),
-	syncAppstore: () => __TAURI_INVOKE<null>("sync_appstore"),
+	syncAppstore: () => __TAURI_INVOKE<AppstoreSyncProgress[]>("sync_appstore"),
 	listApps: (sourceId: string | null) => __TAURI_INVOKE<AppListItem[]>("list_apps", { sourceId }),
 	getAppstoreSettings: () => __TAURI_INVOKE<AppstoreSettings>("get_appstore_settings"),
 	updateAppstoreSettings: (settings: AppstoreSettings) => __TAURI_INVOKE<AppstoreSettings>("update_appstore_settings", { settings }),
@@ -334,12 +334,14 @@ export type AppstoreSource = {
 	enabled: boolean,
 };
 
+export type AppstoreSyncPhase = "checking" | "downloading" | "applying" | "updated" | "unchanged" | "failed";
+
 export type AppstoreSyncProgress = {
-	phase: string,
-	received_objects: number,
-	total_objects: number,
-	indexed_objects: number,
+	source_id: string,
+	source_name: string,
+	phase: AppstoreSyncPhase,
 	percent: number | null,
+	error: AppError | null,
 };
 
 export type BatchActionItemResult = {

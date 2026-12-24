@@ -1160,7 +1160,7 @@ it('keeps task summaries inline, revealing only completed local files and openin
   const invoke = vi.fn().mockResolvedValue(null)
   vi.stubGlobal('__TAURI_INTERNALS__', { invoke })
   const sync = beginTask(null, { kind: 'templates', title: 'ui.tasks.syncTemplates', name: '' })
-  sync.update({ sync: { phase: 'clone', received_objects: 30, total_objects: 100, indexed_objects: 0, percent: 30 } })
+  sync.update({ sync: [{ source_id: 'a', source_name: 'A', phase: 'downloading', percent: 30, error: null }] })
   const backup = beginTask(local.id, {
     kind: 'transfer',
     title: 'ui.tasks.backup',
@@ -1240,7 +1240,8 @@ it('shares template sync progress across page changes without opening another po
   vi.spyOn(commands, 'syncAppstore').mockImplementation(
     () =>
       new Promise((resolve) => {
-        finish = () => resolve(null)
+        finish = () =>
+          resolve([{ source_id: '1panel', source_name: '1Panel', phase: 'updated', percent: null, error: null }])
       })
   )
   const node = mount('/env/local/templates', [local])
@@ -1252,7 +1253,7 @@ it('shares template sync progress across page changes without opening another po
       listen.mock.calls[0][0]({
         event: 'appstore-sync-progress',
         id: 1,
-        payload: { phase: 'clone', received_objects: 7, total_objects: 10, indexed_objects: 0, percent: 70 },
+        payload: { source_id: '1panel', source_name: '1Panel', phase: 'downloading', error: null, percent: 70 },
       })
     )
     await act(async () => appLocation.navigate('/env/local/templates'))
@@ -1266,7 +1267,7 @@ it('shares template sync progress across page changes without opening another po
       listen.mock.calls[0][0]({
         event: 'appstore-sync-progress',
         id: 1,
-        payload: { phase: 'clone', received_objects: 10, total_objects: 10, indexed_objects: 4, percent: 100 },
+        payload: { source_id: '1panel', source_name: '1Panel', phase: 'downloading', error: null, percent: 100 },
       })
     )
     await click(bar, i18n.t('ui.tasks.title'))

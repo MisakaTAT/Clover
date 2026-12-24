@@ -124,9 +124,6 @@
         "cache_clear_join_failed": {
           "message": "清除应用商店缓存失败"
         },
-        "cache_dir_name_invalid": {
-          "message": "应用商店缓存目录名称无效"
-        },
         "cache_entry_failed": {
           "message": "读取应用商店缓存目录项失败"
         },
@@ -145,9 +142,6 @@
         },
         "cache_stat_failed": {
           "message": "读取应用商店缓存信息失败"
-        },
-        "cache_state_join_failed": {
-          "message": "检查应用商店缓存状态失败"
         },
         "compose_template_read_failed": {
           "message": "读取部署模板失败"
@@ -1094,19 +1088,23 @@
       "installed": "已安装",
       "loadFailed": "应用模板加载失败",
       "firstSyncHint": "首次同步可能需要一点时间",
-      "indexed": "，已处理 {{count}} 个对象",
       "install": "安装",
       "noDescription": "暂无描述",
       "noMatch": "未找到匹配的应用",
       "notSyncedBody": "同步应用仓库后，可在此浏览和搜索数百款精选应用，选择您需要的版本并一键部署到服务器",
       "notSyncedTitle": "尚未同步应用商店",
-      "objectCount": "{{received}} / {{total}} 个对象",
       "openSettings": "打开应用商店设置",
       "selectSource": "选择应用源",
       "sync": "同步",
       "syncing": "同步中",
       "syncingTitle": "正在同步应用商店",
       "syncNow": "立即同步",
+      "checking": "检查更新",
+      "downloading": "下载中",
+      "applying": "更新文件",
+      "updated": "已更新",
+      "unchanged": "已是最新",
+      "sourcesFailed": "同步失败的模板源 {{names}}",
       "waitingRemote": "正在等待远端返回对象信息",
       "moreTags": "更多标签"
     },

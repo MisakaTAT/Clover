@@ -132,11 +132,21 @@ pub struct DeploymentStep {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct AppstoreSyncProgress {
-    pub phase: String,
-    pub received_objects: u32,
-    pub total_objects: u32,
-    pub indexed_objects: u32,
-    pub percent: f64,
+    pub source_id: String,
+    pub source_name: String,
+    pub phase: AppstoreSyncPhase,
+    pub percent: Option<u32>,
+    pub error: Option<AppError>,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AppstoreSyncPhase {
+    Checking,
+    Downloading,
+    Applying,
+    Updated,
+    Unchanged,
+    Failed,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

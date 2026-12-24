@@ -53,7 +53,9 @@ pub struct RuntimeRegistry {
     streams: Mutex<HashMap<String, StreamHandle>>,
     pub(crate) event_streams: RwLock<HashMap<String, EventStreamHandle>>,
     container_summaries: TimedListCache<bollard::models::ContainerSummary>,
-    appstore_apps: TimedListCache<AppListItem>,
+    pub(crate) appstore_sync: tokio::sync::Mutex<()>,
+    pub(crate) appstore_files: tokio::sync::RwLock<()>,
+    appstore_apps: Mutex<HashMap<String, Arc<Vec<AppListItem>>>>,
     notification_dedupe: Mutex<HashMap<String, Instant>>,
     metrics: Mutex<Option<(String, Arc<metrics::MetricHistory>)>>,
     pub(crate) port_forwards: RwLock<HashMap<String, PortForwardRuntimeState>>,
@@ -83,19 +85,22 @@ impl RuntimeRegistry {
 
     pub(crate) fn cached_appstore_apps(&self, source_id: &str) -> Option<Vec<AppListItem>> {
         let cache = self.appstore_apps.lock().unwrap_or_else(|e| e.into_inner());
-        let (at, apps) = cache.get(source_id)?;
-        (at.elapsed() < Duration::from_secs(60)).then(|| apps.as_ref().clone())
+        cache.get(source_id).map(|apps| apps.as_ref().clone())
     }
-
     pub(crate) fn cache_appstore_apps(&self, source_id: &str, apps: Vec<AppListItem>) {
         self.appstore_apps
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(source_id.to_owned(), (Instant::now(), Arc::new(apps)));
+            .insert(source_id.to_owned(), Arc::new(apps));
     }
-
-    pub(crate) fn invalidate_appstore_apps(&self) {
-        self.appstore_apps.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    pub(crate) fn invalidate_appstore_apps(&self, source: Option<&str>) {
+        let mut cache = self.appstore_apps.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(id) = source {
+            cache.remove(id);
+            cache.remove("*");
+        } else {
+            cache.clear();
+        }
     }
 
     pub(crate) fn claim_notification(&self, key: &str) -> bool {

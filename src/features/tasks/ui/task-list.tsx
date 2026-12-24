@@ -1,3 +1,4 @@
+import { TemplateProgress } from '@/features/tasks/ui/template-progress'
 import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, FolderOpen } from 'lucide-react'
@@ -83,6 +84,12 @@ function TaskRow({ task, select, view }: { task: Task; select: SelectTask; view:
         <ChevronRight className="size-3.5 justify-self-center text-muted-foreground" />
       </button>
     )
+  const sources =
+    task.kind !== 'templates' || !task.sync
+      ? []
+      : isActive(task)
+        ? task.sync
+        : task.sync.filter((s) => s.phase === 'updated' || s.phase === 'unchanged' || s.phase === 'failed')
   return (
     <div className={row}>
       {content}
@@ -101,6 +108,11 @@ function TaskRow({ task, select, view }: { task: Task; select: SelectTask; view:
         <Button variant="outline" size="xs" onClick={task.cancel}>
           {t('ui.tasks.cancel')}
         </Button>
+      )}
+      {sources.length > 0 && (
+        <div className="col-start-1 row-start-2 min-w-0 pt-1">
+          <TemplateProgress sources={sources} />
+        </div>
       )}
     </div>
   )

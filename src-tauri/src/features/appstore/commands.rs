@@ -7,8 +7,8 @@ use crate::AppResult;
 
 #[tauri::command]
 #[specta::specta]
-pub async fn sync_appstore(ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::sync_appstore(ctx.inner()).await.map(|_| ())
+pub async fn sync_appstore(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<crate::events::AppstoreSyncProgress>> {
+    super::sync::run(ctx.inner()).await
 }
 
 #[tauri::command]

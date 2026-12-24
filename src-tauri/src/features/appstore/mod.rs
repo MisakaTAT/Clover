@@ -1,16 +1,17 @@
 mod catalog;
 pub(crate) mod commands;
 pub(crate) mod runtime;
+mod sync;
 pub(crate) mod types;
 use crate::{AppState, transport::HostExecutor};
 use log::{debug, info};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tokio::fs;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
-use crate::events::{AppstoreSyncProgress, DeploymentFrame, DeploymentStep};
+use crate::events::{DeploymentFrame, DeploymentStep};
 use crate::features::appstore::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings, InstallApp};
 use crate::features::stacks::deployment;
 use crate::{
@@ -23,23 +24,20 @@ use catalog::AppstoreRepo;
 
 const DATA_UPLOAD_PROGRESS_BYTES: u64 = 4 * 1024 * 1024;
 
-pub async fn sync_appstore(ctx: &AppState) -> AppResult<PathBuf> {
-    let cache_dirs = AppstoreRepo::sync_enabled_with_progress(ctx).await?;
-    ctx.runtime.invalidate_appstore_apps();
-    let last_cache_dir = cache_dirs
-        .last()
-        .cloned()
-        .unwrap_or_else(|| PathBuf::from("appstore_cache"));
-    info!(target: "clover_lib::features::appstore", "appstore synced; count={} last_cache_dir={}", cache_dirs.len(), last_cache_dir.display());
-    Ok(last_cache_dir)
-}
-
 pub async fn list_apps(ctx: &AppState, source_id: Option<&str>) -> AppResult<Vec<AppListItem>> {
+    let _read = ctx.runtime.appstore_files.read().await;
     let cache_key = source_id.unwrap_or("*");
     if let Some(apps) = ctx.runtime.cached_appstore_apps(cache_key) {
         return Ok(apps);
     }
+    let start = std::time::Instant::now();
     let apps = AppstoreRepo::new(ctx).list_apps(source_id).await?;
+    info!(
+        "templates source={} apps={} parse_ms={}",
+        cache_key,
+        apps.len(),
+        start.elapsed().as_millis()
+    );
     ctx.runtime.cache_appstore_apps(cache_key, apps.clone());
     Ok(apps)
 }
@@ -49,8 +47,10 @@ pub async fn get_appstore_settings(ctx: &AppState) -> AppResult<AppstoreSettings
 }
 
 pub async fn update_appstore_settings(ctx: &AppState, settings: AppstoreSettings) -> AppResult<AppstoreSettings> {
+    let _sync = ctx.runtime.appstore_sync.lock().await;
+    let _write = ctx.runtime.appstore_files.write().await;
     let saved = AppstoreRepo::new(ctx).save_settings(settings).await?;
-    ctx.runtime.invalidate_appstore_apps();
+    ctx.runtime.invalidate_appstore_apps(None);
     Ok(saved)
 }
 
@@ -59,16 +59,20 @@ pub async fn get_appstore_cache_info(ctx: &AppState) -> AppResult<AppstoreCacheI
 }
 
 pub async fn clear_appstore_cache(ctx: &AppState) -> AppResult<()> {
+    let _sync = ctx.runtime.appstore_sync.lock().await;
+    let _write = ctx.runtime.appstore_files.write().await;
     AppstoreRepo::new(ctx).clear_cache().await?;
-    ctx.runtime.invalidate_appstore_apps();
+    ctx.runtime.invalidate_appstore_apps(None);
     Ok(())
 }
 
 pub async fn get_app_detail(ctx: &AppState, source_id: &str, app_key: &str) -> AppResult<AppDetail> {
+    let _read = ctx.runtime.appstore_files.read().await;
     AppstoreRepo::new(ctx).get_app_detail(source_id, app_key).await
 }
 
 pub async fn get_app_icon(ctx: &AppState, source_id: &str, app_key: &str) -> AppResult<String> {
+    let _read = ctx.runtime.appstore_files.read().await;
     AppstoreRepo::new(ctx).get_app_icon(source_id, app_key).await
 }
 
@@ -88,23 +92,6 @@ fn emit_step_with(step: &str, status: &str, message_code: &str, params: BTreeMap
 
 fn step_params<const N: usize>(pairs: [(&str, String); N]) -> BTreeMap<String, String> {
     pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
-}
-
-pub(crate) fn emit_appstore_sync_progress(
-    events: &crate::state::AppEvents,
-    phase: &str,
-    received_objects: u32,
-    total_objects: u32,
-    indexed_objects: u32,
-    percent: f64,
-) {
-    events.emit(AppstoreSyncProgress {
-        phase: phase.to_string(),
-        received_objects,
-        total_objects,
-        indexed_objects,
-        percent,
-    });
 }
 
 fn default_name(app_key: &str) -> String {
@@ -153,6 +140,7 @@ async fn ensure_named_network(env: &EnvironmentContext, dir: &str, name: &str) -
 }
 
 pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppResult<StackSummary> {
+    let files = ctx.runtime.appstore_files.read().await;
     let repo = AppstoreRepo::new(ctx);
     let (source_id, version_dir) = repo
         .resolve_version_dir(&req.source_id, &req.app_key, &req.version)
@@ -234,6 +222,7 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
                 .await
                 .inspect_err(|_| emit_step("deploy", "error", "install.data_copy_failed"))?;
         }
+        drop(files);
         emit_step("deploy", "done", "install.deploy_done");
 
         deployment::check()?;

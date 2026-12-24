@@ -1,7 +1,7 @@
-import { trackTask, useTask } from '@/features/tasks/model/tasks'
+import { batchState, trackTask, useTask } from '@/features/tasks/model/tasks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
-import { events, commands, type AppstoreSettings } from '@/types/app-bindings'
+import { events, commands, type AppstoreSyncProgress, type AppstoreSettings } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import i18n from '@/app/i18n'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -11,18 +11,37 @@ export function useAppStoreSync() {
   const sync = useInvalidatingMutation({
     mutationFn: () =>
       trackTask(null, { kind: 'templates', title: 'ui.tasks.syncTemplates', name: '' }, async (update) => {
+        const sources = new Map<string, AppstoreSyncProgress>()
         const unlisten = await events.appstoreSyncProgress.listen(({ payload }) => {
-          update({ sync: payload })
+          sources.set(payload.source_id, payload)
+          update({ sync: Array.from(sources.values()) })
         })
         try {
-          return await commands.syncAppstore()
+          const result = await commands.syncAppstore()
+          for (const source of result) sources.set(source.source_id, source)
+          const failures = result.filter((s) => s.phase === 'failed')
+          update({
+            state: batchState(result.length - failures.length, failures.length),
+            sync: Array.from(sources.values()),
+          })
+          return result
         } finally {
           unlisten()
         }
       }),
-    invalidate: [['appstore']],
-    onSuccess: () => {
-      toast.success(i18n.t('ui.appstore.syncDone'))
+    invalidate: ({ data }) => {
+      const changed = data.filter((s) => s.phase === 'updated')
+      return changed.length ? [qk.appstoreCacheInfo(), qk.apps(null), ...changed.map((s) => qk.apps(s.source_id))] : []
+    },
+    onSuccess: (data) => {
+      const failed = data.filter((s) => s.phase === 'failed')
+      if (failed.length) {
+        const names = failed.map((s) => s.source_name).join(', ')
+        toast.error(i18n.t('ui.appStore.sourcesFailed', { names }))
+      } else
+        toast.success(
+          i18n.t(data.some((s) => s.phase === 'updated') ? 'ui.appstore.syncDone' : 'ui.appStore.unchanged')
+        )
     },
   })
   return { syncing: !!task || sync.isPending, progress: task?.sync, start: sync.mutate }

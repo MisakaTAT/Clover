@@ -124,9 +124,6 @@
         "cache_clear_join_failed": {
           "message": "Couldn't clear the app store cache"
         },
-        "cache_dir_name_invalid": {
-          "message": "Invalid app store cache directory name"
-        },
         "cache_entry_failed": {
           "message": "Couldn't read an entry in the app store cache directory"
         },
@@ -145,9 +142,6 @@
         },
         "cache_stat_failed": {
           "message": "Couldn't read the app store cache info"
-        },
-        "cache_state_join_failed": {
-          "message": "Couldn't check the app store cache state"
         },
         "compose_template_read_failed": {
           "message": "Couldn't read the deployment template"
@@ -1094,19 +1088,23 @@
       "installed": "Installed",
       "loadFailed": "Unable to load templates",
       "firstSyncHint": "The first sync may take a while",
-      "indexed": ", {{count}} objects indexed",
       "install": "Install",
       "noDescription": "No description",
       "noMatch": "No matching apps",
       "notSyncedBody": "Once synced, you can browse and search hundreds of curated apps, pick a version and deploy it to a server in one step",
       "notSyncedTitle": "App store not synced yet",
-      "objectCount": "{{received}} / {{total}} objects",
       "openSettings": "Open app store settings",
       "selectSource": "Select a source",
       "sync": "Sync",
       "syncing": "Syncing",
       "syncingTitle": "Syncing the app store",
       "syncNow": "Sync now",
+      "checking": "Checking for updates",
+      "downloading": "Downloading",
+      "applying": "Updating files",
+      "updated": "Updated",
+      "unchanged": "Up to date",
+      "sourcesFailed": "Could not sync {{names}}",
       "waitingRemote": "Waiting for the remote to report objects",
       "moreTags": "More tags"
     },

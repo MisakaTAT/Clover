@@ -1,3 +1,4 @@
+import { TemplateProgress } from '@/features/tasks/ui/template-progress'
 import { useTask } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useEffect, useMemo, useState } from 'react'
@@ -17,7 +18,7 @@ import { ButtonGroup } from '@/shared/ui/button-group'
 import { PageShell, PageToolbar, PageContent, ToolbarSearch, EmptyState, FilterSelect } from '@/shared/components'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import { TagFilterBar } from '@/features/appstore/ui/tag-filter-bar'
-import type { AppListItem, AppstoreSyncProgress } from '@/types/app-bindings'
+import type { AppListItem } from '@/types/app-bindings'
 import { APP_PATHS } from '@/shared/lib/app-router'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
@@ -36,6 +37,7 @@ export default function AppStorePage({ environment }: { environment: Environment
   const [selectedSourceId, setSelectedSourceId] = useStoredPreference('clover-appstore-source')
   const activeSourceId =
     enabledSources.find((source) => source.id === selectedSourceId)?.id ?? enabledSources[0]?.id ?? ''
+  const current = progress?.find((source) => source.source_id === activeSourceId)
   const { data: apps = [], isLoading, isFetching, error, refetch } = useApps(activeSourceId || null)
   const installing = useTask('stack', environment.id)?.deployment.template
   const canInstall = environment.capabilities.host_shell
@@ -126,7 +128,7 @@ export default function AppStorePage({ environment }: { environment: Environment
                 (syncing ? (
                   <Button variant="outline" disabled aria-label={t('ui.appStore.syncing')}>
                     <Loader2 className="animate-spin" />
-                    {progress?.percent != null && <span className="tabular-nums">{Math.round(progress.percent)}%</span>}
+                    {current?.percent != null && <span className="tabular-nums">{current.percent}%</span>}
                   </Button>
                 ) : (
                   <Button variant="outline" onClick={() => start()} disabled={enabledSources.length === 0}>
@@ -179,7 +181,9 @@ export default function AppStorePage({ environment }: { environment: Environment
             description={t(syncing ? 'ui.appStore.firstSyncHint' : 'ui.appStore.notSyncedBody')}
             action={
               syncing ? (
-                <SyncProgressBar progress={progress} />
+                <div className="w-64">
+                  {progress?.length ? <TemplateProgress sources={progress} /> : t('ui.appStore.waitingRemote')}
+                </div>
               ) : (
                 <Button onClick={() => start()} disabled={!enabledSources.length}>
                   {t('ui.appStore.syncNow')}
@@ -213,27 +217,5 @@ export default function AppStorePage({ environment }: { environment: Environment
         )}
       </DialogPresence>
     </PageShell>
-  )
-}
-
-function SyncProgressBar({ progress }: { progress?: AppstoreSyncProgress }) {
-  const { t } = useTranslation()
-  const percent = Math.round(progress?.percent ?? 0)
-  return (
-    <div className="w-64 space-y-3 text-center">
-      <span className="text-sm font-medium tabular-nums">{percent}%</span>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted/80">
-        <div
-          className="h-full bg-primary duration-500 ease-out motion-safe:transition-[width]"
-          style={{ width: percent + '%' }}
-        />
-      </div>
-      <p className="text-[11px] text-muted-foreground">
-        {progress?.total_objects
-          ? t('ui.appStore.objectCount', { received: progress.received_objects, total: progress.total_objects })
-          : t('ui.appStore.waitingRemote')}
-        {progress && progress.indexed_objects > 0 && t('ui.appStore.indexed', { count: progress.indexed_objects })}
-      </p>
-    </div>
   )
 }

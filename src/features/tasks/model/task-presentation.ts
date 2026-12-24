@@ -37,18 +37,8 @@ export function operationPresentation(task: OperationTask, environment: string):
     detail: task.error != null,
   }
   switch (task.kind) {
-    case 'templates': {
-      const sync = task.sync
-      return {
-        ...base,
-        summary: sync?.total_objects
-          ? i18n.t('ui.appStore.objectCount', { received: sync.received_objects, total: sync.total_objects })
-          : active
-            ? i18n.t('ui.appStore.waitingRemote')
-            : '',
-        percent: sync?.percent,
-      }
-    }
+    case 'templates':
+      return base
     case 'git':
       return {
         ...base,

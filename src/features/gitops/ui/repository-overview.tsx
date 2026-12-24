@@ -57,7 +57,12 @@ function RepositoryActions({
       } else if (!branches.includes(repo.default_branch)) {
         toast.warning(t('ui.gitops.missingBranch', { branch: repo.default_branch }), options)
       } else {
-        toast.success(t('ui.gitops.connected', { total: branches.length }), options)
+        toast.success(
+          t(branches.length === 1 ? 'ui.gitops.connected_one' : 'ui.gitops.connected_other', {
+            count: branches.length,
+          }),
+          options
+        )
       }
     },
     onError: (error) => toastAppError(error, t('ui.environmentDialog.testFailed')),
@@ -99,7 +104,6 @@ function RepositoryActions({
 
 function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
   const { t } = useTranslation()
-  const auth = [t(authLabels[repo.auth_type]), repo.username].filter(Boolean).join(' · ')
   const copy = useMutation({
     mutationFn: () => navigator.clipboard.writeText(repo.url),
     onSuccess: () => {
@@ -110,7 +114,7 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
 
   const details = [
     { icon: GitBranch, label: t('ui.gitops.defaultBranch'), value: repo.default_branch },
-    { icon: KeyRound, label: t('ui.gitops.auth'), value: auth },
+    { icon: KeyRound, label: t('ui.gitops.auth'), value: t(authLabels[repo.auth_type]), username: repo.username },
     { icon: CalendarClock, label: t('ui.gitops.updated'), value: formatDateTimeString(repo.updated_at) },
   ]
   const copyButton = (
@@ -134,13 +138,20 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
         {copyButton}
       </div>
       <dl className="hidden shrink-0 items-center gap-5 border-l pl-5 @5xl:flex">
-        {details.map(({ icon: Icon, label, value }) => (
-          <div key={label} className="group flex items-center gap-1.5" title={label + ' · ' + value}>
+        {details.map(({ icon: Icon, label, value, username }) => (
+          <div
+            key={label}
+            className="group flex items-center gap-1.5"
+            title={[label, value, username].filter(Boolean).join('\n')}
+          >
             <dt className="flex items-center gap-1.5">
               <Icon className="size-3.5" />
               <span className="sr-only @7xl:group-last:not-sr-only">{label}</span>
             </dt>
-            <dd className="max-w-32 truncate tabular-nums select-text @6xl:max-w-44">{value}</dd>
+            <dd className="flex max-w-32 items-baseline gap-2 tabular-nums select-text @6xl:max-w-44">
+              <span className="truncate">{value}</span>
+              {username && <code className="truncate text-foreground">{username}</code>}
+            </dd>
           </div>
         ))}
       </dl>
@@ -159,10 +170,13 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
             {copyButton}
           </div>
           <dl className="space-y-2 border-t pt-3 text-xs">
-            {details.map(({ label, value }) => (
+            {details.map(({ label, value, username }) => (
               <div key={label} className="flex justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">{label}</dt>
-                <dd className="text-right wrap-anywhere select-text">{value}</dd>
+                <dd className="text-right wrap-anywhere select-text">
+                  {value}
+                  {username && <code className="block text-muted-foreground">{username}</code>}
+                </dd>
               </div>
             ))}
           </dl>

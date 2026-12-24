@@ -120,7 +120,7 @@ export function RepositoryStacks({
             envId={envId}
             environmentName={env.name}
             initialRepository={repository}
-            onCreated={(stack) => toast.success(t('ui.common.created') + ' · ' + env.name + ' / ' + stack.name)}
+            onCreated={(stack) => toast.success(t('ui.common.created'), { description: env.name + ' / ' + stack.name })}
             onClose={close}
           />
         )}

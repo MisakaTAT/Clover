@@ -121,7 +121,7 @@ it('creates, tests, edits without exposing credentials and confirms removal', as
   )
   await chooseAction(i18n.t('ui.gitops.test'))
   expect(test).toHaveBeenCalledWith('r1')
-  const message = i18n.t('ui.gitops.connected', { total: 1 })
+  const message = i18n.t('ui.gitops.connected_one', { count: 1 })
   expect(success).toHaveBeenCalledWith(message, { description: repo.name })
   expect(document.querySelector('header')?.textContent).not.toContain(message)
   await chooseAction(i18n.t('ui.gitops.edit'))

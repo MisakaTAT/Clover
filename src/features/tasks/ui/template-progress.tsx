@@ -34,7 +34,7 @@ export function TemplateProgress({ sources }: { sources: AppstoreSyncProgress[] 
             {failure && (
               <p
                 role="alert"
-                className="max-h-24 overflow-auto wrap-anywhere whitespace-pre-wrap text-destructive select-text"
+                className="max-h-24 overflow-y-auto overscroll-contain pr-2 wrap-anywhere whitespace-pre-wrap text-destructive select-text"
               >
                 {failure}
               </p>

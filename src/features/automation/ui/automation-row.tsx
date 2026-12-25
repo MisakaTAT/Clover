@@ -98,12 +98,14 @@ function JobSchedule({ job }: { job: ScheduledJob }) {
           {job.last_run_at && (
             <span
               className={cn(
-                'inline-flex items-center gap-1 font-medium',
-                failed ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-400'
+                'inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs leading-none font-medium',
+                failed
+                  ? 'bg-destructive/10 text-destructive'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
               )}
             >
-              <ResultIcon className="size-3.5" aria-hidden />
-              {t(failed ? 'ui.automation.failed' : 'ui.automation.ok')}
+              <ResultIcon className="size-3 shrink-0" aria-hidden />
+              <span>{t(failed ? 'ui.automation.failed' : 'ui.automation.ok')}</span>
             </span>
           )}
         </div>

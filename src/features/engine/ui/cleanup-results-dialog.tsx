@@ -49,12 +49,12 @@ function CleanupResults({ steps }: { steps: CleanupStep[] }) {
           <span className="shrink-0 font-medium">{t(diskCategories.find((c) => c.key === step.key)!.label)}</span>
           {step.status === 'success' ? (
             <span className="flex items-center gap-2 tabular-nums">
-              <CircleCheck className="size-4 text-emerald-600" />
+              <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               {t('ui.images.pruned', { count: String(step.result.deleted_count), size: step.result.reclaimed })}
             </span>
           ) : step.status === 'failed' ? (
-            <span role="alert" className="flex items-center gap-2 break-all text-destructive select-text">
-              <CircleAlert className="size-4 shrink-0" />
+            <span role="alert" className="flex items-start gap-2 break-all text-destructive select-text">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" />
               {step.message}
             </span>
           ) : step.status === 'running' ? (

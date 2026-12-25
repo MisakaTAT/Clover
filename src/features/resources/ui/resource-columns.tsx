@@ -7,7 +7,11 @@ export function createdColumn<T extends { created_at: string; created_ago: strin
     id: 'created',
     ...compact('created'),
     header: t('ui.common.created'),
-    cell: ({ row }) => <span title={row.original.created_at || undefined}>{row.original.created_ago || '—'}</span>,
+    cell: ({ row }) => (
+      <span className="tabular-nums" title={row.original.created_at || undefined}>
+        {row.original.created_ago || '—'}
+      </span>
+    ),
   }
 }
 

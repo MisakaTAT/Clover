@@ -5,7 +5,35 @@ import { Copy, Server } from 'lucide-react'
 import { EmptyState, SearchInput } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { DialogAction } from '@/shared/components/dialog-action'
+import { cn } from '@/shared/lib/utils'
 import type { DockerEngineInfo } from '@/types/app-bindings'
+
+const monoFields = new Set<keyof DockerEngineInfo>([
+  'server_version',
+  'api_version',
+  'kernel_version',
+  'architecture',
+  'docker_root_dir',
+  'storage_driver',
+  'storage_driver_status',
+  'logging_driver',
+  'default_runtime',
+  'runtimes',
+  'cgroup_driver',
+  'cgroup_version',
+  'labels',
+  'firewall_driver',
+  'firewall_info',
+  'http_proxy',
+  'https_proxy',
+  'no_proxy',
+  'cpu_set',
+  'volume_plugins',
+  'network_plugins',
+  'authorization_plugins',
+  'log_plugins',
+  'security_options',
+])
 
 const groups = [
   {
@@ -154,7 +182,12 @@ export function EngineDetailsDialog({ info, onClose }: { info: DockerEngineInfo;
                     <dt className="wrap-anywhere text-muted-foreground" title={key}>
                       {label}
                     </dt>
-                    <dd className="wrap-anywhere whitespace-pre-wrap tabular-nums">
+                    <dd
+                      className={cn(
+                        'wrap-anywhere whitespace-pre-wrap tabular-nums',
+                        values.length > 0 && monoFields.has(key) && 'font-mono'
+                      )}
+                    >
                       {values.length ? values.join('\n') : '—'}
                     </dd>
                   </div>

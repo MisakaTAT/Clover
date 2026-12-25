@@ -44,7 +44,7 @@ function PortBindingsTable({ bindings }: { bindings: PortBinding[] }) {
   )
 }
 
-const emptyHostPort = <span className="font-mono text-[11px]">-</span>
+const emptyHostPort = <span className="text-xs">-</span>
 
 export function ContainerPortsCell({ ports }: { ports: string }) {
   const { t } = useTranslation()

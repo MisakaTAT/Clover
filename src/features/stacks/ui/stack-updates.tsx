@@ -108,7 +108,13 @@ function StackUpdateConfirm({
                   return (
                     <tr key={name + '/' + image} className="border-t">
                       <td className="py-2 pr-2 wrap-anywhere">{name}</td>
-                      <td className="py-2 font-mono wrap-anywhere">{image || t('ui.stacks.noContainer')}</td>
+                      <td className="py-2 wrap-anywhere">
+                        {image ? (
+                          <span className="font-mono">{image}</span>
+                        ) : (
+                          <span className="text-muted-foreground">{t('ui.stacks.noContainer')}</span>
+                        )}
+                      </td>
                       <td className="py-2 text-right">
                         {badge ? (
                           <ToneBadge tone={badge.tone}>{t(badge.label)}</ToneBadge>

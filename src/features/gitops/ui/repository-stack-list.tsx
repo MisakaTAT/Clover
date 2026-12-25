@@ -122,7 +122,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
           '—'
         )}
       </TableCell>
-      <TableCell className="text-muted-foreground">
+      <TableCell className="text-muted-foreground tabular-nums">
         {last_sync_at && Number.isFinite(timestamp) ? (
           <time title={t('ui.gitops.last', { date: formatDateTimeString(last_sync_at) })} dateTime={last_sync_at}>
             {formatRelativeTime(timestamp, i18n.language)}
@@ -131,7 +131,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
           '—'
         )}
       </TableCell>
-      <TableCell className="text-muted-foreground">
+      <TableCell className="text-muted-foreground tabular-nums">
         {interval ? t('ui.gitops.minutes', { minutes: interval / 60 }) : t('ui.gitops.manual')}
       </TableCell>
       <TableCell className="max-w-0">

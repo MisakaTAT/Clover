@@ -64,7 +64,7 @@ export function EntityHero({
         ) : null}
       </div>
       {meta != null ? (
-        <div className="mt-2 flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground">{meta}</div>
+        <div className="mt-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">{meta}</div>
       ) : null}
       {hasTabs ? (
         <div className="mt-3 flex overflow-x-auto pb-0.5 [&_[role=tab][data-active]]:text-primary">{tabs}</div>

@@ -38,13 +38,13 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
   const detail = describeDetail(entry.detail, success ? undefined : translateErrorCode)
   const copy = () => copyText(JSON.stringify(entry, null, 2), t('ui.activity.copied'))
   const fields: [string, ReactNode][] = [
-    [t('ui.activity.time'), entry.created_at],
+    [t('ui.activity.time'), <span className="tabular-nums">{entry.created_at}</span>],
     [t('ui.activity.actor'), entry.actor],
     [
       t('ui.activity.environment'),
       entry.environment_id ? (
         <>
-          {entry.environment_name && <span className="block font-sans">{entry.environment_name}</span>}
+          {entry.environment_name && <span className="block">{entry.environment_name}</span>}
           <code className="text-muted-foreground">{entry.environment_id}</code>
         </>
       ) : (
@@ -53,12 +53,15 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
     ],
     [t('ui.activity.resource'), resource],
     [t('ui.activity.action'), action],
-    [t('ui.activity.resourceId'), entry.resource_id ?? '—'],
+    [t('ui.activity.resourceId'), entry.resource_id ? <code>{entry.resource_id}</code> : '—'],
   ]
   return (
     <Details className="group/entry open:bg-surface-subtle/50">
       <summary className="flex min-h-13 cursor-pointer list-none items-center gap-2 px-3 py-2 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @xl:gap-4 @xl:px-4 [&::-webkit-details-marker]:hidden">
-        <time dateTime={entry.created_at} className="hidden shrink-0 font-mono text-xs text-muted-foreground @xl:block">
+        <time
+          dateTime={entry.created_at}
+          className="hidden shrink-0 text-xs text-muted-foreground tabular-nums @xl:block"
+        >
           {time}
         </time>
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/8 text-primary">
@@ -78,7 +81,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
             )}
           </span>
           <span className="flex items-center gap-2 truncate text-xs text-muted-foreground @3xl:hidden">
-            <time dateTime={entry.created_at} className="shrink-0 font-mono @xl:hidden">
+            <time dateTime={entry.created_at} className="shrink-0 tabular-nums @xl:hidden">
               {time}
             </time>
             <span className="truncate">{environment}</span>
@@ -115,7 +118,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
           {fields.map(([label, value]) => (
             <div key={label} className="space-y-1">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="font-mono wrap-anywhere">{value}</dd>
+              <dd className="wrap-anywhere">{value}</dd>
             </div>
           ))}
         </dl>

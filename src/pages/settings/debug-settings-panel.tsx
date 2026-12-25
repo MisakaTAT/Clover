@@ -164,7 +164,6 @@ export function DebugSettingsPanel() {
           action={
             <SegmentedControl
               aria-label={t('ui.settings.debug.logLevel.title')}
-              className="font-mono"
               options={LOG_LEVEL_OPTIONS}
               value={logLevel}
               onValueChange={handleLogLevelChange}
@@ -180,7 +179,6 @@ export function DebugSettingsPanel() {
           action={
             <SegmentedControl
               aria-label={t('ui.settings.debug.dependencyLogLevel.title')}
-              className="font-mono"
               options={LOG_LEVEL_OPTIONS}
               value={dependencyLogLevel}
               onValueChange={handleDependencyLogLevelChange}

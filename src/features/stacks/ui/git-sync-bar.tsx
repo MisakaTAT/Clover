@@ -59,7 +59,7 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
           {last_commit_sha?.slice(0, 8)}
         </code>
         {last_sync_at && (
-          <time dateTime={last_sync_at} className="text-xs text-muted-foreground">
+          <time dateTime={last_sync_at} className="text-xs text-muted-foreground tabular-nums">
             {t('ui.gitops.last', { date: formatDateTimeString(last_sync_at) })}
           </time>
         )}

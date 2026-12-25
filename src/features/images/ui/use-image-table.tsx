@@ -43,7 +43,9 @@ export function useImageTable(envId: string) {
         ...flex(196, 3),
         enableHiding: false,
         header: t('ui.images.colRepository'),
-        cell: ({ row }) => <TableText value={row.original.repository} className="font-medium text-foreground" />,
+        cell: ({ row }) => (
+          <TableText value={row.original.repository} className="font-mono font-medium text-foreground" />
+        ),
       },
       {
         accessorKey: 'tag',
@@ -52,7 +54,7 @@ export function useImageTable(envId: string) {
         header: t('ui.images.colTags'),
         cell: ({ row }) =>
           row.original.tag === '<none>' ? (
-            <span className="font-mono text-xs text-muted-foreground">{t('ui.images.noTags')}</span>
+            <span className="text-xs text-muted-foreground">{t('ui.images.noTags')}</span>
           ) : (
             <TableText value={row.original.tag} className="font-mono text-xs text-foreground" />
           ),
@@ -122,7 +124,7 @@ export function useImageTable(envId: string) {
         id: 'size',
         ...compact('size'),
         header: t('ui.images.colSize'),
-        cell: ({ row }) => <TableText value={row.original.size} />,
+        cell: ({ row }) => <TableText value={row.original.size} className="tabular-nums" />,
       },
       {
         id: 'id',

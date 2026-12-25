@@ -318,14 +318,27 @@ export default function PortForwardPage() {
               <span>{t('ui.portForward.remote')}</span>
               <span>{t('ui.portForward.local')}</span>
             </span>
-            {removing.map((r) => (
-              <span key={r.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 font-mono wrap-anywhere">
-                <span className="text-foreground">{targetAddress(r)}</span>
-                <span className="ml-auto">
-                  {endpoint(r.bind_address, r.bound_port || r.local_port || t('ui.portForward.auto'))}
+            {removing.map((r) => {
+              const port = r.bound_port || r.local_port
+              return (
+                <span
+                  key={r.id}
+                  className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 font-mono wrap-anywhere"
+                >
+                  <span className="text-foreground">{targetAddress(r)}</span>
+                  <span className="ml-auto">
+                    {port ? (
+                      endpoint(r.bind_address, port)
+                    ) : (
+                      <>
+                        {endpoint(r.bind_address, '')}
+                        <span className="font-sans">{t('ui.portForward.auto')}</span>
+                      </>
+                    )}
+                  </span>
                 </span>
-              </span>
-            ))}
+              )
+            })}
           </span>
         }
         confirmText={t('ui.common.delete')}

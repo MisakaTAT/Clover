@@ -333,7 +333,7 @@ export function GeneralSettingsPanel() {
             </span>
           }
           description={
-            <span role="status" title={updateSummary}>
+            <span role="status" className="tabular-nums" title={updateSummary}>
               {updateStatus === 'error' && !pendingUpdate ? updateSummary : updateDescription}
             </span>
           }
@@ -359,6 +359,7 @@ export function GeneralSettingsPanel() {
               )}
               <Button
                 variant={pendingUpdate ? 'default' : 'outline'}
+                className="tabular-nums"
                 onClick={() =>
                   void (updateStatus === 'installed'
                     ? handleRestartApp()

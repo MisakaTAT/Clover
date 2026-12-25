@@ -103,7 +103,7 @@ export function GitReviewDialog({ mode, envId, binding, disabled, onClose, onApp
                     <p className="truncate font-medium" title={commit.message}>
                       {commit.message}
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate text-xs text-muted-foreground tabular-nums">
                       {commit.author} · {formatDateTimeString(commit.committed_at)}
                     </p>
                   </div>
@@ -179,7 +179,7 @@ function SyncPreview({ preview }: { preview: GitSyncPreview }) {
     <div className="grid min-w-0 gap-3 text-sm">
       <div className="min-w-0">
         <p className="font-medium break-words">{preview.commit_message}</p>
-        <p className="text-xs break-words text-muted-foreground">
+        <p className="text-xs break-words text-muted-foreground tabular-nums">
           {preview.commit_author} · {formatDateTimeString(preview.commit_time)}
         </p>
       </div>

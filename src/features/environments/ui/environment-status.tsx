@@ -31,7 +31,7 @@ export function EnvironmentType({ environment }: { environment: Environment }) {
     <span
       className={toneText({
         tone: environmentTypeTone[environment.connection.kind],
-        className: 'shrink-0 font-mono text-[11px] font-medium tracking-wider uppercase',
+        className: 'shrink-0 text-[11px] font-medium tracking-wider uppercase',
       })}
     >
       {t(environmentTypeKey(environment))}

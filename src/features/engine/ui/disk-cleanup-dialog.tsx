@@ -56,7 +56,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
     category.incomplete ? (
       t('ui.stacks.unknown')
     ) : (
-      <span className="flex flex-wrap justify-between gap-x-2">
+      <span className="flex flex-wrap justify-between gap-x-2 tabular-nums">
         <span>{t('ui.dashboard.estimateItems', { count: String(category.candidates.length) })}</span>
         <span className="font-medium whitespace-nowrap text-foreground">{formatBytes(category.bytes)}</span>
       </span>

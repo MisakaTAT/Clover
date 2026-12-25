@@ -40,11 +40,11 @@ export function ImagePullProgressPanel({ progress, showPercent }: ImagePullProgr
   return (
     <div className="min-w-0 space-y-2">
       <div className="flex items-center gap-2">
-        <p className="truncate text-sm font-medium" title={progress.image}>
+        <p className="truncate font-mono text-sm font-medium" title={progress.image}>
           {progress.image}
         </p>
         {showPercent && progress.percent != null && (
-          <span className="text-xs text-muted-foreground">{progress.percent}%</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{progress.percent}%</span>
         )}
       </div>
       <p className="flex flex-wrap justify-between gap-x-3 text-xs wrap-anywhere text-muted-foreground">

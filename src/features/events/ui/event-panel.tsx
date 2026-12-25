@@ -128,7 +128,7 @@ export default function EventPanel({
         ...compact('clock'),
         enableHiding: false,
         header: t('ui.events.colTime'),
-        cell: ({ row }) => row.original.time || '-',
+        cell: ({ row }) => <span className="tabular-nums">{row.original.time || '-'}</span>,
       },
       {
         id: 'type',
@@ -171,7 +171,8 @@ export default function EventPanel({
         accessorFn: (row) => row.actor_image,
         ...flex(164, 2),
         header: t('ui.events.colImage'),
-        cell: ({ row }) => <TableText value={row.original.actor_image || '-'} />,
+        cell: ({ row }) =>
+          row.original.actor_image ? <TableText value={row.original.actor_image} className="font-mono text-xs" /> : '-',
       },
       {
         id: 'detail',

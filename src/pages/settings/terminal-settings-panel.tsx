@@ -182,7 +182,7 @@ function NumberField({
       type="number"
       placeholder={placeholder}
       aria-label={label}
-      className="w-28 max-w-full font-mono text-sm tabular-nums"
+      className="w-28 max-w-full text-sm tabular-nums"
       inputMode={step === 1 ? 'numeric' : 'decimal'}
       min={min}
       max={max}

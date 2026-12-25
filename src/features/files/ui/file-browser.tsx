@@ -380,12 +380,17 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                         />
                         <span className="truncate">
                           {entry.name}
-                          {entry.link_target && ' → ' + entry.link_target}
+                          {entry.link_target && (
+                            <span className="text-muted-foreground">
+                              {' → '}
+                              <span className="font-mono text-xs">{entry.link_target}</span>
+                            </span>
+                          )}
                         </span>
                       </button>
                     </TableCell>
                     <TableCell className="tabular-nums">{folder ? '—' : formatBytes(entry.size)}</TableCell>
-                    <TableCell className="text-muted-foreground @max-xl:hidden">
+                    <TableCell className="text-muted-foreground tabular-nums @max-xl:hidden">
                       {entry.modified_at ? formatDateTimeString(entry.modified_at) : '—'}
                     </TableCell>
                     <TableCell className="font-mono text-muted-foreground @max-md:hidden">{entry.mode}</TableCell>

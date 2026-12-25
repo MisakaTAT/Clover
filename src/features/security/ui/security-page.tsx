@@ -233,7 +233,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                     {reports.map((scan) => (
                       <TableRow key={scan.id} className="tabular-nums">
                         <TableCell className="max-w-0">
-                          <TableText value={scan.image_ref} className="font-medium" />
+                          <TableText value={scan.image_ref} className="font-mono text-xs font-medium" />
                           <div
                             className="font-mono text-xs text-muted-foreground"
                             title={scan.image_digest ?? undefined}

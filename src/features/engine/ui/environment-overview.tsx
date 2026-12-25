@@ -427,7 +427,7 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
                 aria-hidden
                 className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
               />
-              <span className="truncate">{info.docker_root_dir}</span>
+              <span className="truncate font-mono">{info.docker_root_dir}</span>
             </button>
           ) : (
             '—'

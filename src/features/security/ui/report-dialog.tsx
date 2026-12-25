@@ -83,13 +83,13 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
             <button
               type="button"
               title={url}
-              className="block max-w-full cursor-pointer truncate"
+              className="block max-w-full cursor-pointer truncate font-mono"
               onClick={() => void openExternalUrl(url)}
             >
               {finding.cve_id}
             </button>
           ) : (
-            finding.cve_id
+            <span className="font-mono">{finding.cve_id}</span>
           )
         },
       },
@@ -101,6 +101,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         cell: ({ row }) => (
           <TableText
             value={row.original.package_name}
+            className="font-mono"
             title={[row.original.package_name, row.original.target].filter(Boolean).join(' · ')}
           />
         ),
@@ -109,15 +110,24 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         accessorKey: 'installed_version',
         header: t('ui.security.installed'),
         ...compact('version'),
-        cell: ({ row }) => <span title={row.original.installed_version}>{row.original.installed_version}</span>,
+        cell: ({ row }) => (
+          <span className="font-mono" title={row.original.installed_version}>
+            {row.original.installed_version}
+          </span>
+        ),
       },
       {
         accessorKey: 'fixed_version',
         header: t('ui.security.fixed'),
         ...compact('version'),
-        cell: ({ row }) => (
-          <span title={row.original.fixed_version ?? undefined}>{row.original.fixed_version || '—'}</span>
-        ),
+        cell: ({ row }) =>
+          row.original.fixed_version ? (
+            <span className="font-mono" title={row.original.fixed_version}>
+              {row.original.fixed_version}
+            </span>
+          ) : (
+            '—'
+          ),
       },
       {
         accessorKey: 'title',

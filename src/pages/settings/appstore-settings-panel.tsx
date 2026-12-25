@@ -196,7 +196,7 @@ export function AppStoreSettingsPanel() {
               {loading ? (
                 <Loader2 className="size-3.5 animate-spin" />
               ) : (
-                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{cacheInfo?.size ?? '—'}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5 text-xs tabular-nums">{cacheInfo?.size ?? '—'}</span>
               )}
             </span>
           }

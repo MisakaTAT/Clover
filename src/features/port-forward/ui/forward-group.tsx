@@ -325,7 +325,14 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             <div>
               <dt>{t('ui.portForward.local')}</dt>
               <dd className="font-mono">
-                {endpoint(r.bind_address, port || t('ui.portForward.auto'))}
+                {port ? (
+                  endpoint(r.bind_address, port)
+                ) : (
+                  <>
+                    {endpoint(r.bind_address, '')}
+                    <span className="font-sans">{t('ui.portForward.auto')}</span>
+                  </>
+                )}
                 {active && !r.local_port && (
                   <span className="ml-1.5 font-sans text-muted-foreground">({t('ui.portForward.auto')})</span>
                 )}
@@ -343,7 +350,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             </div>
             <div>
               <dt>{t(custom ? 'ui.portForward.remoteHost' : 'ui.portForward.targetContainer')}</dt>
-              <dd className="font-mono">{name}</dd>
+              <dd className={custom ? 'font-mono' : undefined}>{name}</dd>
             </div>
             <div>
               <dt>{t(custom ? 'ui.portForward.remotePort' : 'ui.portForward.containerPort')}</dt>

@@ -8,7 +8,7 @@ import { PortForwardTrafficChart } from '@/features/port-forward/ui/port-forward
 
 export function Rates({ tx, rx }: { tx: number; rx: number }) {
   return (
-    <span className="inline-flex items-center gap-3 font-mono text-xs whitespace-nowrap tabular-nums">
+    <span className="inline-flex items-center gap-3 text-xs whitespace-nowrap tabular-nums">
       <span className="inline-flex items-center gap-1">
         <ArrowUp className="size-3.5 text-emerald-600 dark:text-emerald-400" />
         {formatSpeed(tx)}

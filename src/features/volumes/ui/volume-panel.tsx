@@ -125,7 +125,8 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         accessorKey: 'mountpoint',
         ...flex(184, 4),
         header: t('ui.table.mountpoint'),
-        cell: ({ row }) => <TableText value={row.original.mountpoint || '-'} />,
+        cell: ({ row }) =>
+          row.original.mountpoint ? <TableText value={row.original.mountpoint} className="font-mono text-xs" /> : '-',
       },
       ...driverColumns<Volume>(t),
       createdColumn<Volume>(t),

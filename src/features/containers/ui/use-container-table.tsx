@@ -135,7 +135,7 @@ export function useContainerTable() {
         cell: function Cpu({ row }) {
           const { stats } = useContext(TableState)!
           const value = stats?.get(row.original.id)?.cpu_percent
-          return <span>{formatMetric(value, '%')}</span>
+          return <span className="tabular-nums">{formatMetric(value, '%')}</span>
         },
       },
       {
@@ -163,7 +163,7 @@ export function useContainerTable() {
         ...flex(144, 4),
         enableHiding: false,
         header: t('ui.containers.colImage'),
-        cell: ({ row }) => <TableText value={row.original.image} />,
+        cell: ({ row }) => <TableText value={row.original.image} className="font-mono text-xs" />,
       },
       {
         accessorKey: 'stack',
@@ -175,7 +175,12 @@ export function useContainerTable() {
         id: 'ip',
         ...content(104),
         header: 'IP',
-        cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.ip || '-'}</span>,
+        cell: ({ row }) =>
+          row.original.ip ? (
+            <span className="font-mono text-xs">{row.original.ip}</span>
+          ) : (
+            <span className="text-xs">-</span>
+          ),
       },
       {
         id: 'ports',

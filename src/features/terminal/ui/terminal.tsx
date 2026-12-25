@@ -323,9 +323,9 @@ function ErrorDetails({ detail }: { detail: string }) {
         <ChevronDown className={cn('transition-transform duration-200', expanded && 'rotate-180')} />
       </button>
       <Expandable open={expanded} className="w-full">
-        <pre className="mt-3 max-h-36 w-full overflow-y-auto text-center text-[12px] leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
+        <p className="mt-3 max-h-36 w-full overflow-y-auto text-center text-[12px] leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
           {detail}
-        </pre>
+        </p>
       </Expandable>
     </div>
   )

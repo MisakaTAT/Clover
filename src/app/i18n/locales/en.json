@@ -2050,9 +2050,14 @@
           "title": "Cursor shape",
           "underline": "Underline"
         },
+        "fallbackFont": {
+          "description": "Used when the primary font is unavailable or missing a character. Leave blank to use the bundled Source Code Pro.",
+          "title": "Fallback font"
+        },
         "fontFamily": {
-          "description": "Set the monospace font used by the terminal",
-          "searchPlaceholder": "Search fonts",
+          "description": "Use a monospace font for consistent spacing. Separate multiple font names with commas.",
+          "fallback": "Using {{active}} because {{missing}} could not be loaded.",
+          "searchPlaceholder": "Search or enter a font name",
           "title": "Font"
         },
         "fontSize": {

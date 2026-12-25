@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { useTerminalSession } from '@/features/terminal/ui/use-terminal-session'
 import { openExternalUrl } from '@/shared/lib/errors'
 import { FitAddon } from '@xterm/addon-fit'
@@ -13,8 +13,10 @@ import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useAppSettings } from '@/app/settings-store'
 import { XTERM_THEME_MAP } from '@/themes/xtermjs'
+import { BUNDLED_TERMINAL_FONT, terminalFontFamily } from '@/themes/xtermjs/fonts'
 
 const TERMINAL_SURFACE_BG = '#1e1e1e'
+const bundledFont = `14px "${BUNDLED_TERMINAL_FONT}"`
 
 export function useTerminalRenderer({
   xtermRef,
@@ -32,7 +34,8 @@ export function useTerminalRenderer({
         theme: terminalThemeName,
         scrollback,
         ligatures,
-        fontFamily,
+        fontFamily: primaryFont,
+        fallbackFont,
         fontSize,
         cursorStyle,
         cursorBlink,
@@ -40,6 +43,14 @@ export function useTerminalRenderer({
       },
     },
   } = useAppSettings()
+  // xterm caches the width of W. Apply the font stack once the bundled face can be measured.
+  const [fontReady, setFontReady] = useState(() => !document.fonts || document.fonts.check(bundledFont, 'W'))
+  useEffect(() => {
+    if (fontReady) return
+    const applyFontStack = () => setFontReady(true)
+    void document.fonts.load(bundledFont, 'W').then(applyFontStack, applyFontStack)
+  }, [fontReady])
+  const fontFamily = fontReady ? terminalFontFamily(primaryFont, fallbackFont) : 'monospace'
   const searchAddonRef = useRef<SearchAddon | null>(null)
   const serializeAddonRef = useRef<SerializeAddon | null>(null)
   useEffect(() => {

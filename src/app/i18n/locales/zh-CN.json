@@ -2050,9 +2050,14 @@
           "title": "光标形状",
           "underline": "下划线"
         },
+        "fallbackFont": {
+          "description": "主字体不可用或缺少字符时使用。留空使用内置的 Source Code Pro。",
+          "title": "备用字体"
+        },
         "fontFamily": {
-          "description": "设置终端使用的等宽字体",
-          "searchPlaceholder": "搜索字体",
+          "description": "建议使用等宽字体。多个字体名称用英文逗号分隔。",
+          "fallback": "{{missing}} 不可用，已回退至 {{active}}。",
+          "searchPlaceholder": "搜索或输入字体名称",
           "title": "终端字体"
         },
         "fontSize": {

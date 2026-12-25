@@ -16,9 +16,19 @@ pub async fn list_system_fonts() -> AppResult<Vec<String>> {
     tokio::task::spawn_blocking(|| {
         debug!(target: "clover_lib::features::system", "listing system fonts");
         let source = SystemSource::new();
-        let mut fonts = source
-            .all_families()
-            .map_err(|e| AppError::internal("system.fonts_list_failed").with_source(e))?;
+        let mut fonts = if cfg!(target_os = "linux") {
+            source.all_fonts().map(|handles| {
+                handles
+                    .into_iter()
+                    .filter_map(|handle| handle.load().ok())
+                    .filter(|font| font.is_monospace())
+                    .map(|font| font.family_name())
+                    .collect()
+            })
+        } else {
+            source.all_families()
+        }
+        .map_err(|e| AppError::internal("system.fonts_list_failed").with_source(e))?;
         fonts.sort_unstable();
         fonts.dedup();
         info!(target: "clover_lib::features::system", "listed system fonts; count={}", fonts.len());

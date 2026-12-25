@@ -2,6 +2,7 @@ import { tablePreferences, type TablePreferences } from '@/shared/components/dat
 import { createContext, useContext } from 'react'
 import { isSupportedLanguage, type LanguageSetting } from '@/app/i18n'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
+import { defaultTerminalFont } from '@/themes/xtermjs/fonts'
 import type { UpdateChannel } from '@/types/app-bindings'
 import { normalizeHotkey } from '@/shared/lib/hotkeys'
 
@@ -27,6 +28,7 @@ interface AppSettings {
     scrollback: number
     ligatures: boolean
     fontFamily: string
+    fallbackFont: string | null
     fontSize: number
     cursorStyle: TerminalCursorStyle
     cursorBlink: boolean
@@ -49,7 +51,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     theme: 'Dracula',
     scrollback: 25000,
     ligatures: true,
-    fontFamily: 'Menlo',
+    fontFamily: defaultTerminalFont(navigator.platform),
+    fallbackFont: null,
     fontSize: 14,
     cursorStyle: 'block',
     cursorBlink: true,
@@ -94,9 +97,7 @@ function clampLineHeight(value: unknown) {
 }
 
 function normalizeFontFamily(value: unknown) {
-  if (typeof value !== 'string') return DEFAULT_SETTINGS.terminal.fontFamily
-  const trimmed = value.trim()
-  return trimmed || DEFAULT_SETTINGS.terminal.fontFamily
+  return typeof value === 'string' ? value.trim() || null : null
 }
 
 const THEME_NAME_SET: ReadonlySet<string> = new Set(XTERM_THEME_NAMES)
@@ -134,7 +135,8 @@ export function normalizeTerminal(value?: RawSection<AppSettings['terminal']>): 
     theme: normalizeTerminalTheme(value?.theme),
     scrollback: clampScrollback(value?.scrollback),
     ligatures: normalizeBoolean(value?.ligatures, defaults.ligatures),
-    fontFamily: normalizeFontFamily(value?.fontFamily),
+    fontFamily: normalizeFontFamily(value?.fontFamily) ?? defaults.fontFamily,
+    fallbackFont: normalizeFontFamily(value?.fallbackFont),
     fontSize: clampFontSize(value?.fontSize),
     cursorStyle:
       cursorStyle === 'block' || cursorStyle === 'underline' || cursorStyle === 'bar'

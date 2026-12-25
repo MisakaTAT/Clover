@@ -2050,9 +2050,14 @@
           "title": "カーソルの形状",
           "underline": "アンダーライン"
         },
+        "fallbackFont": {
+          "description": "メインフォントが使えない場合や一部の文字を表示できない場合に使用します。空欄の場合は内蔵の Source Code Pro を使用します。",
+          "title": "代替フォント"
+        },
         "fontFamily": {
-          "description": "ターミナルで使用する等幅フォントを設定します",
-          "searchPlaceholder": "フォントを検索",
+          "description": "等幅フォントを推奨します。複数のフォント名は半角カンマで区切ってください。",
+          "fallback": "{{missing}} が利用できないため、{{active}} を使用しています。",
+          "searchPlaceholder": "フォント名を検索または入力",
           "title": "フォント"
         },
         "fontSize": {

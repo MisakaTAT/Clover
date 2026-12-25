@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useId, useMemo, useState } from 'react'
+import { Autocomplete } from '@base-ui/react/autocomplete'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Terminal } from 'lucide-react'
@@ -12,6 +13,7 @@ import { qk } from '@/shared/api/query-keys'
 import { commands } from '@/types/app-bindings'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { XTERM_THEME_MAP } from '@/themes/xtermjs'
+import { SOURCE_CODE_PRO, terminalFontFallback, terminalFontFamily } from '@/themes/xtermjs/fonts'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { Input } from '@/shared/ui/input'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -60,7 +62,7 @@ function TerminalPreview({ settings }: { settings: TerminalSettings }) {
         className="max-h-52 overflow-auto px-4 py-3 font-mono whitespace-nowrap select-text"
         aria-hidden
         style={{
-          fontFamily: `"${fontFamily}", monospace`,
+          fontFamily: terminalFontFamily(fontFamily, settings.fallbackFont),
           fontSize,
           lineHeight: 1.3 + lineHeight,
           fontVariantLigatures: ligatures ? 'normal' : 'none',
@@ -82,6 +84,77 @@ function TerminalPreview({ settings }: { settings: TerminalSettings }) {
           />
         </div>
       </div>
+    </div>
+  )
+}
+
+function FontField({
+  label,
+  description,
+  inputDescription,
+  placeholder,
+  value,
+  fonts,
+  onChange,
+}: {
+  label: string
+  description: string
+  inputDescription?: string
+  placeholder: string
+  value: string
+  fonts: string[]
+  onChange: (font: string) => void
+}) {
+  const descriptionId = useId()
+  const [draft, setDraft] = useState<string>()
+  function commit(font: string) {
+    setDraft(undefined)
+    if (font.trim() !== value) onChange(font.trim())
+  }
+  return (
+    <div className="min-w-0 space-y-2">
+      <h2 className="text-sm font-medium" title={description}>
+        {label}
+      </h2>
+      <Autocomplete.Root
+        items={fonts}
+        value={draft ?? value}
+        filter={draft === undefined ? null : undefined}
+        openOnInputClick
+        onValueChange={(font, details) => {
+          if (details.reason === 'item-press') commit(font)
+          else setDraft(font)
+        }}
+      >
+        <ComboboxInput
+          className="w-full"
+          aria-label={label}
+          aria-describedby={inputDescription ? descriptionId : undefined}
+          placeholder={placeholder}
+          onBlur={(event) => commit(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape') setDraft(undefined)
+            if (event.key === 'Enter' && !event.currentTarget.getAttribute('aria-activedescendant')) {
+              event.currentTarget.blur()
+            }
+          }}
+        />
+        <ComboboxContent className="data-empty:hidden">
+          <ComboboxList>
+            {(option: string) => (
+              <ComboboxItem key={option} value={option}>
+                <span className="truncate">{option}</span>
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Autocomplete.Root>
+      {inputDescription && (
+        <p id={descriptionId} role="status" className="text-xs wrap-anywhere text-muted-foreground">
+          {inputDescription}
+        </p>
+      )}
     </div>
   )
 }
@@ -136,20 +209,24 @@ export function TerminalSettingsPanel() {
     updateTerminalSettings: update,
     resetTerminalSettings,
   } = useAppSettings()
-  const { data: fonts = [] } = useQuery({
+  const { data: fonts } = useQuery({
     queryKey: qk.systemFonts(),
     queryFn: () => commands.listSystemFonts(),
     staleTime: Infinity,
   })
   const { frontend, theme, scrollback, ligatures, fontFamily, fontSize, cursorStyle, cursorBlink, lineHeight } =
     terminal
-  const fontChoices = Array.from(new Set([fontFamily, ...fonts]))
+  const fontChoices = Array.from(new Set([SOURCE_CODE_PRO, ...(fonts ?? [])]))
+  const fallback = useMemo(
+    () => fonts && terminalFontFallback(fontFamily, terminal.fallbackFont, fonts),
+    [fontFamily, terminal.fallbackFont, fonts]
+  )
   return (
     <>
       <TerminalPreview settings={terminal} />
       <SettingsGroup>
         <div className="grid gap-4 p-4 @lg:grid-cols-2">
-          <div className="min-w-0 space-y-2">
+          <div className="min-w-0 space-y-2 @lg:col-span-2">
             <h2 className="text-sm font-medium" title={t('ui.settings.terminal.theme.description')}>
               {t('ui.settings.terminal.theme.title')}
             </h2>
@@ -190,34 +267,23 @@ export function TerminalSettingsPanel() {
               </ComboboxContent>
             </Combobox>
           </div>
-          <div className="min-w-0 space-y-2">
-            <h2 className="text-sm font-medium" title={t('ui.settings.terminal.fontFamily.description')}>
-              {t('ui.settings.terminal.fontFamily.title')}
-            </h2>
-            <Combobox
-              items={fontChoices}
-              value={fontFamily}
-              onValueChange={(value) => {
-                if (value) update({ fontFamily: value })
-              }}
-            >
-              <ComboboxInput
-                className="w-full"
-                aria-label={t('ui.settings.terminal.fontFamily.title')}
-                placeholder={t('ui.settings.terminal.fontFamily.searchPlaceholder')}
-              />
-              <ComboboxContent>
-                <ComboboxEmpty>{t('ui.common.noMatch')}</ComboboxEmpty>
-                <ComboboxList>
-                  {(option: string) => (
-                    <ComboboxItem key={option} value={option}>
-                      <span className="truncate">{option}</span>
-                    </ComboboxItem>
-                  )}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </div>
+          <FontField
+            label={t('ui.settings.terminal.fontFamily.title')}
+            description={t('ui.settings.terminal.fontFamily.description')}
+            inputDescription={fallback ? t('ui.settings.terminal.fontFamily.fallback', fallback) : undefined}
+            placeholder={t('ui.settings.terminal.fontFamily.searchPlaceholder')}
+            fonts={fontChoices}
+            value={fontFamily}
+            onChange={(fontFamily) => update({ fontFamily })}
+          />
+          <FontField
+            label={t('ui.settings.terminal.fallbackFont.title')}
+            description={t('ui.settings.terminal.fallbackFont.description')}
+            placeholder={SOURCE_CODE_PRO}
+            fonts={fontChoices}
+            value={terminal.fallbackFont ?? ''}
+            onChange={(fallbackFont) => update({ fallbackFont })}
+          />
         </div>
         <div className="grid gap-4 p-4 @lg:grid-cols-2">
           <label

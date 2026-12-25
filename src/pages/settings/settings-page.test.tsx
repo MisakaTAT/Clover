@@ -210,6 +210,60 @@ it('offers WebGL and DOM and saves the selected renderer', async () => {
   expect(loadSettings().terminal.frontend).toBe('xterm-webgl')
 })
 
+function fontInput(label: string) {
+  return document.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!
+}
+
+it('shows the active fallback only after fonts load and hides it when the primary is available', async () => {
+  localStorage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify({ terminal: { fontFamily: 'Menlo' } }))
+  vi.mocked(commands.listSystemFonts).mockResolvedValue(['Consolas'])
+  render('terminal')
+  const status = () => document.querySelector('[role=status]')?.textContent
+  const message = (missing: string, active: string) =>
+    i18n.t('ui.settings.terminal.fontFamily.fallback', { missing, active })
+  expect(status()).toBeUndefined()
+  await settle()
+  expect(status()).toBe(message('Menlo', 'Source Code Pro'))
+  const primary = fontInput(i18n.t('ui.settings.terminal.fontFamily.title'))
+  const fallback = fontInput(i18n.t('ui.settings.terminal.fallbackFont.title'))
+  expect(primary.getAttribute('aria-describedby')).toBe(document.querySelector('[role=status]')!.id)
+  expect(fallback.hasAttribute('aria-describedby')).toBe(false)
+  const change = (field: HTMLInputElement, value: string) => {
+    input(field, value)
+    act(() => field.blur())
+  }
+  change(fallback, 'Consolas')
+  expect(status()).toBe(message('Menlo', 'Consolas'))
+  expect(loadSettings().terminal.fontFamily).toBe('Menlo')
+  change(fallback, 'Missing Mono')
+  expect(status()).toBe(message('Menlo, Missing Mono', 'Source Code Pro'))
+  change(primary, '"Menlo", consolas')
+  expect(status()).toBe(message('Menlo', 'Consolas'))
+  change(primary, 'Consolas')
+  expect(status()).toBeUndefined()
+  expect(primary.hasAttribute('aria-describedby')).toBe(false)
+  await settle()
+})
+
+it('saves manually entered terminal fonts and lets the user clear the fallback', async () => {
+  render('terminal')
+  await settle()
+  const primary = fontInput(i18n.t('ui.settings.terminal.fontFamily.title'))
+  const fallback = fontInput(i18n.t('ui.settings.terminal.fallbackFont.title'))
+  input(primary, 'Custom Mono, Consolas')
+  act(() => primary.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  input(fallback, ' Menlo ')
+  act(() => fallback.blur())
+  expect(loadSettings().terminal).toMatchObject({ fontFamily: 'Custom Mono, Consolas', fallbackFont: 'Menlo' })
+  input(fallback, '')
+  act(() => fallback.blur())
+  expect(loadSettings().terminal.fallbackFont).toBeNull()
+  input(primary, '')
+  act(() => primary.blur())
+  expect(loadSettings().terminal.fontFamily).toBe(DEFAULT_SETTINGS.terminal.fontFamily)
+  await settle()
+})
+
 it('applies terminal number fields on Enter and restores the saved value on Escape', async () => {
   render('terminal')
   expect(commands.listSystemFonts).toHaveBeenCalledOnce()

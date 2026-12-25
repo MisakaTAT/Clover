@@ -7,11 +7,21 @@ use log::info;
 
 use crate::{AppError, AppResult};
 
-pub struct KeyringSecretProvider;
+pub struct KeyringSecretProvider {
+    service: String,
+    cache: Mutex<Option<[u8; 32]>>,
+}
 
 const KEYRING_ACCOUNT: &str = "Clover Safe Storage";
 
-static MASTER_KEY: Mutex<Option<[u8; 32]>> = Mutex::new(None);
+impl KeyringSecretProvider {
+    pub fn new(identifier: &str) -> Self {
+        Self {
+            service: identifier.to_owned(),
+            cache: Mutex::new(None),
+        }
+    }
+}
 
 fn cached_key(cache: &Mutex<Option<[u8; 32]>>, load: impl FnOnce() -> AppResult<[u8; 32]>) -> AppResult<[u8; 32]> {
     // Serialize both the keyring read and first write across credential stores.
@@ -34,8 +44,8 @@ fn decode_key(encoded: &str) -> Option<[u8; 32]> {
 
 impl SecretProvider for KeyringSecretProvider {
     fn master_key(&self) -> AppResult<[u8; 32]> {
-        cached_key(&MASTER_KEY, || {
-            let entry = keyring::Entry::new(crate::config::APP_IDENTIFIER, KEYRING_ACCOUNT)
+        cached_key(&self.cache, || {
+            let entry = keyring::Entry::new(&self.service, KEYRING_ACCOUNT)
                 .map_err(|e| keyring_error("config.keyring_access_failed", e))?;
             let key = match entry.get_password() {
                 Ok(encoded) => decode_key(&encoded)

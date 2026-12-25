@@ -22,9 +22,9 @@ static APP_LOG_LEVEL: AtomicU8 = AtomicU8::new(DEFAULT_LOG_LEVEL as u8);
 static DEPENDENCY_LOG_LEVEL: AtomicU8 = AtomicU8::new(DEFAULT_DEPENDENCY_LOG_LEVEL as u8);
 
 /// Seeds the live log levels from disk before the logger is built.
-pub fn init_log_levels() {
+pub fn init_log_levels(identifier: &str) {
     let Some(dir) = dirs::data_dir() else { return };
-    let mut settings = match read_settings(&dir.join(super::APP_IDENTIFIER)) {
+    let mut settings = match read_settings(&dir.join(identifier)) {
         Ok(settings) => settings,
         Err(error) => {
             eprintln!("Could not load log levels: {error}");

@@ -26,6 +26,15 @@ use log::{LevelFilter, error, info, warn};
 use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+
+fn app_context(dev: bool) -> tauri::Context<tauri::Wry> {
+    let mut context = tauri::generate_context!();
+    if dev {
+        context.config_mut().identifier.push_str(".dev");
+    }
+    context
+}
+
 pub fn run() {
     let specta_builder = bindings::bindings();
 
@@ -34,7 +43,8 @@ pub fn run() {
 
     let invoke_handler = specta_builder.invoke_handler();
 
-    config::app_settings::init_log_levels();
+    let context = app_context(tauri::is_dev());
+    config::app_settings::init_log_levels(&context.config().identifier);
 
     tauri::Builder::default()
         .plugin(
@@ -61,7 +71,7 @@ pub fn run() {
             let state = tauri::async_runtime::block_on(async {
                 let ctx = AppState::init(
                     data_dir,
-                    Arc::new(KeyringSecretProvider),
+                    Arc::new(KeyringSecretProvider::new(&app.config().identifier)),
                     state::AppEvents::Tauri(app.handle().clone()),
                 )
                 .await?;
@@ -85,9 +95,17 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .unwrap_or_else(|error| {
             error!(target: "clover_lib::app", "app run failed: {}", error);
             eprintln!("运行应用时出错: {error}");
         });
+}
+
+#[test]
+fn development_storage_is_separate_from_existing_installations() {
+    let production = app_context(false);
+    let development = app_context(true);
+    assert_eq!(production.config().identifier, "com.mikuac.clover");
+    assert_eq!(development.config().identifier, "com.mikuac.clover.dev");
 }

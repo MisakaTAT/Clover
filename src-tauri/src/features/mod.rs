@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod appstore;
+pub(crate) mod backup;
 pub mod cleanup;
 pub mod containers;
 pub mod docker_events;

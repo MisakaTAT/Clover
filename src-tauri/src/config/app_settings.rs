@@ -70,13 +70,26 @@ pub fn update_desktop_settings(app: &AppHandle, desktop: DesktopSettings) -> App
 
 /// Only the primary instance migrates the file, before the settings commands run.
 pub fn init(dir: &Path) {
-    let mut settings = match load_settings(dir, true) {
-        Ok(settings) => settings,
-        Err(error) => {
-            log::warn!("Could not load app settings: {error}");
-            return;
-        }
-    };
+    match load_settings(dir, true) {
+        Ok(settings) => apply(settings),
+        Err(error) => log::warn!("Could not load app settings: {error}"),
+    }
+}
+
+pub(crate) fn snapshot(dir: &Path) -> AppResult<serde_json::Value> {
+    Ok(serde_json::to_value(load_settings(dir, false)?)?)
+}
+
+pub(crate) fn restore(dir: &Path, prefs: serde_json::Value) -> AppResult<()> {
+    let settings = serde_json::from_value(prefs)
+        .map_err(|error| AppError::internal("settings.parse_failed").with_source(error))?;
+    let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    write_settings(dir, &settings)?;
+    apply(settings);
+    Ok(())
+}
+
+fn apply(mut settings: AppSettings) {
     DESKTOP.send_replace(settings.desktop);
     for target in [LogTarget::App, LogTarget::Dependency] {
         let (level, default, slot) = target.fields(&mut settings);

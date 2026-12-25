@@ -913,6 +913,17 @@
         "test_failed": {
           "message": "Could not connect to Docker Hub. Check your network and proxy settings."
         }
+      },
+      "backup": {
+        "passphrase_too_short": {
+          "message": "The backup passphrase must contain at least 8 characters."
+        },
+        "invalid_passphrase": {
+          "message": "The passphrase is incorrect or the backup is damaged."
+        },
+        "invalid_file": {
+          "message": "The backup file is damaged or its version is unsupported."
+        }
       }
     },
     "image_pull": {
@@ -2563,7 +2574,8 @@
         "scheduled_job": "Scheduled job",
         "notification_channel": "Notification channel",
         "security": "Security policy",
-        "port_forward": "Port Forward"
+        "port_forward": "Port Forward",
+        "backup": "Configuration backup"
       },
       "resourceId": "Resource ID",
       "reset": "Reset filters",
@@ -2766,6 +2778,34 @@
       "jobName": "e.g. Daily cleanup",
       "channelName": "e.g. Production alerts",
       "templateSource": "e.g. Internal templates"
+    },
+    "backup": {
+      "title": "Configuration backup and migration",
+      "description": "Encrypt settings and credentials with a passphrase for use on another device.",
+      "export": "Export configuration",
+      "import": "Import configuration",
+      "environments": "Environments",
+      "registries": "Registries",
+      "repositories": "Git repositories",
+      "channels": "Notification channels",
+      "jobs": "Scheduled jobs",
+      "network": "Network proxies",
+      "sources": "App store sources",
+      "hosts": "SSH host fingerprints",
+      "preferences": "Preferences",
+      "pick": "Choose backup file",
+      "passphrase": "Backup passphrase",
+      "confirm": "Confirm passphrase",
+      "hint": "Use at least 8 characters. Keep the passphrase safe. You need it to restore the backup.",
+      "mismatch": "The passphrases do not match.",
+      "preview": "Preview backup",
+      "strategy": "On conflict",
+      "skip": "Skip",
+      "overwrite": "Overwrite",
+      "stats": "{{total}} total · {{conflicts}} conflicts",
+      "unavailable": "Jobs without a matching environment will be skipped.",
+      "imported": "Imported {{imported}} items and skipped {{skipped}}.",
+      "exported": "Exported {{total}} configuration items."
     }
   }
 }

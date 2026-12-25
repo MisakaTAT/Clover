@@ -1,8 +1,19 @@
 import type { ParseKeys } from 'i18next'
-import { type LucideIcon, ArrowLeftRight, Bell, Clock3, FileText, GitBranch, Server, ShieldCheck } from 'lucide-react'
+import {
+  type LucideIcon,
+  Archive,
+  ArrowLeftRight,
+  Bell,
+  Clock3,
+  FileText,
+  GitBranch,
+  Server,
+  ShieldCheck,
+} from 'lucide-react'
 import { ContainerIcon, ImageIcon, NetworkIcon, RegistryIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 
 export const resourceTypes = new Map<string, { label: ParseKeys; icon: LucideIcon }>([
+  ['backup', { label: 'ui.activity.types.backup', icon: Archive }],
   ['port_forward', { label: 'ui.activity.types.port_forward', icon: ArrowLeftRight }],
   ['file', { label: 'ui.activity.types.file', icon: FileText }],
   ['environment', { label: 'ui.activity.types.environment', icon: Server }],

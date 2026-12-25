@@ -67,6 +67,7 @@ export interface AppSettingsContextValue {
   updateHotkeySettings: (patch: Partial<AppSettings['hotkeys']>) => void
   updateTerminalSettings: (patch: Partial<AppSettings['terminal']>) => void
   resetSettings: () => void
+  restoreSettings: (input: unknown) => void
   resetGeneralSettings: () => void
   resetHotkeySettings: () => void
   resetTerminalSettings: () => void

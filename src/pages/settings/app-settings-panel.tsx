@@ -1,4 +1,5 @@
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
+import { BackupActions } from '@/features/backup/ui/backup-actions'
 import { Switch } from '@/shared/ui/switch'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,6 +8,7 @@ import { useAppUpdate } from '@/app/app-updater'
 import { REPOSITORY_URL } from '@/shared/lib/app-info'
 import {
   ArrowUpRight,
+  Archive,
   Bell,
   Check,
   Download,
@@ -412,6 +414,14 @@ export function GeneralSettingsPanel() {
               onCheckedChange={setAutoDownloadUpdates}
             />
           }
+        />
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsActionRow
+          icon={Archive}
+          title={t('ui.backup.title')}
+          description={t('ui.backup.description')}
+          action={<BackupActions disabled={desktopBusy} />}
         />
       </SettingsGroup>
       <SettingsResetCard

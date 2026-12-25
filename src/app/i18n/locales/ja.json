@@ -913,6 +913,17 @@
         "test_failed": {
           "message": "Docker Hub に接続できません。ネットワークとプロキシの設定を確認してください。"
         }
+      },
+      "backup": {
+        "passphrase_too_short": {
+          "message": "バックアップのパスフレーズは 8 文字以上で入力してください。"
+        },
+        "invalid_passphrase": {
+          "message": "パスフレーズが正しくないか、バックアップが破損しています。"
+        },
+        "invalid_file": {
+          "message": "バックアップファイルが破損しているか、バージョンがサポートされていません。"
+        }
       }
     },
     "image_pull": {
@@ -2563,7 +2574,8 @@
         "scheduled_job": "定期ジョブ",
         "notification_channel": "通知先",
         "security": "セキュリティポリシー",
-        "port_forward": "ポート転送"
+        "port_forward": "ポート転送",
+        "backup": "設定のバックアップ"
       },
       "resourceId": "リソース ID",
       "reset": "フィルターをリセット",
@@ -2766,6 +2778,34 @@
       "jobName": "例：毎日のクリーンアップ",
       "channelName": "例：本番環境のアラート",
       "templateSource": "例：社内テンプレート集"
+    },
+    "backup": {
+      "title": "設定のバックアップと移行",
+      "description": "設定と認証情報をパスフレーズで暗号化し、別の端末で復元できます。",
+      "export": "設定をエクスポート",
+      "import": "設定をインポート",
+      "environments": "環境",
+      "registries": "レジストリ",
+      "repositories": "Git リポジトリ",
+      "channels": "通知チャンネル",
+      "jobs": "スケジュールタスク",
+      "network": "ネットワークプロキシ",
+      "sources": "アプリストアのソース",
+      "hosts": "SSH ホストのフィンガープリント",
+      "preferences": "環境設定",
+      "pick": "バックアップファイルを選択",
+      "passphrase": "バックアップのパスフレーズ",
+      "confirm": "パスフレーズを確認",
+      "hint": "8 文字以上で入力してください。復元にはパスフレーズが必要です。大切に保管してください。",
+      "mismatch": "パスフレーズが一致しません。",
+      "preview": "バックアップをプレビュー",
+      "strategy": "競合時の処理",
+      "skip": "スキップ",
+      "overwrite": "上書き",
+      "stats": "合計 {{total}} 件、競合 {{conflicts}} 件",
+      "unavailable": "対応する環境がないタスクはスキップされます。",
+      "imported": "{{imported}} 件をインポートし、{{skipped}} 件をスキップしました。",
+      "exported": "設定を {{total}} 件エクスポートしました。"
     }
   }
 }

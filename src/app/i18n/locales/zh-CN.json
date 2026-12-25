@@ -913,6 +913,17 @@
         "test_failed": {
           "message": "无法连接 Docker Hub，请检查网络和代理设置。"
         }
+      },
+      "backup": {
+        "passphrase_too_short": {
+          "message": "备份口令至少需要 8 个字符。"
+        },
+        "invalid_passphrase": {
+          "message": "备份口令错误或文件已损坏。"
+        },
+        "invalid_file": {
+          "message": "备份文件已损坏或版本不受支持。"
+        }
       }
     },
     "image_pull": {
@@ -2563,7 +2574,8 @@
         "scheduled_job": "定时任务",
         "notification_channel": "通知渠道",
         "security": "安全策略",
-        "port_forward": "端口转发"
+        "port_forward": "端口转发",
+        "backup": "配置备份"
       },
       "resourceId": "资源 ID",
       "reset": "重置筛选",
@@ -2766,6 +2778,34 @@
       "jobName": "例如：每日清理",
       "channelName": "例如：生产环境告警",
       "templateSource": "例如：内部模板库"
+    },
+    "backup": {
+      "title": "配置备份与迁移",
+      "description": "使用口令加密配置与凭据，可在其他设备上恢复。",
+      "export": "导出配置",
+      "import": "导入配置",
+      "environments": "环境",
+      "registries": "镜像仓库",
+      "repositories": "Git 仓库",
+      "channels": "通知渠道",
+      "jobs": "计划任务",
+      "network": "网络代理",
+      "sources": "应用商店源",
+      "hosts": "SSH 主机指纹",
+      "preferences": "偏好设置",
+      "pick": "选择备份文件",
+      "passphrase": "备份口令",
+      "confirm": "确认口令",
+      "hint": "至少 8 个字符。请妥善保管口令，遗失后无法恢复备份。",
+      "mismatch": "两次输入的口令不一致。",
+      "preview": "预览备份",
+      "strategy": "遇到冲突时",
+      "skip": "跳过",
+      "overwrite": "覆盖",
+      "stats": "共 {{total}} 项，冲突 {{conflicts}} 项",
+      "unavailable": "找不到关联环境的任务将跳过。",
+      "imported": "已导入 {{imported}} 项，跳过 {{skipped}} 项。",
+      "exported": "已导出 {{total}} 项配置。"
     }
   }
 }

@@ -161,6 +161,9 @@ export const commands = {
 	clearAppstoreCache: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_appstore_cache", undefined, options),
 	getAppDetail: (sourceId: string, appKey: string, options?: InvokeOptions) => __TAURI_INVOKE<AppDetail>("get_app_detail", { sourceId, appKey }, options),
 	getAppIcon: (sourceId: string, appKey: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_app_icon", { sourceId, appKey }, options),
+	exportConfigBackup: (input: ExportBackupInput, options?: InvokeOptions) => __TAURI_INVOKE<ExportBackupResult>("export_config_backup", { input }, options),
+	previewConfigBackup: (filePath: string, passphrase: string, options?: InvokeOptions) => __TAURI_INVOKE<BackupPreview>("preview_config_backup", { filePath, passphrase }, options),
+	importConfigBackup: (input: ImportBackupInput, options?: InvokeOptions) => __TAURI_INVOKE<BackupImportResult>("import_config_backup", { input }, options),
 	listEnvironments: (options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentSummary[]>("list_environments", undefined, options),
 	createEnvironment: (input: EnvironmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_environment", { input }, options),
 	updateEnvironment: (id: string, input: EnvironmentInput, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("update_environment", { id, input }, options),
@@ -338,6 +341,27 @@ export type AppstoreSyncProgress = {
 	phase: AppstoreSyncPhase,
 	percent?: number | null,
 	error?: AppError | null,
+};
+
+export type BackupCategory = "environments" | "registries" | "git_repositories" | "notification_channels" | "scheduled_jobs" | "network_settings" | "appstore_sources" | "known_hosts" | "preferences";
+
+export type BackupCategoryPreview = {
+	category: BackupCategory,
+	total: number,
+	conflicts: number,
+	unavailable: number,
+};
+
+export type BackupConflictStrategy = "skip" | "overwrite";
+
+export type BackupImportResult = {
+	imported: number,
+	skipped: number,
+	frontend_preferences?: { [key in string]: string } | null,
+};
+
+export type BackupPreview = {
+	categories: BackupCategoryPreview[],
 };
 
 export type BatchActionItemResult = {
@@ -744,6 +768,17 @@ export type EventSubscription = {
 	subscription_id: string,
 };
 
+export type ExportBackupInput = {
+	file_path: string,
+	passphrase: string,
+	categories?: BackupCategory[],
+	frontend_preferences?: { [key in string]: string },
+};
+
+export type ExportBackupResult = {
+	exported: number,
+};
+
 export type FileEntry = {
 	name: string,
 	path: string,
@@ -1012,6 +1047,13 @@ export type ImageUpdateCheckResult = {
 };
 
 export type ImageUpdateStatus = "up_to_date" | "update_available" | "unknown" | "error";
+
+export type ImportBackupInput = {
+	file_path: string,
+	passphrase: string,
+	categories?: BackupCategory[],
+	strategy?: BackupConflictStrategy,
+};
 
 export type ImportSecurityReportInput = {
 	image_ref: string,
@@ -1766,6 +1808,9 @@ export type MockCommandHandlers = {
     clearAppstoreCache: () => null | Promise<null>,
     getAppDetail: (args: { sourceId: string; appKey: string }) => AppDetail | Promise<AppDetail>,
     getAppIcon: (args: { sourceId: string; appKey: string }) => string | Promise<string>,
+    exportConfigBackup: (args: { input: ExportBackupInput }) => ExportBackupResult | Promise<ExportBackupResult>,
+    previewConfigBackup: (args: { filePath: string; passphrase: string }) => BackupPreview | Promise<BackupPreview>,
+    importConfigBackup: (args: { input: ImportBackupInput }) => BackupImportResult | Promise<BackupImportResult>,
     listEnvironments: () => EnvironmentSummary[] | Promise<EnvironmentSummary[]>,
     createEnvironment: (args: { input: EnvironmentInput }) => string | Promise<string>,
     updateEnvironment: (args: { id: string; input: EnvironmentInput }) => boolean | Promise<boolean>,
@@ -2011,6 +2056,9 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "clear_appstore_cache": calls.push({ command: "clearAppstoreCache", args }); return mockCommandHandler(mockHandlers.clearAppstoreCache, "clear_appstore_cache", args);
             case "get_app_detail": calls.push({ command: "getAppDetail", args }); return mockCommandHandler(mockHandlers.getAppDetail, "get_app_detail", args);
             case "get_app_icon": calls.push({ command: "getAppIcon", args }); return mockCommandHandler(mockHandlers.getAppIcon, "get_app_icon", args);
+            case "export_config_backup": calls.push({ command: "exportConfigBackup", args }); return mockCommandHandler(mockHandlers.exportConfigBackup, "export_config_backup", args);
+            case "preview_config_backup": calls.push({ command: "previewConfigBackup", args }); return mockCommandHandler(mockHandlers.previewConfigBackup, "preview_config_backup", args);
+            case "import_config_backup": calls.push({ command: "importConfigBackup", args }); return mockCommandHandler(mockHandlers.importConfigBackup, "import_config_backup", args);
             case "list_environments": calls.push({ command: "listEnvironments", args }); return mockCommandHandler(mockHandlers.listEnvironments, "list_environments", args);
             case "create_environment": calls.push({ command: "createEnvironment", args }); return mockCommandHandler(mockHandlers.createEnvironment, "create_environment", args);
             case "update_environment": calls.push({ command: "updateEnvironment", args }); return mockCommandHandler(mockHandlers.updateEnvironment, "update_environment", args);

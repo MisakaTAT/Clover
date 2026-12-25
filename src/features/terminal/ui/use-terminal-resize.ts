@@ -23,11 +23,6 @@ export function useTerminalResize(
     backendSentSizeRef.current = null
   }, [])
 
-  const updateFrontendTerminalSize = useCallback((cols: number, rows: number) => {
-    if (cols <= 0 || rows <= 0) return
-    sizeRef.current = { cols, rows }
-  }, [])
-
   const flushBackendResize = useCallback(
     (force = false) => {
       const id = backendSessionIdRef.current
@@ -73,9 +68,7 @@ export function useTerminalResize(
     if (!terminal?.element?.getClientRects().length || !fitAddon) return
 
     fitAddon.fit()
-    updateFrontendTerminalSize(terminal.cols, terminal.rows)
-    sendBackendResize(terminal.cols, terminal.rows)
-  }, [xtermRef, fitAddonRef, sendBackendResize, updateFrontendTerminalSize])
+  }, [xtermRef, fitAddonRef])
 
   const fitTerminal = useCallback(() => {
     if (fitFrameRef.current !== null) window.cancelAnimationFrame(fitFrameRef.current)
@@ -87,10 +80,10 @@ export function useTerminalResize(
 
   const handleTerminalResize = useCallback(
     ({ cols, rows }: { cols: number; rows: number }) => {
-      updateFrontendTerminalSize(cols, rows)
+      sizeRef.current = { cols, rows }
       sendBackendResize(cols, rows)
     },
-    [sendBackendResize, updateFrontendTerminalSize]
+    [sendBackendResize]
   )
 
   const cancelFit = useCallback(() => {

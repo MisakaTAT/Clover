@@ -302,8 +302,8 @@ export function TerminalSettingsPanel() {
               value={frontend}
               onValueChange={(value) => update({ frontend: value as TerminalFrontend })}
               options={[
-                { value: 'xterm-webgl', label: 'xterm (WebGL)' },
-                { value: 'xterm-canvas', label: 'xterm (Canvas)' },
+                { value: 'xterm-webgl', label: 'WebGL' },
+                { value: 'xterm-dom', label: 'DOM' },
               ]}
             />
           }

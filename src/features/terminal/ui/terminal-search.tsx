@@ -1,3 +1,5 @@
+import { toastAppError } from '@/shared/lib/errors'
+import { toast } from '@/shared/components/toast'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Download, X } from 'lucide-react'
@@ -24,12 +26,6 @@ export function TerminalSearch({
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResultIndex, setSearchResultIndex] = useState(0)
   const [searchResultCount, setSearchResultCount] = useState(0)
-  const [toolStatus, setToolStatus] = useState('')
-  useEffect(() => {
-    if (!toolStatus) return
-    const timer = window.setTimeout(() => setToolStatus(''), 1800)
-    return () => window.clearTimeout(timer)
-  }, [toolStatus])
 
   useEffect(() => {
     searchInputRef.current?.focus()
@@ -55,9 +51,9 @@ export function TerminalSearch({
   async function downloadExport(content: string, filename: string) {
     try {
       if (!(await saveTextFile(filename, content))) return
-      setToolStatus(t('ui.terminal.exportDone'))
-    } catch {
-      setToolStatus(t('ui.terminal.exportFailed'))
+      toast.success(t('ui.terminal.exportDone'))
+    } catch (error) {
+      toastAppError(error, t('ui.terminal.exportFailed'))
     }
   }
 
@@ -137,8 +133,6 @@ export function TerminalSearch({
       <Button type="button" variant="outline" size="icon-sm" aria-label={t('ui.common.close')} onClick={close}>
         <X />
       </Button>
-
-      {toolStatus ? <span className="text-xs text-muted-foreground">{toolStatus}</span> : null}
     </div>
   )
 }

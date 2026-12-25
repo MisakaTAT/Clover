@@ -35,14 +35,14 @@ it('closes a late session after switching environments and drops queued input af
     return 'current'
   })
   try {
-    act(() => root.render(<Probe id="first" />))
+    act(() => root.render(<Probe key="first" id="first" />))
     let pending!: Promise<void>
     act(() => {
       pending = session.connect()
       void session.connect()
     })
     expect(open).toHaveBeenCalledTimes(1)
-    act(() => root.render(<Probe id="second" />))
+    act(() => root.render(<Probe key="second" id="second" />))
     await act(async () => session.connect())
     expect(session.phase).toBe('connected')
     await act(async () => {

@@ -8,7 +8,7 @@ export default function TerminalPanel({ envId, containerId }: { envId: string; c
   return (
     <div className="relative h-full overflow-hidden bg-card">
       <Suspense fallback={<LoadingState />}>
-        <Terminal envId={envId} containerId={containerId} />
+        <Terminal key={envId + ':' + (containerId ?? '')} envId={envId} containerId={containerId} />
       </Suspense>
     </div>
   )

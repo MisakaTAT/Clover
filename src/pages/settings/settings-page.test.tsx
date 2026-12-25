@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
 import { AppSettingsProvider } from '@/app/settings-provider'
-import { DEFAULT_SETTINGS, loadSettings } from '@/app/settings-store'
+import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, loadSettings, normalizeTerminal } from '@/app/settings-store'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { matchHotkey } from '@/shared/lib/hotkeys'
@@ -174,6 +174,30 @@ it('cancels shortcut capture on Escape or blur and confirms before restoring def
   expect(loadSettings().hotkeys.commandPalette).toBe('Shift+J')
   await act(async () => button(label, document.querySelector('[role=alertdialog]')!).click())
   expect(loadSettings().hotkeys).toEqual(DEFAULT_SETTINGS.hotkeys)
+})
+
+it.each([
+  ['xterm-canvas', 'xterm-dom'],
+  ['xterm-dom', 'xterm-dom'],
+  ['xterm-webgl', 'xterm-webgl'],
+  ['unknown', 'xterm-webgl'],
+  [undefined, 'xterm-webgl'],
+])('normalizes terminal frontend %s to %s', (frontend, expected) => {
+  expect(normalizeTerminal({ frontend }).frontend).toBe(expected)
+})
+
+it('offers WebGL and DOM and saves the selected renderer', async () => {
+  render('terminal')
+  const label = i18n.t('ui.settings.terminal.frontend.title')
+  const menu = await openFilter(label)
+  expect(menu.trigger.textContent).toContain('WebGL')
+  expect(menu.options.map((option) => option.textContent)).toEqual(['WebGL', 'DOM'])
+  await menu.choose('DOM')
+  expect(JSON.parse(localStorage.getItem(APP_SETTINGS_STORAGE_KEY)!).terminal.frontend).toBe('xterm-dom')
+  const updated = await openFilter(label)
+  expect(updated.trigger.textContent).toContain('DOM')
+  await updated.choose('WebGL')
+  expect(loadSettings().terminal.frontend).toBe('xterm-webgl')
 })
 
 it('applies terminal number fields on Enter and restores the saved value on Escape', async () => {

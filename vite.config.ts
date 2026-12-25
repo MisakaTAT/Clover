@@ -61,6 +61,8 @@ export default defineConfig(async () => ({
   },
   test: {
     environment: 'jsdom',
+    // The ligatures package ships only its ESM entry, while Vitest resolves main by default.
+    alias: { '@xterm/addon-ligatures': '@xterm/addon-ligatures/lib/addon-ligatures.mjs' },
     globals: false,
     setupFiles: ['./src/test-setup.ts'],
   },

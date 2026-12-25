@@ -7,7 +7,7 @@ import { normalizeHotkey } from '@/shared/lib/hotkeys'
 
 export const APP_SETTINGS_STORAGE_KEY = 'clover-settings'
 
-export type TerminalFrontend = 'xterm-canvas' | 'xterm-webgl'
+export type TerminalFrontend = 'xterm-dom' | 'xterm-webgl'
 export type TerminalCursorStyle = 'block' | 'underline' | 'bar'
 export type TerminalThemeName = (typeof XTERM_THEME_NAMES)[number]
 
@@ -101,6 +101,7 @@ const THEME_NAME_SET: ReadonlySet<string> = new Set(XTERM_THEME_NAMES)
 
 function normalizeTerminalTheme(value: unknown): TerminalThemeName {
   if (typeof value !== 'string') return DEFAULT_SETTINGS.terminal.theme
+  if (value === 'Parasio_Dark') return 'Paraiso_Dark'
   return THEME_NAME_SET.has(value) ? (value as TerminalThemeName) : DEFAULT_SETTINGS.terminal.theme
 }
 
@@ -113,42 +114,42 @@ function normalizeBoolean(value: unknown, fallback: boolean) {
   return typeof value === 'boolean' ? value : fallback
 }
 
+type RawSection<T> = Partial<Record<keyof T, unknown>>
+
+export function normalizeHotkeys(value?: RawSection<AppSettings['hotkeys']>): AppSettings['hotkeys'] {
+  return {
+    commandPalette: normalizeHotkey(value?.commandPalette) ?? DEFAULT_SETTINGS.hotkeys.commandPalette,
+    openTerminalSearch: normalizeHotkey(value?.openTerminalSearch) ?? DEFAULT_SETTINGS.hotkeys.openTerminalSearch,
+  }
+}
+
+export function normalizeTerminal(value?: RawSection<AppSettings['terminal']>): AppSettings['terminal'] {
+  const defaults = DEFAULT_SETTINGS.terminal
+  const frontend = value?.frontend === 'xterm-canvas' ? 'xterm-dom' : value?.frontend
+  const cursorStyle = value?.cursorStyle
+  return {
+    frontend: frontend === 'xterm-dom' || frontend === 'xterm-webgl' ? frontend : defaults.frontend,
+    theme: normalizeTerminalTheme(value?.theme),
+    scrollback: clampScrollback(value?.scrollback),
+    ligatures: normalizeBoolean(value?.ligatures, defaults.ligatures),
+    fontFamily: normalizeFontFamily(value?.fontFamily),
+    fontSize: clampFontSize(value?.fontSize),
+    cursorStyle:
+      cursorStyle === 'block' || cursorStyle === 'underline' || cursorStyle === 'bar'
+        ? cursorStyle
+        : defaults.cursorStyle,
+    cursorBlink: normalizeBoolean(value?.cursorBlink, defaults.cursorBlink),
+    lineHeight: clampLineHeight(value?.lineHeight),
+  }
+}
+
 export function normalizeSettings(input: unknown): AppSettings {
   if (!input || typeof input !== 'object') return DEFAULT_SETTINGS
 
-  const raw = input as {
-    updateChannel?: unknown
-    autoCheckUpdates?: unknown
-    autoDownloadUpdates?: unknown
-    tables?: unknown
-    language?: unknown
-    hotkeys?: {
-      commandPalette?: unknown
-      openTerminalSearch?: unknown
-    }
-    terminal?: {
-      frontend?: unknown
-      theme?: unknown
-      scrollback?: unknown
-      ligatures?: unknown
-      fontFamily?: unknown
-      fontSize?: unknown
-      cursorStyle?: unknown
-      cursorBlink?: unknown
-      lineHeight?: unknown
-    }
+  const raw = input as RawSection<AppSettings> & {
+    hotkeys?: RawSection<AppSettings['hotkeys']>
+    terminal?: RawSection<AppSettings['terminal']>
   }
-
-  const frontend =
-    raw.terminal?.frontend === 'xterm-canvas' || raw.terminal?.frontend === 'xterm-webgl'
-      ? raw.terminal.frontend
-      : DEFAULT_SETTINGS.terminal.frontend
-  const cursorStyle =
-    raw.terminal?.cursorStyle === 'block' ||
-    raw.terminal?.cursorStyle === 'underline' ||
-    raw.terminal?.cursorStyle === 'bar'
-      ? raw.terminal.cursorStyle
-      : DEFAULT_SETTINGS.terminal.cursorStyle
 
   return {
     updateChannel:
@@ -159,32 +160,12 @@ export function normalizeSettings(input: unknown): AppSettings {
     autoDownloadUpdates: normalizeBoolean(raw.autoDownloadUpdates, DEFAULT_SETTINGS.autoDownloadUpdates),
     tables: tablePreferences.parse(raw.tables),
     language: normalizeLanguage(raw.language),
-    hotkeys: {
-      commandPalette: normalizeHotkey(raw.hotkeys?.commandPalette) ?? DEFAULT_SETTINGS.hotkeys.commandPalette,
-      openTerminalSearch:
-        normalizeHotkey(raw.hotkeys?.openTerminalSearch) ?? DEFAULT_SETTINGS.hotkeys.openTerminalSearch,
-    },
-    terminal: {
-      frontend,
-      theme: normalizeTerminalTheme(raw.terminal?.theme),
-      scrollback: clampScrollback(raw.terminal?.scrollback),
-      ligatures:
-        typeof raw.terminal?.ligatures === 'boolean' ? raw.terminal.ligatures : DEFAULT_SETTINGS.terminal.ligatures,
-      fontFamily: normalizeFontFamily(raw.terminal?.fontFamily),
-      fontSize: clampFontSize(raw.terminal?.fontSize),
-      cursorStyle,
-      cursorBlink:
-        typeof raw.terminal?.cursorBlink === 'boolean'
-          ? raw.terminal.cursorBlink
-          : DEFAULT_SETTINGS.terminal.cursorBlink,
-      lineHeight: clampLineHeight(raw.terminal?.lineHeight),
-    },
+    hotkeys: normalizeHotkeys(raw.hotkeys),
+    terminal: normalizeTerminal(raw.terminal),
   }
 }
 
 export function loadSettings(): AppSettings {
-  if (typeof window === 'undefined') return DEFAULT_SETTINGS
-
   try {
     const raw = window.localStorage.getItem(APP_SETTINGS_STORAGE_KEY)
     if (!raw) return DEFAULT_SETTINGS

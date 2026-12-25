@@ -7,20 +7,8 @@ import { Channel } from '@tauri-apps/api/core'
 import { resolveAppError, type ResolvedAppError } from '@/shared/lib/errors'
 
 const encoder = new TextEncoder()
-function normalizeTerminalError(error: unknown): ResolvedAppError | null {
-  const resolved = resolveAppError(error, '')
-  const message = resolved.message.trim()
-  const detail = resolved.detail?.trim()
-  const action = resolved.action?.trim()
-  if (!message && !detail && !action) return null
-  return {
-    ...resolved,
-    message,
-    detail: detail || null,
-    action: action || null,
-  }
-}
-type ConnectionPhase = 'disconnected' | 'connecting' | 'connected' | 'error'
+type Connection =
+  { phase: 'disconnected' | 'connecting' | 'connected' } | { phase: 'error'; terminalError: ResolvedAppError }
 
 export function useTerminalSession(envId: string, containerId: string | undefined, shell: string, execUser: string) {
   const xtermRef = useRef<XTerm | null>(null)
@@ -30,8 +18,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
   const terminalMountRef = useRef<HTMLDivElement | null>(null)
   const connectInFlightRef = useRef(false)
   const envEpochRef = useRef(0)
-  const [phase, setPhase] = useState<ConnectionPhase>('disconnected')
-  const [terminalError, setTerminalError] = useState<ResolvedAppError | null>(null)
+  const [connection, setConnection] = useState<Connection>({ phase: 'disconnected' })
   const [wasEverConnected, setWasEverConnected] = useState(false)
   const termWrite = useCallback((data: string | Uint8Array) => {
     xtermRef.current?.write(data)
@@ -56,19 +43,13 @@ export function useTerminalSession(envId: string, containerId: string | undefine
   const endSession = useCallback(
     (error?: AppError) => {
       releaseSessionResources()
-      setPhase(error ? 'error' : 'disconnected')
-      setTerminalError(error ? resolveAppError(error) : null)
+      setConnection(error ? { phase: 'error', terminalError: resolveAppError(error) } : { phase: 'disconnected' })
       setWasEverConnected(true)
     },
     [releaseSessionResources]
   )
 
-  useEffect(() => {
-    setPhase('disconnected')
-    setTerminalError(null)
-    setWasEverConnected(false)
-    return releaseSessionResources
-  }, [envId, containerId, releaseSessionResources])
+  useEffect(() => releaseSessionResources, [releaseSessionResources])
   const handleTerminalData = useCallback((data: string) => {
     const id = backendSessionIdRef.current
     if (!id) return
@@ -83,8 +64,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
     if (connectInFlightRef.current || backendSessionIdRef.current) return
 
     connectInFlightRef.current = true
-    setPhase('connecting')
-    setTerminalError(null)
+    setConnection({ phase: 'connecting' })
 
     const epochAtStart = envEpochRef.current
     const isStale = () => epochAtStart !== envEpochRef.current
@@ -101,7 +81,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
           termWrite(new Uint8Array(msg.bytes))
           break
         case 'ready':
-          setPhase('connected')
+          setConnection({ phase: 'connected' })
           setWasEverConnected(true)
           requestAnimationFrame(() => {
             if (isStale()) return
@@ -147,9 +127,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
     } catch (e) {
       if (!isStale()) {
         releaseSessionResources()
-        const normalizedError = normalizeTerminalError(e)
-        setPhase('error')
-        setTerminalError(normalizedError)
+        setConnection({ phase: 'error', terminalError: resolveAppError(e) })
       }
     } finally {
       if (!isStale()) connectInFlightRef.current = false
@@ -169,9 +147,9 @@ export function useTerminalSession(envId: string, containerId: string | undefine
   ])
 
   useEffect(() => {
-    if (phase !== 'connected') return
+    if (connection.phase !== 'connected') return
     fitTerminal()
-  }, [fitTerminal, phase])
+  }, [fitTerminal, connection.phase])
 
   return {
     xtermRef,
@@ -181,8 +159,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
     handleTerminalResize,
     fitTerminal,
     cancelFit,
-    phase,
-    terminalError,
+    ...connection,
     wasEverConnected,
     connect,
     endSession,

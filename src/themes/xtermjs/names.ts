@@ -95,7 +95,6 @@ export const XTERM_THEME_NAMES = [
   'OneHalfLight',
   'Pandora',
   'Paraiso_Dark',
-  'Parasio_Dark',
   'PaulMillr',
   'PencilDark',
   'PencilLight',

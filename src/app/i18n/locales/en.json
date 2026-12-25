@@ -2140,9 +2140,11 @@
       "title": "Enter sudo password"
     },
     "terminal": {
+      "clearScreen": "Clear screen",
       "connect": "Connect",
       "connectingExec": "Starting the container terminal and connecting…",
       "connectingRemote": "Connecting to the remote terminal…",
+      "copied": "Selection copied",
       "customShell": "Custom shell",
       "customShellPlaceholder": "e.g. /busybox/sh",
       "disconnectedTitle": "Disconnected",
@@ -2154,9 +2156,12 @@
       "exportHtml": "Export HTML",
       "exportTxt": "Export TXT",
       "notConnectedTitle": "Terminal not connected",
+      "paste": "Paste",
+      "pasteFailed": "Could not paste from the clipboard",
       "reconnect": "Reconnect",
       "remoteBody": "Connects to a remote shell on this server so you can start typing commands",
       "searchPlaceholder": "Search terminal output",
+      "selectAll": "Select all",
       "noMatches": "No matches"
     },
     "validation": {

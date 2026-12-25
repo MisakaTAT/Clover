@@ -4,12 +4,18 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import type { ISearchResultChangeEvent } from '@xterm/addon-search'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
+import { toast } from '@/shared/components/toast'
 import * as dialogs from '@/shared/lib/file-dialogs'
 import Terminal from '@/features/terminal/ui/terminal'
 
 const xterm = {
   write: vi.fn(),
   focus: vi.fn(),
+  getSelection: vi.fn(() => ''),
+  paste: vi.fn(),
+  selectAll: vi.fn(),
+  clearSelection: vi.fn(),
+  clear: vi.fn(),
 }
 
 const search = {
@@ -63,6 +69,7 @@ async function mountTerminal(containerId?: string) {
   })
   act(() => root.render(<Terminal envId="dev" containerId={containerId} />))
   const mount = node.querySelector<HTMLElement>('[aria-haspopup=menu]')!
+  const rects = vi.spyOn(mount, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
   const connect = () => act(async () => node.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
   async function openMenu() {
     await act(async () => {
@@ -78,7 +85,7 @@ async function mountTerminal(containerId?: string) {
   await connect()
   expect(node.querySelector('button')).toBeNull()
   expect(node.querySelector('[aria-haspopup=menu]')).toBe(mount)
-  return { choose, node, close, save }
+  return { choose, openMenu, node, close, save, connect, rects }
 }
 
 it.each([
@@ -117,4 +124,49 @@ it.each([
   expect(close).toHaveBeenCalledWith(sessionId)
   expect(node.textContent).toContain(i18n.t('ui.terminal.reconnect'))
   expect(node.querySelector('input[name=terminal-search]')).toBeNull()
+})
+
+it('copies the selection, pastes through xterm and clears terminal output and search', async () => {
+  const { choose, openMenu, node } = await mountTerminal()
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  const readText = vi.fn().mockResolvedValue('sample\ntext')
+  vi.stubGlobal('navigator', { platform: navigator.platform, clipboard: { writeText, readText } })
+  const item = await openMenu()
+  expect(item(i18n.t('ui.common.copy')).getAttribute('aria-disabled')).toBe('true')
+  await act(async () => item(i18n.t('ui.terminal.selectAll')).click())
+  expect(xterm.selectAll).toHaveBeenCalledOnce()
+  xterm.getSelection.mockReturnValueOnce('sample selection')
+  await choose(i18n.t('ui.common.copy'))
+  expect(writeText).toHaveBeenCalledWith('sample selection')
+  await choose(i18n.t('ui.terminal.paste'))
+  expect(xterm.paste).toHaveBeenCalledWith('sample\ntext')
+  await choose(i18n.t('ui.common.search'))
+  await choose(i18n.t('ui.terminal.clearScreen'))
+  expect(node.querySelector('[role=search]')).toBeNull()
+  expect(xterm.clearSelection).toHaveBeenCalledOnce()
+  expect(xterm.clear).toHaveBeenCalledOnce()
+})
+
+it('reports clipboard failures and drops delayed text after a tab switch or reconnect', async () => {
+  const { choose, connect, rects } = await mountTerminal('container')
+  let finish!: (text: string) => void
+  const readText = vi.fn(
+    () =>
+      new Promise<string>((resolve) => {
+        finish = resolve
+      })
+  )
+  vi.stubGlobal('navigator', { platform: navigator.platform, clipboard: { readText } })
+  const error = vi.spyOn(toast, 'error').mockReturnValue(1)
+  readText.mockRejectedValueOnce(new Error('test denial'))
+  await choose(i18n.t('ui.terminal.paste'))
+  expect(error).toHaveBeenCalledWith(i18n.t('ui.terminal.pasteFailed'), { description: 'test denial' })
+  await choose(i18n.t('ui.terminal.paste'))
+  rects.mockReturnValueOnce([] as unknown as DOMRectList)
+  await act(async () => finish('hidden'))
+  await choose(i18n.t('ui.terminal.paste'))
+  await choose(i18n.t('ui.workbench.disconnect'))
+  await connect()
+  await act(async () => finish('previous session'))
+  expect(xterm.paste).not.toHaveBeenCalled()
 })

@@ -2140,9 +2140,11 @@
       "title": "请输入提权密码"
     },
     "terminal": {
+      "clearScreen": "清屏",
       "connect": "连接终端",
       "connectingExec": "正在启动容器终端并建立连接，请稍候",
       "connectingRemote": "正在连接远程终端，请稍候",
+      "copied": "已复制所选内容",
       "customShell": "自定义 Shell",
       "customShellPlaceholder": "示例 /busybox/sh",
       "disconnectedTitle": "连接已断开",
@@ -2154,9 +2156,12 @@
       "exportHtml": "导出 HTML",
       "exportTxt": "导出 TXT",
       "notConnectedTitle": "尚未连接终端",
+      "paste": "粘贴",
+      "pasteFailed": "无法粘贴剪贴板内容",
       "reconnect": "重新连接",
       "remoteBody": "将连接到当前服务器的远程终端，连接后即可开始输入命令",
       "searchPlaceholder": "搜索终端内容",
+      "selectAll": "全选",
       "noMatches": "无匹配"
     },
     "validation": {

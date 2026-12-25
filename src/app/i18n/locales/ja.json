@@ -2140,9 +2140,11 @@
       "title": "sudo パスワードを入力"
     },
     "terminal": {
+      "clearScreen": "画面をクリア",
       "connect": "接続",
       "connectingExec": "コンテナのターミナルを起動して接続しています…",
       "connectingRemote": "リモートターミナルに接続しています…",
+      "copied": "選択範囲をコピーしました",
       "customShell": "カスタムシェル",
       "customShellPlaceholder": "例: /busybox/sh",
       "disconnectedTitle": "接続が切断されました",
@@ -2154,9 +2156,12 @@
       "exportHtml": "HTML で書き出す",
       "exportTxt": "TXT で書き出す",
       "notConnectedTitle": "ターミナル未接続",
+      "paste": "貼り付け",
+      "pasteFailed": "クリップボードから貼り付けられませんでした",
       "reconnect": "再接続",
       "remoteBody": "このサーバーのリモートシェルに接続し、コマンドを入力できるようになります",
       "searchPlaceholder": "ターミナルの内容を検索",
+      "selectAll": "すべて選択",
       "noMatches": "一致なし"
     },
     "validation": {

@@ -5,10 +5,14 @@ import { ContextMenu } from '@base-ui/react/context-menu'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronDown,
+  ClipboardPaste,
+  Copy,
+  Eraser,
   FileCode2,
   FileText,
   RotateCcw,
   Search,
+  TextSelect,
   Unplug,
   ShieldAlert,
   Terminal as TerminalIcon,
@@ -19,6 +23,7 @@ import { TerminalSearch } from '@/features/terminal/ui/terminal-search'
 import { useAppSettings } from '@/app/settings-store'
 import { Button } from '@/shared/ui/button'
 import { toast } from '@/shared/components/toast'
+import { copyText } from '@/shared/lib/clipboard'
 import { toastAppError } from '@/shared/lib/errors'
 import { saveTextFile } from '@/shared/lib/file-dialogs'
 import { formatHotkeyLabel, matchHotkey } from '@/shared/lib/hotkeys'
@@ -46,13 +51,14 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
   const [execUser, setExecUser] = useState('')
   const [execShellPreset, setExecShellPreset] = useState<'/bin/ash' | '/bin/bash' | '/bin/sh' | 'custom'>('/bin/sh')
   const [execCustomShell, setExecCustomShell] = useState('')
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuSelection, setMenuSelection] = useState<string | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const shell = execShellPreset === 'custom' ? execCustomShell.trim() : execShellPreset
 
   const session = useTerminalSession(envId, containerId, shell, execUser)
-  const { phase, wasEverConnected, connect, endSession, termFocus, terminalMountRef } = session
+  const { phase, wasEverConnected, connect, endSession, termFocus, terminalMountRef, xtermRef, pasteClipboard } =
+    session
   const { terminalThemeBackground, searchAddonRef, serializeAddonRef } = useTerminalRenderer(session)
   async function exportTerminal(format: 'txt' | 'html') {
     try {
@@ -64,8 +70,14 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
     }
   }
 
+  function clearScreen() {
+    setSearchOpen(false)
+    xtermRef.current?.clearSelection()
+    xtermRef.current?.clear()
+  }
+
   function openSearch() {
-    setMenuOpen(false)
+    setMenuSelection(null)
     setSearchOpen(true)
     searchInputRef.current?.select()
   }
@@ -74,7 +86,7 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
     termFocus()
   }
   function startSession() {
-    setMenuOpen(false)
+    setMenuSelection(null)
     setSearchOpen(false)
     void connect()
   }
@@ -107,19 +119,44 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       className="relative h-full w-full overflow-hidden p-2 select-text"
       style={{ background: terminalThemeBackground }}
     >
-      <ContextMenu.Root open={terminalVisible && menuOpen} onOpenChange={setMenuOpen}>
+      <ContextMenu.Root
+        open={terminalVisible && menuSelection !== null}
+        onOpenChange={(open) => setMenuSelection(open ? (xtermRef.current?.getSelection() ?? '') : null)}
+      >
         <ContextMenu.Trigger
           ref={terminalMountRef}
           aria-haspopup="menu"
           className={cn('h-full w-full overflow-hidden', !terminalVisible && 'invisible')}
         />
         <DropdownMenuContent className="w-auto min-w-40" finalFocus={searchOpen ? searchInputRef : undefined}>
+          <DropdownMenuItem
+            disabled={!menuSelection}
+            onClick={() => {
+              if (menuSelection) void copyText(menuSelection, t('ui.terminal.copied'))
+            }}
+          >
+            <Copy />
+            {t('ui.common.copy')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={pasteClipboard}>
+            <ClipboardPaste />
+            {t('ui.terminal.paste')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => xtermRef.current?.selectAll()}>
+            <TextSelect />
+            {t('ui.terminal.selectAll')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={openSearch}>
             <Search />
             {t('ui.common.search')}
             {hotkeys.openTerminalSearch && (
               <DropdownMenuShortcut>{formatHotkeyLabel(hotkeys.openTerminalSearch)}</DropdownMenuShortcut>
             )}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={clearScreen}>
+            <Eraser />
+            {t('ui.terminal.clearScreen')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => void exportTerminal('txt')}>

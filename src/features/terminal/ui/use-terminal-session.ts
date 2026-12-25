@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FitAddon } from '@xterm/addon-fit'
 import type { Terminal as XTerm } from '@xterm/xterm'
+import i18n from '@/app/i18n'
 import { useTerminalResize } from '@/features/terminal/ui/use-terminal-resize'
 import { commands, type AppError, type TerminalEvent } from '@/types/app-bindings'
 import { Channel } from '@tauri-apps/api/core'
-import { resolveAppError, type ResolvedAppError } from '@/shared/lib/errors'
+import { resolveAppError, toastAppError, type ResolvedAppError } from '@/shared/lib/errors'
 
 const encoder = new TextEncoder()
 type Connection =
@@ -27,6 +28,19 @@ export function useTerminalSession(envId: string, containerId: string | undefine
   const termFocus = useCallback(() => {
     if (terminalMountRef.current?.getClientRects().length) xtermRef.current?.focus()
   }, [])
+
+  async function pasteClipboard() {
+    if (!backendSessionIdRef.current) return
+    // Clipboard access may outlive a visible tab or even a connection on the same xterm instance.
+    const epoch = envEpochRef.current
+    const isCurrent = () => epoch === envEpochRef.current && terminalMountRef.current?.getClientRects().length
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text && isCurrent()) xtermRef.current?.paste(text)
+    } catch (error) {
+      if (isCurrent()) toastAppError(error, i18n.t('ui.terminal.pasteFailed'))
+    }
+  }
 
   const { sizeRef, fitTerminal, handleTerminalResize, clearBackendResizeSync, sendBackendResize, cancelFit } =
     useTerminalResize(xtermRef, fitAddonRef, backendSessionIdRef)
@@ -164,5 +178,6 @@ export function useTerminalSession(envId: string, containerId: string | undefine
     connect,
     endSession,
     termFocus,
+    pasteClipboard,
   }
 }

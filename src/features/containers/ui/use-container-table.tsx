@@ -9,6 +9,7 @@ import type { EmptyStateProps } from '@/shared/components/empty-state'
 import { HeartCrack, HeartPulse } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
 import { formatMetric } from '@/shared/lib/format'
+import { ProgressBar } from '@/shared/components/progress-bar'
 import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
@@ -151,7 +152,7 @@ export function useContainerTable() {
                 <span>{s.mem_usage}</span>
                 <span className="text-muted-foreground">{s.mem_percent ?? 0}%</span>
               </span>
-              <progress className="block h-1 w-full accent-primary" max={100} value={s.mem_percent ?? 0} />
+              <ProgressBar className="mt-1 h-1" value={Math.min(100, Math.max(0, s.mem_percent ?? 0))} />
             </div>
           ) : (
             '-'

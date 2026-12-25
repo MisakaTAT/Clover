@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ArchiveRestore, FileArchive, LoaderCircle } from 'lucide-react'
 import { ConfirmDialog } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
+import { DropdownMenuItem } from '@/shared/ui/dropdown-menu'
 
 import { useVolumeTransferActions, type ActiveTransfer, type Transfer } from '@/features/files/api/use-transfers'
 
@@ -49,7 +50,17 @@ export function VolumeTransferScope({ envId, busy, children, onRestored }: Trans
   )
 }
 
-export function VolumeTransfers({ name, compact, disabled }: { name: string; compact?: boolean; disabled?: boolean }) {
+export function VolumeTransfers({
+  name,
+  compact,
+  menu,
+  disabled,
+}: {
+  name: string
+  compact?: boolean
+  menu?: boolean
+  disabled?: boolean
+}) {
   const { t } = useTranslation()
   const transfers = useContext(Transfers)!
   const busy = transfers.busy.get(name)
@@ -60,6 +71,14 @@ export function VolumeTransfers({ name, compact, disabled }: { name: string; com
         const label = kind === 'backup' ? t('ui.files.backup') : t('ui.files.restore')
         const icon = <Icon className={busy === kind ? 'animate-spin' : ''} />
         const props = { title: label, disabled: disabled || !!busy, onClick: () => transfers.run(name, kind) }
+        if (menu) {
+          return (
+            <DropdownMenuItem key={kind} disabled={props.disabled} onClick={props.onClick}>
+              {icon}
+              {label}
+            </DropdownMenuItem>
+          )
+        }
         return compact ? (
           <RowAction key={kind} {...props}>
             {icon}

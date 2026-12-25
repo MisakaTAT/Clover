@@ -8,13 +8,20 @@ import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderOpen, Plus, Eraser, ScanSearch, Trash2 } from 'lucide-react'
+import { Ellipsis, Eraser, FolderOpen, LoaderCircle, Plus, ScanSearch, Trash2 } from 'lucide-react'
 import type { Volume } from '@/types/app-bindings'
 import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { FileBrowser } from '@/features/files/ui/file-browser'
 import { useTransfers } from '@/features/files/api/use-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/shared/ui/dropdown-menu'
 import VolumeCreateDialog from '@/features/volumes/ui/volume-create-dialog'
 import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
 import { Button } from '@/shared/ui/button'
@@ -132,33 +139,46 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
       createdColumn<Volume>(t),
       {
         id: 'actions',
-        ...actions(5),
+        ...actions(3),
         header: t('ui.common.actions'),
         cell: ({ row }) => {
           const v = row.original
           const deleting = pruning || removing.includes(v.name)
-          const blocked = v.mounts.length
-            ? t('ui.volumes.inUse')
-            : transfers.has(v.name)
-              ? t('ui.volumes.transferring')
-              : null
+          const transferring = transfers.has(v.name)
+          const blocked = v.mounts.length ? t('ui.volumes.inUse') : transferring ? t('ui.volumes.transferring') : null
           return (
             <div className="flex items-center justify-center">
               <RowAction disabled={deleting} title={t('ui.files.browse')} onClick={() => setBrowse(v.name)}>
                 <FolderOpen />
               </RowAction>
-              <VolumeTransfers disabled={deleting} compact name={v.name} />
               <RowAction title={t('ui.workbench.inspect')} onClick={() => setInspectTarget(v)}>
                 <ScanSearch />
               </RowAction>
-              <RowAction
-                disabled={deleting || !!blocked}
-                title={blocked ?? t('ui.common.delete')}
-                onClick={() => setRemoveTarget(v)}
-                className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
-              >
-                <Trash2 />
-              </RowAction>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <RowAction
+                      title={transferring ? t('ui.volumes.transferring') : t('ui.common.moreActions')}
+                      aria-label={t('ui.common.moreActions')}
+                    />
+                  }
+                >
+                  {transferring ? <LoaderCircle className="animate-spin text-primary" /> : <Ellipsis />}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-auto min-w-40">
+                  <VolumeTransfers disabled={deleting} menu name={v.name} />
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={deleting || !!blocked}
+                    title={blocked ?? t('ui.common.delete')}
+                    onClick={() => setRemoveTarget(v)}
+                  >
+                    <Trash2 />
+                    {t('ui.common.delete')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           )
         },

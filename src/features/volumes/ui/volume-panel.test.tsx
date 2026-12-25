@@ -62,8 +62,16 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
         </QueryClientProvider>
       )
     )
-  const action = (row: number, title: string) =>
-    node.querySelectorAll('tbody tr')[row].querySelector<HTMLButtonElement>('button[title="' + title + '"]')!
+  const openMenu = async (row: number) => {
+    const tr = node.querySelectorAll('tbody tr')[row]
+    const trigger = tr.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.common.moreActions') + '"]')!
+    await act(async () => trigger.click())
+    const items = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+    return {
+      close: () => act(async () => trigger.click()),
+      item: (label: string) => items.find((entry) => entry.textContent === label)!,
+    }
+  }
   const pruneButton = () =>
     node.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.volumes.pruneTitle') + '"]')!
   try {
@@ -74,8 +82,12 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     expect(dialog.textContent).toContain(i18n.t('ui.run.readOnly'))
     expect(dialog.textContent).toContain(i18n.t('ui.volumes.readWrite'))
     await render(1)
-    expect(action(1, i18n.t('ui.volumes.inUse')).disabled).toBe(true)
-    await act(async () => action(0, i18n.t('ui.files.backup')).click())
+    let menu = await openMenu(1)
+    expect(menu.item(i18n.t('ui.common.delete')).hasAttribute('data-disabled')).toBe(true)
+    expect(menu.item(i18n.t('ui.common.delete')).getAttribute('title')).toBe(i18n.t('ui.volumes.inUse'))
+    await menu.close()
+    menu = await openMenu(0)
+    await act(async () => menu.item(i18n.t('ui.files.backup')).click())
     expect(ipc.calls.filter(({ command }) => command === 'backupVolumeTarGz')).toEqual([
       {
         command: 'backupVolumeTarGz',
@@ -84,20 +96,31 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     ])
     await render(2)
     expect(pruneButton().disabled).toBe(true)
-    expect(action(0, i18n.t('ui.files.restore')).disabled).toBe(true)
-    expect(action(1, i18n.t('ui.files.restore')).disabled).toBe(false)
-    expect(action(0, i18n.t('ui.volumes.transferring')).disabled).toBe(true)
+    menu = await openMenu(0)
+    expect(menu.item(i18n.t('ui.files.restore')).hasAttribute('data-disabled')).toBe(true)
+    expect(menu.item(i18n.t('ui.common.delete')).hasAttribute('data-disabled')).toBe(true)
+    expect(menu.item(i18n.t('ui.common.delete')).getAttribute('title')).toBe(i18n.t('ui.volumes.transferring'))
+    await menu.close()
+    menu = await openMenu(1)
+    expect(menu.item(i18n.t('ui.files.restore')).hasAttribute('data-disabled')).toBe(false)
+    await menu.close()
     await act(async () => finish())
     await render(3)
-    expect(action(0, i18n.t('ui.files.restore')).disabled).toBe(false)
+    menu = await openMenu(0)
+    expect(menu.item(i18n.t('ui.files.restore')).hasAttribute('data-disabled')).toBe(false)
+    await menu.close()
     await act(async () => pruneButton().click())
     await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
     await render(4)
-    expect(action(0, i18n.t('ui.files.backup')).disabled).toBe(true)
-    expect(action(0, i18n.t('ui.files.restore')).disabled).toBe(true)
+    menu = await openMenu(0)
+    expect(menu.item(i18n.t('ui.files.backup')).hasAttribute('data-disabled')).toBe(true)
+    expect(menu.item(i18n.t('ui.files.restore')).hasAttribute('data-disabled')).toBe(true)
+    await menu.close()
     await act(async () => finishPrune())
     await render(5)
-    expect(action(0, i18n.t('ui.files.restore')).disabled).toBe(false)
+    menu = await openMenu(0)
+    expect(menu.item(i18n.t('ui.files.restore')).hasAttribute('data-disabled')).toBe(false)
+    await menu.close()
   } finally {
     act(() => root.unmount())
     node.remove()

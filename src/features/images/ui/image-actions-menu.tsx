@@ -11,7 +11,7 @@ import {
   ScanSearch,
   Trash2,
 } from 'lucide-react'
-import { DropdownMenuContent, DropdownMenuItem } from '@/shared/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu'
 import type { Image } from '@/types/app-bindings'
 
 interface ImageActionsMenuProps {
@@ -57,6 +57,7 @@ export function ImageActionsMenu({
         <Play />
         {t('ui.images.run')}
       </DropdownMenuItem>
+      <DropdownMenuSeparator />
       {onScan && (
         <DropdownMenuItem onClick={onScan} disabled={busy}>
           <ScanLine />
@@ -78,19 +79,21 @@ export function ImageActionsMenu({
         {t('ui.images.push')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={onExport} disabled={busy}>
-        <FileArchive className="size-3.5" />
+        <FileArchive />
         {t('ui.common.export')}
       </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem onClick={onLayers}>
-        <Layers className="size-3.5" />
+        <Layers />
         {t('ui.images.layers')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={onInspect}>
-        <ScanSearch className="size-3.5" />
+        <ScanSearch />
         {t('ui.workbench.inspect')}
       </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onClick={onRemove} disabled={busy}>
-        <Trash2 className="size-3.5" />
+        <Trash2 />
         {t('ui.common.delete')}
       </DropdownMenuItem>
     </DropdownMenuContent>

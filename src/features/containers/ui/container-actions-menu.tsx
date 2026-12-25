@@ -14,7 +14,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react'
-import { DropdownMenuContent, DropdownMenuItem } from '@/shared/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 import type { ContainerAction } from '@/features/containers/api/use-containers'
 import type { Container } from '@/types/app-bindings'
@@ -66,11 +66,6 @@ export function ContainerActionsMenu({
 
   return (
     <DropdownMenuContent align="end" className="w-auto min-w-40">
-      <DropdownMenuItem onClick={() => onDetails()}>
-        <PanelTop />
-        {t('ui.common.details')}
-      </DropdownMenuItem>
-      <ContainerEditItems compose={!!container.stack} onEdit={onEdit} disabled={disabled} />
       <DropdownMenuItem onClick={() => onAction(primaryAction)} disabled={disabled}>
         {canStop ? <Square /> : <Play />}
         {t(`ui.containers.${primaryAction}`)}
@@ -84,6 +79,11 @@ export function ContainerActionsMenu({
       <DropdownMenuItem onClick={() => onAction('restart')} disabled={disabled}>
         <RotateCw />
         {t('ui.containers.restart')}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => onDetails()}>
+        <PanelTop />
+        {t('ui.common.details')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onDetails('logs')}>
         <FileText />
@@ -105,6 +105,9 @@ export function ContainerActionsMenu({
         <ScanSearch />
         {t('ui.workbench.inspect')}
       </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <ContainerEditItems compose={!!container.stack} onEdit={onEdit} disabled={disabled} />
+      <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onClick={onRemove} disabled={disabled}>
         <Trash2 />
         {t('ui.common.delete')}

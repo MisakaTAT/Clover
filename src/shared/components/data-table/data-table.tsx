@@ -141,7 +141,7 @@ export function DataTable<TData extends RowData>({
 
   if (!rows.length) {
     return (
-      <div className={cn('flex-1 overflow-auto', className)}>
+      <div className={cn('flex-1 overflow-auto bg-card', className)}>
         {loading ? (
           <LoadingState />
         ) : error ? (

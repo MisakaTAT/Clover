@@ -1,5 +1,7 @@
 use super::*;
+use crate::{AppError, docker::client::docker_api_error};
 use bollard::models::{ContainerInspectResponse, PortMap};
+use http_body_util::BodyExt;
 use std::collections::BTreeMap;
 
 async fn inspect(ctx: &AppState, env_id: &str, id: &str) -> AppResult<ContainerInspectResponse> {
@@ -150,7 +152,7 @@ fn format_health_duration(value: Option<i64>) -> String {
     }
 }
 
-fn spec(raw: &ContainerInspectResponse) -> RunContainer {
+fn spec(raw: &ContainerInspectResponse, config_mac: Option<String>) -> RunContainer {
     let config = raw.config.clone().unwrap_or_default();
     let host = raw.host_config.clone().unwrap_or_default();
     let policy = host.restart_policy.unwrap_or_default();
@@ -186,6 +188,15 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
         .iter()
         .position(|n| n.name == network || network == "default" && n.name == "bridge")
         .map(|i| networks.remove(i));
+    let mac_address = raw
+        .network_settings
+        .as_ref()
+        .and_then(|settings| settings.networks.as_ref())
+        .and_then(|endpoints| endpoints.get(&primary.as_ref()?.name))
+        .and_then(|endpoint| endpoint.mac_address.clone())
+        .filter(|address| !address.is_empty())
+        .or(config_mac)
+        .unwrap_or_default();
     let quota = host.nano_cpus.unwrap_or_default().max(0) as f64 / 1e9;
     let hostname = config
         .hostname
@@ -246,7 +257,7 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
         working_dir: config.working_dir.unwrap_or_default(),
         hostname,
         domainname: config.domainname.unwrap_or_default(),
-        mac_address: String::new(),
+        mac_address,
         stop_signal: config.stop_signal.unwrap_or_default(),
         stop_timeout: config.stop_timeout.and_then(|v| i32::try_from(v).ok()),
         read_only: host.readonly_rootfs.unwrap_or_default(),
@@ -362,8 +373,44 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
     }
 }
 
+fn recreate_spec(data: serde_json::Value) -> AppResult<RunContainer> {
+    // Bollard's current ContainerConfig drops the Config.MacAddress field from older engines.
+    let config_mac = data["Config"]["MacAddress"].as_str().map(str::to_owned);
+    Ok(spec(&serde_json::from_value(data)?, config_mac))
+}
+
 pub async fn get_container_recreate_spec(ctx: &AppState, env_id: &str, container_id: &str) -> AppResult<RunContainer> {
-    Ok(spec(&inspect(ctx, env_id, container_id).await?))
+    let env = ctx.environment_context(env_id).await?;
+    let version = env.docker.api_version().await?;
+    let id = container_id.trim_start_matches('/');
+    if !id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        || !id.bytes().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+    {
+        return Err(AppError::validation("container.invalid_recreate"));
+    }
+    let request = hyper::Request::get(format!("http://localhost/v{version}/containers/{id}/json"))
+        .body(bollard::body_full(bytes::Bytes::new()))
+        .map_err(|e| AppError::internal("docker.request_failed").with_source(e))?;
+    let timeout = std::time::Duration::from_secs(crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT_SECS);
+    tokio::time::timeout(timeout, async {
+        let response = env.docker.transport.send_pooled(request).await?;
+        let status = response.status();
+        let bytes = response
+            .into_body()
+            .collect()
+            .await
+            .map_err(|e| AppError::unavailable("docker.request_failed").with_source(e))?
+            .to_bytes();
+        if !status.is_success() {
+            let message = serde_json::from_slice::<serde_json::Value>(&bytes)
+                .ok()
+                .and_then(|data| data["message"].as_str().map(str::to_owned));
+            return Err(docker_api_error(status.as_u16(), message));
+        }
+        recreate_spec(serde_json::from_slice(&bytes)?)
+    })
+    .await
+    .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
 }
 
 pub async fn get_container_detail(ctx: &AppState, env_id: &str, container_id: &str) -> AppResult<ContainerDetail> {
@@ -430,4 +477,27 @@ pub async fn get_container_detail(ctx: &AppState, env_id: &str, container_id: &s
         tty: config.tty.unwrap_or_default(),
         open_stdin: config.open_stdin.unwrap_or_default(),
     })
+}
+
+#[test]
+fn recreate_preserves_primary_mac_then_falls_back_to_config() {
+    let mut raw = serde_json::json!({
+        "Config": {"Image":"app:latest", "MacAddress":"02:00:00:00:00:01"},
+        "HostConfig": {"NetworkMode":"default"},
+        "NetworkSettings": {"Networks": {
+            "aux": {"MacAddress":"02:00:00:00:00:03"},
+            "bridge": {"MacAddress":"02:00:00:00:00:02"}
+        }}
+    });
+    let params = recreate_spec(raw.clone()).unwrap();
+    let endpoints = build_run_container_body(&params)
+        .networking_config
+        .unwrap()
+        .endpoints_config
+        .unwrap();
+    assert_eq!(endpoints["bridge"].mac_address.as_deref(), Some("02:00:00:00:00:02"));
+    raw["NetworkSettings"]["Networks"]["bridge"]["MacAddress"] = "".into();
+    assert_eq!(recreate_spec(raw.clone()).unwrap().mac_address, "02:00:00:00:00:01");
+    raw["Config"]["MacAddress"] = serde_json::Value::Null;
+    assert!(recreate_spec(raw).unwrap().mac_address.is_empty());
 }

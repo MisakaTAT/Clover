@@ -9,6 +9,9 @@ use crate::{
     scripts::shell_quote,
     transport::{EnvironmentContext, executor::HostKind},
 };
+use tokio::time::{Duration, timeout};
+
+const SCAN_TIMEOUT: Duration = Duration::from_secs(600);
 
 fn validate_image_ref(image: &str) -> AppResult<()> {
     if image.len() > 512 || image.trim() != image {
@@ -33,14 +36,18 @@ fn choose_active_scanner(preferred: &str, trivy_cli: bool, grype_cli: bool, dock
 
 fn build_scan_command(scanner: &str, image_ref: &str, ignore_unfixed: bool, socket_path: Option<&str>) -> String {
     let quoted_ref = shell_quote(image_ref);
-    let unfixed_flag = if ignore_unfixed { " --ignore-unfixed" } else { "" };
+    let unfixed_flag = match (ignore_unfixed, scanner) {
+        (false, _) => "",
+        (true, "grype") => " --only-fixed",
+        (true, _) => " --ignore-unfixed",
+    };
     match scanner {
-        "grype" => format!("grype {quoted_ref} -o json"),
+        "grype" => format!("grype {quoted_ref} -o json{unfixed_flag}"),
         "docker-trivy" => {
             let sock = socket_path.unwrap_or("/var/run/docker.sock");
             let quoted_sock = shell_quote(sock);
             format!(
-                "docker run --rm -v {quoted_sock}:/var/run/docker.sock aquasec/trivy:latest image --format json --quiet{unfixed_flag} {quoted_ref}"
+                "docker run --rm -v {quoted_sock}:/var/run/docker.sock -v clover-trivy-cache:/root/.cache aquasec/trivy:latest image --format json --quiet{unfixed_flag} {quoted_ref}"
             )
         }
         _ => format!("trivy image --format json --quiet{unfixed_flag} {quoted_ref}"),
@@ -109,7 +116,16 @@ async fn scan_image_with_context(
         .as_deref()
         .and_then(|raw| raw.strip_prefix("unix://"));
     let cmd = build_scan_command(scanner, image_ref, policy.ignore_unfixed, socket_path);
-    let output = match env_ctx.executor.exec_docker_script(&cmd).await?.checked() {
+    let execution = timeout(SCAN_TIMEOUT, env_ctx.executor.exec_docker_script(&cmd)).await;
+    let output = match execution {
+        Ok(result) => result?,
+        Err(_) => {
+            let error = AppError::timeout("security.scan_timeout").retryable(true);
+            repository::failed(&ctx.db, env, image_ref, scanner, &error.code).await;
+            return Err(error);
+        }
+    };
+    let output = match output.checked() {
         Ok(output) => output,
         Err(error) => {
             let detail = error.detail.as_deref().unwrap_or(&error.code).trim();

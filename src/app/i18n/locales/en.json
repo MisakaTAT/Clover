@@ -28,6 +28,9 @@
         },
         "scan_failed": {
           "message": "Vulnerability scan failed."
+        },
+        "scan_timeout": {
+          "message": "The scan timed out after 10 minutes. Try again."
         }
       },
       "stack": {
@@ -962,7 +965,7 @@
       "engineHint": "Scan images with {{engine}} and use only its reports for updates.",
       "engineUnavailable": "This environment can’t run {{engine}}. Choose another engine or import a {{engine}} report.",
       "ignore": "Ignore vulnerabilities without a fix",
-      "ignoreHint": "Applies to Trivy scans and Safe-Pull checks.",
+      "ignoreHint": "Applies to Trivy and Grype scans and Safe-Pull checks.",
       "protection": "Safe-Pull update protection",
       "hint": "Before recreating a container, Clover checks the latest report for the new image ID.",
       "blockHint": "If the check fails or any limit is exceeded, Clover stops the update and keeps the original container.",

@@ -28,6 +28,9 @@
         },
         "scan_failed": {
           "message": "镜像漏洞扫描执行失败。"
+        },
+        "scan_timeout": {
+          "message": "扫描超过 10 分钟，请重试。"
         }
       },
       "stack": {
@@ -962,7 +965,7 @@
       "engineHint": "使用 {{engine}} 扫描镜像，更新时只检查该引擎的报告。",
       "engineUnavailable": "当前环境无法运行 {{engine}}。可切换引擎或导入 {{engine}} 报告。",
       "ignore": "忽略暂无修复版本的漏洞",
-      "ignoreHint": "适用于 Trivy 扫描和 Safe-Pull 的漏洞计数。",
+      "ignoreHint": "适用于 Trivy、Grype 扫描和 Safe-Pull 的漏洞计数。",
       "protection": "Safe-Pull 更新保护",
       "hint": "重建容器前，检查与新镜像 ID 匹配的最新漏洞报告。",
       "blockHint": "如果检查失败或任一级别的漏洞数超过上限，停止更新并保留原容器。",

@@ -28,6 +28,9 @@
         },
         "scan_failed": {
           "message": "脆弱性スキャンに失敗しました。"
+        },
+        "scan_timeout": {
+          "message": "スキャンが 10 分でタイムアウトしました。もう一度お試しください。"
         }
       },
       "stack": {
@@ -962,7 +965,7 @@
       "engineHint": "{{engine}} でスキャンし、更新時はこのエンジンのレポートのみを確認します。",
       "engineUnavailable": "この環境では {{engine}} を実行できません。別のエンジンを選ぶか、{{engine}} のレポートをインポートしてください。",
       "ignore": "修正版がない脆弱性を除外",
-      "ignoreHint": "Trivy のスキャンと Safe-Pull の判定に適用します。",
+      "ignoreHint": "Trivy と Grype のスキャンおよび Safe-Pull の脆弱性集計に適用されます。",
       "protection": "Safe-Pull 更新保護",
       "hint": "コンテナの再作成前に、新しいイメージ ID と一致する最新のレポートを確認します。",
       "blockHint": "確認に失敗した場合や上限を超えた場合は更新を中止し、既存のコンテナを維持します。",

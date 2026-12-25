@@ -285,18 +285,10 @@ export function LogViewer({
                     key={key}
                     ref={rows.measureElement}
                     data-index={row}
+                    title={line.stream}
                     style={{ transform: 'translateY(' + start + 'px)' }}
-                    className="absolute inset-x-0 top-0 flex min-h-5 items-start gap-3 px-3 hover:bg-white/5"
+                    className="absolute inset-x-0 top-0 min-h-5 px-3 hover:bg-white/5"
                   >
-                    {line.stream && (
-                      <span
-                        className={
-                          line.stream === 'stderr' ? 'text-rose-400 select-none' : 'text-slate-500 select-none'
-                        }
-                      >
-                        {line.stream}
-                      </span>
-                    )}
                     {matches ? (
                       <span className="break-all whitespace-pre-wrap">
                         {matches.map((part, i) =>

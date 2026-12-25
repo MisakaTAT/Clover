@@ -123,15 +123,16 @@ fn report(data: SystemDataUsageResponse, minor: usize) -> DockerDiskDetails {
 }
 
 impl DockerDiskDetails {
-    fn new(usage: DockerDiskUsage, minor: usize) -> Self {
+    fn new(usage: DockerDiskUsage, _minor: usize) -> Self {
         Self {
             usage,
             images: vec![],
             containers: vec![],
             volumes: vec![],
             build_cache: vec![],
-            // The default POST /volumes/prune scope changed in Docker API 1.42.
-            anonymous_volumes_only: minor >= 42,
+            // prune_unused_volumes passes all=true on Docker API >= 1.42 (and falls back on older engines),
+            // so all unused local volumes (both anonymous and named) are eligible for cleanup.
+            anonymous_volumes_only: false,
         }
     }
 
@@ -296,7 +297,7 @@ mod tests {
         assert_eq!(data.usage.images.reclaimable_bytes, 30);
         assert_eq!(data.images[0].name, "demo:v2");
         assert_eq!(data.images[1].status, InUse);
-        assert_eq!(data.volumes[0].status, Retained);
+        assert_eq!(data.volumes[0].status, Reclaimable);
         assert_eq!(data.volumes[1].status, Reclaimable);
         assert_eq!(data.volumes[2].size_bytes, None);
         assert_eq!(data.volumes[2].status, Retained);

@@ -271,6 +271,9 @@
         },
         "serialize_failed": {
           "message": "序列化 Docker daemon 配置失败"
+        },
+        "unsupported": {
+          "message": "本地 Docker 守护进程配置仅支持 Linux 主机。"
         }
       },
       "environment": {

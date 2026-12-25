@@ -271,6 +271,9 @@
         },
         "serialize_failed": {
           "message": "Docker daemon 設定のシリアライズに失敗しました"
+        },
+        "unsupported": {
+          "message": "ローカルの Docker デーモン設定は Linux ホストでのみサポートされています。"
         }
       },
       "environment": {

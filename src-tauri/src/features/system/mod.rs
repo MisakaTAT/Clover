@@ -336,9 +336,18 @@ pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<Dock
     }
 }
 
+fn ensure_daemon_config_supported(host: &dyn HostExecutor) -> AppResult<()> {
+    match host.kind() {
+        HostKind::Remote => Ok(()),
+        HostKind::Local if cfg!(target_os = "linux") => Ok(()),
+        HostKind::Local | HostKind::Unsupported => Err(AppError::unavailable("daemon.unsupported")),
+    }
+}
+
 pub async fn get_docker_daemon_settings(ctx: &AppState, env_id: &str) -> AppResult<DaemonSettings> {
     debug!(target: "clover_lib::features::system", "fetching docker daemon settings; env_id={}", env_id);
     let env = ctx.environment_context(env_id).await?;
+    ensure_daemon_config_supported(env.executor.as_ref())?;
     let cfg = read_daemon_config(env.executor.as_ref(), None).await?;
 
     let mirror_url = cfg.registry_mirrors.clone().unwrap_or_default();
@@ -396,6 +405,7 @@ pub async fn update_docker_daemon_settings(ctx: &AppState, env_id: &str, params:
     );
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
+    ensure_daemon_config_supported(env.executor.as_ref())?;
     let mut cfg = read_daemon_config(env.executor.as_ref(), params.sudo_password.as_deref()).await?;
 
     cfg.apply(params);
@@ -422,6 +432,7 @@ pub async fn restart_docker_daemon(ctx: &AppState, env_id: &str, sudo_password: 
     info!(target: "clover_lib::features::system", "restart docker daemon requested; env_id={}", env_id);
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
+    ensure_daemon_config_supported(env.executor.as_ref())?;
     run_privileged_script(env.executor.as_ref(), SYSTEM_RESTART_SH, sudo_password).await?;
     ctx.transports.invalidate(env_id);
     Ok(())

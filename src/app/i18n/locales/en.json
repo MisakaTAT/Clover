@@ -271,6 +271,9 @@
         },
         "serialize_failed": {
           "message": "Couldn't serialize the Docker daemon config"
+        },
+        "unsupported": {
+          "message": "Local Docker daemon configuration is only supported on Linux hosts."
         }
       },
       "environment": {

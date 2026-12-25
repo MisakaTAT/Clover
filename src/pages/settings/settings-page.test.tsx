@@ -162,6 +162,7 @@ it('does not disable or delete the only remaining source', async () => {
 
 it('cancels shortcut capture on Escape or blur and confirms before restoring defaults', async () => {
   render('hotkeys')
+  expect(document.querySelectorAll('button[aria-pressed] svg')).toHaveLength(0)
   const record = document.querySelector<HTMLButtonElement>('button[aria-pressed]')!
   const shortcut = new KeyboardEvent('keydown', { key: 'j', shiftKey: true })
   act(() => record.click())

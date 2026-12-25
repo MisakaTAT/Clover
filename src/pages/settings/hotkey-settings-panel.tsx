@@ -4,7 +4,7 @@ import { useAppSettings } from '@/app/settings-store'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
 import { formatHotkeyLabel, hotkeyFromKeyboardEvent, setHotkeyCapturing } from '@/shared/lib/hotkeys'
-import { Command, Pencil, Terminal } from 'lucide-react'
+import { Command, Terminal } from 'lucide-react'
 import { Kbd, KbdGroup } from '@/shared/ui/kbd'
 import { Button } from '@/shared/ui/button'
 
@@ -98,21 +98,18 @@ export function HotkeySettingsPanel() {
                       <Kbd className="font-hotkey">Esc</Kbd>
                     </>
                   ) : (
-                    <>
-                      <KbdGroup>
-                        {value
-                          ? value.split('+').map((key) => (
-                              <Kbd
-                                key={key}
-                                className="h-6 min-w-6 border border-b-2 bg-background px-1.5 font-hotkey text-sm text-foreground"
-                              >
-                                {formatHotkeyLabel(key)}
-                              </Kbd>
-                            ))
-                          : t('ui.settings.hotkeys.unset')}
-                      </KbdGroup>
-                      <Pencil className="size-3.5 text-muted-foreground" />
-                    </>
+                    <KbdGroup>
+                      {value
+                        ? value.split('+').map((key) => (
+                            <Kbd
+                              key={key}
+                              className="h-6 min-w-6 border border-b-2 bg-background px-1.5 font-hotkey text-sm text-foreground"
+                            >
+                              {formatHotkeyLabel(key)}
+                            </Kbd>
+                          ))
+                        : t('ui.settings.hotkeys.unset')}
+                    </KbdGroup>
                   )}
                 </Button>
               }

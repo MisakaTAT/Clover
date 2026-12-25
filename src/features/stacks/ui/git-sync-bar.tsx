@@ -1,12 +1,13 @@
 import { formatDateTimeString } from '@/shared/lib/datetime'
+import { copyText } from '@/shared/lib/clipboard'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { translateErrorCode } from '@/shared/lib/errors'
 import { DialogPresence } from '@/shared/components/dialog-presence'
-import { LoadingState } from '@/shared/components/loading-state'
+import { LoadingState } from '@/shared/components'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileDiff, GitBranch, History, RefreshCw, Settings2 } from 'lucide-react'
+import { Copy, FileDiff, GitBranch, History, RefreshCw, Settings2 } from 'lucide-react'
 import { GitReviewDialog } from '@/features/gitops/ui/git-review-dialog'
 import { BindingDialog } from '@/features/stacks/ui/binding-dialog'
 import { Button } from '@/shared/ui/button'
@@ -48,57 +49,133 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
   if (query.error) return <QueryErrorAlert compact error={query.error} onRetry={query.refetch} />
   const binding = query.data
   if (!binding) return <LoadingState />
-  const { repository_name, repository_url, last_commit_sha, last_sync_at, last_sync_error } = binding
-  return (
-    <section className="space-y-2 rounded-lg border bg-muted/20 p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <GitBranch className="size-4 text-primary" />
-        <strong title={repository_url}>{repository_name}</strong>
-        <GitStackStatus binding={binding} />
-        <code className="text-xs text-muted-foreground select-all" title={last_commit_sha ?? ''}>
-          {last_commit_sha?.slice(0, 8)}
+  const {
+    repository_name,
+    repository_url,
+    branch,
+    compose_path,
+    env_path,
+    auto_sync_interval_secs,
+    last_commit_sha,
+    last_sync_at,
+    last_sync_error,
+  } = binding
+  const schedule = !auto_sync_interval_secs
+    ? t('ui.gitops.manual')
+    : auto_sync_interval_secs % 60 === 0
+      ? t('ui.gitops.minutes', { minutes: auto_sync_interval_secs / 60 })
+      : `${auto_sync_interval_secs}s`
+  const fields = [
+    { label: t('ui.gitops.branch'), value: <code className="truncate select-all">{branch}</code>, title: branch },
+    {
+      label: t('ui.gitops.composePath'),
+      value: <code className="truncate select-all">{compose_path}</code>,
+      title: compose_path,
+    },
+    {
+      label: t('ui.gitops.envPath'),
+      value: env_path ? <code className="truncate select-all">{env_path}</code> : '-',
+      title: env_path ?? undefined,
+    },
+    { label: t('ui.gitops.schedule'), value: <span className="tabular-nums">{schedule}</span> },
+    {
+      label: t('ui.gitops.commit'),
+      value: last_commit_sha ? (
+        <code className="select-all" title={last_commit_sha}>
+          {last_commit_sha.slice(0, 8)}
         </code>
-        {last_sync_at && (
-          <time dateTime={last_sync_at} className="text-xs text-muted-foreground tabular-nums">
-            {t('ui.gitops.last', { date: formatDateTimeString(last_sync_at) })}
-          </time>
-        )}
+      ) : (
+        '-'
+      ),
+    },
+    {
+      label: t('ui.gitops.lastSync'),
+      value: last_sync_at ? (
+        <time dateTime={last_sync_at} className="tabular-nums">
+          {formatDateTimeString(last_sync_at)}
+        </time>
+      ) : (
+        '-'
+      ),
+    },
+  ]
+
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <GitBranch className="size-4 shrink-0 text-primary" />
+            <strong className="truncate">{repository_name}</strong>
+            <GitStackStatus binding={binding} />
+          </div>
+          {repository_url && (
+            <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              <code className="truncate select-text" title={repository_url}>
+                {repository_url}
+              </code>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('ui.common.copy')}
+                title={t('ui.common.copy')}
+                onClick={() => void copyText(repository_url, t('ui.gitops.copied'))}
+              >
+                <Copy className="size-3.5" />
+              </Button>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            size="sm"
+            disabled={disabled || sync.busy}
+            onClick={() => sync.run({ stackId, target: repository_name })}
+          >
+            <RefreshCw className={sync.pendingId === stackId ? 'animate-spin' : ''} />
+            {t('ui.gitops.sync')}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled || sync.busy}
+            onClick={() => sync.run({ stackId, target: repository_name, force: true })}
+          >
+            {t('ui.gitops.force')}
+          </Button>
+          <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('check')}>
+            <FileDiff />
+            {t('ui.gitops.check')}
+          </Button>
+          <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('history')}>
+            <History />
+            {t('ui.gitops.history')}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={disabled || sync.busy} onClick={() => setDialog('settings')}>
+            <Settings2 />
+            {t('ui.gitops.settings')}
+          </Button>
+        </div>
       </div>
       {last_sync_error && (
-        <p role="alert" className="text-xs text-destructive">
+        <p
+          role="alert"
+          className="border-b border-destructive/20 bg-destructive/[0.05] px-4 py-2 text-xs text-destructive"
+        >
           {translateErrorCode(last_sync_error)}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          disabled={disabled || sync.busy}
-          onClick={() => sync.run({ stackId, target: repository_name })}
-        >
-          <RefreshCw className={sync.pendingId === stackId ? 'animate-spin' : ''} />
-          {t('ui.gitops.sync')}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={disabled || sync.busy}
-          onClick={() => sync.run({ stackId, target: repository_name, force: true })}
-        >
-          {t('ui.gitops.force')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('check')}>
-          <FileDiff />
-          {t('ui.gitops.check')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('history')}>
-          <History />
-          {t('ui.gitops.history')}
-        </Button>
-        <Button size="sm" variant="ghost" disabled={disabled || sync.busy} onClick={() => setDialog('settings')}>
-          <Settings2 />
-          {t('ui.gitops.settings')}
-        </Button>
-      </div>
+      <dl className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+        {fields.map(({ label, value, title }) => (
+          <div key={label} className="min-w-0 space-y-1">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="flex min-w-0 items-center text-[13px] font-medium text-foreground" title={title}>
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <DialogPresence>
         {dialog === 'settings' && <BindingDialog envId={envId} binding={binding} onClose={close} />}
       </DialogPresence>

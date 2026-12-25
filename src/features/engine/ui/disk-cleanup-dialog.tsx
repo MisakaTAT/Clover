@@ -109,12 +109,19 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {categories.map((c) => {
                 const checked = selected.includes(c.key)
+                const isActive = active === c.key
                 return (
                   <div
                     key={c.key}
                     className={cn(
-                      'flex items-center gap-2 rounded-lg border pl-3 transition-colors',
-                      active === c.key ? 'border-primary/60 bg-primary/5' : 'hover:bg-muted/40'
+                      'relative flex items-center gap-2 rounded-lg border pl-3 transition-colors',
+                      checked
+                        ? isActive
+                          ? 'border-primary bg-primary/[0.08] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
+                          : 'border-primary/50 bg-primary/[0.05] hover:bg-primary/[0.08]'
+                        : isActive
+                          ? 'border-foreground/25 bg-muted/50 after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground/50'
+                          : 'hover:bg-muted/40'
                     )}
                   >
                     <Checkbox

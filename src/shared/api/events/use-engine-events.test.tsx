@@ -184,6 +184,62 @@ it('preserves the new event batch when a previous subscription resolves late wit
   }
 })
 
+it('keeps flushed and pending events across disabled periods and resets on clear or environment change', async () => {
+  const root = createRoot(document.createElement('div'))
+  let stream!: ReturnType<typeof useEngineEvents>
+  function Workspace({ envId, enabled }: { envId: string; enabled: boolean }) {
+    stream = useEngineEvents({ envId, enabled })
+    return null
+  }
+  const render = (enabled: boolean, envId = 'dev') =>
+    act(async () => root.render(<Workspace envId={envId} enabled={enabled} />))
+  const listen = vi.spyOn(events.dockerStreamEvent, 'listen').mockResolvedValue(vi.fn())
+  vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 's', subscription_id: 'id' })
+  vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
+  const send = (id: string) =>
+    listen.mock.calls[listen.mock.calls.length - 1][0](
+      message({
+        type: 'data',
+        payload: {
+          event_id: id,
+          event_type: 'image',
+          event_type_label: '',
+          action: 'pull',
+          action_tone: '',
+          actor_id: '',
+          actor_name: '',
+          actor_image: '',
+          scope: '',
+          time: '',
+          detail: '',
+          attributes: [],
+        },
+      })
+    )
+  vi.useFakeTimers()
+  try {
+    await render(true)
+    send('1')
+    vi.advanceTimersByTime(100)
+    send('2')
+    await render(false)
+    send('stale')
+    await render(true)
+    expect(stream.history.getSnapshot().map((event) => event.event_id)).toEqual(['2', '1'])
+    send('3')
+    stream.clearEvents()
+    vi.advanceTimersByTime(100)
+    expect(stream.history.getSnapshot()).toEqual([])
+    send('4')
+    vi.advanceTimersByTime(100)
+    await render(true, 'prod')
+    expect(stream.history.getSnapshot()).toEqual([])
+  } finally {
+    act(() => root.unmount())
+    vi.useRealTimers()
+  }
+})
+
 it('marks unmounted views stale without requesting data until the user returns', async () => {
   const client = createQueryClient()
   const root = createRoot(document.createElement('div'))

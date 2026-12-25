@@ -24,7 +24,7 @@ interface UseEngineEventsOptions {
 }
 
 export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineEventsOptions) {
-  const history = useMemo(createEventHistory, [envId, enabled])
+  const history = useMemo(createEventHistory, [envId])
   const [status, setStatus] = useState<EventStreamStatus>('connecting')
   const onRefreshRef = useRef(onRefresh)
   const pendingEventsRef = useRef<DockerEvent[]>([])
@@ -34,6 +34,7 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
   onRefreshRef.current = onRefresh
 
   const flushEvents = useCallback(() => {
+    if (flushTimerRef.current !== null) clearTimeout(flushTimerRef.current)
     flushTimerRef.current = null
     const pending = pendingEventsRef.current
     if (pending.length === 0) return
@@ -41,15 +42,6 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
     pendingEventIdsRef.current.clear()
     history.prepend(pending)
   }, [history])
-
-  const clearPendingEvents = useCallback(() => {
-    if (flushTimerRef.current !== null) {
-      clearTimeout(flushTimerRef.current)
-      flushTimerRef.current = null
-    }
-    pendingEventsRef.current = []
-    pendingEventIdsRef.current.clear()
-  }, [])
 
   useEffect(() => {
     setStatus(enabled ? 'connecting' : 'disconnected')
@@ -72,7 +64,7 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
       if (disposed) return
       disposed = true
       pending.length = 0
-      clearPendingEvents()
+      flushEvents()
       unlisten?.()
       if (subscription) stop(subscription)
     }
@@ -141,12 +133,13 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
       dispose()
     })
     return dispose
-  }, [envId, enabled, clearPendingEvents, flushEvents])
+  }, [envId, enabled, flushEvents])
 
   const clearEvents = useCallback(() => {
-    clearPendingEvents()
+    pendingEventsRef.current = []
+    pendingEventIdsRef.current.clear()
     history.clear()
-  }, [clearPendingEvents, history])
+  }, [history])
 
   return { history, status, clearEvents }
 }

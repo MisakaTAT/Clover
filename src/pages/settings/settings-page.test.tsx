@@ -592,6 +592,7 @@ it('finishes restoring desktop and general preferences after switching tabs whil
   const reset = i18n.t('ui.common.restoreDefaults')
   const message = i18n.t('ui.settings.general.toastReset')
   expect(commands.updateTrayLocale).toHaveBeenLastCalledWith('ja')
+  expect(document.documentElement.lang).toBe('ja')
   await act(async () => button(reset).click())
   expect(loadSettings().language).toBe('ja')
   expect(update).not.toHaveBeenCalled()

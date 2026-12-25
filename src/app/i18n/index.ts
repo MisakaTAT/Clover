@@ -64,6 +64,7 @@ void i18n.use(initReactI18next).init({
 
 export function applyLanguage(setting: LanguageSetting) {
   const language = resolveLanguage(setting)
+  if (typeof document !== 'undefined') document.documentElement.lang = language
   if (i18n.language !== language) void i18n.changeLanguage(language)
   void commands.updateTrayLocale(language).catch(() => undefined)
 }

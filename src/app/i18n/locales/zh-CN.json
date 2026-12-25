@@ -1799,7 +1799,7 @@
         "contributors": "开发者名单",
         "contributorsDesc": "查看项目贡献者",
         "copyright": "Copyright © {{years}} <0>{{author}}</0>. All rights reserved.",
-        "description": "基于 Tauri 构建的桌面 Docker 管理客户端，支持 Windows、macOS 和 Linux，提供一致的本地与远程容器工作流。",
+        "description": "Clover 是一款现代、轻量的 Docker 桌面客户端，支持 Windows、macOS 和 Linux，为多主机管理提供一致的本地与远程工作流。",
         "feedback": "反馈建议",
         "feedbackDesc": "提交 issue 或功能建议",
         "releaseNotes": "更新说明",

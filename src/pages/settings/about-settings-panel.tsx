@@ -57,7 +57,7 @@ export function AboutSettingsPanel() {
         <span className="mt-1.5 rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground select-text">
           {APP_VERSION}
         </span>
-        <p className="mt-3 max-w-md text-sm leading-6 text-balance text-muted-foreground">
+        <p className="mt-3 max-w-[30rem] text-sm leading-6 text-balance text-muted-foreground">
           {t('ui.settings.about.description')}
         </p>
         <Button
@@ -89,7 +89,7 @@ export function AboutSettingsPanel() {
           </button>
         ))}
       </div>
-      <p className="text-center text-xs text-muted-foreground">
+      <footer className="mt-auto text-center text-xs text-muted-foreground">
         <Trans
           i18nKey="ui.settings.about.copyright"
           values={{ years: copyrightYears, author: AUTHOR }}
@@ -102,7 +102,7 @@ export function AboutSettingsPanel() {
             />,
           ]}
         />
-      </p>
+      </footer>
     </>
   )
 }

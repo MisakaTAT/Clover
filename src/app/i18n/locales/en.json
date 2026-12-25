@@ -1799,7 +1799,7 @@
         "contributors": "Contributors",
         "contributorsDesc": "See who contributed to the project",
         "copyright": "Copyright © {{years}} <0>{{author}}</0>. All rights reserved.",
-        "description": "A desktop Docker management client built with Tauri. Runs on Windows, macOS and Linux with a consistent local and remote container workflow.",
+        "description": "Clover is a modern, lightweight Docker desktop client for Windows, macOS, and Linux. It provides a consistent workflow for managing multiple hosts locally and remotely.",
         "feedback": "Feedback",
         "feedbackDesc": "File an issue or suggest a feature",
         "releaseNotes": "Release notes",

@@ -1799,7 +1799,7 @@
         "contributors": "コントリビューター",
         "contributorsDesc": "プロジェクトの貢献者を確認します",
         "copyright": "Copyright © {{years}} <0>{{author}}</0>. All rights reserved.",
-        "description": "Tauri で構築したデスクトップ向け Docker 管理クライアントです。Windows、macOS、Linux に対応し、ローカルとリモートで一貫したコンテナ操作を提供します。",
+        "description": "Clover は、Windows、macOS、Linux に対応したモダンで軽量な Docker デスクトップクライアントです。ローカルとリモートの複数のホストを同じワークフローで管理できます。",
         "feedback": "フィードバック",
         "feedbackDesc": "issue の報告や機能の提案をします",
         "releaseNotes": "リリースノート",

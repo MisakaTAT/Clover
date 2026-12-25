@@ -15,6 +15,7 @@ import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-
 import { deploymentBadges } from '@/features/images/lib/image-updates'
 import { EmptyState, StatusLabel, ToneBadge, ToolbarSearch, ToolbarButton } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
@@ -104,8 +105,11 @@ export function StackServices({
   const path = environmentPath(envId, 'stacks', id)
   const query = search.trim().toLowerCase()
   const visible = visibleServices(detail, query)
+  const hasGroups = visible.some((row) => row.all.length > 1)
   const emptyLabel = status === 'unknown' ? 'ui.stacks.unknown' : 'ui.stacks.noContainer'
   const unknown = <StatusLabel tone="warning">{t('ui.stacks.unknown')}</StatusLabel>
+  const rowLayout =
+    'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-muted/30 @3xl:grid @3xl:grid-cols-[minmax(0,1.4fr)_8.5rem_minmax(0,1.2fr)_minmax(9rem,12rem)_4.25rem] @3xl:gap-x-4 @3xl:gap-y-0'
 
   function stateUnavailable(c: Container) {
     return status === 'unknown' || !c.state || c.state === 'unknown'
@@ -122,7 +126,7 @@ export function StackServices({
     )
   }
 
-  function containerRow(c: Container, service?: string, serviceItems?: ReactNode, pending?: ReactNode) {
+  function containerRow(c: Container, service?: string, serviceItems?: ReactNode, pending?: ReactNode, indent = false) {
     const stop = isActiveContainer(c.state)
     const primaryAction = c.state === 'paused' ? 'unpause' : stop ? 'stop' : 'start'
     const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
@@ -132,32 +136,39 @@ export function StackServices({
         { onSuccess: () => void qc.invalidateQueries({ queryKey: qk.stacks(envId) }) }
       )
     return (
-      <div key={c.id} className="flex items-center gap-3 px-3 py-2 hover:bg-muted/30">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-          <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
-            {service && service !== c.name && (
-              <span className="max-w-1/3 truncate font-semibold" title={service}>
-                {service}
-              </span>
-            )}
-            <button
-              className="truncate font-medium text-primary hover:underline"
-              title={c.name}
-              onClick={() => navigate(target)}
-            >
-              {c.name}
-            </button>
-            {stateUnavailable(c) ? unknown : <ContainerStateBadge state={c.state} plain />}
-          </div>
-          <div className="flex min-w-0 flex-1 basis-40 items-center gap-2">
-            <code className="truncate text-xs text-muted-foreground" title={c.image}>
-              {c.image}
-            </code>
-            {pending}
-          </div>
-          {c.ports && <StackServicePorts ports={c.ports} />}
+      <div key={c.id} data-service-row="" className={rowLayout}>
+        <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 @3xl:flex-none @3xl:basis-auto">
+          {indent && <span className="size-4 shrink-0" aria-hidden />}
+          {service && service !== c.name && (
+            <span className="max-w-1/2 shrink-0 truncate font-semibold text-foreground" title={service}>
+              {service}
+            </span>
+          )}
+          <button
+            className="min-w-0 cursor-pointer truncate text-left font-medium text-primary hover:underline"
+            title={c.name}
+            onClick={() => navigate(target)}
+          >
+            {c.name}
+          </button>
         </div>
-        <div className="flex shrink-0 items-center gap-1" role="group" aria-label={c.name}>
+        <div className="flex min-w-0 items-center">
+          {stateUnavailable(c) ? unknown : <ContainerStateBadge state={c.state} plain />}
+        </div>
+        <div className="flex min-w-0 items-center gap-2">
+          <code className="truncate text-xs text-muted-foreground" title={c.image}>
+            {c.image}
+          </code>
+          {pending}
+        </div>
+        <div className="min-w-0">
+          <StackServicePorts ports={c.ports} />
+        </div>
+        <div
+          className="ml-auto flex shrink-0 items-center justify-end gap-1 @3xl:ml-0"
+          role="group"
+          aria-label={c.name}
+        >
           <ToolbarButton
             iconOnly
             variant="ghost"
@@ -224,42 +235,63 @@ export function StackServices({
         </DropdownMenuItem>
       </>
     )
-    if (total === 1) return containerRow(all[0], name, serviceItems, pending)
+    if (total === 1) return containerRow(all[0], name, serviceItems, pending, hasGroups)
 
     const open = expanded.get(name) ?? !!query
+    const sharedImages = [...new Set(all.map((c) => c.image).filter(Boolean))]
+    const groupImage = sharedImages.length === 1 ? sharedImages[0] : ''
     return (
       <section key={'service-' + name} aria-label={name}>
-        <div className="flex items-center gap-2 px-3 py-2 hover:bg-muted/30">
+        <div className={rowLayout}>
           {total ? (
             <button
-              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-left @3xl:col-span-4 @3xl:grid @3xl:grid-cols-subgrid @3xl:items-center"
               aria-expanded={open}
               onClick={() => setExpanded(new Map(expanded).set(name, !open))}
             >
-              <ChevronRight className={open ? 'size-4 shrink-0 rotate-90' : 'size-4 shrink-0'} />
-              <span className="truncate font-semibold" title={name}>
-                {name}
+              <span className="flex min-w-0 items-center gap-2">
+                <ChevronRight
+                  className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+                />
+                <span className="truncate font-semibold text-foreground" title={name}>
+                  {name}
+                </span>
               </span>
-              {replicaStatus(all)}
-              {pending}
+              <span className="flex min-w-0 items-center">{replicaStatus(all)}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                {groupImage ? (
+                  <code className="truncate text-xs text-muted-foreground" title={groupImage}>
+                    {groupImage}
+                  </code>
+                ) : (
+                  <span className="hidden text-muted-foreground @3xl:inline">-</span>
+                )}
+                {pending}
+              </span>
+              <span className="hidden @3xl:block" />
             </button>
           ) : (
             <>
-              <span className="truncate font-semibold" title={name}>
-                {name}
-              </span>
-              <StatusLabel tone={status === 'unknown' ? 'warning' : 'muted'}>{t(emptyLabel)}</StatusLabel>
+              <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 @3xl:flex-none @3xl:basis-auto">
+                {hasGroups && <span className="size-4 shrink-0" aria-hidden />}
+                <span className="truncate font-semibold text-foreground" title={name}>
+                  {name}
+                </span>
+              </div>
+              <div className="flex min-w-0 items-center">
+                <StatusLabel tone={status === 'unknown' ? 'warning' : 'muted'}>{t(emptyLabel)}</StatusLabel>
+              </div>
+              <span className="hidden text-muted-foreground @3xl:inline">-</span>
+              <span className="hidden text-muted-foreground @3xl:inline">-</span>
             </>
           )}
-          {serviceItems && (
-            <div className="ml-auto" role="group" aria-label={name}>
-              <RowMenu disabled={composeBusy}>{serviceItems}</RowMenu>
-            </div>
-          )}
+          <div className="ml-auto flex shrink-0 items-center justify-end @3xl:ml-0" role="group" aria-label={name}>
+            {serviceItems && <RowMenu disabled={composeBusy}>{serviceItems}</RowMenu>}
+          </div>
         </div>
         {total > 1 && open && (
-          <div className="divide-y border-t bg-muted/20 pl-6">
-            {containers.map((container) => containerRow(container))}
+          <div className="divide-y border-t bg-muted/20">
+            {containers.map((container) => containerRow(container, undefined, undefined, undefined, true))}
           </div>
         )}
       </section>
@@ -267,7 +299,7 @@ export function StackServices({
   }
 
   return (
-    <div className="space-y-3 text-sm">
+    <div className="@container space-y-3 text-sm">
       <ToolbarSearch
         value={search}
         onChange={(value) => {
@@ -279,7 +311,16 @@ export function StackServices({
       {!visible.length ? (
         <EmptyState compact illustration="search" title={t(query ? 'ui.common.noMatch' : emptyLabel)} />
       ) : (
-        <div className="divide-y overflow-hidden rounded-lg border bg-card">{visible.map(serviceRow)}</div>
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="hidden h-9 items-center gap-x-4 border-b bg-surface-subtle px-3 text-xs font-medium text-muted-foreground @3xl:grid @3xl:grid-cols-[minmax(0,1.4fr)_8.5rem_minmax(0,1.2fr)_minmax(9rem,12rem)_4.25rem]">
+            <span className={cn('truncate', hasGroups && 'pl-6')}>{t('ui.common.name')}</span>
+            <span>{t('ui.containers.colState')}</span>
+            <span>{t('ui.containers.colImage')}</span>
+            <span>{t('ui.containers.colPorts')}</span>
+            <span className="text-right">{t('ui.common.actions')}</span>
+          </div>
+          <div className="divide-y">{visible.map(serviceRow)}</div>
+        </div>
       )}
       {scaling && (
         <StandardDialog

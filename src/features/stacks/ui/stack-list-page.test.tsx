@@ -1182,7 +1182,7 @@ it('shows unknown status instead of empty or stale running counts when the Docke
   await click(i18n.t('ui.workspace.tabContainers'))
   expect(button('web').textContent).toContain(i18n.t('ui.stacks.unknown'))
   expect(button('web').textContent).not.toContain('2/2')
-  expect(button('data').parentElement?.textContent).toContain(i18n.t('ui.stacks.unknown'))
+  expect(button('data').closest('[data-service-row]')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
   expect(rowActions('worker').closest('section')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
 })
 

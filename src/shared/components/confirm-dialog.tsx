@@ -45,7 +45,9 @@ export function ConfirmDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description ? (
-            <AlertDialogDescription style={{ textWrap: 'wrap' }}>{description}</AlertDialogDescription>
+            <AlertDialogDescription className="w-full min-w-0" style={{ textWrap: 'wrap' }}>
+              {description}
+            </AlertDialogDescription>
           ) : null}
         </AlertDialogHeader>
         {extra ? <div className="mt-1">{extra}</div> : null}

@@ -1,5 +1,4 @@
 use std::io::{self, ErrorKind};
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -18,11 +17,10 @@ use crate::error::AppError;
 use crate::features::port_forward::types::PortForwardError;
 use crate::{features::environments::types::Environment, ssh::SshPool};
 
-pub(super) struct PortForwardBridgeArgs {
-    pub(super) local_stream: TcpStream,
+pub(super) struct BridgeShared {
     pub(super) pool: Arc<SshPool>,
     pub(super) environment: Arc<Environment>,
-    pub(super) remote_host: Arc<str>,
+    pub(super) remote_host: String,
     pub(super) remote_port: u16,
     pub(super) last_error: Arc<Mutex<Option<PortForwardError>>>,
     pub(super) tx_bytes: Arc<AtomicU64>,
@@ -30,26 +28,14 @@ pub(super) struct PortForwardBridgeArgs {
     pub(super) stop_rx: watch::Receiver<bool>,
 }
 
-pub(super) struct PortForwardAcceptArgs {
-    pub(super) listener: Arc<TokioTcpListener>,
-    pub(super) pool: Arc<SshPool>,
-    pub(super) environment: Arc<Environment>,
-    pub(super) remote_host: Arc<str>,
-    pub(super) remote_port: u16,
-    pub(super) stop_rx: watch::Receiver<bool>,
-    pub(super) last_error: Arc<Mutex<Option<PortForwardError>>>,
-    pub(super) tx_bytes: Arc<AtomicU64>,
-    pub(super) rx_bytes: Arc<AtomicU64>,
-}
-
-struct LocalStream<T> {
+struct LocalStream<'a, T> {
     inner: T,
-    read_counter: Arc<AtomicU64>,
-    write_counter: Arc<AtomicU64>,
+    read_counter: &'a AtomicU64,
+    write_counter: &'a AtomicU64,
     client_closed: bool,
 }
 
-impl<T> LocalStream<T> {
+impl<T> LocalStream<'_, T> {
     // copy_bidirectional returns a single error for both streams. Record its
     // origin here, since the SSH channel can also return BrokenPipe.
     fn observe<R>(&mut self, result: Poll<io::Result<R>>) -> Poll<io::Result<R>> {
@@ -63,7 +49,7 @@ impl<T> LocalStream<T> {
     }
 }
 
-impl<T: AsyncRead + Unpin> AsyncRead for LocalStream<T> {
+impl<T: AsyncRead + Unpin> AsyncRead for LocalStream<'_, T> {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let before = buf.filled().len();
         match Pin::new(&mut self.inner).poll_read(cx, buf) {
@@ -77,7 +63,7 @@ impl<T: AsyncRead + Unpin> AsyncRead for LocalStream<T> {
     }
 }
 
-impl<T: AsyncWrite + Unpin> AsyncWrite for LocalStream<T> {
+impl<T: AsyncWrite + Unpin> AsyncWrite for LocalStream<'_, T> {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
         match Pin::new(&mut self.inner).poll_write(cx, buf) {
             Poll::Ready(Ok(written)) => {
@@ -106,8 +92,8 @@ enum TransferEnd {
 async fn relay(
     local: impl AsyncRead + AsyncWrite + Unpin,
     mut remote: impl AsyncRead + AsyncWrite + Unpin,
-    tx_bytes: Arc<AtomicU64>,
-    rx_bytes: Arc<AtomicU64>,
+    tx_bytes: &AtomicU64,
+    rx_bytes: &AtomicU64,
 ) -> Result<TransferEnd, AppError> {
     let mut local = LocalStream {
         inner: local,
@@ -129,26 +115,15 @@ pub(super) fn error_message(error: &AppError) -> String {
     error.detail.clone().unwrap_or_else(|| error.code.clone())
 }
 
-pub(super) async fn bridge_once(args: PortForwardBridgeArgs) {
-    let PortForwardBridgeArgs {
-        local_stream,
-        pool,
-        environment,
-        remote_host,
-        remote_port,
-        last_error,
-        tx_bytes,
-        rx_bytes,
-        mut stop_rx,
-    } = args;
-
-    let _ = local_stream.set_nodelay(true);
-    let log_env_id = environment.id.clone();
-    let log_remote_host = remote_host.to_string();
-
-    let transfer = async move {
-        let channel = pool
-            .open_direct_tcpip(&environment, remote_host.as_ref(), remote_port)
+async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<BridgeShared>) {
+    let mut stop_rx = shared.stop_rx.clone();
+    if let Err(error) = local_stream.set_nodelay(true) {
+        log::warn!("setting TCP_NODELAY on local stream failed: {error}");
+    }
+    let transfer = async {
+        let channel = shared
+            .pool
+            .open_direct_tcpip(&shared.environment, &shared.remote_host, shared.remote_port)
             .await
             .map_err(|e| {
                 if e.code == "docker.tcp_open_failed" {
@@ -158,12 +133,7 @@ pub(super) async fn bridge_once(args: PortForwardBridgeArgs) {
                 }
             })?;
 
-        local_stream
-            .set_nonblocking(true)
-            .map_err(|e| AppError::internal("port_forward.local_socket_config_failed").with_source(e))?;
-        let local_stream = TokioTcpStream::from_std(local_stream)
-            .map_err(|e| AppError::internal("port_forward.local_socket_takeover_failed").with_source(e))?;
-        relay(local_stream, channel.into_stream(), tx_bytes, rx_bytes).await
+        relay(local_stream, channel.into_stream(), &shared.tx_bytes, &shared.rx_bytes).await
     };
     let result = tokio::select! {
         result = transfer => result,
@@ -179,33 +149,20 @@ pub(super) async fn bridge_once(args: PortForwardBridgeArgs) {
             error!(
                 target: "clover_lib::features::port_forward",
                 "port forward bridge failed; env_id={} remote_host={} remote_port={} code={} detail={:?}",
-                log_env_id,
-                log_remote_host,
-                remote_port,
+                shared.environment.id,
+                shared.remote_host,
+                shared.remote_port,
                 e.code,
                 e.detail
             );
             Some(PortForwardError::now(e))
         }
     };
-    if let Ok(mut last_error_guard) = last_error.lock() {
-        *last_error_guard = failure;
-    }
+    *shared.last_error.lock().unwrap_or_else(|e| e.into_inner()) = failure;
 }
 
-pub(super) async fn accept_loop(args: PortForwardAcceptArgs) {
-    let PortForwardAcceptArgs {
-        listener,
-        pool,
-        environment,
-        remote_host,
-        remote_port,
-        mut stop_rx,
-        last_error,
-        tx_bytes,
-        rx_bytes,
-    } = args;
-
+pub(super) async fn accept_loop(listener: Arc<TokioTcpListener>, shared: Arc<BridgeShared>) {
+    let mut stop_rx = shared.stop_rx.clone();
     const MAX_ACTIVE_BRIDGES: usize = 64;
     let mut bridges = JoinSet::new();
     loop {
@@ -219,30 +176,7 @@ pub(super) async fn accept_loop(args: PortForwardAcceptArgs) {
             // Leave excess connections in the bounded OS backlog until a bridge exits.
             accepted = listener.accept(), if bridges.len() < MAX_ACTIVE_BRIDGES => match accepted {
                 Ok((stream, _addr)) => {
-                    let stream = match stream.into_std() {
-                        Ok(stream) => stream,
-                        Err(_) => continue,
-                    };
-                    let pool=pool.clone();let cfg = environment.clone();
-                    let rh = remote_host.clone();
-                    let le = last_error.clone();
-                    let tx = tx_bytes.clone();
-                    let rx = rx_bytes.clone();
-                    let rp = remote_port;
-                    let stop_rx = stop_rx.clone();
-                    bridges.spawn(async move {
-                        bridge_once(PortForwardBridgeArgs {
-                            local_stream: stream,
-                            pool,environment: cfg,
-                            remote_host: rh,
-                            remote_port: rp,
-                            last_error: le,
-                            tx_bytes: tx,
-                            rx_bytes: rx,
-                            stop_rx,
-                        })
-                        .await;
-                    });
+                    bridges.spawn(bridge_once(stream, shared.clone()));
                 }
                 Err(e) if e.kind() == ErrorKind::WouldBlock => {}
                 Err(_) => {
@@ -266,7 +200,7 @@ mod tests {
         service.write_all(b"response").await.unwrap();
         drop(client);
         drop(service);
-        let result = relay(local, remote, Default::default(), Default::default()).await;
+        let result = relay(local, remote, &AtomicU64::new(0), &AtomicU64::new(0)).await;
         assert_eq!(result.unwrap(), TransferEnd::ClientClosed);
     }
 
@@ -277,7 +211,7 @@ mod tests {
         client.write_all(b"request").await.unwrap();
         drop(service);
         drop(client);
-        let error = relay(local, remote, Default::default(), Default::default())
+        let error = relay(local, remote, &AtomicU64::new(0), &AtomicU64::new(0))
             .await
             .unwrap_err();
         assert_eq!(error.code, "port_forward.transfer_failed");
@@ -294,8 +228,8 @@ mod tests {
         ] {
             let mut stream = LocalStream {
                 inner: (),
-                read_counter: Default::default(),
-                write_counter: Default::default(),
+                read_counter: &AtomicU64::new(0),
+                write_counter: &AtomicU64::new(0),
                 client_closed: false,
             };
             let result = stream.observe::<()>(Poll::Ready(Err(kind.into())));
@@ -308,9 +242,9 @@ mod tests {
     async fn local_half_close_still_allows_the_response_and_counts_both_directions() {
         let (mut client, local) = duplex(64);
         let (remote, mut service) = duplex(64);
-        let tx = Arc::new(AtomicU64::new(0));
-        let rx = Arc::new(AtomicU64::new(0));
-        let (result, ()) = tokio::join!(relay(local, remote, tx.clone(), rx.clone()), async {
+        let tx = AtomicU64::new(0);
+        let rx = AtomicU64::new(0);
+        let (result, ()) = tokio::join!(relay(local, remote, &tx, &rx), async {
             client.write_all(b"request").await.unwrap();
             client.shutdown().await.unwrap();
             let mut buf = Vec::new();

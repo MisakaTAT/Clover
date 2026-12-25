@@ -27,7 +27,7 @@ pub use tcp_tls::TcpTlsDockerTransport;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DockerEndpoint {
     Unix { path: String },
-    Tcp { host: String, port: u16 },
+    Tcp { host: String, port: u16, tls: bool },
     NamedPipe { path: String },
 }
 
@@ -83,6 +83,7 @@ pub fn parse_docker_host(raw: &str) -> AppResult<DockerEndpoint> {
     Ok(DockerEndpoint::Tcp {
         host: host.into(),
         port,
+        tls: scheme == "https",
     })
 }
 
@@ -133,7 +134,8 @@ mod tests {
                 parse_docker_host(raw).unwrap(),
                 Tcp {
                     host: host.into(),
-                    port
+                    port,
+                    tls: raw.starts_with("https://")
                 }
             );
         }

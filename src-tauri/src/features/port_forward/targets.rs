@@ -8,8 +8,12 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
-pub(super) async fn lookup(ctx: &AppState, env: &str, id: &str) -> AppResult<ForwardTargets> {
-    super::runtime::ssh_environment(ctx, env).await?;
+pub(super) async fn lookup(
+    ctx: &AppState,
+    env: &str,
+    id: &str,
+) -> AppResult<(super::runtime::SshEnvironment, ForwardTargets)> {
+    let environment = super::runtime::ssh_environment(ctx, env).await?;
     if id.len() < 12 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(AppError::validation("port_forward.container_changed"));
     }
@@ -23,7 +27,7 @@ pub(super) async fn lookup(ctx: &AppState, env: &str, id: &str) -> AppResult<For
     if !container.id.starts_with(id) {
         return Err(AppError::not_found("port_forward.container_changed"));
     }
-    resolve(container)
+    Ok((environment, resolve(container)?))
 }
 
 fn resolve(container: ForwardContainer) -> AppResult<ForwardTargets> {

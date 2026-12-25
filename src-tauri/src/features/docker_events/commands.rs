@@ -13,10 +13,7 @@ pub async fn start_event_stream(
 }
 
 #[tauri::command]
-pub async fn stop_event_stream(
-    env_id: String,
-    subscription_id: String,
-    ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    super::stop_event_stream(ctx.inner(), &env_id, &subscription_id)
+pub fn stop_event_stream(env_id: String, subscription_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
+    super::release(ctx.inner(), &env_id, super::Consumer::Subscription(&subscription_id));
+    Ok(())
 }

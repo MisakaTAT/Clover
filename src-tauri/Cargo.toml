@@ -42,14 +42,14 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "client-proxy-system"] }
 log = "0.4"
-network-interface = { version = "2.0.5", features = ["serde"] }
+network-interface = "2.0.5"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls", "system-proxy", "socks"] }
 russh = "0.67.1"
 russh-sftp = "4.0.0"
 rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs", "tls12"] }
 rustls-native-certs = "0.8"
 rustls-pemfile = "2"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 serde_yaml = "0.9"
 sha2 = "0.11"

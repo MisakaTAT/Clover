@@ -4,8 +4,8 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
-pub async fn list_local_addresses(ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<LocalAddress>> {
-    metrics::list_local_addresses(ctx.inner()).await
+pub fn list_local_addresses() -> AppResult<Vec<LocalAddress>> {
+    metrics::list_local_addresses()
 }
 
 #[tauri::command]
@@ -19,7 +19,9 @@ pub async fn forward_targets(
     container_id: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<ForwardTargets> {
-    targets::lookup(ctx.inner(), &env_id, &container_id).await
+    targets::lookup(ctx.inner(), &env_id, &container_id)
+        .await
+        .map(|(_, targets)| targets)
 }
 
 #[tauri::command]

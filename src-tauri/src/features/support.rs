@@ -8,20 +8,15 @@ pub(super) fn start_managed_stream(
     stream_id: String,
     stop_tx: watch::Sender<bool>,
     task: impl Future<Output = ()> + Send + 'static,
-    code: &'static str,
-) -> AppResult<String> {
+) -> String {
     let runtime = Arc::clone(&ctx.runtime);
-    runtime.register_stream(stream_id.clone(), env_id, stop_tx, code)?;
+    runtime.register_stream(stream_id.clone(), env_id, stop_tx);
     let id = stream_id.clone();
     tokio::spawn(async move {
         task.await;
-        let _ = runtime.stop_stream(&id, code);
+        runtime.stop_stream(&id);
     });
-    Ok(stream_id)
-}
-
-pub(super) fn stop_managed_stream(ctx: &AppState, stream_id: &str, code: &'static str) -> AppResult<bool> {
-    ctx.runtime.stop_stream(stream_id, code)
+    stream_id
 }
 
 pub(super) async fn docker_client(ctx: &AppState, id: &str) -> AppResult<bollard::Docker> {

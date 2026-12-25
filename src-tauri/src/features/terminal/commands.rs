@@ -1,4 +1,4 @@
-use crate::AppState;
+use crate::{AppState, runtime::TerminalMsg};
 use std::sync::Arc;
 use tauri::State;
 
@@ -28,15 +28,20 @@ pub async fn open_container_exec_terminal(
 
 #[tauri::command]
 pub async fn write_terminal(session_id: String, bytes: Vec<u8>, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::write_terminal(&ctx, &session_id, bytes).await
+    ctx.runtime
+        .dispatch_terminal(&session_id, TerminalMsg::Data(bytes))
+        .await
 }
 
 #[tauri::command]
 pub async fn resize_terminal(session_id: String, cols: u32, rows: u32, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::resize_terminal(&ctx, &session_id, cols, rows).await
+    ctx.runtime
+        .dispatch_terminal(&session_id, TerminalMsg::Resize { cols, rows })
+        .await
 }
 
 #[tauri::command]
 pub fn close_terminal(session_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    ctx.runtime.close_terminal(&session_id)
+    ctx.runtime.close_terminal(&session_id);
+    Ok(())
 }

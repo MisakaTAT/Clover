@@ -11,7 +11,7 @@ use crate::config::timeouts::PORT_FORWARD_SPEED_TICK;
 use crate::error::{AppError, AppResult};
 use crate::events::{ForwardTraffic, PortForwardsChanged};
 use crate::features::port_forward::types::{LocalAddress, PortForward, PortForwardRule};
-use crate::runtime::{PortForwardRuntimeState, lock_write};
+use crate::runtime::PortForwardRuntimeState;
 
 const SPEED_EMA_ALPHA: f64 = 0.4;
 const SPEED_FLOOR_BPS: f64 = 1.0;
@@ -95,8 +95,8 @@ fn status(state: &PortForwardRuntimeState) -> (ForwardStatus, Option<super::type
     let error = handle
         .last_error
         .lock()
-        .ok()
-        .and_then(|e| e.clone())
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
         .or_else(|| state.last_error.clone());
     (
         if error.is_some() {
@@ -117,9 +117,7 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
         loop {
             ticker.tick().await;
             let Some(ctx) = weak.upgrade() else { break };
-            let Ok(mut runtime) = lock_write(&ctx.runtime.port_forwards, "port_forward.runtime_lock_failed") else {
-                continue;
-            };
+            let mut runtime = ctx.runtime.port_forwards.write().unwrap_or_else(|e| e.into_inner());
             let now = Instant::now();
             let mut samples = Vec::new();
             let mut changed = false;
@@ -138,10 +136,13 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
                     )));
                 }
                 // Only bridge errors originate outside the command and warmup tasks.
-                let bridge_error = entry
-                    .handle
-                    .as_ref()
-                    .and_then(|h| h.last_error.lock().ok()?.as_ref().map(|e| e.at_ms));
+                let bridge_error = entry.handle.as_ref().and_then(|h| {
+                    h.last_error
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .as_ref()
+                        .map(|e| e.at_ms)
+                });
                 changed |= previous.insert(id.clone(), bridge_error).flatten() != bridge_error;
                 if entry.handle.is_some() {
                     sample_runtime_speeds(entry, now);
@@ -163,7 +164,7 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
     });
 }
 
-pub async fn list_local_addresses(_ctx: &AppState) -> AppResult<Vec<LocalAddress>> {
+pub fn list_local_addresses() -> AppResult<Vec<LocalAddress>> {
     let interfaces = NetworkInterface::show()
         .map_err(|e| AppError::internal("port_forward.interfaces_list_failed").with_source(e))?;
 

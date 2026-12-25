@@ -6,39 +6,53 @@ use super::{DockerEndpoint, parse_docker_host};
 use crate::features::environments::types::DetectedLocalSocket;
 
 pub fn detect_local_sockets() -> Vec<DetectedLocalSocket> {
+    detected_endpoints().map(|(socket, _)| socket).collect()
+}
+
+pub(super) fn detected_endpoints() -> impl Iterator<Item = (DetectedLocalSocket, DockerEndpoint)> {
     candidates(
         std::env::var("DOCKER_HOST").ok().as_deref(),
         dirs::home_dir(),
         std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
     )
     .into_iter()
-    .map(|(path, label)| {
-        let (exists, accessible) = probe(&path);
-        DetectedLocalSocket {
+    .map(|(path, label, endpoint)| {
+        let (exists, accessible) = probe(&endpoint);
+        let socket = DetectedLocalSocket {
             path,
             label: label.into(),
             exists,
             accessible,
-        }
+        };
+        (socket, endpoint)
     })
-    .collect()
 }
 
-fn candidates(host: Option<&str>, home: Option<PathBuf>, runtime: Option<PathBuf>) -> Vec<(String, &'static str)> {
+fn candidates(
+    host: Option<&str>,
+    home: Option<PathBuf>,
+    runtime: Option<PathBuf>,
+) -> Vec<(String, &'static str, DockerEndpoint)> {
     let mut paths = Vec::new();
-    let mut push = |path: String, label| {
-        if !paths.iter().any(|(p, _)| p == &path) {
-            paths.push((path, label));
-        }
-    };
     if let Some(raw) = host.map(str::trim)
         && let Ok(endpoint) = parse_docker_host(raw)
     {
-        match endpoint {
-            DockerEndpoint::Unix { path } | DockerEndpoint::NamedPipe { path } => push(path, "DOCKER_HOST"),
-            DockerEndpoint::Tcp { .. } => push(raw.into(), "DOCKER_HOST"),
-        }
+        let path = match &endpoint {
+            DockerEndpoint::Unix { path } | DockerEndpoint::NamedPipe { path } => path.clone(),
+            DockerEndpoint::Tcp { .. } => raw.into(),
+        };
+        paths.push((path, "DOCKER_HOST", endpoint));
     }
+    let mut push = |path: String, label| {
+        if !paths.iter().any(|(p, _, _)| p == &path) {
+            let endpoint = if cfg!(windows) {
+                DockerEndpoint::NamedPipe { path: path.clone() }
+            } else {
+                DockerEndpoint::Unix { path: path.clone() }
+            };
+            paths.push((path, label, endpoint));
+        }
+    };
     if cfg!(windows) {
         push(r"\\.\pipe\docker_engine".into(), "System Default");
     } else {
@@ -62,24 +76,31 @@ fn candidates(host: Option<&str>, home: Option<PathBuf>, runtime: Option<PathBuf
     paths
 }
 
-fn probe(path: &str) -> (bool, bool) {
-    if let Ok(DockerEndpoint::Tcp { host, port }) = parse_docker_host(path) {
-        let connected = (host.as_str(), port).to_socket_addrs().is_ok_and(|mut addrs| {
-            addrs.any(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok())
-        });
-        return (connected, connected);
-    }
+fn probe(endpoint: &DockerEndpoint) -> (bool, bool) {
+    let path = match endpoint {
+        DockerEndpoint::Tcp { host, port, .. } => {
+            let connected = (host.as_str(), *port).to_socket_addrs().is_ok_and(|mut addrs| {
+                addrs.any(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok())
+            });
+            return (connected, connected);
+        }
+        DockerEndpoint::Unix { path } | DockerEndpoint::NamedPipe { path } => Path::new(path),
+    };
     #[cfg(unix)]
     {
         use std::os::unix::{fs::FileTypeExt, net::UnixStream};
-        let path = Path::new(path);
-        let socket = path.metadata().is_ok_and(|m| m.file_type().is_socket());
-        (path.exists(), socket && UnixStream::connect(path).is_ok())
+        match path.metadata() {
+            Ok(metadata) => (
+                true,
+                metadata.file_type().is_socket() && UnixStream::connect(path).is_ok(),
+            ),
+            Err(_) => (false, false),
+        }
     }
     #[cfg(windows)]
     {
         use std::fs::OpenOptions;
-        match OpenOptions::new().read(true).write(true).open(Path::new(path)) {
+        match OpenOptions::new().read(true).write(true).open(path) {
             Ok(_) => (true, true),
             Err(e) => (e.kind() != std::io::ErrorKind::NotFound, false),
         }
@@ -101,7 +122,7 @@ mod tests {
                 Some("/run/user/1".into()),
             );
             assert_eq!(
-                paths.iter().map(|(_, l)| *l).collect::<Vec<_>>(),
+                paths.iter().map(|(_, l, _)| *l).collect::<Vec<_>>(),
                 ["DOCKER_HOST", "System Default", "OrbStack", "Colima", "Rootless Docker"]
             );
             assert_eq!(paths[4].0, "/run/user/1/docker.sock");
@@ -118,11 +139,13 @@ mod tests {
     fn detects_live_sockets_only() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("d");
-        let path = path.to_str().unwrap();
-        assert_eq!(probe(path), (false, false));
+        let endpoint = DockerEndpoint::Unix {
+            path: path.to_str().unwrap().into(),
+        };
+        assert_eq!(probe(&endpoint), (false, false));
         let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
-        assert_eq!(probe(path), (true, true));
+        assert_eq!(probe(&endpoint), (true, true));
         drop(listener);
-        assert_eq!(probe(path), (true, false));
+        assert_eq!(probe(&endpoint), (true, false));
     }
 }

@@ -135,7 +135,20 @@ impl EnvironmentConnection {
     }
 
     pub(crate) fn inherit_secrets(&mut self, previous: &Self) {
-        self.fill_secrets(previous.clone().take_secrets());
+        let mut secrets = Secrets::default();
+        match previous {
+            Self::Ssh {
+                auth: SshAuthMethod::Password { password },
+                ..
+            } => secrets.password = password.clone(),
+            Self::Ssh {
+                auth: SshAuthMethod::KeyFile { passphrase, .. },
+                ..
+            } => secrets.passphrase = passphrase.clone(),
+            Self::TcpTls { client_key_pem, .. } => secrets.client_key_pem = client_key_pem.clone(),
+            _ => {}
+        }
+        self.fill_secrets(secrets);
     }
 
     fn fill_secrets(&mut self, secrets: Secrets) {

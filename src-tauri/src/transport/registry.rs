@@ -7,7 +7,7 @@ use tokio::sync::OnceCell;
 
 use super::{
     HostExecutor, LocalDockerTransport, LocalHostExecutor, SharedTransport, TcpTlsDockerTransport,
-    UnsupportedHostExecutor,
+    UnsupportedHostExecutor, parse_docker_host,
 };
 use crate::{
     AppError, AppResult,
@@ -16,7 +16,6 @@ use crate::{
 };
 
 pub struct EnvironmentContext {
-    pub transport: SharedTransport,
     pub docker: DockerClient,
     pub executor: Arc<dyn HostExecutor>,
     pub(crate) compose_cli: OnceCell<crate::features::stacks::types::ComposeCliInfo>,
@@ -26,7 +25,6 @@ pub struct EnvironmentContext {
 impl EnvironmentContext {
     pub fn new(transport: SharedTransport, executor: Arc<dyn HostExecutor>) -> Self {
         Self {
-            transport: transport.clone(),
             docker: DockerClient::new(transport),
             executor,
             compose_cli: OnceCell::new(),
@@ -75,18 +73,12 @@ impl TransportRegistry {
         let connection = env.connection.clone();
         tokio::task::spawn_blocking(move || match connection {
             EnvironmentConnection::Local { socket_path } => {
-                let path = LocalDockerTransport::resolve_path(socket_path.as_deref())?;
+                let (host, endpoint) = LocalDockerTransport::resolve_host(socket_path.as_deref())?;
                 let mut context = EnvironmentContext::new(
-                    Arc::new(LocalDockerTransport::new(Some(&path))?),
+                    Arc::new(LocalDockerTransport::new(endpoint)?),
                     Arc::new(LocalHostExecutor),
                 );
-                context.docker_host = Some(if path.contains("://") {
-                    path
-                } else if cfg!(windows) {
-                    format!("npipe://{}", path.replace('\\', "/"))
-                } else {
-                    format!("unix://{path}")
-                });
+                context.docker_host = Some(host);
                 Ok(context)
             }
             EnvironmentConnection::TcpTls {
@@ -97,7 +89,7 @@ impl TransportRegistry {
                 client_key_pem,
             } => Ok(EnvironmentContext::new(
                 Arc::new(TcpTlsDockerTransport::new(
-                    &endpoint,
+                    parse_docker_host(&endpoint)?,
                     tls_verify,
                     ca_cert_pem.as_deref(),
                     client_cert_pem.as_deref(),

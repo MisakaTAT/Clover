@@ -7,7 +7,7 @@ use bollard::query_parameters::StatsOptions;
 use futures_util::StreamExt;
 use tokio::time::timeout;
 
-use super::client::{DockerClient, map_bollard_error};
+use super::client::DockerClient;
 use crate::utils::{
     formatting::format_bytes_u64,
     metrics::{MAX_SAMPLE_GAP_SECS, NetworkCounters},
@@ -211,11 +211,10 @@ impl DockerClient {
             stream: false,
             one_shot: true,
         };
-        timeout(Duration::from_secs(5), docker.stats(id, Some(one_shot)).next())
+        Ok(timeout(Duration::from_secs(5), docker.stats(id, Some(one_shot)).next())
             .await
             .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
-            .ok_or_else(|| AppError::unavailable("container.stats_empty"))?
-            .map_err(map_bollard_error)
+            .ok_or_else(|| AppError::unavailable("container.stats_empty"))??)
     }
 }
 

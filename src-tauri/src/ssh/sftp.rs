@@ -1,7 +1,7 @@
 use russh::{Channel, client::Msg};
 use russh_sftp::{
     client::{SftpSession, error::Error as SftpError},
-    protocol::StatusCode,
+    protocol::{FileType, StatusCode},
 };
 use tokio::io::AsyncWriteExt;
 
@@ -58,7 +58,7 @@ impl DirectoryScan for SshSftpSession {
             .await
             .map_err(map_sftp_error("sftp.read_failed"))?;
         Ok(entries
-            .filter(|entry| entry.metadata().is_dir() && !entry.metadata().is_symlink())
+            .filter(|entry| entry.metadata().is_dir())
             .map(|entry| entry.file_name())
             .filter(|name| !matches!(name.as_str(), "" | "." | "..") && !name.contains(['/', '\0']))
             .collect())
@@ -80,9 +80,7 @@ impl DirectoryScan for SshSftpSession {
             }
         }
         match first {
-            Some((index, metadata)) if metadata.is_regular() && !metadata.is_symlink() => {
-                Ok(Some(candidates[index].into()))
-            }
+            Some((index, metadata)) if metadata.is_regular() => Ok(Some(candidates[index].into())),
             Some(_) => Err(invalid()),
             None => Ok(None),
         }
@@ -114,17 +112,16 @@ impl SshSftpSession {
     }
 
     pub async fn dir_exists(&self, path: &str) -> AppResult<bool> {
-        match self.session.symlink_metadata(resolve(&self.home, path)?).await {
-            Ok(meta) if meta.is_dir() && !meta.is_symlink() => Ok(true),
-            Ok(_) => Err(invalid()),
-            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(false),
-            Err(e) => Err(map_sftp_error("sftp.stat_failed")(e)),
-        }
+        self.exists(path, FileType::Dir).await
     }
 
     pub async fn file_exists(&self, path: &str) -> AppResult<bool> {
+        self.exists(path, FileType::File).await
+    }
+
+    async fn exists(&self, path: &str, expected: FileType) -> AppResult<bool> {
         match self.session.symlink_metadata(resolve(&self.home, path)?).await {
-            Ok(meta) if meta.is_regular() && !meta.is_symlink() => Ok(true),
+            Ok(meta) if meta.file_type() == expected => Ok(true),
             Ok(_) => Err(invalid()),
             Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(false),
             Err(e) => Err(map_sftp_error("sftp.stat_failed")(e)),
@@ -290,7 +287,7 @@ impl SshSftpSession {
                 .symlink_metadata(&path)
                 .await
                 .map_err(map_sftp_error("sftp.stat_failed"))?;
-            if meta.is_symlink() || !meta.is_dir() {
+            if !meta.is_dir() {
                 if path == root && !meta.is_symlink() {
                     return Err(invalid());
                 }

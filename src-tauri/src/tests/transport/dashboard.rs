@@ -74,7 +74,7 @@ async fn fixture() -> AppResult<(tempfile::TempDir, Arc<AppState>, String)> {
 async fn diagnostics_keep_the_live_transport() -> AppResult<()> {
     let (_dir, ctx, id) = fixture().await?;
     let live = ctx.environment_context(&id).await?;
-    let info = crate::features::system::check_docker_access(&ctx, id.clone()).await?;
+    let info = crate::features::system::check_docker_access(&ctx, &id).await?;
     assert_eq!(info.name, "mock");
     assert!(Arc::ptr_eq(&live, &ctx.environment_context(&id).await?));
     assert!(live.docker.api_version().await.is_ok());
@@ -89,18 +89,18 @@ async fn dashboard_round_trip() -> AppResult<()> {
     };
     let (_dir, ctx, id) = fixture().await?;
     let history = ctx.runtime.metrics_for(&id);
-    let d = get_dashboard_summary(&ctx, id.clone()).await?;
-    let disk = get_docker_disk_usage(&ctx, id.clone()).await?;
+    let d = get_dashboard_summary(&ctx, &id).await?;
+    let disk = get_docker_disk_usage(&ctx, &id).await?;
     assert_eq!(d.info.name, "mock");
     assert_eq!((disk.total_bytes, disk.total_reclaimable_bytes), (153, 56));
     assert_eq!(disk.images.count, 2);
     assert_eq!(disk.volumes.reclaimable_bytes, 10);
     assert_eq!(disk.build_cache.reclaimable_bytes, 4);
     assert_eq!(d.problem_count, 4);
-    let host = get_host_metrics(&ctx, id.clone()).await?.unwrap();
+    let host = get_host_metrics(&ctx, &id).await?.unwrap();
     assert!(host.cpu_percent.is_none());
     assert!(host.mem_total_bytes > 0);
-    if let Some(usage) = get_host_disk_usage(&ctx, id.clone()).await? {
+    if let Some(usage) = get_host_disk_usage(&ctx, &id).await? {
         assert!(usage.total_bytes > 0);
     }
     delete_environment(&ctx, &id).await?;
@@ -113,15 +113,15 @@ async fn dashboard_round_trip() -> AppResult<()> {
 async fn network_round_trip() -> AppResult<()> {
     use crate::{features::networks::types::*, features::networks::*};
     let (_dir, ctx, id) = fixture().await?;
-    let n = get_network_detail(&ctx, id.clone(), "lan".into()).await?;
+    let n = get_network_detail(&ctx, &id, "lan").await?;
     assert_eq!(n.subnets, ["10.0.0.0/24", "fd00::/64"]);
     assert_eq!(n.gateways, ["", "fd00::1"]);
     assert_eq!(n.containers[0].ipv4_address, "10.0.0.2/24");
     assert_eq!(n.containers[0].mac_address, "00:11:22:33:44:55");
     connect_container_to_network(
         &ctx,
-        id.clone(),
-        "lan".into(),
+        &id,
+        "lan",
         NetworkConnectInput {
             container_id: "abc".into(),
             ipv4_address: Some("10.0.0.2".into()),
@@ -132,8 +132,8 @@ async fn network_round_trip() -> AppResult<()> {
     .await?;
     disconnect_container_from_network(
         &ctx,
-        id.clone(),
-        "lan".into(),
+        &id,
+        "lan",
         NetworkDisconnectInput {
             container_id: "abc".into(),
             force: true,
@@ -151,7 +151,7 @@ async fn network_round_trip() -> AppResult<()> {
 #[tokio::test]
 async fn volume_mounts_include_all_paths_on_stopped_containers() -> AppResult<()> {
     let (_dir, ctx, id) = fixture().await?;
-    let volumes = crate::features::volumes::list_volumes(&ctx, id).await?;
+    let volumes = crate::features::volumes::list_volumes(&ctx, &id).await?;
     let mounts = &volumes[0].mounts;
     assert_eq!(mounts.len(), 2);
     assert_eq!(mounts[0].container_name, "worker");

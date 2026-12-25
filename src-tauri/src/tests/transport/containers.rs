@@ -137,7 +137,7 @@ async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io:
 #[tokio::test]
 async fn get_container_recreate_spec_preserves_bindings_mounts_and_static_ips() -> AppResult<()> {
     let (_dir, ctx, env, _) = fixture("").await?;
-    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    let s = get_container_recreate_spec(&ctx, &env, "old").await?;
     assert_eq!(s.name.as_deref(), Some("web"));
     assert_eq!(s.image, "web:latest");
     assert_eq!(s.env, ["A=x=y "]);
@@ -157,7 +157,7 @@ async fn get_container_recreate_spec_preserves_bindings_mounts_and_static_ips() 
     assert_eq!(s.ipv4_address, "172.19.0.8");
     assert_eq!(s.ipv6_address, "fd00::8");
     assert_eq!(s.extra_networks[0].ipv4_address, "");
-    let d = get_container_detail(&ctx, env, "old".into()).await?;
+    let d = get_container_detail(&ctx, &env, "old").await?;
     assert_eq!(d.health_status, "healthy");
     assert_eq!(d.stack, "demo");
     assert_eq!(d.networks[1].ipv4_address, "10.0.0.2");
@@ -167,7 +167,7 @@ async fn get_container_recreate_spec_preserves_bindings_mounts_and_static_ips() 
 #[tokio::test]
 async fn recreate_container_pulls_before_stop_and_audits_success() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("").await?;
-    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    let s = get_container_recreate_spec(&ctx, &env, "old").await?;
     crate::features::registries::create_registry(
         &ctx,
         crate::features::registries::types::CreateRegistryInput {
@@ -179,7 +179,7 @@ async fn recreate_container_pulls_before_stop_and_audits_success() -> AppResult<
         },
     )
     .await?;
-    let new_id = recreate_container(&ctx, env.clone(), "old".into(), s, true).await?;
+    let new_id = recreate_container(&ctx, &env, "old", s, true).await?;
     assert_eq!(new_id, "new");
     let auth = engine.pull_auth.lock().unwrap().take().unwrap();
     assert_eq!(auth["username"], "alice");
@@ -204,10 +204,8 @@ async fn recreate_container_pulls_before_stop_and_audits_success() -> AppResult<
 #[tokio::test]
 async fn recreate_container_rolls_back_start_failure() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("/new/start").await?;
-    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
-    let err = recreate_container(&ctx, env.clone(), "old".into(), s, false)
-        .await
-        .unwrap_err();
+    let s = get_container_recreate_spec(&ctx, &env, "old").await?;
+    let err = recreate_container(&ctx, &env, "old", s, false).await.unwrap_err();
     assert_eq!(err.detail.as_deref(), Some("mock failure"));
     let logs = db::activity::list(&ctx.db, Some(&env), 10).await?;
     assert_eq!(logs[0].action, "recreate");
@@ -223,15 +221,15 @@ async fn recreate_container_rolls_back_start_failure() -> AppResult<()> {
 #[tokio::test]
 async fn prune_waits_until_recreate_has_restored_the_original() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("/new/start").await?;
-    let spec = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    let spec = get_container_recreate_spec(&ctx, &env, "old").await?;
     engine.pause_start.store(true, Ordering::Relaxed);
-    let recreate = recreate_container(&ctx, env.clone(), "old".into(), spec, false);
+    let recreate = recreate_container(&ctx, &env, "old", spec, false);
     let cleanup = async {
         engine.starting.notified().await;
         assert!(ctx.runtime.container_pruning.get(&env).try_write().is_err());
         assert!(ctx.runtime.container_pruning.get(&env).try_read().is_ok());
         assert!(ctx.runtime.container_pruning.get("other").try_write().is_ok());
-        let prune = prune_stopped_containers(&ctx, env.clone());
+        let prune = prune_stopped_containers(&ctx, &env);
         tokio::pin!(prune);
         assert!(futures_util::poll!(&mut prune).is_pending());
         engine.resume.notify_one();
@@ -255,7 +253,7 @@ async fn batch_container_action_keeps_errors_in_order() -> AppResult<()> {
     let (_dir, ctx, env, _) = fixture("/bad/start").await?;
     let result = batch_container_action(
         &ctx,
-        env,
+        &env,
         vec!["one".into(), "bad".into(), "two".into()],
         BatchContainerAction::Start,
     )
@@ -273,8 +271,8 @@ async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("").await?;
     let lines = get_container_logs_structured(
         &ctx,
-        env,
-        "non-tty".into(),
+        &env,
+        "non-tty",
         ContainerLogsQuery {
             tail: 12,
             timestamps: true,
@@ -306,7 +304,7 @@ async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
 async fn container_stats_returns_recent_live_samples_in_chronological_order() -> AppResult<()> {
     let (_dir, ctx, env, _) = fixture("").await?;
     for n in 1..=4 {
-        let history = get_container_stats_history(&ctx, env.clone(), "old".into()).await?;
+        let history = get_container_stats_history(&ctx, &env, "old").await?;
         let current = history.last().unwrap();
         assert_eq!(current.mem_used_bytes, n * 100);
         assert_eq!(current.mem_percent, n as f64 * 10.);
@@ -320,8 +318,8 @@ async fn container_stats_returns_recent_live_samples_in_chronological_order() ->
 #[tokio::test]
 async fn recreate_container_does_not_stop_on_pull_failure() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("/images/create").await?;
-    let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
-    let err = recreate_container(&ctx, env, "old".into(), s, true).await.unwrap_err();
+    let s = get_container_recreate_spec(&ctx, &env, "old").await?;
+    let err = recreate_container(&ctx, &env, "old", s, true).await.unwrap_err();
     assert_eq!(err.detail.as_deref(), Some("mock failure"));
     assert!(!engine.calls.lock().unwrap().iter().any(|p| p.contains("/stop")));
     Ok(())
@@ -331,8 +329,8 @@ async fn recreate_container_does_not_stop_on_pull_failure() -> AppResult<()> {
 async fn recreate_container_restores_after_rename_or_create_failure() -> AppResult<()> {
     for fail in ["/old/rename?name=web-clover", "/containers/create"] {
         let (_dir, ctx, env, engine) = fixture(fail).await?;
-        let s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
-        let err = recreate_container(&ctx, env, "old".into(), s, false).await.unwrap_err();
+        let s = get_container_recreate_spec(&ctx, &env, "old").await?;
+        let err = recreate_container(&ctx, &env, "old", s, false).await.unwrap_err();
         assert_eq!(err.detail.as_deref(), Some("mock failure"));
         let calls = engine.calls.lock().unwrap();
         assert!(calls.last().unwrap().contains("/old/start"));
@@ -347,9 +345,9 @@ async fn recreate_container_restores_after_rename_or_create_failure() -> AppResu
 #[tokio::test]
 async fn duplicate_start_failure_cleans_up_only_the_new_container() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("/new/start").await?;
-    let mut s = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+    let mut s = get_container_recreate_spec(&ctx, &env, "old").await?;
     s.name = Some("web-copy".into());
-    let err = run_container(&ctx, env, s).await.unwrap_err();
+    let err = run_container(&ctx, &env, s).await.unwrap_err();
     assert_eq!(err.detail.as_deref(), Some("mock failure"));
     let calls = engine.calls.lock().unwrap();
     assert!(calls.last().unwrap().ends_with("/containers/new"));
@@ -364,9 +362,7 @@ async fn duplicate_start_failure_cleans_up_only_the_new_container() -> AppResult
 #[tokio::test]
 async fn container_history_rolls_over_one_minute_per_container() -> AppResult<()> {
     let (_dir, ctx, env, _) = fixture("").await?;
-    let sample = get_container_stats_history(&ctx, env.clone(), "other".into())
-        .await?
-        .remove(0);
+    let sample = get_container_stats_history(&ctx, &env, "other").await?.remove(0);
     let history = ctx.runtime.metrics_for(&env);
     let mut points = Vec::new();
     for sampled_at in sample.sampled_at - 90..=sample.sampled_at {
@@ -439,11 +435,9 @@ async fn safe_pull_checks_exact_report_before_any_disruption() -> AppResult<()> 
         "security.image_mismatch"
     );
     for reason in ["security.report_not_found", "security.threshold_exceeded"] {
-        let spec = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
+        let spec = get_container_recreate_spec(&ctx, &env, "old").await?;
         engine.calls.lock().unwrap().clear();
-        let err = recreate_container(&ctx, env.clone(), "old".into(), spec, true)
-            .await
-            .unwrap_err();
+        let err = recreate_container(&ctx, &env, "old", spec, true).await.unwrap_err();
         assert_eq!(err.code, "security.safe_pull_blocked");
         assert_eq!(err.detail.as_deref(), Some(reason));
         let calls = engine.calls.lock().unwrap().clone();
@@ -454,12 +448,13 @@ async fn safe_pull_checks_exact_report_before_any_disruption() -> AppResult<()> 
                 .iter()
                 .any(|p| p.contains("/stop") || p.contains("/rename") || p.contains("/containers/create"))
         );
+        let activity = db::activity::list(&ctx.db, Some(&env), 10).await?;
         assert!(
-            db::activity::list(&ctx.db, Some(&env), 10)
-                .await?
+            activity
                 .iter()
                 .any(|a| a.action == "safe_pull" && a.detail.as_deref() == Some(reason))
         );
+        assert!(!activity.iter().any(|a| a.action == "scan_image"));
         if reason == "security.report_not_found" {
             let doc = import_security_report(&ctx, &env, report(mock_image_id())).await?;
             assert_eq!(doc.summary.critical_count, 1);
@@ -500,13 +495,10 @@ async fn safe_pull_checks_exact_report_before_any_disruption() -> AppResult<()> 
         }
     }
     update_security_policy(&ctx, &env, policy(1)).await?;
-    let spec = get_container_recreate_spec(&ctx, env.clone(), "old".into()).await?;
-    assert_eq!(
-        recreate_container(&ctx, env.clone(), "old".into(), spec, true).await?,
-        "new"
-    );
+    let spec = get_container_recreate_spec(&ctx, &env, "old").await?;
+    assert_eq!(recreate_container(&ctx, &env, "old", spec, true).await?, "new");
     assert_eq!(engine.created_config.lock().unwrap()["Image"], mock_image_id());
-    let next = get_container_recreate_spec(&ctx, env, "new".into()).await?;
+    let next = get_container_recreate_spec(&ctx, &env, "new").await?;
     assert_eq!(next.image, "web:latest");
     assert!(engine.calls.lock().unwrap().iter().any(|p| p.contains("/new/start")));
     Ok(())

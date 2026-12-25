@@ -18,17 +18,21 @@ pub(super) async fn clear(path: &Path) {
 }
 
 // A single file is shared across channels. Only the signature from a fresh lookup can authorize reuse.
-pub(super) async fn read(path: &Path, update: &Update) -> Option<Vec<u8>> {
-    let bytes = tokio::fs::read(path).await.ok()?;
+pub(super) async fn read(path: &Path, update: &Update) -> io::Result<Option<Vec<u8>>> {
+    let bytes = match tokio::fs::read(path).await {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
     let update = update.clone();
-    let verified = tokio::task::spawn_blocking(move || update.verify(&bytes).ok().map(|_| bytes))
-        .await
-        .ok()
-        .flatten();
-    if verified.is_none() {
-        clear(path).await;
+    match tokio::task::spawn_blocking(move || update.verify(&bytes).map(|_| bytes)).await? {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) => {
+            log::warn!("Invalid cached update signature: {error}");
+            clear(path).await;
+            Ok(None)
+        }
     }
-    verified
 }
 
 pub(super) async fn write(path: PathBuf, bytes: Vec<u8>) -> io::Result<()> {

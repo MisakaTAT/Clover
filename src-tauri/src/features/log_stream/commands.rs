@@ -6,8 +6,9 @@ use tauri::State;
 use crate::AppResult;
 
 #[tauri::command]
-pub async fn stop_log_stream(stream_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::stop_log_stream(ctx.inner(), stream_id).await
+pub fn stop_log_stream(stream_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
+    super::stop_log_stream(ctx.inner(), &stream_id);
+    Ok(())
 }
 
 #[tauri::command]

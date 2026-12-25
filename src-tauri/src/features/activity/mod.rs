@@ -66,6 +66,39 @@ pub(super) async fn audit<T>(
     .await;
 }
 
+pub enum AuditAction<'a> {
+    Named(&'a str),
+    NetworkChange { name: &'a str, container_id: &'a str },
+}
+
+impl<'a> From<&'a str> for AuditAction<'a> {
+    fn from(name: &'a str) -> Self {
+        Self::Named(name)
+    }
+}
+
+pub async fn audited<'a, T, F>(
+    ctx: &AppState,
+    env: Option<&str>,
+    resource: &str,
+    id: Option<&str>,
+    action: impl Into<AuditAction<'a>>,
+    work: F,
+) -> AppResult<T>
+where
+    F: Future<Output = AppResult<T>>,
+{
+    let result = work.await;
+    match action.into() {
+        AuditAction::Named(name) => audit(ctx, env, resource, id, name, &result).await,
+        AuditAction::NetworkChange { name, container_id } => {
+            let detail = serde_json::json!({"container_id":container_id,"error":result.as_ref().err().map(|e|&e.code)});
+            record(ctx, env, resource, id, name, result.is_ok(), Some(detail.to_string())).await;
+        }
+    }
+    result
+}
+
 pub async fn list_activity_logs(ctx: &AppState, query: ActivityLogQuery) -> AppResult<ActivityLogPage> {
     activity::page(&ctx.db, query).await
 }

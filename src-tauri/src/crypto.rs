@@ -11,8 +11,7 @@ pub trait SecretProvider: Send + Sync {
 }
 
 pub fn encrypt_string(key: &[u8; 32], plaintext: &str) -> AppResult<String> {
-    let cipher = Aes256Gcm::new_from_slice(key)
-        .map_err(|e| AppError::internal("config.cipher_encrypt_init_failed").with_source(e))?;
+    let cipher = Aes256Gcm::new(key.into());
     let nonce = Nonce::generate();
     let ciphertext = cipher
         .encrypt(&nonce, plaintext.as_bytes())
@@ -26,15 +25,13 @@ pub fn decrypt_string(key: &[u8; 32], encoded: &str) -> AppResult<String> {
     let data = BASE64
         .decode(encoded)
         .map_err(|e| AppError::internal("config.base64_decode_failed").with_source(e))?;
-    if data.len() < 12 {
-        return Err(AppError::internal("config.encrypted_data_invalid"));
-    }
-    let (nonce_bytes, ciphertext) = data.split_at(12);
-    let cipher = Aes256Gcm::new_from_slice(key)
-        .map_err(|e| AppError::internal("config.cipher_decrypt_init_failed").with_source(e))?;
-    let nonce = <&Nonce<_>>::try_from(nonce_bytes).map_err(|_| AppError::internal("config.encrypted_data_invalid"))?;
+    let (nonce, ciphertext) = data
+        .split_first_chunk::<12>()
+        .ok_or_else(|| AppError::internal("config.encrypted_data_invalid"))?;
+    let cipher = Aes256Gcm::new(key.into());
+    let nonce = Nonce::from(*nonce);
     let plaintext = cipher
-        .decrypt(nonce, ciphertext)
+        .decrypt(&nonce, ciphertext)
         .map_err(|e| AppError::internal("config.decrypt_failed").with_source(e))?;
     String::from_utf8(plaintext).map_err(|e| AppError::internal("config.password_utf8_invalid").with_source(e))
 }
@@ -48,7 +45,7 @@ mod tests {
         let key = [42; 32];
         for text in ["", "a\0b", "密码🔒\n"] {
             let encoded = encrypt_string(&key, text)?;
-            let mut bytes = BASE64.decode(&encoded)?;
+            let mut bytes = BASE64.decode(&encoded).unwrap();
             assert_eq!(bytes.len(), 12 + text.len() + 16);
             assert_eq!(decrypt_string(&key, &encoded)?, text);
             assert_ne!(encoded, encrypt_string(&key, text)?);

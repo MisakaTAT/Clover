@@ -136,13 +136,24 @@ fn install_failed(error: impl std::fmt::Display) -> AppError {
     AppError::unavailable("app.update_install_failed").with_source(error)
 }
 
-#[derive(Default)]
 pub(crate) struct Updates {
     install_lock: Arc<AsyncMutex<()>>,
     transfer: AsyncMutex<()>,
-    progress: std::sync::OnceLock<watch::Sender<Option<UpdateProgress>>>,
+    progress: watch::Sender<Option<UpdateProgress>>,
     manual: Mutex<Option<CancellationToken>>,
     background: Mutex<CancellationToken>,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            install_lock: Arc::new(AsyncMutex::new(())),
+            transfer: AsyncMutex::new(()),
+            progress: watch::channel(None).0,
+            manual: Mutex::new(None),
+            background: Mutex::new(CancellationToken::new()),
+        }
+    }
 }
 
 pub async fn check(
@@ -170,15 +181,20 @@ pub async fn check(
                 cache::clear(&path).await;
                 return;
             };
-            if cache::read(&path, &offer.update).await.is_some() {
-                return;
+            match cache::read(&path, &offer.update).await {
+                Ok(Some(_)) => return,
+                Ok(None) => (),
+                Err(error) => {
+                    log::warn!("Unable to read update cache: {error}");
+                    return;
+                }
             }
             let result = tokio::select! {
                 biased;
-                _ = token.cancelled() => { updates.progress().send_replace(None); return; },
-                result = download::fetch(&offer, updates.progress()) => result,
+                _ = token.cancelled() => { updates.progress.send_replace(None); return; },
+                result = download::fetch(&offer, &updates.progress) => result,
             };
-            updates.progress().send_replace(None);
+            updates.progress.send_replace(None);
             match result {
                 Ok(bytes) => {
                     if let Err(error) = cache::write(path, bytes).await {
@@ -193,10 +209,6 @@ pub async fn check(
 }
 
 impl Updates {
-    fn progress(&self) -> &watch::Sender<Option<UpdateProgress>> {
-        self.progress.get_or_init(|| watch::channel(None).0)
-    }
-
     fn stop_background(&self) {
         let mut token = self.background.lock().unwrap_or_else(|e| e.into_inner());
         token.cancel();
@@ -229,9 +241,15 @@ impl Updates {
             .clone()
             .try_lock_owned()
             .map_err(|_| AppError::conflict("app.update_busy"))?;
+        let path = match cache::path(app) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                log::warn!("Unable to resolve update cache path: {error}");
+                None
+            }
+        };
         let token = CancellationToken::new();
         *self.manual.lock().unwrap_or_else(|e| e.into_inner()) = Some(token.clone());
-        let path = cache::path(app).ok();
         let prepare = async {
             let Some(offer) = lookup(app, channel).await? else {
                 return Ok(Err(None));
@@ -240,19 +258,22 @@ impl Updates {
                 return Ok(Err(Some(offer.metadata())));
             }
             let _guard = self.transfer.lock().await;
-            self.progress().send_replace(None);
+            self.progress.send_replace(None);
             let cached = match &path {
-                Some(path) => cache::read(path, &offer.update).await,
+                Some(path) => cache::read(path, &offer.update).await.unwrap_or_else(|error| {
+                    log::warn!("Unable to read update cache: {error}");
+                    None
+                }),
                 None => None,
             };
             let bytes = match cached {
                 Some(bytes) => bytes,
-                None => download::fetch(&offer, self.progress()).await?,
+                None => download::fetch(&offer, &self.progress).await?,
             };
             Ok::<_, AppError>(Ok((offer.update, bytes)))
         };
         // A manual installation can join a prefetch already in progress.
-        let mut events = self.progress().subscribe();
+        let mut events = self.progress.subscribe();
         events.mark_changed();
         tokio::pin!(prepare);
         let result = loop {
@@ -267,7 +288,7 @@ impl Updates {
                 }
             }
         };
-        self.progress().send_replace(None);
+        self.progress.send_replace(None);
         self.manual.lock().unwrap_or_else(|e| e.into_inner()).take();
         let Some(prepared) = result.filter(|_| !token.is_cancelled()) else {
             return Ok(InstallOutcome::Cancelled);

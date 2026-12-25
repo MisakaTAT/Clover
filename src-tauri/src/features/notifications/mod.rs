@@ -245,14 +245,18 @@ fn classify(e: &DockerEvent) -> Option<(&'static str, &'static str)> {
 
 async fn refresh_streams(ctx: &Arc<AppState>) -> AppResult<()> {
     let ids = repository::watched_environments(&ctx.db).await?;
-    let old: Vec<_> = crate::runtime::lock_read(&ctx.runtime.event_streams, "docker_events.streams_lock_failed")?
+    let old: Vec<_> = ctx
+        .runtime
+        .event_streams
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
         .iter()
         .filter(|(_, s)| s.watcher)
         .map(|(id, _)| id.clone())
         .collect();
     for id in &old {
         if !ids.contains(id) {
-            docker_events::release(ctx, id, docker_events::Consumer::Watcher)?
+            docker_events::release(ctx, id, docker_events::Consumer::Watcher)
         }
     }
     for id in ids {

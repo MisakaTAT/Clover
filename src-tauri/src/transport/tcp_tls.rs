@@ -10,8 +10,8 @@ use rustls::{
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
-use super::{BoxedHijackIo, DockerConnector, DockerEndpoint, HttpTransport, parse_docker_host};
-use crate::{AppError, AppResult};
+use super::{BoxedHijackIo, DockerConnector, DockerEndpoint, HttpTransport};
+use crate::{AppError, AppResult, config::timeouts::DOCKER_TCP_CONNECT_TIMEOUT};
 
 pub type TcpTlsDockerTransport = HttpTransport<TcpConnector>;
 
@@ -24,7 +24,7 @@ pub struct TcpConnector {
 
 impl TcpTlsDockerTransport {
     pub fn new(
-        endpoint: &str,
+        endpoint: DockerEndpoint,
         tls_verify: bool,
         ca_cert_pem: Option<&str>,
         client_cert_pem: Option<&str>,
@@ -46,14 +46,13 @@ fn invalid() -> AppError {
 
 impl TcpConnector {
     pub(super) fn new(
-        endpoint: &str,
+        endpoint: DockerEndpoint,
         verify: bool,
         ca: Option<&str>,
         cert: Option<&str>,
         key: Option<&str>,
     ) -> AppResult<Self> {
-        let endpoint = endpoint.trim();
-        let DockerEndpoint::Tcp { host, port } = parse_docker_host(endpoint)? else {
+        let DockerEndpoint::Tcp { host, port, tls } = endpoint else {
             return Err(invalid());
         };
         let authority = if host.contains(':') {
@@ -61,7 +60,7 @@ impl TcpConnector {
         } else {
             format!("{host}:{port}")
         };
-        let tls = if endpoint.starts_with("https://") {
+        let tls = if tls {
             let name = ServerName::try_from(host.clone()).map_err(|_| invalid())?;
             let config = tls_config(verify, ca, cert, key)?;
             Some((TlsConnector::from(Arc::new(config)), name))
@@ -75,11 +74,8 @@ impl TcpConnector {
             tls,
         })
     }
-}
 
-#[async_trait]
-impl DockerConnector for TcpConnector {
-    async fn connect(&self) -> AppResult<BoxedHijackIo> {
+    async fn open(&self) -> AppResult<BoxedHijackIo> {
         let failed = |err| {
             AppError::unavailable("docker.tcp_open_failed")
                 .with_source(err)
@@ -92,6 +88,15 @@ impl DockerConnector for TcpConnector {
             Some((connector, name)) => Ok(Box::pin(connector.connect(name.clone(), stream).await.map_err(failed)?)),
             None => Ok(Box::pin(stream)),
         }
+    }
+}
+
+#[async_trait]
+impl DockerConnector for TcpConnector {
+    async fn connect(&self) -> AppResult<BoxedHijackIo> {
+        tokio::time::timeout(DOCKER_TCP_CONNECT_TIMEOUT, self.open())
+            .await
+            .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
     }
 
     fn authority(&self) -> &str {

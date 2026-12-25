@@ -1,5 +1,5 @@
 use super::{
-    BoxedHijackIo, DockerConnector, DockerEndpoint, HttpTransport, detect::detect_local_sockets, parse_docker_host,
+    BoxedHijackIo, DockerConnector, DockerEndpoint, HttpTransport, detect::detected_endpoints, parse_docker_host,
     tcp_tls::TcpConnector,
 };
 use crate::{AppError, AppResult};
@@ -12,32 +12,39 @@ pub enum LocalConnector {
 
 pub type LocalDockerTransport = HttpTransport<LocalConnector>;
 
+fn socket_host(path: &str) -> String {
+    if cfg!(windows) {
+        format!("npipe://{}", path.replace('\\', "/"))
+    } else {
+        format!("unix://{path}")
+    }
+}
+
 impl LocalDockerTransport {
-    pub(crate) fn resolve_path(socket_path: Option<&str>) -> AppResult<String> {
-        let detected;
-        let path = match socket_path.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(path) => path,
-            None => {
-                detected = detect_local_sockets()
-                    .into_iter()
-                    .find(|s| s.accessible)
-                    .ok_or_else(|| AppError::unavailable("docker.socket_open_failed"))?;
-                &detected.path
-            }
+    pub(crate) fn resolve_host(socket_path: Option<&str>) -> AppResult<(String, DockerEndpoint)> {
+        if let Some(path) = socket_path.map(str::trim).filter(|s| !s.is_empty()) {
+            let host = if path.contains("://") {
+                path.to_owned()
+            } else {
+                socket_host(path)
+            };
+            let endpoint = parse_docker_host(&host)?;
+            return Ok((host, endpoint));
+        }
+        let (socket, endpoint) = detected_endpoints()
+            .find(|(socket, _)| socket.accessible)
+            .ok_or_else(|| AppError::unavailable("docker.socket_open_failed"))?;
+        let host = match endpoint {
+            DockerEndpoint::Tcp { .. } => socket.path,
+            _ => socket_host(&socket.path),
         };
-        Ok(path.to_owned())
+        Ok((host, endpoint))
     }
 
-    pub fn new(socket_path: Option<&str>) -> AppResult<Self> {
-        let path = Self::resolve_path(socket_path)?;
-        let path = path.as_str();
-        let connector = if path.contains("://") {
-            match parse_docker_host(path)? {
-                DockerEndpoint::Unix { path } | DockerEndpoint::NamedPipe { path } => LocalConnector::Socket(path),
-                DockerEndpoint::Tcp { .. } => LocalConnector::Tcp(TcpConnector::new(path, true, None, None, None)?),
-            }
-        } else {
-            LocalConnector::Socket(path.into())
+    pub fn new(endpoint: DockerEndpoint) -> AppResult<Self> {
+        let connector = match endpoint {
+            DockerEndpoint::Unix { path } | DockerEndpoint::NamedPipe { path } => LocalConnector::Socket(path),
+            DockerEndpoint::Tcp { .. } => LocalConnector::Tcp(TcpConnector::new(endpoint, true, None, None, None)?),
         };
         Ok(Self::from_connector(connector))
     }

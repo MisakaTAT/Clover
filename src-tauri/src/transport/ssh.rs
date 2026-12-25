@@ -19,15 +19,24 @@ use crate::{
 use crate::scripts::DOCKER_READ_DAEMON_CONFIG_SH as READ_DAEMON;
 const DEFAULT_HOST: &str = "unix:///var/run/docker.sock";
 
-pub(crate) fn remote_endpoint(raw: &str) -> AppResult<DockerEndpoint> {
-    // Direct SSH forwarding carries plaintext HTTP. Never silently downgrade a TLS override.
-    if raw.trim().starts_with("https://") || raw.trim().starts_with("npipe://") {
-        return Err(AppError::validation("docker.host_unsupported").param("raw", raw));
-    }
-    parse_docker_host(raw)
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum RemoteEndpoint {
+    Unix { path: String },
+    Tcp { host: String, port: u16 },
 }
 
-pub(crate) fn daemon_endpoint(content: &str) -> AppResult<DockerEndpoint> {
+pub(crate) fn remote_endpoint(raw: &str) -> AppResult<RemoteEndpoint> {
+    match parse_docker_host(raw)? {
+        DockerEndpoint::Unix { path } => Ok(RemoteEndpoint::Unix { path }),
+        DockerEndpoint::Tcp { host, port, tls: false } => Ok(RemoteEndpoint::Tcp { host, port }),
+        // Direct SSH forwarding carries plaintext HTTP. Never downgrade a TLS override.
+        DockerEndpoint::Tcp { tls: true, .. } | DockerEndpoint::NamedPipe { .. } => {
+            Err(AppError::validation("docker.host_unsupported").param("raw", raw))
+        }
+    }
+}
+
+pub(crate) fn daemon_endpoint(content: &str) -> AppResult<RemoteEndpoint> {
     #[derive(Deserialize, Default)]
     struct Daemon {
         hosts: Vec<String>,
@@ -44,31 +53,10 @@ pub(crate) fn daemon_endpoint(content: &str) -> AppResult<DockerEndpoint> {
 pub struct SshConnector {
     pool: Arc<SshPool>,
     env: Arc<Environment>,
-    endpoint: OnceCell<DockerEndpoint>,
+    endpoint: OnceCell<RemoteEndpoint>,
 }
 
 pub type SshDockerTransport = HttpTransport<SshConnector>;
-
-impl SshDockerTransport {
-    pub fn new(pool: Arc<SshPool>, env: Arc<Environment>) -> AppResult<Self> {
-        let EnvironmentConnection::Ssh {
-            docker_host_override, ..
-        } = &env.connection
-        else {
-            return Err(AppError::validation("environment.invalid_config"));
-        };
-        let endpoint = docker_host_override
-            .as_deref()
-            .filter(|host| !host.trim().is_empty())
-            .map(remote_endpoint)
-            .transpose()?;
-        Ok(Self::from_connector(SshConnector {
-            pool,
-            env,
-            endpoint: OnceCell::new_with(endpoint),
-        }))
-    }
-}
 
 #[async_trait]
 impl DockerConnector for SshConnector {
@@ -81,11 +69,8 @@ impl DockerConnector for SshConnector {
             })
             .await?;
         let channel = match endpoint {
-            DockerEndpoint::Unix { path } => self.pool.open_direct_streamlocal(&self.env, path).await?,
-            DockerEndpoint::Tcp { host, port } => self.pool.open_direct_tcpip(&self.env, host, *port).await?,
-            DockerEndpoint::NamedPipe { path } => {
-                return Err(AppError::validation("docker.host_unsupported").param("raw", path));
-            }
+            RemoteEndpoint::Unix { path } => self.pool.open_direct_streamlocal(&self.env, path).await?,
+            RemoteEndpoint::Tcp { host, port } => self.pool.open_direct_tcpip(&self.env, host, *port).await?,
         };
         Ok(Box::pin(channel.into_stream()))
     }
@@ -165,21 +150,23 @@ pub struct DefaultSshTransportFactory(pub Arc<SshPool>);
 #[async_trait]
 impl SshTransportFactory for DefaultSshTransportFactory {
     async fn build(&self, env: &Environment) -> AppResult<EnvironmentContext> {
-        let env = Arc::new(env.clone());
-        let mut context = EnvironmentContext::new(
-            Arc::new(SshDockerTransport::new(self.0.clone(), env.clone())?),
-            Arc::new(SshHostExecutor::new(self.0.clone(), env.clone())),
-        );
-        if let EnvironmentConnection::Ssh {
+        let EnvironmentConnection::Ssh {
             docker_host_override, ..
         } = &env.connection
-        {
-            context.docker_host = docker_host_override
-                .as_deref()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(str::to_owned);
-        }
+        else {
+            return Err(AppError::validation("environment.invalid_config"));
+        };
+        let host = docker_host_override.as_deref().map(str::trim).filter(|v| !v.is_empty());
+        let endpoint = host.map(remote_endpoint).transpose()?;
+        let env = Arc::new(env.clone());
+        let transport = SshDockerTransport::from_connector(SshConnector {
+            pool: self.0.clone(),
+            env: env.clone(),
+            endpoint: OnceCell::new_with(endpoint),
+        });
+        let mut context =
+            EnvironmentContext::new(Arc::new(transport), Arc::new(SshHostExecutor::new(self.0.clone(), env)));
+        context.docker_host = host.map(str::to_owned);
         Ok(context)
     }
 
@@ -198,11 +185,11 @@ mod tests {
     #[test]
     fn daemon_hosts_and_fallback() {
         for raw in ["", "bad json", "{}", r#"{"hosts":["  ","fd://"]}"#] {
-            assert_eq!(daemon_endpoint(raw).unwrap(), parse_docker_host(DEFAULT_HOST).unwrap());
+            assert_eq!(daemon_endpoint(raw).unwrap(), remote_endpoint(DEFAULT_HOST).unwrap());
         }
         assert_eq!(
             daemon_endpoint(r#"{"hosts":["","tcp://[::]:2375","fd://"]}"#).unwrap(),
-            DockerEndpoint::Tcp {
+            RemoteEndpoint::Tcp {
                 host: "::1".into(),
                 port: 2375
             }

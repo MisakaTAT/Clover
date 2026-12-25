@@ -5,13 +5,12 @@ use crate::{
 use bollard::models::{
     ContainerSummary, ContainerSummaryHealthStatusEnum as Health, ContainerSummaryStateEnum as State,
 };
-use std::sync::Arc;
 
-pub async fn get_dashboard_summary(ctx: &Arc<AppState>, env_id: String) -> AppResult<DashboardSummary> {
+pub async fn get_dashboard_summary(ctx: &AppState, env_id: &str) -> AppResult<DashboardSummary> {
     let (info, summaries, stack_count) = tokio::join!(
-        super::get_docker_info(ctx, env_id.clone()),
-        containers::container_summaries(ctx, &env_id),
-        crate::db::stacks::count(&ctx.db, &env_id),
+        super::get_docker_info(ctx, env_id),
+        containers::container_summaries(ctx, env_id),
+        crate::db::stacks::count(&ctx.db, env_id),
     );
     Ok(DashboardSummary {
         info: info?,

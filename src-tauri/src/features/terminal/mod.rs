@@ -16,7 +16,6 @@ use tokio::sync::mpsc as tokio_mpsc;
 use crate::error::{AppError, AppResult};
 use crate::features::terminal::types::{ContainerExecTerminalParams, TerminalEvent};
 use crate::runtime::TerminalMsg;
-use crate::utils::id::generate_id;
 
 fn is_safe_docker_ident(v: &str) -> bool {
     if v.is_empty() {
@@ -67,7 +66,7 @@ async fn run_terminal_thread(
 }
 
 async fn run_container_exec_thread(
-    ctx: Arc<AppState>,
+    env: Arc<crate::transport::EnvironmentContext>,
     env_id: String,
     session_id: String,
     rx: tokio_mpsc::Receiver<TerminalMsg>,
@@ -91,7 +90,6 @@ async fn run_container_exec_thread(
         rows
     );
 
-    let env = ctx.environment_context(&env_id).await?;
     let docker = env.docker.docker().await?;
     let shell = if shell.trim().is_empty() {
         "/bin/sh".to_string()
@@ -116,6 +114,7 @@ async fn run_container_exec_thread(
         output_capacity: None,
     };
     let mut hijack = env
+        .docker
         .transport
         .open_hijack_json(
             hyper::Method::POST,
@@ -145,21 +144,17 @@ async fn run_container_exec_thread(
     Ok(())
 }
 
-async fn resize_docker_exec(docker: &bollard::Docker, exec_id: &str, cols: u32, rows: u32) -> bool {
-    if cols == 0 || rows == 0 {
-        return false;
+async fn resize_docker_exec(docker: &bollard::Docker, exec_id: &str, cols: u32, rows: u32) {
+    let (Ok(width), Ok(height)) = (u16::try_from(cols), u16::try_from(rows)) else {
+        warn!("invalid terminal size; exec_id={exec_id} cols={cols} rows={rows}");
+        return;
+    };
+    if width == 0 || height == 0 {
+        return;
     }
-    let Ok(width) = u16::try_from(cols) else {
-        return false;
-    };
-    let Ok(height) = u16::try_from(rows) else {
-        return false;
-    };
-
-    docker
-        .resize_exec(exec_id, ResizeExecOptions { width, height })
-        .await
-        .is_ok()
+    if let Err(error) = docker.resize_exec(exec_id, ResizeExecOptions { width, height }).await {
+        warn!("container exec resize failed; exec_id={exec_id} error={error}");
+    }
 }
 
 struct DockerExecIoArgs<'a> {
@@ -185,51 +180,21 @@ async fn run_docker_exec_io_loop(args: DockerExecIoArgs<'_>) -> AppResult<()> {
         initial_rows,
     } = args;
 
-    let mut input_buf = Vec::<u8>::new();
     let mut read_buf = [0u8; 8192];
-    let mut last_cols = 0;
-    let mut last_rows = 0;
-    let mut pending_resize = None;
-
-    if resize_docker_exec(docker, exec_id, initial_cols, initial_rows).await {
-        last_cols = initial_cols;
-        last_rows = initial_rows;
-    }
-
+    resize_docker_exec(docker, exec_id, initial_cols, initial_rows).await;
     loop {
-        if let Some((cols, rows)) = pending_resize
-            && resize_docker_exec(docker, exec_id, cols, rows).await
-        {
-            last_cols = cols;
-            last_rows = rows;
-            pending_resize = None;
-        }
-
-        if !input_buf.is_empty() {
-            if let Err(error) = hijack.write_all(&input_buf).await {
-                let _ = hijack.shutdown().await;
-                warn!(
-                    target: "clover_lib::features::terminal",
-                    "container exec writer failed; session_id={} exec_id={} error={}",
-                    session_id,
-                    exec_id,
-                    error
-                );
-                return Err(AppError::unavailable("terminal.exec_write_failed")
-                    .with_detail(error.to_string())
-                    .retryable(true));
-            }
-            input_buf.clear();
-        }
-
         tokio::select! {
             maybe_msg = rx.recv() => {
                 match maybe_msg {
-                    Some(TerminalMsg::Data(data)) => input_buf.extend_from_slice(&data),
-                    Some(TerminalMsg::Resize { cols, rows }) => {
-                        if cols != last_cols || rows != last_rows {
-                            pending_resize = Some((cols, rows));
+                    Some(TerminalMsg::Data(data)) => {
+                        if let Err(error) = hijack.write_all(&data).await {
+                            let _ = hijack.shutdown().await;
+                            warn!("container exec writer failed; session_id={session_id} exec_id={exec_id} error={error}");
+                            return Err(AppError::unavailable("terminal.exec_write_failed").with_source(error).retryable(true));
                         }
+                    }
+                    Some(TerminalMsg::Resize { cols, rows }) => {
+                        resize_docker_exec(docker, exec_id, cols, rows).await;
                     }
                     Some(TerminalMsg::Close) | None => {
                         let _ = hijack.shutdown().await;
@@ -310,33 +275,18 @@ async fn run_terminal_io_loop(
     }
 }
 
-pub async fn write_terminal(ctx: &AppState, id: &str, bytes: Vec<u8>) -> AppResult<()> {
-    ctx.runtime.dispatch_terminal(id, TerminalMsg::Data(bytes)).await
-}
-
-pub async fn resize_terminal(ctx: &AppState, id: &str, cols: u32, rows: u32) -> AppResult<()> {
-    ctx.runtime
-        .dispatch_terminal(id, TerminalMsg::Resize { cols, rows })
-        .await
-}
-
-fn start_session<F, Fut>(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    output: Channel<TerminalEvent>,
-    run: F,
-) -> AppResult<String>
+fn start_session<F, Fut>(ctx: &Arc<AppState>, env_id: String, output: Channel<TerminalEvent>, run: F) -> String
 where
     F: FnOnce(Arc<AppState>, String, tokio_mpsc::Receiver<TerminalMsg>, Channel<TerminalEvent>) -> Fut + Send + 'static,
     Fut: std::future::Future<Output = AppResult<()>> + Send + 'static,
 {
-    let id = generate_id();
-    let rx = ctx.runtime.register_terminal(id.clone(), env_id)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let rx = ctx.runtime.register_terminal(id.clone(), env_id);
     let ctx = ctx.clone();
     let sid = id.clone();
     tokio::spawn(async move {
         let result = run(ctx.clone(), sid.clone(), rx, output.clone()).await;
-        let _ = ctx.runtime.close_terminal(&sid);
+        ctx.runtime.close_terminal(&sid);
         let event = match result {
             Ok(()) => TerminalEvent::Closed,
             Err(error) => {
@@ -346,7 +296,7 @@ where
         };
         let _ = output.send(event);
     });
-    Ok(id)
+    id
 }
 
 pub async fn open_terminal(
@@ -361,9 +311,9 @@ pub async fn open_terminal(
     if !matches!(env.connection, EnvironmentConnection::Ssh { .. }) {
         return Err(AppError::validation("terminal.host_requires_ssh"));
     }
-    start_session(ctx, env_id.clone(), output, move |ctx, id, rx, output| {
+    Ok(start_session(ctx, env_id, output, move |ctx, id, rx, output| {
         run_terminal_thread(env, id, rx, ctx, output, cols, rows)
-    })
+    }))
 }
 
 pub async fn open_container_exec_terminal(
@@ -376,8 +326,8 @@ pub async fn open_container_exec_terminal(
         return Err(AppError::validation("terminal.container_id_invalid"));
     }
     let _session = ctx.runtime.sessions.acquire(&env_id).await;
-    ctx.environment_context(&env_id).await?;
-    start_session(ctx, env_id.clone(), output, move |ctx, id, rx, output| {
-        run_container_exec_thread(ctx, env_id, id, rx, output, params)
-    })
+    let env = ctx.environment_context(&env_id).await?;
+    Ok(start_session(ctx, env_id.clone(), output, move |_, id, rx, output| {
+        run_container_exec_thread(env, env_id, id, rx, output, params)
+    }))
 }

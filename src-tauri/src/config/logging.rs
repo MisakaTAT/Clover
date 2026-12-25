@@ -1,7 +1,8 @@
 use log::{LevelFilter, Metadata};
 use serde::{Deserialize, Serialize};
-pub const DEFAULT_LOG_LEVEL: &str = "info";
-pub const DEFAULT_DEPENDENCY_LOG_LEVEL: &str = "warn";
+
+pub const DEFAULT_LOG_LEVEL: LevelFilter = LevelFilter::Info;
+pub const DEFAULT_DEPENDENCY_LOG_LEVEL: LevelFilter = LevelFilter::Warn;
 
 /// Log target prefix shared by every log record emitted by this app; anything
 /// else comes from a dependency.
@@ -11,10 +12,6 @@ const APP_LOG_TARGET_PREFIX: &str = env!("CARGO_CRATE_NAME");
 pub struct AppSettings {
     pub log_level: Option<String>,
     pub dependency_log_level: Option<String>,
-}
-
-pub fn normalize_log_level(level: Option<&str>, fallback: &'static str) -> &'static str {
-    level.and_then(log_level_filter).map(log_level_name).unwrap_or(fallback)
 }
 
 pub fn resolve_level_filter(level: Option<&str>, fallback: LevelFilter) -> LevelFilter {
@@ -68,6 +65,7 @@ mod tests {
 
     #[test]
     fn normalizes_log_levels() {
+        let normalize_log_level = |value: Option<&str>, default| log_level_name(resolve_level_filter(value, default));
         assert_eq!(normalize_log_level(Some("debug"), DEFAULT_LOG_LEVEL), "debug");
         assert_eq!(normalize_log_level(Some("WARNING"), DEFAULT_LOG_LEVEL), "warn");
         assert_eq!(normalize_log_level(Some("unknown"), DEFAULT_LOG_LEVEL), "info");
@@ -104,8 +102,7 @@ mod tests {
     fn updating_one_level_preserves_the_other() {
         let raw = r#"{"log_level":"debug","dependency_log_level":"error"}"#;
         let mut settings: AppSettings = serde_json::from_str(raw).unwrap();
-        settings.dependency_log_level =
-            Some(normalize_log_level(Some("trace"), DEFAULT_DEPENDENCY_LOG_LEVEL).to_string());
+        settings.dependency_log_level = Some(log_level_name(LevelFilter::Trace).to_string());
 
         let round_tripped: AppSettings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
         assert_eq!(round_tripped.log_level.as_deref(), Some("debug"));

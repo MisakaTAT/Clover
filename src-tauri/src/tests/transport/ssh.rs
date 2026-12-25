@@ -43,6 +43,12 @@ impl server::Handler for Loopback {
 
     async fn exec_request(&mut self, id: ChannelId, cmd: &[u8], session: &mut Session) -> Result<(), Self::Error> {
         session.channel_success(id)?;
+        if cmd == b"close-without-status" {
+            return session.close(id);
+        }
+        if cmd == b"wait-for-cancel" {
+            return session.data(id, "started");
+        }
         if cmd == b"test-output" {
             session.data(id, "out")?;
             session.extended_data(id, 1, "err")?;
@@ -71,6 +77,11 @@ impl server::Handler for Loopback {
             session.exit_status_request(id, 0)?;
         }
         session.eof(id)?;
+        session.close(id)
+    }
+
+    async fn signal(&mut self, id: ChannelId, signal: russh::Sig, session: &mut Session) -> Result<(), Self::Error> {
+        assert!(matches!(signal, russh::Sig::TERM));
         session.close(id)
     }
 
@@ -195,21 +206,29 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
         ("out", "err", 7)
     );
     assert_eq!(chunks.lock().unwrap().as_str(), "outerr");
+    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+    let disconnected = remote
+        .executor
+        .run_command("close-without-status", &[], None, Some(stop_rx.clone()))
+        .await
+        .unwrap_err();
+    assert_eq!(disconnected.code, "ssh.disconnected");
+    let on_chunk = Box::new(move |_: String| stop_tx.send(true).unwrap());
+    let cancelled = remote
+        .executor
+        .run_command("wait-for-cancel", &[], Some(on_chunk), Some(stop_rx))
+        .await
+        .unwrap_err();
+    assert_eq!(cancelled.code, "stack.cancel_unconfirmed");
     use crate::features::system::{get_host_disk_usage, get_host_metrics};
-    let (first, second) = tokio::join!(
-        get_host_metrics(&ctx, env.id.clone()),
-        get_host_metrics(&ctx, env.id.clone())
-    );
+    let (first, second) = tokio::join!(get_host_metrics(&ctx, &env.id), get_host_metrics(&ctx, &env.id));
     for result in [first, second] {
         let error = result.unwrap_err();
         assert_eq!(error.code, "environment.command_failed");
         assert_eq!(error.detail.as_deref(), Some("sample failed"));
     }
     assert_eq!(state.samples.load(Ordering::SeqCst), 1);
-    let (first, second) = tokio::join!(
-        get_host_metrics(&ctx, env.id.clone()),
-        get_host_metrics(&ctx, env.id.clone())
-    );
+    let (first, second) = tokio::join!(get_host_metrics(&ctx, &env.id), get_host_metrics(&ctx, &env.id));
     let metrics = first?.unwrap();
     assert_eq!(metrics.mem_percent, 62.5);
     assert_eq!(metrics.interfaces[0].name, "ens3");
@@ -217,7 +236,7 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
     assert_eq!(metrics.interfaces[0].history[0].rx_per_sec, None);
     assert_eq!(second?.unwrap().interfaces[0].history.len(), 1);
     assert_eq!(state.samples.load(Ordering::SeqCst), 2);
-    let disk = get_host_disk_usage(&ctx, env.id.clone()).await?.unwrap();
+    let disk = get_host_disk_usage(&ctx, &env.id).await?.unwrap();
     assert_eq!(disk.percent, 30.);
     assert_eq!(state.docker.connections.load(Ordering::SeqCst), 0);
     assert_eq!(state.logins.load(Ordering::SeqCst), 1);
@@ -252,7 +271,7 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
 
     check_exec(&ctx, &env).await?;
     // Exec negotiates the pooled environment once. The subsequent independent
-    // connection test negotiates its own version.
+    // connection test requests its own version.
     assert_eq!(state.docker.versions.load(Ordering::SeqCst), 1);
 
     // Testing the same ID and credentials must still perform a fresh handshake.
@@ -283,10 +302,7 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
     assert_eq!(inner.params["host"], "destination");
     assert_eq!(state.logins.load(Ordering::SeqCst), 4);
     hosts.trust("destination", port, &fingerprint).await?;
-    assert_eq!(
-        test_environment_connection(&ctx, &env).await?.as_deref(),
-        Some("27.5.1")
-    );
+    assert_eq!(test_environment_connection(&ctx, &env).await?.as_deref(), Some("mock"));
     assert_eq!(state.probes.load(Ordering::SeqCst), 1);
     assert_eq!(state.logins.load(Ordering::SeqCst), 7);
     assert_eq!(state.docker.versions.load(Ordering::SeqCst), 2);

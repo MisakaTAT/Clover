@@ -13,9 +13,7 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
-use crate::docker::client::map_bollard_error;
-use crate::features::support::{start_managed_stream, stop_managed_stream};
-use crate::utils::id::generate_id;
+use crate::features::support::start_managed_stream;
 use crate::utils::output::TextOutputBuffer;
 
 const LOG_CHUNK_BYTES: usize = 8 * 1024;
@@ -28,7 +26,7 @@ async fn run_log_stream_task(
     container_id: String,
     options: LogsOptions,
     mut stop_rx: watch::Receiver<bool>,
-    ctx: Arc<AppState>,
+    env: Arc<crate::transport::EnvironmentContext>,
     output: Channel<LogFrame>,
 ) {
     info!(
@@ -40,7 +38,7 @@ async fn run_log_stream_task(
         options.tail,
         options.timestamps
     );
-    let docker = match super::support::streaming_client(&ctx, &env_id).await {
+    let docker = match env.docker.docker_streaming().await {
         Ok(docker) => docker,
         Err(error) => {
             error!(
@@ -92,7 +90,7 @@ async fn run_log_stream_task(
                 }
                 None => break,
                 Some(Err(error)) => {
-                    let error = map_bollard_error(error);
+                    let error = AppError::from(error);
                     warn!("log stream interrupted; stream_id={stream_id} error={error}");
                     emit(channel, output_buffer.finish());
                     channel = "stderr";
@@ -107,7 +105,7 @@ async fn run_log_stream_task(
 }
 
 pub async fn start_log_stream_filtered(
-    ctx: &Arc<AppState>,
+    ctx: &AppState,
     env_id: String,
     container_id: String,
     query: ContainerLogsQuery,
@@ -115,8 +113,8 @@ pub async fn start_log_stream_filtered(
 ) -> AppResult<String> {
     let options = log_options(query, true)?;
     let _session = ctx.runtime.sessions.acquire(&env_id).await;
-    ctx.environment_context(&env_id).await?;
-    let stream_id = generate_id();
+    let env = ctx.environment_context(&env_id).await?;
+    let stream_id = uuid::Uuid::new_v4().to_string();
     let (stop_tx, stop_rx) = watch::channel(false);
     info!(target: "clover_lib::features::log_stream", "starting log stream; stream_id={} env_id={} container_id={} tail={} timestamps={}", stream_id, env_id, container_id, options.tail, options.timestamps);
 
@@ -125,20 +123,18 @@ pub async fn start_log_stream_filtered(
         env_id.clone(),
         stream_id.clone(),
         stop_tx,
-        run_log_stream_task(env_id, stream_id, container_id, options, stop_rx, ctx.clone(), output),
-        "log_stream.start_lock_failed",
-    )?;
+        run_log_stream_task(env_id, stream_id, container_id, options, stop_rx, env, output),
+    );
     debug!(target: "clover_lib::features::log_stream", "log stream registered; stream_id={}", stream_id);
     Ok(stream_id)
 }
 
-pub async fn stop_log_stream(ctx: &Arc<AppState>, stream_id: String) -> crate::error::AppResult<()> {
-    if stop_managed_stream(ctx, &stream_id, "log_stream.stop_lock_failed")? {
+pub fn stop_log_stream(ctx: &AppState, stream_id: &str) {
+    if ctx.runtime.stop_stream(stream_id) {
         info!(target: "clover_lib::features::log_stream", "stopping log stream; stream_id={}", stream_id);
     } else {
         warn!(target: "clover_lib::features::log_stream", "stop requested for missing log stream; stream_id={}", stream_id);
     }
-    Ok(())
 }
 
 fn log_options(q: ContainerLogsQuery, follow: bool) -> AppResult<LogsOptions> {
@@ -169,14 +165,14 @@ fn decode(log: LogOutput) -> (&'static str, String) {
 }
 
 pub async fn get_container_logs_structured(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    container_id: String,
+    ctx: &AppState,
+    env_id: &str,
+    container_id: &str,
     query: ContainerLogsQuery,
 ) -> AppResult<Vec<ContainerLogLine>> {
     let options = log_options(query, false)?;
-    let docker = super::support::streaming_client(ctx, &env_id).await?;
-    let mut logs = docker.logs(&container_id, Some(options));
+    let docker = super::support::streaming_client(ctx, env_id).await?;
+    let mut logs = docker.logs(container_id, Some(options));
     let mut lines = Vec::new();
     let mut pending = [String::new(), String::new()];
     let mut total_bytes = 0usize;

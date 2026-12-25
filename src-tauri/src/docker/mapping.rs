@@ -54,6 +54,12 @@ pub(crate) fn container_name(names: Option<&[String]>) -> String {
         .unwrap_or_default()
 }
 
+pub(crate) fn stack_label(labels: &std::collections::HashMap<String, String>) -> Option<&String> {
+    labels
+        .get("com.docker.compose.project")
+        .or_else(|| labels.get("com.docker.stack.namespace"))
+}
+
 pub fn api_container_to_dto(c: &ContainerSummary) -> Container {
     let name = container_name(c.names.as_deref());
     let ip = c
@@ -80,15 +86,7 @@ pub fn api_container_to_dto(c: &ContainerSummary) -> Container {
     volumes.sort();
     volumes.dedup();
 
-    let stack = c
-        .labels
-        .as_ref()
-        .and_then(|m| {
-            m.get("com.docker.compose.project")
-                .or_else(|| m.get("com.docker.stack.namespace"))
-        })
-        .cloned()
-        .unwrap_or_default();
+    let stack = c.labels.as_ref().and_then(stack_label).cloned().unwrap_or_default();
 
     Container {
         id: short_container_id(c.id.as_deref().unwrap_or_default()),

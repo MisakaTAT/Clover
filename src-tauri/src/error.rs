@@ -102,10 +102,6 @@ impl AppError {
     pub fn with_source(self, source: impl std::fmt::Display) -> Self {
         self.with_detail(source.to_string())
     }
-
-    pub fn wrap(code: impl Into<String>, kind: AppErrorKind, source: impl std::fmt::Display) -> Self {
-        Self::new(code, kind).with_source(source)
-    }
 }
 
 impl std::fmt::Display for AppError {
@@ -144,12 +140,6 @@ impl From<serde_json::Error> for AppError {
 impl From<serde_yaml::Error> for AppError {
     fn from(error: serde_yaml::Error) -> Self {
         AppError::internal("serde.yaml").with_detail(error.to_string())
-    }
-}
-
-impl From<base64::DecodeError> for AppError {
-    fn from(error: base64::DecodeError) -> Self {
-        AppError::internal("base64.decode").with_detail(error.to_string())
     }
 }
 

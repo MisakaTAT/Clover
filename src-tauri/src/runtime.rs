@@ -1,7 +1,6 @@
 use crate::{AppError, AppResult};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock, atomic::AtomicU64};
-use std::sync::{MutexGuard, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 use std::time::Instant;
 
@@ -34,7 +33,7 @@ pub(crate) struct EventStreamHandle {
     pub(crate) subscribers: std::collections::HashSet<String>,
     pub(crate) stream_id: String,
     pub(crate) stop_tx: watch::Sender<bool>,
-    pub(crate) status: Arc<RwLock<EventStreamStatus>>,
+    pub(crate) status: watch::Sender<EventStreamStatus>,
 }
 
 pub(crate) type ContainerSnapshot = Arc<Vec<bollard::models::ContainerSummary>>;
@@ -99,15 +98,15 @@ impl RuntimeRegistry {
             .remove(env_id);
     }
 
-    pub(crate) fn cached_appstore_apps(&self, source_id: &str) -> Option<Vec<AppListItem>> {
+    pub(crate) fn cached_appstore_apps(&self, source_id: &str) -> Option<Arc<Vec<AppListItem>>> {
         let cache = self.appstore_apps.lock().unwrap_or_else(|e| e.into_inner());
-        cache.get(source_id).map(|apps| apps.as_ref().clone())
+        cache.get(source_id).cloned()
     }
-    pub(crate) fn cache_appstore_apps(&self, source_id: &str, apps: Vec<AppListItem>) {
+    pub(crate) fn cache_appstore_apps(&self, source_id: &str, apps: Arc<Vec<AppListItem>>) {
         self.appstore_apps
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(source_id.to_owned(), Arc::new(apps));
+            .insert(source_id.to_owned(), apps);
     }
     pub(crate) fn invalidate_appstore_apps(&self, source: Option<&str>) {
         let mut cache = self.appstore_apps.lock().unwrap_or_else(|e| e.into_inner());
@@ -154,22 +153,6 @@ pub(crate) struct PortForwardRuntimeState {
     pub(crate) warmup_retrying: bool,
 }
 
-pub(crate) fn lock_mutex<'a, T>(mutex: &'a Mutex<T>, code: &'static str) -> AppResult<MutexGuard<'a, T>> {
-    mutex
-        .lock()
-        .map_err(|e| AppError::internal(code).with_detail(e.to_string()))
-}
-
-pub(crate) fn lock_read<'a, T>(lock: &'a RwLock<T>, code: &'static str) -> AppResult<RwLockReadGuard<'a, T>> {
-    lock.read()
-        .map_err(|e| AppError::internal(code).with_detail(e.to_string()))
-}
-
-pub(crate) fn lock_write<'a, T>(lock: &'a RwLock<T>, code: &'static str) -> AppResult<RwLockWriteGuard<'a, T>> {
-    lock.write()
-        .map_err(|e| AppError::internal(code).with_detail(e.to_string()))
-}
-
 /// Waiters and owners keep the same lock alive even when the transport is replaced.
 #[derive(Default)]
 pub(crate) struct KeyedLocks<T = tokio::sync::Mutex<()>>(Mutex<HashMap<String, std::sync::Weak<T>>>);
@@ -194,15 +177,21 @@ impl KeyedLocks {
 }
 
 impl RuntimeRegistry {
-    pub(crate) fn register_terminal(&self, id: String, env_id: String) -> AppResult<tokio_mpsc::Receiver<TerminalMsg>> {
+    pub(crate) fn register_terminal(&self, id: String, env_id: String) -> tokio_mpsc::Receiver<TerminalMsg> {
         let (tx, rx) = tokio_mpsc::channel(128);
-        lock_write(&self.terminals, "terminal.sessions_lock_failed")?.insert(id, TerminalHandle { env_id, tx });
-        Ok(rx)
+        self.terminals
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, TerminalHandle { env_id, tx });
+        rx
     }
 
     pub(crate) async fn dispatch_terminal(&self, id: &str, msg: TerminalMsg) -> AppResult<()> {
         let missing = || AppError::not_found("terminal.session_missing");
-        let tx = lock_read(&self.terminals, "terminal.sessions_lock_failed")?
+        let tx = self
+            .terminals
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
             .get(id)
             .ok_or_else(missing)?
             .tx
@@ -210,31 +199,26 @@ impl RuntimeRegistry {
         tx.send(msg).await.map_err(|_| missing())
     }
 
-    pub(crate) fn close_terminal(&self, id: &str) -> AppResult<()> {
-        if let Some(h) = lock_write(&self.terminals, "terminal.sessions_lock_failed")?.remove(id) {
+    pub(crate) fn close_terminal(&self, id: &str) {
+        if let Some(h) = self.terminals.write().unwrap_or_else(|e| e.into_inner()).remove(id) {
             let _ = h.tx.try_send(TerminalMsg::Close);
         }
-        Ok(())
     }
 
-    pub(crate) fn register_stream(
-        &self,
-        id: String,
-        env_id: String,
-        stop_tx: watch::Sender<bool>,
-        code: &'static str,
-    ) -> AppResult<()> {
-        lock_mutex(&self.streams, code)?.insert(id, StreamHandle { env_id, stop_tx });
-        Ok(())
+    pub(crate) fn register_stream(&self, id: String, env_id: String, stop_tx: watch::Sender<bool>) {
+        self.streams
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, StreamHandle { env_id, stop_tx });
     }
 
-    pub(crate) fn stop_stream(&self, id: &str, code: &'static str) -> AppResult<bool> {
-        let handle = lock_mutex(&self.streams, code)?.remove(id);
+    pub(crate) fn stop_stream(&self, id: &str) -> bool {
+        let handle = self.streams.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
         if let Some(h) = handle {
             let _ = h.stop_tx.send(true);
-            return Ok(true);
+            return true;
         }
-        Ok(false)
+        false
     }
 
     pub(crate) fn connection_revision(&self, id: &str) -> u32 {
@@ -348,10 +332,10 @@ mod tests {
     #[tokio::test]
     async fn changing_one_environment_only_closes_its_sessions() -> AppResult<()> {
         let runtime = RuntimeRegistry::default();
-        let mut first = runtime.register_terminal("1".into(), "a".into())?;
-        let mut second = runtime.register_terminal("2".into(), "b".into())?;
+        let mut first = runtime.register_terminal("1".into(), "a".into());
+        let mut second = runtime.register_terminal("2".into(), "b".into());
         let (tx, stop) = watch::channel(false);
-        runtime.register_stream("3".into(), "a".into(), tx, "log_stream.start_lock_failed")?;
+        runtime.register_stream("3".into(), "a".into(), tx);
         runtime.connection_changed("a");
         assert!(matches!(first.try_recv(), Ok(TerminalMsg::Close)));
         assert!(*stop.borrow());

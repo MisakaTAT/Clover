@@ -1,6 +1,5 @@
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use async_trait::async_trait;
 use bollard::{BollardRequest, errors::Error as BollardError};
@@ -55,8 +54,7 @@ impl<C: DockerConnector> HttpTransport<C> {
         tokio::select! {
             biased;
             _ = self.closed.cancelled() => Err(AppError::unavailable("docker.request_failed").retryable(true)),
-            result = tokio::time::timeout(Duration::from_secs(10), self.connector.connect()) =>
-                result.map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?,
+            result = self.connector.connect() => result,
         }
     }
 

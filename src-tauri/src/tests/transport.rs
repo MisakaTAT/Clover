@@ -57,6 +57,7 @@ async fn serve(stream: impl AsyncRead + AsyncWrite + Unpin, mock: Arc<Mock>) {
         let mut payload = vec![0; length];
         socket.read_exact(&mut payload).await.unwrap();
         let body = if path.ends_with("/version") {
+            assert_eq!(path, "/version");
             mock.versions.fetch_add(1, Ordering::SeqCst);
             r#"{"ApiVersion":"1.41","Version":"mock"}"#.to_owned()
         } else if path.ends_with("/events") && !mock.deny_events {
@@ -140,6 +141,7 @@ async fn check_exec(ctx: &AppState, env: &Environment) -> AppResult<()> {
     use crate::{features::terminal::types::ContainerExecTerminalParams, features::terminal::*};
     let ctx = Arc::new(ctx.clone());
     use crate::features::terminal::types::TerminalEvent;
+    use crate::runtime::TerminalMsg;
     use tauri::ipc::{Channel, InvokeResponseBody};
     let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
     let output = Channel::new(move |payload| {
@@ -173,8 +175,14 @@ async fn check_exec(ctx: &AppState, env: &Environment) -> AppResult<()> {
     .await?;
     tokio::time::timeout(Duration::from_secs(5), async {
         assert!(matches!(events.recv().await, Some(TerminalEvent::Ready)));
-        resize_terminal(&ctx, &id, 120, 30).await.unwrap();
-        write_terminal(&ctx, &id, vec![255, 0, 1]).await.unwrap();
+        ctx.runtime
+            .dispatch_terminal(&id, TerminalMsg::Resize { cols: 120, rows: 30 })
+            .await
+            .unwrap();
+        ctx.runtime
+            .dispatch_terminal(&id, TerminalMsg::Data(vec![255, 0, 1]))
+            .await
+            .unwrap();
         let mut bytes = vec![];
         loop {
             match events
@@ -191,7 +199,12 @@ async fn check_exec(ctx: &AppState, env: &Environment) -> AppResult<()> {
     })
     .await
     .expect("exec session did not finish");
-    assert!(write_terminal(&ctx, &id, vec![42]).await.is_err());
+    assert!(
+        ctx.runtime
+            .dispatch_terminal(&id, TerminalMsg::Data(vec![42]))
+            .await
+            .is_err()
+    );
     Ok(())
 }
 
@@ -234,7 +247,9 @@ async fn local_pool_dedicated_and_hijack() -> AppResult<()> {
             tokio::spawn(serve(stream, state.clone()));
         }
     });
-    let local = LocalDockerTransport::new(path.to_str())?;
+    let local = LocalDockerTransport::new(DockerEndpoint::Unix {
+        path: path.to_str().unwrap().into(),
+    })?;
     for _ in 0..6 {
         let response = local.send_pooled(request()).await.unwrap();
         assert_eq!(response.into_body().collect().await.unwrap().to_bytes(), "OK");
@@ -295,7 +310,13 @@ async fn local_pool_dedicated_and_hijack() -> AppResult<()> {
 async fn pooled_requests_skip_a_busy_connection_without_replaying() -> AppResult<()> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let endpoint = format!("tcp://{}", listener.local_addr()?);
-    let transport = Arc::new(TcpTlsDockerTransport::new(&endpoint, false, None, None, None)?);
+    let transport = Arc::new(TcpTlsDockerTransport::new(
+        parse_docker_host(&endpoint)?,
+        false,
+        None,
+        None,
+        None,
+    )?);
     let first = transport.clone();
     let slow = tokio::spawn(async move { first.send_pooled(request()).await });
     let (socket, _) = listener.accept().await?;
@@ -326,7 +347,7 @@ async fn pooled_requests_skip_a_busy_connection_without_replaying() -> AppResult
 #[tokio::test]
 async fn events_connect_only_after_successful_headers_even_when_idle() -> AppResult<()> {
     use crate::events::{DockerStreamEvent, DockerStreamFrame, EventStreamStatus};
-    use crate::features::docker_events::{start_event_stream, stop_event_stream};
+    use crate::features::docker_events::{Consumer, release, start_event_stream};
     for deny_events in [true, false] {
         let dir = tempfile::tempdir()?;
         let ctx = Arc::new(context(&dir).await?);
@@ -372,7 +393,7 @@ async fn events_connect_only_after_successful_headers_even_when_idle() -> AppRes
                 "{outcome:?}"
             );
         }
-        stop_event_stream(&ctx, &env.id, &sub.subscription_id)?;
+        release(&ctx, &env.id, Consumer::Subscription(&sub.subscription_id));
         task.abort();
     }
     Ok(())
@@ -399,10 +420,7 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
         client_key_pem: None,
     };
     let env = create(&ctx, tcp("tcp")).await?;
-    assert_eq!(
-        test_environment_connection(&ctx, &env).await?.as_deref(),
-        Some("27.5.1")
-    );
+    assert_eq!(test_environment_connection(&ctx, &env).await?.as_deref(), Some("mock"));
     let id = &env.id;
     let a = ctx.environment_context(id).await?;
     assert!(Arc::ptr_eq(&a, &ctx.environment_context(id).await?));
@@ -514,7 +532,16 @@ async fn tls_custom_ca_client_certificate_and_verification_modes() {
     let ca = server.cert.pem();
     let cert = client.cert.pem();
     let key = client.signing_key.serialize_pem();
-    assert!(TcpTlsDockerTransport::new(&endpoint, true, Some(&ca), Some(&cert), None).is_err());
+    assert!(
+        TcpTlsDockerTransport::new(
+            parse_docker_host(&endpoint).unwrap(),
+            true,
+            Some(&ca),
+            Some(&cert),
+            None
+        )
+        .is_err()
+    );
     for (verify, root, with_client, success) in [
         (true, &ca, true, true),
         (true, &cert, true, false),
@@ -522,7 +549,7 @@ async fn tls_custom_ca_client_certificate_and_verification_modes() {
         (false, &cert, true, true),
     ] {
         let tls = TcpTlsDockerTransport::new(
-            &endpoint,
+            parse_docker_host(&endpoint).unwrap(),
             verify,
             Some(root),
             with_client.then_some(&cert),
@@ -568,7 +595,9 @@ impl SshTransportFactory for TestSshFactory {
             }
         ));
         Ok(EnvironmentContext::new(
-            Arc::new(LocalDockerTransport::new(Some("/unused"))?),
+            Arc::new(LocalDockerTransport::new(DockerEndpoint::Unix {
+                path: "/unused".into(),
+            })?),
             Arc::new(UnsupportedHostExecutor),
         ))
     }

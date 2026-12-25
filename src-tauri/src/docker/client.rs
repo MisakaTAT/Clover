@@ -18,7 +18,8 @@ enum RequestMode {
 /// One negotiated version per registry entry, shared by all request modes.
 pub struct DockerClient {
     pub transport: SharedTransport,
-    version: OnceCell<ClientVersion>,
+    pooled: OnceCell<Docker>,
+    streaming: OnceCell<Docker>,
     invalidated: AtomicBool,
     pub(super) samples: super::stats::Samples,
 }
@@ -27,7 +28,8 @@ impl DockerClient {
     pub fn new(transport: SharedTransport) -> Self {
         Self {
             transport,
-            version: OnceCell::new(),
+            pooled: OnceCell::new(),
+            streaming: OnceCell::new(),
             invalidated: AtomicBool::new(false),
             samples: Default::default(),
         }
@@ -35,7 +37,7 @@ impl DockerClient {
 
     fn build(&self, version: &ClientVersion, mode: RequestMode) -> AppResult<Docker> {
         let transport = self.transport.clone();
-        Docker::connect_with_custom_transport(
+        Ok(Docker::connect_with_custom_transport(
             move |request| {
                 let transport = transport.clone();
                 let mode = mode.clone();
@@ -57,8 +59,7 @@ impl DockerClient {
             Some("http://localhost"),
             crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT_SECS,
             version,
-        )
-        .map_err(map_bollard_error)
+        )?)
     }
 
     pub(crate) fn invalidate(&self) {
@@ -66,28 +67,46 @@ impl DockerClient {
         self.transport.invalidate();
     }
 
-    pub async fn api_version(&self) -> AppResult<ClientVersion> {
+    /// A connection test needs the server version itself, without a separate negotiation request.
+    pub(crate) async fn version(&self) -> AppResult<bollard::models::SystemVersion> {
+        // Custom transports pin the client API version, which older daemons can reject.
+        let docker = self
+            .build(API_DEFAULT_VERSION, RequestMode::Pooled)?
+            .with_request_modifier(|mut request| {
+                *request.uri_mut() = hyper::Uri::from_static("/version");
+                request
+            });
+        Ok(docker.version().await?)
+    }
+
+    async fn pooled(&self) -> AppResult<&Docker> {
         if self.invalidated.load(Ordering::Acquire) {
             return Err(AppError::unavailable("docker.request_failed").retryable(true));
         }
-        self.version
+        self.pooled
             .get_or_try_init(|| async {
-                let docker = self
+                Ok(self
                     .build(API_DEFAULT_VERSION, RequestMode::Pooled)?
                     .negotiate_version()
-                    .await?;
-                Ok(docker.client_version())
+                    .await?)
             })
             .await
-            .copied()
+    }
+
+    pub async fn api_version(&self) -> AppResult<ClientVersion> {
+        Ok(self.pooled().await?.client_version())
     }
 
     pub async fn docker(&self) -> AppResult<Docker> {
-        self.build(&self.api_version().await?, RequestMode::Pooled)
+        self.pooled().await.cloned()
     }
 
     pub async fn docker_streaming(&self) -> AppResult<Docker> {
-        self.build(&self.api_version().await?, RequestMode::Streaming)
+        let version = self.api_version().await?;
+        self.streaming
+            .get_or_try_init(|| async { self.build(&version, RequestMode::Streaming) })
+            .await
+            .cloned()
     }
 
     pub(crate) async fn event_client(&self, connected: impl Fn() + Send + Sync + 'static) -> AppResult<Docker> {
@@ -127,35 +146,31 @@ pub(crate) fn docker_api_error(status_code: u16, detail: Option<String>) -> AppE
 
 impl From<BollardError> for AppError {
     fn from(error: BollardError) -> Self {
-        map_bollard_error(error)
+        match error {
+            BollardError::APIVersionParseError {} => AppError::internal("docker.version_missing"),
+            BollardError::IOError { err } => err
+                .get_ref()
+                .and_then(|e| e.downcast_ref::<AppError>())
+                .cloned()
+                .unwrap_or_else(|| {
+                    AppError::unavailable("docker.request_failed")
+                        .with_source(err)
+                        .retryable(true)
+                }),
+            BollardError::DockerResponseServerError { status_code, message } => {
+                docker_api_error(status_code, (!message.trim().is_empty()).then_some(message))
+            }
+            BollardError::RequestTimeoutError => AppError::timeout("docker.request_timeout").retryable(true),
+            BollardError::DockerStreamError { error } => AppError::unavailable("docker.stream_error")
+                .with_detail(error)
+                .retryable(true),
+            other => AppError::unavailable("docker.request_failed")
+                .with_detail(other.to_string())
+                .retryable(true),
+        }
     }
 }
 
-pub fn map_bollard_error(error: BollardError) -> AppError {
-    match error {
-        BollardError::APIVersionParseError {} => AppError::internal("docker.version_missing"),
-        BollardError::IOError { err } => err
-            .get_ref()
-            .and_then(|e| e.downcast_ref::<AppError>())
-            .cloned()
-            .unwrap_or_else(|| {
-                AppError::unavailable("docker.request_failed")
-                    .with_source(err)
-                    .retryable(true)
-            }),
-        BollardError::DockerResponseServerError { status_code, message } => {
-            docker_api_error(status_code, (!message.trim().is_empty()).then_some(message))
-        }
-        BollardError::RequestTimeoutError => AppError::timeout("docker.request_timeout").retryable(true),
-        BollardError::DockerStreamError { error } => AppError::unavailable("docker.stream_error")
-            .with_detail(error)
-            .retryable(true),
-        other => AppError::unavailable("docker.request_failed")
-            .with_detail(other.to_string())
-            .retryable(true),
-    }
-}
 pub fn pretty_json<T: serde::Serialize>(value: &T) -> AppResult<String> {
-    serde_json::to_string_pretty(value)
-        .map_err(|e| AppError::wrap("docker.response_format_failed", AppErrorKind::Internal, e))
+    serde_json::to_string_pretty(value).map_err(|e| AppError::internal("docker.response_format_failed").with_source(e))
 }

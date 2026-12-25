@@ -94,14 +94,24 @@ pub trait HostExecutor: Send + Sync {
     async fn upload_file(&self, _src: &Path, _dst: &str, _progress: &mut (dyn FnMut(u64) + Send)) -> AppResult<u64> {
         Err(unsupported())
     }
-    async fn read_file(&self, path: &str) -> AppResult<Vec<u8>>;
-    async fn write_file(&self, path: &str, bytes: &[u8]) -> AppResult<()>;
-    async fn mkdir_all(&self, path: &str) -> AppResult<()>;
+    async fn read_file(&self, _path: &str) -> AppResult<Vec<u8>> {
+        Err(unsupported())
+    }
+    async fn write_file(&self, _path: &str, _bytes: &[u8]) -> AppResult<()> {
+        Err(unsupported())
+    }
+    async fn mkdir_all(&self, _path: &str) -> AppResult<()> {
+        Err(unsupported())
+    }
     async fn remove_file(&self, _path: &str) -> AppResult<()> {
         Err(unsupported())
     }
-    async fn remove_dir_all(&self, path: &str) -> AppResult<()>;
-    async fn home_dir(&self) -> AppResult<String>;
+    async fn remove_dir_all(&self, _path: &str) -> AppResult<()> {
+        Err(unsupported())
+    }
+    async fn home_dir(&self) -> AppResult<String> {
+        Err(unsupported())
+    }
 }
 
 #[async_trait]
@@ -404,22 +414,6 @@ fn unsupported() -> AppError {
 impl HostExecutor for UnsupportedHostExecutor {
     fn kind(&self) -> HostKind {
         HostKind::Unsupported
-    }
-
-    async fn read_file(&self, _: &str) -> AppResult<Vec<u8>> {
-        Err(unsupported())
-    }
-    async fn write_file(&self, _: &str, _: &[u8]) -> AppResult<()> {
-        Err(unsupported())
-    }
-    async fn mkdir_all(&self, _: &str) -> AppResult<()> {
-        Err(unsupported())
-    }
-    async fn remove_dir_all(&self, _: &str) -> AppResult<()> {
-        Err(unsupported())
-    }
-    async fn home_dir(&self) -> AppResult<String> {
-        Err(unsupported())
     }
 }
 

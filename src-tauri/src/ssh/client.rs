@@ -122,45 +122,54 @@ impl JumpHost {
 }
 
 #[derive(Debug)]
-pub(super) enum HandshakeError {
+pub(super) enum HandshakeError<T> {
     Protocol(RusshError),
-    Verification(AppError),
-    Probed(String),
+    Rejected(T),
 }
 
-impl From<RusshError> for HandshakeError {
+impl<T> From<RusshError> for HandshakeError<T> {
     fn from(error: RusshError) -> Self {
         Self::Protocol(error)
     }
 }
 
-pub(super) struct Handler {
-    host: String,
-    port: u16,
-    known_hosts: Option<Arc<KnownHosts>>,
+struct ProbeHandler;
+
+impl client::Handler for ProbeHandler {
+    type Error = HandshakeError<String>;
+
+    async fn check_server_key(&mut self, key: &keys::PublicKeyOrCertificate) -> Result<bool, Self::Error> {
+        let keys::PublicKeyOrCertificate::PublicKey { key, .. } = key else {
+            return Ok(false);
+        };
+        // Stop the probe before authentication and without changing trust.
+        Err(HandshakeError::Rejected(key.fingerprint(HashAlg::Sha256).to_string()))
+    }
 }
 
-impl client::Handler for Handler {
-    type Error = HandshakeError;
+pub(super) struct VerifyHandler {
+    host: String,
+    port: u16,
+    known_hosts: Arc<KnownHosts>,
+}
+
+impl client::Handler for VerifyHandler {
+    type Error = HandshakeError<AppError>;
 
     async fn check_server_key(&mut self, key: &keys::PublicKeyOrCertificate) -> Result<bool, Self::Error> {
         let keys::PublicKeyOrCertificate::PublicKey { key, .. } = key else {
             return Ok(false);
         };
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
-        let Some(hosts) = &self.known_hosts else {
-            // A probe ends here, before user authentication or any change to trust.
-            return Err(HandshakeError::Probed(fingerprint));
-        };
-        hosts
+        self.known_hosts
             .verify(&self.host, self.port, &fingerprint)
             .await
-            .map_err(HandshakeError::Verification)?;
+            .map_err(HandshakeError::Rejected)?;
         Ok(true)
     }
 }
 
-pub(super) type Handle = client::Handle<Handler>;
+pub(super) type Handle = client::Handle<VerifyHandler>;
 
 fn connect_timeout(host: &str, port: u16) -> AppError {
     AppError::timeout("ssh.connect_timeout")
@@ -218,16 +227,14 @@ fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
 }
 
 pub async fn probe_host_key(host: &str, port: u16) -> AppResult<String> {
-    let handler = Handler {
-        host: host.into(),
-        port,
-        known_hosts: None,
-    };
-    match timeout(CONNECT_TIMEOUT, client::connect(Arc::default(), (host, port), handler)).await {
-        Err(_) => Err(connect_timeout(host, port)),
-        Ok(Err(HandshakeError::Probed(fingerprint))) => Ok(fingerprint),
-        Ok(Err(HandshakeError::Protocol(e))) => Err(map_ssh_connect_error(host, port, e)),
-        _ => Err(AppError::internal("ssh.host_key_probe_failed")),
+    let probe = client::connect(Arc::default(), (host, port), ProbeHandler);
+    match timeout(CONNECT_TIMEOUT, probe)
+        .await
+        .map_err(|_| connect_timeout(host, port))?
+    {
+        Err(HandshakeError::Rejected(fingerprint)) => Ok(fingerprint),
+        Err(HandshakeError::Protocol(e)) => Err(map_ssh_connect_error(host, port, e)),
+        Ok(_) => Err(AppError::internal("ssh.host_key_probe_failed")),
     }
 }
 
@@ -328,10 +335,10 @@ async fn connect_hop(target: Target, outer: Option<&Handle>, hosts: Arc<KnownHos
     config.keepalive_interval = Some(SSH_KEEPALIVE_INTERVAL);
     config.keepalive_max = 4;
     let config = Arc::new(config);
-    let handler = Handler {
+    let handler = VerifyHandler {
         host: host.clone(),
         port,
-        known_hosts: Some(hosts),
+        known_hosts: hosts,
     };
     let handshake = async {
         let mut handle = if let Some(outer) = outer {
@@ -344,9 +351,8 @@ async fn connect_hop(target: Target, outer: Option<&Handle>, hosts: Arc<KnownHos
             client::connect(config, (host.as_str(), port), handler).await
         }
         .map_err(|err| match err {
-            HandshakeError::Verification(e) => e,
+            HandshakeError::Rejected(e) => e,
             HandshakeError::Protocol(e) => map_ssh_connect_error(&host, port, e),
-            HandshakeError::Probed(_) => AppError::auth("ssh.host_key_verification_failed"),
         })?;
         authenticate(&mut handle, &user, auth).await?;
         Ok(handle)
@@ -505,10 +511,10 @@ mod tests {
             let session = server::run_stream(config, peer, AcceptSecond(None)).await.unwrap();
             let _ = session.await;
         });
-        let handler = Handler {
+        let handler = VerifyHandler {
             host: "test".into(),
             port: 22,
-            known_hosts: Some(Arc::new(hosts)),
+            known_hosts: Arc::new(hosts),
         };
         let mut handle = client::connect_stream(Arc::default(), socket, handler).await.unwrap();
         assert!(authenticate_identities(&mut handle, "user", &mut agent).await?);

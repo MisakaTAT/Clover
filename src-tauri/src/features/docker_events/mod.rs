@@ -1,6 +1,6 @@
 pub(crate) mod commands;
 use crate::AppState;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::{collections::BTreeSet, time::Duration};
 
 use bollard::models::EventMessage;
@@ -9,17 +9,16 @@ use log::{debug, error, info, warn};
 use tokio::sync::watch;
 
 use crate::config::timeouts::{DOCKER_EVENT_RECONNECT_DELAYS_SECS, DOCKER_EVENT_REFRESH_BATCH_MS};
-use crate::docker::client::map_bollard_error;
 use crate::error::{AppError, AppResult};
 use crate::events::{
     DockerEvent, DockerEventAttribute, DockerResource, DockerStreamEvent, DockerStreamFrame, EventStreamStatus,
     EventSubscription,
 };
 
-use crate::runtime::{EventStreamHandle, lock_read, lock_write};
+use crate::runtime::EventStreamHandle;
 use crate::state::AppEvents;
 use crate::utils::formatting::format_unix_seconds_time;
-use crate::utils::id::generate_id;
+use uuid::Uuid;
 
 fn event_attributes(attrs: std::collections::HashMap<String, String>) -> Vec<DockerEventAttribute> {
     let mut attributes: Vec<_> = attrs
@@ -110,7 +109,7 @@ fn parse_docker_event(raw: EventMessage) -> DockerEvent {
     let attributes = event_attributes(attrs);
     let detail = build_detail(&event_type, &action, &attributes);
     DockerEvent {
-        event_id: generate_id(),
+        event_id: Uuid::new_v4().to_string(),
         event_type_label: event_type_label(&event_type).to_string(),
         action_tone: action_tone(&action).to_string(),
         event_type,
@@ -183,19 +182,17 @@ enum StreamLoopExit {
 fn emit_stream_status(
     ctx: &AppState,
     stream_id: &str,
-    status_slot: &Arc<RwLock<EventStreamStatus>>,
+    status_slot: &watch::Sender<EventStreamStatus>,
     status: EventStreamStatus,
 ) {
-    if let Ok(mut current) = lock_write(status_slot, "docker_events.status_lock_failed") {
-        *current = status;
-    }
+    status_slot.send_replace(status);
     emit_frame(&ctx.events, stream_id, DockerStreamFrame::Status(status));
 }
 
 async fn run_event_stream_task(
     env_id: String,
     stream_id: String,
-    status_slot: Arc<RwLock<EventStreamStatus>>,
+    status_slot: watch::Sender<EventStreamStatus>,
     mut stop_rx: watch::Receiver<bool>,
     ctx: Arc<AppState>,
 ) {
@@ -262,7 +259,7 @@ async fn run_event_stream_task(
                                 emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Data(Box::new(event)));
                             }
                             Some(Err(error)) => {
-                                let error = map_bollard_error(error);
+                                let error = AppError::from(error);
                                 warn!(
                                     target: "clover_lib::features::docker_events",
                                     "event stream interrupted; stream_id={} env_id={} code={} message={} detail={:?}",
@@ -286,6 +283,8 @@ async fn run_event_stream_task(
         .await;
 
         pending.flush(&ctx.events, &stream_id);
+        let delay = reconnect_delay(attempt);
+        attempt += 1;
         match stream_result {
             Ok(StreamLoopExit::Stopped) => {
                 info!(target: "clover_lib::features::docker_events", "event stream stopped; stream_id={} env_id={}", stream_id, env_id);
@@ -293,7 +292,6 @@ async fn run_event_stream_task(
                 return;
             }
             Ok(StreamLoopExit::Reconnect(error)) => {
-                attempt += 1;
                 if let Some(error) = error {
                     warn!(target: "clover_lib::features::docker_events", "event stream scheduling reconnect; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt, error.code, error, error.detail);
                     emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Error(error));
@@ -302,37 +300,35 @@ async fn run_event_stream_task(
                 }
             }
             Err(error) => {
-                error!(target: "clover_lib::features::docker_events", "event stream loop failed; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt + 1, error.code, error, error.detail);
+                error!(target: "clover_lib::features::docker_events", "event stream loop failed; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt, error.code, error, error.detail);
                 emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Error(error));
-                attempt += 1;
             }
         }
 
         emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Disconnected);
-        debug!(target: "clover_lib::features::docker_events", "event stream waiting to reconnect; stream_id={} env_id={} delay_secs={}", stream_id, env_id, reconnect_delay(attempt).as_secs());
-        let stopped = tokio::time::timeout(reconnect_delay(attempt), stop_rx.changed())
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .is_some_and(|_| *stop_rx.borrow());
-        if stopped {
-            info!(target: "clover_lib::features::docker_events", "event stream stopped during reconnect wait; stream_id={} env_id={}", stream_id, env_id);
-            emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Stopped);
-            return;
+        debug!(target: "clover_lib::features::docker_events", "event stream waiting to reconnect; stream_id={} env_id={} delay_secs={}", stream_id, env_id, delay.as_secs());
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => continue,
+            _ = ctx.db.close_event() => {},
+            changed = stop_rx.changed() => {
+                if changed.is_ok() && !*stop_rx.borrow() {
+                    continue;
+                }
+            }
         }
+        info!(target: "clover_lib::features::docker_events", "event stream stopped during reconnect wait; stream_id={} env_id={}", stream_id, env_id);
+        emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Stopped);
+        return;
     }
 }
 
 fn reconnect_delay(attempt: usize) -> Duration {
-    let secs = DOCKER_EVENT_RECONNECT_DELAYS_SECS
-        .get(attempt)
-        .copied()
-        .unwrap_or_else(|| DOCKER_EVENT_RECONNECT_DELAYS_SECS.last().copied().unwrap_or(30));
-    Duration::from_secs(secs)
+    let delays = DOCKER_EVENT_RECONNECT_DELAYS_SECS;
+    Duration::from_secs(delays[attempt.min(delays.len() - 1)])
 }
 
 pub async fn start_event_stream(ctx: &Arc<AppState>, env_id: String) -> AppResult<EventSubscription> {
-    let subscription_id = generate_id();
+    let subscription_id = Uuid::new_v4().to_string();
     let stream_id = subscribe(ctx, env_id, Some(subscription_id.clone())).await?;
     Ok(EventSubscription {
         stream_id,
@@ -343,10 +339,10 @@ pub async fn start_event_stream(ctx: &Arc<AppState>, env_id: String) -> AppResul
 pub(super) async fn subscribe(ctx: &Arc<AppState>, env_id: String, subscriber: Option<String>) -> AppResult<String> {
     let _session = ctx.runtime.sessions.acquire(&env_id).await;
     ctx.environment_context(&env_id).await?;
-    let mut streams = lock_write(&ctx.runtime.event_streams, "docker_events.streams_lock_failed")?;
+    let mut streams = ctx.runtime.event_streams.write().unwrap_or_else(|e| e.into_inner());
     if let Some(existing) = streams.get_mut(&env_id) {
         if let Some(id) = subscriber {
-            let status = *lock_read(&existing.status, "docker_events.status_lock_failed")?;
+            let status = *existing.status.borrow();
             existing.subscribers.insert(id);
             emit_frame(&ctx.events, &existing.stream_id, DockerStreamFrame::Status(status));
         } else {
@@ -354,9 +350,9 @@ pub(super) async fn subscribe(ctx: &Arc<AppState>, env_id: String, subscriber: O
         }
         return Ok(existing.stream_id.clone());
     }
-    let stream_id = generate_id();
+    let stream_id = Uuid::new_v4().to_string();
     let (stop_tx, stop_rx) = watch::channel(false);
-    let status = Arc::new(RwLock::new(EventStreamStatus::Connecting));
+    let status = watch::Sender::new(EventStreamStatus::Connecting);
 
     let sid = stream_id.clone();
     let status_for_thread = status.clone();
@@ -383,18 +379,14 @@ pub(super) async fn subscribe(ctx: &Arc<AppState>, env_id: String, subscriber: O
     Ok(stream_id)
 }
 
-pub fn stop_event_stream(ctx: &AppState, env_id: &str, subscription_id: &str) -> AppResult<()> {
-    release(ctx, env_id, Consumer::Subscription(subscription_id))
-}
-
-pub(super) enum Consumer<'a> {
+pub(crate) enum Consumer<'a> {
     Subscription(&'a str),
     Watcher,
     All,
 }
 
-pub(super) fn release(ctx: &AppState, id: &str, consumer: Consumer<'_>) -> AppResult<()> {
-    let mut streams = lock_write(&ctx.runtime.event_streams, "docker_events.streams_lock_failed")?;
+pub(crate) fn release(ctx: &AppState, id: &str, consumer: Consumer<'_>) {
+    let mut streams = ctx.runtime.event_streams.write().unwrap_or_else(|e| e.into_inner());
     if let Some(h) = streams.get_mut(id) {
         match consumer {
             Consumer::Subscription(token) => {
@@ -414,7 +406,6 @@ pub(super) fn release(ctx: &AppState, id: &str, consumer: Consumer<'_>) -> AppRe
             streams.remove(id);
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -560,14 +551,14 @@ mod tests {
         assert_ne!(a.subscription_id, b.subscription_id);
         let history = ctx.runtime.metrics_for(&id);
         for _ in 0..2 {
-            stop_event_stream(&ctx, &id, &a.subscription_id)?;
+            release(&ctx, &id, Consumer::Subscription(&a.subscription_id));
         }
         assert_eq!(subscribe(&ctx, id.clone(), None).await?, b.stream_id);
         assert!(Arc::ptr_eq(&history, &ctx.runtime.metrics_for(&id)));
-        stop_event_stream(&ctx, &id, &b.subscription_id)?;
+        release(&ctx, &id, Consumer::Subscription(&b.subscription_id));
         assert!(!Arc::ptr_eq(&history, &ctx.runtime.metrics_for(&id)));
         assert!(ctx.runtime.event_streams.read().unwrap().contains_key(&id));
-        release(&ctx, &id, Consumer::Watcher)?;
+        release(&ctx, &id, Consumer::Watcher);
         assert!(ctx.runtime.event_streams.read().unwrap().is_empty());
         Ok(())
     }

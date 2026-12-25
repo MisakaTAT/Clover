@@ -1,6 +1,6 @@
 use crate::{
     AppError, AppResult, AppState,
-    docker::client::{docker_api_error, map_bollard_error},
+    docker::client::docker_api_error,
     features::system::dashboard_types::{
         DiskItemStatus, DiskUsageCategory, DiskUsageItem, DockerDiskDetails, DockerDiskUsage,
     },
@@ -10,12 +10,12 @@ use bollard::{models::SystemDataUsageResponse, query_parameters::DataUsageOption
 use http_body_util::BodyExt;
 use serde_json::Value;
 
-pub async fn get_docker_disk_usage(ctx: &AppState, env_id: String) -> AppResult<DockerDiskUsage> {
-    Ok(read(ctx, &env_id, false).await?.usage)
+pub async fn get_docker_disk_usage(ctx: &AppState, env_id: &str) -> AppResult<DockerDiskUsage> {
+    Ok(read(ctx, env_id, false).await?.usage)
 }
 
-pub(super) async fn get_docker_disk_details(ctx: &AppState, env_id: String) -> AppResult<DockerDiskDetails> {
-    read(ctx, &env_id, true).await
+pub(super) async fn get_docker_disk_details(ctx: &AppState, env_id: &str) -> AppResult<DockerDiskDetails> {
+    read(ctx, env_id, true).await
 }
 
 async fn read(ctx: &AppState, env_id: &str, verbose: bool) -> AppResult<DockerDiskDetails> {
@@ -31,11 +31,7 @@ async fn fetch(env: &EnvironmentContext, verbose: bool) -> AppResult<DockerDiskD
     let version = docker.client_version();
     if version.minor_version >= 53 {
         let opts = DataUsageOptionsBuilder::default().verbose(verbose).build();
-        return docker
-            .df(Some(opts))
-            .await
-            .map(|data| report(data, version.minor_version))
-            .map_err(map_bollard_error);
+        return Ok(report(docker.df(Some(opts)).await?, version.minor_version));
     }
     // Older engines return per-resource arrays that Bollard's current DTO silently discards.
     let request = hyper::Request::get(format!(
@@ -44,7 +40,7 @@ async fn fetch(env: &EnvironmentContext, verbose: bool) -> AppResult<DockerDiskD
     ))
     .body(bollard::body_full(bytes::Bytes::new()))
     .map_err(|e| AppError::internal("docker.request_failed").with_source(e))?;
-    let response = env.transport.send_pooled(request).await?;
+    let response = env.docker.transport.send_pooled(request).await?;
     let status = response.status();
     let bytes = response
         .into_body()

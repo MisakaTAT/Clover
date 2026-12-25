@@ -43,9 +43,9 @@ struct Reading {
     interfaces: Interfaces,
 }
 
-pub async fn get_host_metrics(ctx: &AppState, env_id: String) -> AppResult<Option<HostMetrics>> {
-    let history = ctx.runtime.metrics_for(&env_id);
-    let env = ctx.environment_context(&env_id).await?;
+pub async fn get_host_metrics(ctx: &AppState, env_id: &str) -> AppResult<Option<HostMetrics>> {
+    let history = ctx.runtime.metrics_for(env_id);
+    let env = ctx.environment_context(env_id).await?;
     let Ok(mut sampler) = history.host.try_lock() else {
         // A manual refresh or remount can share a slow reading without queuing another SSH command.
         let sampler = history.host.lock().await;
@@ -204,8 +204,8 @@ fn parse(output: &str, previous: &mut Option<CpuTicks>) -> Option<Reading> {
     })
 }
 
-pub async fn get_host_disk_usage(ctx: &AppState, env_id: String) -> AppResult<Option<HostDiskUsage>> {
-    let env = ctx.environment_context(&env_id).await?;
+pub async fn get_host_disk_usage(ctx: &AppState, env_id: &str) -> AppResult<Option<HostDiskUsage>> {
+    let env = ctx.environment_context(env_id).await?;
     let usage = match env.executor.kind() {
         HostKind::Unsupported => None,
         HostKind::Local => tokio::task::spawn_blocking(local_disk).await?,

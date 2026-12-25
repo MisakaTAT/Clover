@@ -868,6 +868,12 @@
         },
         "repository_in_use": {
           "message": "スタックに関連付けられているリポジトリは削除できません。"
+        },
+        "key_file_invalid": {
+          "message": "SSH 秘密鍵を読み取れません。有効な秘密鍵ファイルを選択してください。"
+        },
+        "commit_invalid": {
+          "message": "連携中のブランチの履歴から有効なコミットを選択してください。"
         }
       },
       "notifications": {
@@ -2625,7 +2631,9 @@
         "restore": "復元",
         "test": "テスト",
         "send": "送信",
-        "build": "ビルド"
+        "build": "ビルド",
+        "git_rollback": "Git リビジョンをロールバック",
+        "git_binding_detach": "Git 連携を解除"
       }
     },
     "gitops": {
@@ -2656,7 +2664,7 @@
       "defaultBranch": "デフォルトブランチ",
       "auth": "認証方法",
       "none": "公開",
-      "https_token": "HTTPS トークン",
+      "https_token": "HTTP(S) トークン",
       "ssh_key": "SSH 秘密鍵",
       "keep": "URL が同じ場合は空欄で保存済みの秘密鍵を使用します。",
       "test": "接続テスト",
@@ -2682,7 +2690,20 @@
       "synced": "同期済み",
       "deploying": "デプロイ中",
       "deploy_failed": "デプロイ失敗",
-      "error": "同期失敗"
+      "error": "同期失敗",
+      "tokenHint": "HTTPS を使用してください。プライベート IP アドレスと localhost では HTTP も使用できます。",
+      "pickKey": "秘密鍵ファイルを選択",
+      "passphrase": "秘密鍵のパスフレーズ（任意）",
+      "check": "変更を確認",
+      "current": "現在のコミット",
+      "remote": "リモートのコミット",
+      "envChanged": "環境変数に変更があります",
+      "history": "履歴とロールバック",
+      "rollback": "ロールバック",
+      "rollbackConfirm": "コミット {{sha}} の設定に戻して再デプロイしますか？",
+      "rollbackAutoSync": "次回の自動同期でこのブランチの最新コミットが再デプロイされます。",
+      "detach": "Git 連携を解除",
+      "detachConfirm": "{{repo}} との連携を解除し、このスタックを手動管理に切り替えますか？コンテナは稼働を続け、ホストのファイルは保持されます。"
     },
     "automation": {
       "jobs": "定期ジョブ",

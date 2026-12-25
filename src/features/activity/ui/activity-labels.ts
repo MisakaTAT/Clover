@@ -71,6 +71,8 @@ export const actionLabels = new Map<string, ParseKeys>([
   ['git_binding_update', 'ui.activity.actions.git_binding_update'],
   ['git_create', 'ui.activity.actions.git_create'],
   ['git_sync', 'ui.activity.actions.git_sync'],
+  ['git_rollback', 'ui.activity.actions.git_rollback'],
+  ['git_binding_detach', 'ui.activity.actions.git_binding_detach'],
   ['git_redeploy', 'ui.activity.actions.git_redeploy'],
   ['write', 'ui.activity.actions.write'],
   ['mkdir', 'ui.activity.actions.mkdir'],

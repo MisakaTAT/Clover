@@ -2,7 +2,8 @@ use super::{activity, invalid, validate_branch};
 use crate::features::network_settings::{self, ProxyScope};
 use crate::{AppError, AppResult, AppState, crypto, db, features::gitops::types::*};
 use git2::{Cred, CredentialType, Direction, FetchOptions, ProxyOptions, Remote, RemoteCallbacks, Repository};
-use std::path::Path;
+use std::{net::IpAddr, path::Path};
+use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 #[derive(sqlx::FromRow)]
@@ -10,6 +11,72 @@ struct Stored {
     #[sqlx(flatten)]
     summary: GitRepositorySummary,
     secret_enc: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct KeyEnvelope {
+    v: u8,
+    secret: String,
+    passphrase: String,
+}
+
+struct Credential {
+    secret: String,
+    passphrase: Option<String>,
+}
+
+impl Credential {
+    fn decode(auth: GitAuthType, text: String) -> Self {
+        if auth == GitAuthType::SshKey
+            && let Ok(KeyEnvelope {
+                v: 1,
+                secret,
+                passphrase,
+            }) = serde_json::from_str(&text)
+        {
+            return Self {
+                secret,
+                passphrase: Some(passphrase),
+            };
+        }
+        Self {
+            secret: text,
+            passphrase: None,
+        }
+    }
+}
+
+impl Stored {
+    fn credential(&self, ctx: &AppState) -> AppResult<Option<Credential>> {
+        self.secret_enc
+            .as_deref()
+            .map(|enc| {
+                let text = crypto::decrypt_string(&ctx.secrets.master_key()?, enc)?;
+                Ok(Credential::decode(self.summary.auth_type, text))
+            })
+            .transpose()
+    }
+}
+
+pub(super) async fn pick_private_key(app: tauri::AppHandle) -> AppResult<Option<String>> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_file(move |path| {
+        let _ = sender.send(path);
+    });
+    let read_error = || AppError::validation("gitops.key_file_invalid");
+    let Some(file) = receiver.await.map_err(|_| read_error())? else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|_| read_error())?;
+    let meta = tokio::fs::metadata(&path).await.map_err(|_| read_error())?;
+    if !meta.is_file() || meta.len() > 1024 * 1024 {
+        return Err(read_error());
+    }
+    let text = tokio::fs::read_to_string(path).await.map_err(|_| read_error())?;
+    if !text.trim_start().starts_with("-----BEGIN ") || !text.contains("PRIVATE KEY-----") {
+        return Err(read_error());
+    }
+    Ok(Some(text))
 }
 
 async fn load(ctx: &AppState, id: &str) -> AppResult<Stored> {
@@ -21,12 +88,17 @@ async fn load(ctx: &AppState, id: &str) -> AppResult<Stored> {
 }
 
 pub async fn list_git_repositories(ctx: &AppState) -> AppResult<Vec<GitRepositorySummary>> {
-    Ok(sqlx::query_as(
-        "SELECT id,name,url,default_branch,auth_type,username,created_at,updated_at
-         FROM git_repositories ORDER BY name",
-    )
-    .fetch_all(&ctx.db)
-    .await?)
+    sqlx::query_as::<_, Stored>("SELECT * FROM git_repositories ORDER BY name")
+        .fetch_all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|mut repo| {
+            if repo.summary.auth_type == GitAuthType::SshKey {
+                repo.summary.has_passphrase = repo.credential(ctx)?.is_some_and(|value| value.passphrase.is_some());
+            }
+            Ok(repo.summary)
+        })
+        .collect()
 }
 
 pub async fn create_git_repository(ctx: &AppState, input: GitRepositoryInput) -> AppResult<GitRepositorySummary> {
@@ -59,6 +131,14 @@ pub async fn update_git_repository(
     .await
 }
 
+fn private_host(host: &str) -> bool {
+    match host.trim_matches(['[', ']']).parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => ip.is_private() || ip.is_loopback(),
+        Ok(IpAddr::V6(ip)) => ip.is_unique_local() || ip.is_loopback(),
+        Err(_) => host == "localhost",
+    }
+}
+
 fn valid_url(url: &str, auth: GitAuthType) -> bool {
     if url.chars().any(char::is_control) || url.contains(['?', '#']) {
         return false;
@@ -77,7 +157,25 @@ fn valid_url(url: &str, auth: GitAuthType) -> bool {
     if parsed.password().is_some() || url.contains('\\') || !url.contains("://") {
         return false;
     }
+    if auth == GitAuthType::HttpsToken {
+        let Some((scheme, rest)) = url.split_once("://") else {
+            return false;
+        };
+        let authority = rest.split('/').next().unwrap_or_default();
+        if !scheme.eq_ignore_ascii_case(parsed.scheme())
+            || authority.is_empty()
+            || authority.contains(['@', '%'])
+            || authority.ends_with(':')
+            || parsed.port() == Some(0)
+            || url.chars().any(char::is_whitespace)
+        {
+            return false;
+        }
+    }
     match (auth, parsed.scheme()) {
+        (GitAuthType::HttpsToken, "http") => {
+            parsed.username().is_empty() && parsed.host_str().is_some_and(private_host)
+        }
         (GitAuthType::None, "file") => parsed.to_file_path().is_ok(),
         (GitAuthType::None, "https" | "http") | (GitAuthType::HttpsToken, "https") => {
             parsed.username().is_empty() && parsed.host().is_some()
@@ -101,17 +199,37 @@ async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -
     let created_at = old
         .as_ref()
         .map_or_else(|| now.clone(), |r| r.summary.created_at.clone());
-    let encrypted = if input.auth_type == GitAuthType::None {
-        None
-    } else if let Some(secret) = input.secret.filter(|s| !s.trim().is_empty() && !s.contains('\0')) {
-        Some(crypto::encrypt_string(&ctx.secrets.master_key()?, &secret)?)
+    // Never send a saved credential to a replacement remote.
+    let same = old.filter(|r| r.summary.auth_type == input.auth_type && r.summary.url == url);
+    let (encrypted, has_passphrase) = if input.auth_type == GitAuthType::None {
+        (None, false)
     } else {
-        // Never send a saved credential to a replacement remote.
-        Some(
-            old.filter(|r| r.summary.auth_type == input.auth_type && r.summary.url == url)
-                .and_then(|r| r.secret_enc)
-                .ok_or_else(|| AppError::validation("gitops.secret_required"))?,
-        )
+        let saved = same.as_ref().map(|repo| repo.credential(ctx)).transpose()?.flatten();
+        let secret = input.secret.filter(|s| !s.trim().is_empty());
+        let passphrase = input
+            .passphrase
+            .filter(|s| input.auth_type == GitAuthType::SshKey && !s.is_empty());
+        let reuse = secret.is_none() && passphrase.is_none();
+        let secret = secret
+            .as_deref()
+            .or_else(|| saved.as_ref().map(|c| c.secret.as_str()))
+            .ok_or_else(|| AppError::validation("gitops.secret_required"))?;
+        let passphrase = passphrase
+            .as_deref()
+            .or_else(|| saved.as_ref().and_then(|c| c.passphrase.as_deref()));
+        if secret.contains('\0') || passphrase.is_some_and(|s| s.contains('\0')) {
+            return Err(invalid());
+        }
+        let enc = if reuse {
+            same.and_then(|repo| repo.secret_enc)
+        } else {
+            let envelope = passphrase.map(|p| serde_json::json!({"v":1, "secret":secret, "passphrase":p}).to_string());
+            Some(crypto::encrypt_string(
+                &ctx.secrets.master_key()?,
+                envelope.as_deref().unwrap_or(secret),
+            )?)
+        };
+        (enc, passphrase.is_some())
     };
     let query = if edit {
         "UPDATE git_repositories SET name=?, url=?, default_branch=?, auth_type=?,
@@ -142,6 +260,7 @@ async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -
         default_branch: input.default_branch,
         auth_type: input.auth_type,
         username: username.map(str::to_owned),
+        has_passphrase,
         created_at,
         updated_at: now,
     })
@@ -192,7 +311,7 @@ fn git_error(error: git2::Error) -> AppError {
     failure.with_detail(message)
 }
 
-fn callbacks(repo: &GitRepositorySummary, secret: Option<String>) -> RemoteCallbacks<'static> {
+fn callbacks(repo: &GitRepositorySummary, secret: Option<Credential>) -> RemoteCallbacks<'static> {
     let mut cb = RemoteCallbacks::new();
     let username = repo.username.clone();
     let auth = repo.auth_type;
@@ -206,13 +325,16 @@ fn callbacks(repo: &GitRepositorySummary, secret: Option<String>) -> RemoteCallb
         if allowed.contains(CredentialType::USERNAME) {
             return Cred::username(name);
         }
-        let value = secret.take().ok_or_else(fail)?;
+        let Credential {
+            secret: value,
+            passphrase,
+        } = secret.take().ok_or_else(fail)?;
         match auth {
             GitAuthType::HttpsToken if allowed.contains(CredentialType::USER_PASS_PLAINTEXT) => {
                 Cred::userpass_plaintext(name, &value)
             }
             GitAuthType::SshKey if allowed.contains(CredentialType::SSH_MEMORY) => {
-                Cred::ssh_key_from_memory(name, None, &format!("{}\n", value.trim_end()), None)
+                Cred::ssh_key_from_memory(name, None, &format!("{}\n", value.trim_end()), passphrase.as_deref())
             }
             _ => Err(fail()),
         }
@@ -229,10 +351,11 @@ async fn with_repo<T: Send + 'static>(
 ) -> AppResult<T> {
     let guard = ctx.runtime.git_caches.acquire(id).await;
     let stored = load(ctx, id).await?;
-    let secret = stored
-        .secret_enc
-        .map(|enc| crypto::decrypt_string(&ctx.secrets.master_key()?, &enc))
-        .transpose()?;
+    // A restored repository can come from another version of Clover.
+    if !valid_url(&stored.summary.url, stored.summary.auth_type) {
+        return Err(invalid());
+    }
+    let secret = stored.credential(ctx)?;
     let root = ctx.data_dir.join("gitops_cache");
     let mut proxies = network_settings::git_proxy(ctx, ProxyScope::Gitops).await?;
     let route = proxies.for_source(&stored.summary.url).await?;
@@ -298,7 +421,7 @@ pub async fn test_git_repository(ctx: &AppState, id: &str) -> AppResult<GitRepos
 }
 
 pub(super) struct Snapshot {
-    pub commit: String,
+    pub commit: GitCommitSummary,
     pub yaml: String,
     pub env: Option<String>,
 }
@@ -318,8 +441,25 @@ fn read_blob(repo: &Repository, tree: &git2::Tree<'_>, path: &str) -> AppResult<
         .map_err(|_| invalid())
 }
 
-pub(super) async fn fetch(ctx: &AppState, id: &str, source: UpdateGitStackBindingInput) -> AppResult<Snapshot> {
-    super::validate(&source)?;
+fn describe(commit: &git2::Commit<'_>) -> AppResult<GitCommitSummary> {
+    let sha = commit.id().to_string();
+    let time = chrono::DateTime::from_timestamp(commit.time().seconds(), 0).ok_or_else(invalid)?;
+    Ok(GitCommitSummary {
+        short_sha: sha[..8].to_owned(),
+        sha,
+        message: String::from_utf8_lossy(commit.summary_bytes().unwrap_or_default()).into_owned(),
+        author: String::from_utf8_lossy(commit.author().name_bytes()).into_owned(),
+        committed_at: time.to_rfc3339(),
+    })
+}
+
+async fn with_branch<T: Send + 'static>(
+    ctx: &AppState,
+    id: &str,
+    branch: String,
+    work: impl FnOnce(&Repository, git2::Oid) -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    validate_branch(&branch)?;
     with_repo(ctx, id, move |repo, mut remote, cb, proxy| {
         let mut opts = FetchOptions::new();
         if let Some(proxy) = proxy {
@@ -328,7 +468,7 @@ pub(super) async fn fetch(ctx: &AppState, id: &str, source: UpdateGitStackBindin
         opts.remote_callbacks(cb)
             .download_tags(git2::AutotagOption::None)
             .follow_redirects(git2::RemoteRedirect::None);
-        let branch = format!("refs/heads/{}", source.branch);
+        let branch = format!("refs/heads/{branch}");
         remote
             .fetch(&[&format!("+{branch}:refs/clover/snapshot")], Some(&mut opts), None)
             .map_err(git_error)?;
@@ -339,9 +479,48 @@ pub(super) async fn fetch(ctx: &AppState, id: &str, source: UpdateGitStackBindin
             .find(|h| h.name() == branch)
             .ok_or_else(|| AppError::not_found("gitops.branch_missing"))?
             .oid();
-        let tree = repo.find_commit(oid).and_then(|c| c.tree()).map_err(git_error)?;
+        work(repo, oid)
+    })
+    .await
+}
+
+pub(super) async fn history(
+    ctx: &AppState,
+    binding: GitStackBinding,
+    limit: Option<u32>,
+) -> AppResult<Vec<GitCommitSummary>> {
+    with_branch(ctx, &binding.repository_id, binding.branch, move |repo, head| {
+        let mut walk = repo.revwalk().map_err(git_error)?;
+        walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
+            .map_err(git_error)?;
+        walk.push(head).map_err(git_error)?;
+        walk.take(limit.unwrap_or(30) as usize)
+            .map(|oid| {
+                let commit = repo.find_commit(oid.map_err(git_error)?).map_err(git_error)?;
+                describe(&commit)
+            })
+            .collect()
+    })
+    .await
+}
+
+pub(super) async fn fetch(
+    ctx: &AppState,
+    id: &str,
+    source: UpdateGitStackBindingInput,
+    target: Option<git2::Oid>,
+) -> AppResult<Snapshot> {
+    super::validate(&source)?;
+    with_branch(ctx, id, source.branch, move |repo, head| {
+        let oid = target.unwrap_or(head);
+        // The same cache can contain old remotes or unrelated branches.
+        if oid != head && !repo.graph_descendant_of(head, oid).unwrap_or(false) {
+            return Err(super::invalid_commit());
+        }
+        let commit = repo.find_commit(oid).map_err(|_| super::invalid_commit())?;
+        let tree = commit.tree().map_err(git_error)?;
         Ok(Snapshot {
-            commit: oid.to_string(),
+            commit: describe(&commit)?,
             yaml: read_blob(repo, &tree, &source.compose_path)?,
             env: source.env_path.map(|p| read_blob(repo, &tree, &p)).transpose()?,
         })
@@ -352,6 +531,81 @@ pub(super) async fn fetch(ctx: &AppState, id: &str, source: UpdateGitStackBindin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restricts_http_tokens_to_private_hosts() {
+        for host in [
+            "localhost",
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.1.1:8080",
+            "172.31.0.1",
+            "[fd00::1]",
+        ] {
+            assert!(valid_url(&format!("http://{host}/a.git"), GitAuthType::HttpsToken));
+        }
+        for url in [
+            "http://example.org/a",
+            "http://172.32.0.1/a",
+            "http://10.0.0.1.example.org/a",
+            "http://user@10.0.0.1/a",
+            "http:///10.0.0.1",
+            "http://10.0.0.1/a?b",
+            "http://10.0.0.1/a#b",
+            "http://10.0.0.1:99999/a",
+            "http://10.0.0.1:0/a",
+            "https:invalid://example.org/a",
+        ] {
+            assert!(!valid_url(url, GitAuthType::HttpsToken));
+        }
+        assert!(valid_url("https://example.org/a", GitAuthType::HttpsToken));
+    }
+
+    #[tokio::test]
+    async fn edits_legacy_keys_and_preserves_encrypted_passphrases() -> AppResult<()> {
+        let root = tempfile::tempdir()?;
+        let key = [19; 32];
+        let ctx = AppState::for_test(root.path(), key).await?;
+        let mut input = GitRepositoryInput {
+            name: "repo".into(),
+            url: "git@example.org:a.git".into(),
+            default_branch: "main".into(),
+            auth_type: GitAuthType::SshKey,
+            username: None,
+            secret: Some("fixture-key".into()),
+            passphrase: None,
+        };
+        let repo = create_git_repository(&ctx, input.clone()).await?;
+        assert!(!repo.has_passphrase);
+        input.secret = None;
+        input.passphrase = Some(" test phrase ".into());
+        assert!(
+            update_git_repository(&ctx, &repo.id, input.clone())
+                .await?
+                .has_passphrase
+        );
+        input.passphrase = None;
+        update_git_repository(&ctx, &repo.id, input.clone()).await?;
+        let stored = load(&ctx, &repo.id).await?;
+        let decrypted = crypto::decrypt_string(&key, stored.secret_enc.as_deref().unwrap())?;
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&decrypted)?,
+            serde_json::json!({"v": 1, "secret": "fixture-key", "passphrase":" test phrase "})
+        );
+        let credential = stored.credential(&ctx)?.unwrap();
+        assert_eq!(credential.secret, "fixture-key");
+        assert_eq!(credential.passphrase.as_deref(), Some(" test phrase "));
+        let summaries = list_git_repositories(&ctx).await?;
+        assert!(summaries[0].has_passphrase);
+        let json = serde_json::to_string(&summaries)?;
+        assert!(!json.contains("fixture-key") && !json.contains("test phrase"));
+        input.url = "git@example.org:b.git".into();
+        assert_eq!(
+            update_git_repository(&ctx, &repo.id, input).await.unwrap_err().code,
+            "gitops.secret_required"
+        );
+        Ok(())
+    }
 
     #[tokio::test]
     async fn connection_test_and_fetch_use_the_gitops_bridge_and_redact_failures() -> AppResult<()> {
@@ -383,6 +637,7 @@ mod tests {
                     auth_type: GitAuthType::None,
                     username: None,
                     secret: None,
+                    passphrase: None,
                     default_branch: "main".into(),
                 },
             )
@@ -395,7 +650,7 @@ mod tests {
             };
             let git = async {
                 let test_error = test_git_repository(&ctx, &repo.id).await.unwrap_err();
-                let fetch_error = fetch(&ctx, &repo.id, source)
+                let fetch_error = fetch(&ctx, &repo.id, source, None)
                     .await
                     .err()
                     .expect("SOCKS denied the tunnel");
@@ -444,6 +699,7 @@ mod tests {
                 auth_type,
                 username: None,
                 secret: Some(secret.into()),
+                passphrase: None,
             };
             let repo = create_git_repository(&ctx, input).await?;
             let before = load(&ctx, &repo.id).await?.secret_enc.unwrap();
@@ -456,6 +712,7 @@ mod tests {
                 auth_type,
                 username: None,
                 secret: None,
+                passphrase: None,
             };
             update_git_repository(&ctx, &repo.id, edit).await?;
             assert_eq!(load(&ctx, &repo.id).await?.secret_enc, Some(before));

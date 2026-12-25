@@ -868,6 +868,12 @@
         },
         "repository_in_use": {
           "message": "此仓库仍有关联的 Stack，无法删除。"
+        },
+        "key_file_invalid": {
+          "message": "无法读取 SSH 私钥。请选择有效的私钥文件。"
+        },
+        "commit_invalid": {
+          "message": "请选择绑定分支历史中的有效提交。"
         }
       },
       "notifications": {
@@ -2625,7 +2631,9 @@
         "restore": "恢复",
         "test": "测试",
         "send": "发送",
-        "build": "构建"
+        "build": "构建",
+        "git_rollback": "回滚 Git 版本",
+        "git_binding_detach": "解除 Git 绑定"
       }
     },
     "gitops": {
@@ -2656,7 +2664,7 @@
       "defaultBranch": "默认分支",
       "auth": "认证方式",
       "none": "公开仓库",
-      "https_token": "HTTPS 令牌",
+      "https_token": "HTTP(S) 令牌",
       "ssh_key": "SSH 私钥",
       "keep": "仓库地址不变时，留空保留原私钥。",
       "test": "测试连接",
@@ -2682,7 +2690,20 @@
       "synced": "已同步",
       "deploying": "部署中",
       "deploy_failed": "部署失败",
-      "error": "同步失败"
+      "error": "同步失败",
+      "tokenHint": "使用 HTTPS，或通过 HTTP 连接到私有 IP 地址或 localhost。",
+      "pickKey": "选择私钥文件",
+      "passphrase": "私钥密码（可选）",
+      "check": "检查变更",
+      "current": "当前提交",
+      "remote": "远端提交",
+      "envChanged": "环境变量有变更",
+      "history": "历史与回滚",
+      "rollback": "回滚",
+      "rollbackConfirm": "确定将配置回滚到提交 {{sha}} 并重新部署吗？",
+      "rollbackAutoSync": "下次自动同步时将再次部署分支的最新提交。",
+      "detach": "解除 Git 绑定",
+      "detachConfirm": "确定解除与 {{repo}} 的绑定并转为手动管理吗？现有容器将继续运行，宿主机文件将保留。"
     },
     "automation": {
       "jobs": "定时任务",

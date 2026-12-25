@@ -52,6 +52,7 @@ export const commands = {
 	pruneStoppedContainers: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<CleanupResult>("prune_stopped_containers", { envId }, options),
 	runContainer: (envId: string, params: RunContainer, options?: InvokeOptions) => __TAURI_INVOKE<string>("run_container", { envId, params }, options),
 	listGitRepositories: (options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary[]>("list_git_repositories", undefined, options),
+	pickGitPrivateKey: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_git_private_key", undefined, options),
 	createGitRepository: (input: GitRepositoryInput, options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary>("create_git_repository", { input }, options),
 	updateGitRepository: (id: string, input: GitRepositoryInput, options?: InvokeOptions) => __TAURI_INVOKE<GitRepositorySummary>("update_git_repository", { id, input }, options),
 	deleteGitRepository: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_git_repository", { id }, options),
@@ -61,6 +62,10 @@ export const commands = {
 	getGitStackBinding: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitStackBinding>("get_git_stack_binding", { envId, stackId }, options),
 	updateGitStackBinding: (envId: string, stackId: string, input: UpdateGitStackBindingInput, options?: InvokeOptions) => __TAURI_INVOKE<GitStackBinding>("update_git_stack_binding", { envId, stackId, input }, options),
 	syncGitStack: (envId: string, stackId: string, forceRedeploy: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncResult>("sync_git_stack", { envId, stackId, forceRedeploy }, options),
+	previewGitStackSync: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncPreview>("preview_git_stack_sync", { envId, stackId }, options),
+	listGitStackCommits: (envId: string, stackId: string, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GitCommitSummary[]>("list_git_stack_commits", { envId, stackId, limit }, options),
+	rollbackGitStack: (envId: string, stackId: string, commitSha: string, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncResult>("rollback_git_stack", { envId, stackId, commitSha }, options),
+	detachGitStackBinding: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("detach_git_stack_binding", { envId, stackId }, options),
 	getNetworkSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NetworkSettings>("get_network_settings", undefined, options),
 	updateNetworkSettings: (settings: NetworkSettings, passwords: ProxyPasswords, options?: InvokeOptions) => __TAURI_INVOKE<NetworkSettings>("update_network_settings", { settings, passwords }, options),
 	testNetworkProxy: (input: TestProxyInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("test_network_proxy", { input }, options),
@@ -879,6 +884,14 @@ export type ForwardTraffic = {
 
 export type GitAuthType = "none" | "https_token" | "ssh_key";
 
+export type GitCommitSummary = {
+	sha: string,
+	short_sha: string,
+	message: string,
+	author: string,
+	committed_at: string,
+};
+
 export type GitRepositoryInput = {
 	name: string,
 	url: string,
@@ -886,6 +899,7 @@ export type GitRepositoryInput = {
 	auth_type: GitAuthType,
 	username?: string | null,
 	secret?: string | null,
+	passphrase?: string | null,
 };
 
 export type GitRepositorySummary = {
@@ -895,6 +909,7 @@ export type GitRepositorySummary = {
 	default_branch: string,
 	auth_type: GitAuthType,
 	username?: string | null,
+	has_passphrase: boolean,
 	created_at: string,
 	updated_at: string,
 };
@@ -922,6 +937,18 @@ export type GitStackBinding = {
 export type GitStackEntry = {
 	stack_name: string,
 	binding: GitStackBinding,
+};
+
+export type GitSyncPreview = {
+	current_commit?: string | null,
+	remote_commit: string,
+	commit_message: string,
+	commit_author: string,
+	commit_time: string,
+	has_changes: boolean,
+	local_compose_yaml: string,
+	remote_compose_yaml: string,
+	env_changed: boolean,
 };
 
 export type GitSyncResult = {
@@ -1699,6 +1726,7 @@ export type MockCommandHandlers = {
     pruneStoppedContainers: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
     runContainer: (args: { envId: string; params: RunContainer }) => string | Promise<string>,
     listGitRepositories: () => GitRepositorySummary[] | Promise<GitRepositorySummary[]>,
+    pickGitPrivateKey: () => string | null | Promise<string | null>,
     createGitRepository: (args: { input: GitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
     updateGitRepository: (args: { id: string; input: GitRepositoryInput }) => GitRepositorySummary | Promise<GitRepositorySummary>,
     deleteGitRepository: (args: { id: string }) => null | Promise<null>,
@@ -1708,6 +1736,10 @@ export type MockCommandHandlers = {
     getGitStackBinding: (args: { envId: string; stackId: string }) => GitStackBinding | Promise<GitStackBinding>,
     updateGitStackBinding: (args: { envId: string; stackId: string; input: UpdateGitStackBindingInput }) => GitStackBinding | Promise<GitStackBinding>,
     syncGitStack: (args: { envId: string; stackId: string; forceRedeploy: boolean }) => GitSyncResult | Promise<GitSyncResult>,
+    previewGitStackSync: (args: { envId: string; stackId: string }) => GitSyncPreview | Promise<GitSyncPreview>,
+    listGitStackCommits: (args: { envId: string; stackId: string; limit: number | null }) => GitCommitSummary[] | Promise<GitCommitSummary[]>,
+    rollbackGitStack: (args: { envId: string; stackId: string; commitSha: string }) => GitSyncResult | Promise<GitSyncResult>,
+    detachGitStackBinding: (args: { envId: string; stackId: string }) => null | Promise<null>,
     getNetworkSettings: () => NetworkSettings | Promise<NetworkSettings>,
     updateNetworkSettings: (args: { settings: NetworkSettings; passwords: ProxyPasswords }) => NetworkSettings | Promise<NetworkSettings>,
     testNetworkProxy: (args: { input: TestProxyInput }) => null | Promise<null>,
@@ -1947,6 +1979,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "prune_stopped_containers": calls.push({ command: "pruneStoppedContainers", args }); return mockCommandHandler(mockHandlers.pruneStoppedContainers, "prune_stopped_containers", args);
             case "run_container": calls.push({ command: "runContainer", args }); return mockCommandHandler(mockHandlers.runContainer, "run_container", args);
             case "list_git_repositories": calls.push({ command: "listGitRepositories", args }); return mockCommandHandler(mockHandlers.listGitRepositories, "list_git_repositories", args);
+            case "pick_git_private_key": calls.push({ command: "pickGitPrivateKey", args }); return mockCommandHandler(mockHandlers.pickGitPrivateKey, "pick_git_private_key", args);
             case "create_git_repository": calls.push({ command: "createGitRepository", args }); return mockCommandHandler(mockHandlers.createGitRepository, "create_git_repository", args);
             case "update_git_repository": calls.push({ command: "updateGitRepository", args }); return mockCommandHandler(mockHandlers.updateGitRepository, "update_git_repository", args);
             case "delete_git_repository": calls.push({ command: "deleteGitRepository", args }); return mockCommandHandler(mockHandlers.deleteGitRepository, "delete_git_repository", args);
@@ -1956,6 +1989,10 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "get_git_stack_binding": calls.push({ command: "getGitStackBinding", args }); return mockCommandHandler(mockHandlers.getGitStackBinding, "get_git_stack_binding", args);
             case "update_git_stack_binding": calls.push({ command: "updateGitStackBinding", args }); return mockCommandHandler(mockHandlers.updateGitStackBinding, "update_git_stack_binding", args);
             case "sync_git_stack": calls.push({ command: "syncGitStack", args }); return mockCommandHandler(mockHandlers.syncGitStack, "sync_git_stack", args);
+            case "preview_git_stack_sync": calls.push({ command: "previewGitStackSync", args }); return mockCommandHandler(mockHandlers.previewGitStackSync, "preview_git_stack_sync", args);
+            case "list_git_stack_commits": calls.push({ command: "listGitStackCommits", args }); return mockCommandHandler(mockHandlers.listGitStackCommits, "list_git_stack_commits", args);
+            case "rollback_git_stack": calls.push({ command: "rollbackGitStack", args }); return mockCommandHandler(mockHandlers.rollbackGitStack, "rollback_git_stack", args);
+            case "detach_git_stack_binding": calls.push({ command: "detachGitStackBinding", args }); return mockCommandHandler(mockHandlers.detachGitStackBinding, "detach_git_stack_binding", args);
             case "get_network_settings": calls.push({ command: "getNetworkSettings", args }); return mockCommandHandler(mockHandlers.getNetworkSettings, "get_network_settings", args);
             case "update_network_settings": calls.push({ command: "updateNetworkSettings", args }); return mockCommandHandler(mockHandlers.updateNetworkSettings, "update_network_settings", args);
             case "test_network_proxy": calls.push({ command: "testNetworkProxy", args }); return mockCommandHandler(mockHandlers.testNetworkProxy, "test_network_proxy", args);

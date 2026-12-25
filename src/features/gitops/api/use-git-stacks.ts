@@ -6,6 +6,8 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
 import { commands } from '@/types/app-bindings'
 
+type SyncRequest = { stackId: string; force?: boolean; target?: string; rollbackSha?: string }
+
 export function useGitStacks(envId: string, enabled = true) {
   return useQuery({
     queryKey: qk.gitBindings(envId),
@@ -26,12 +28,19 @@ export function useGitStackSync(envId: string) {
   })
   const sync = useInvalidatingMutation({
     mutationKey,
-    mutationFn: ({ stackId, force = false, target }: { stackId: string; force?: boolean; target?: string }) =>
+    mutationFn: ({ stackId, force = false, target, rollbackSha }: SyncRequest) =>
       trackTask(
         envId,
-        { kind: 'git', force, title: force ? 'ui.gitops.force' : 'ui.gitops.sync', name: target ?? stackId },
+        {
+          kind: 'git',
+          force,
+          title: rollbackSha ? 'ui.gitops.rollback' : force ? 'ui.gitops.force' : 'ui.gitops.sync',
+          name: target ?? stackId,
+        },
         async (update) => {
-          const result = await commands.syncGitStack(envId, stackId, force)
+          const result = rollbackSha
+            ? await commands.rollbackGitStack(envId, stackId, rollbackSha)
+            : await commands.syncGitStack(envId, stackId, force)
           update({ result })
           return result
         }

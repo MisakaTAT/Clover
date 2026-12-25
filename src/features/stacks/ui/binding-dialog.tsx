@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Settings2 } from 'lucide-react'
+import { Settings2, Unlink } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ConfirmDialog } from '@/shared/components/confirm-dialog'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { commands, type GitStackBinding, type UpdateGitStackBindingInput } from '@/types/app-bindings'
@@ -14,6 +16,8 @@ type DialogProps = { envId: string; target?: string; binding: GitStackBinding; o
 export function BindingDialog({ envId, binding, target, onClose }: DialogProps) {
   const { t } = useTranslation()
   const { branch, compose_path, env_path, auto_sync_interval_secs, stack_id } = binding
+  const [confirmDetach, setConfirmDetach] = useState(false)
+  const qc = useQueryClient()
   const [source, setSource] = useState<UpdateGitStackBindingInput>({
     branch,
     compose_path,
@@ -25,26 +29,57 @@ export function BindingDialog({ envId, binding, target, onClose }: DialogProps) 
     invalidate: [qk.gitBinding(envId, stack_id), qk.gitBindings(envId)],
     onSuccess: onClose,
   })
+  const detach = useInvalidatingMutation({
+    mutationFn: () => commands.detachGitStackBinding(envId, stack_id),
+    onSuccess: async () => {
+      onClose()
+      qc.removeQueries({ queryKey: qk.gitBinding(envId, stack_id) })
+      await Promise.all(
+        [qk.stacks(envId), qk.stackDetail(envId, stack_id), qk.gitBindings(envId)].map((queryKey) =>
+          qc.invalidateQueries({ queryKey, exact: true })
+        )
+      )
+    },
+  })
+  const busy = update.isPending || detach.isPending
   return (
     <StandardDialog
       open
       onOpenChange={onClose}
-      disableClose={update.isPending}
+      disableClose={busy}
       icon={Settings2}
       title={t('ui.gitops.settings')}
       widthClassName="w-[min(540px,95vw)]"
       footer={
-        <div className="flex justify-end">
-          <Button disabled={update.isPending || !validBinding(source)} onClick={() => update.mutate()}>
+        <div className="flex justify-between gap-2">
+          <Button
+            variant="ghost"
+            className="text-destructive hover:text-destructive"
+            disabled={busy}
+            onClick={() => setConfirmDetach(true)}
+          >
+            <Unlink />
+            {t('ui.gitops.detach')}
+          </Button>
+          <Button disabled={busy || !validBinding(source)} onClick={() => update.mutate()}>
             {t('ui.common.save')}
           </Button>
         </div>
       }
     >
-      <fieldset className="grid gap-3 text-sm" disabled={update.isPending}>
+      <fieldset className="grid gap-3 text-sm" disabled={busy}>
         {target && <p className="rounded-lg bg-muted px-3 py-2 font-medium break-all">{target}</p>}
         <GitSourceFields source={source} onChange={setSource} />
       </fieldset>
+      <ConfirmDialog
+        open={confirmDetach}
+        onOpenChange={setConfirmDetach}
+        destructive
+        title={t('ui.gitops.detach')}
+        description={t('ui.gitops.detachConfirm', { repo: binding.repository_name })}
+        confirmText={t('ui.gitops.detach')}
+        onConfirm={() => detach.mutate()}
+      />
     </StandardDialog>
   )
 }

@@ -76,3 +76,46 @@ pub async fn sync_git_stack(
 ) -> AppResult<GitSyncResult> {
     gitops::sync_git_stack(&ctx, &env_id, &stack_id, force_redeploy).await
 }
+
+#[tauri::command]
+pub async fn pick_git_private_key(app: tauri::AppHandle) -> AppResult<Option<String>> {
+    gitops::repositories::pick_private_key(app).await
+}
+
+#[tauri::command]
+pub async fn preview_git_stack_sync(
+    ctx: State<'_, Arc<AppState>>,
+    env_id: String,
+    stack_id: String,
+) -> AppResult<GitSyncPreview> {
+    gitops::preview_git_stack_sync(&ctx, &env_id, &stack_id).await
+}
+
+#[tauri::command]
+pub async fn list_git_stack_commits(
+    ctx: State<'_, Arc<AppState>>,
+    env_id: String,
+    stack_id: String,
+    limit: Option<u32>,
+) -> AppResult<Vec<GitCommitSummary>> {
+    gitops::list_git_stack_commits(&ctx, &env_id, &stack_id, limit).await
+}
+
+#[tauri::command]
+pub async fn rollback_git_stack(
+    ctx: State<'_, Arc<AppState>>,
+    env_id: String,
+    stack_id: String,
+    commit_sha: String,
+) -> AppResult<GitSyncResult> {
+    gitops::rollback_git_stack(&ctx, &env_id, &stack_id, &commit_sha).await
+}
+
+#[tauri::command]
+pub async fn detach_git_stack_binding(
+    ctx: State<'_, Arc<AppState>>,
+    env_id: String,
+    stack_id: String,
+) -> AppResult<()> {
+    gitops::detach_git_stack_binding(&ctx, &env_id, &stack_id).await
+}

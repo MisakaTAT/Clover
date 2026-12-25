@@ -20,12 +20,21 @@ import { GitOPSPage } from '@/features/gitops/ui/gitops-page'
 import { CreateGitStackDialog } from '@/features/stacks/ui/create-git-stack-dialog'
 import { GitSyncBar } from '@/features/stacks/ui/git-sync-bar'
 
+vi.mock('@/features/stacks/ui/stack-diff', () => ({
+  default: ({ original, modified }: { original: string; modified: string }) => (
+    <div>
+      {original} → {modified}
+    </div>
+  ),
+}))
+
 const repo: GitRepositorySummary = {
   id: 'r1',
   name: 'team',
   url: 'https://example.org/stack.git',
   default_branch: 'release',
   auth_type: 'https_token',
+  has_passphrase: false,
   username: 'user',
   created_at: '',
   updated_at: '',
@@ -136,6 +145,26 @@ it('creates, tests, edits without exposing credentials and confirms removal', as
   expect(remove).toHaveBeenCalledWith('r1')
 })
 
+it('fills an SSH key selected on this device and preserves whitespace in its masked passphrase', async () => {
+  vi.spyOn(commands, 'pickGitPrivateKey').mockResolvedValue('fixture-key')
+  const create = vi.spyOn(commands, 'createGitRepository').mockResolvedValue(repo)
+  render(<GitOPSPage />)
+  await click(repo.name)
+  await click(i18n.t('ui.gitops.add'))
+  change('[name=name]', 'web')
+  change('[name=url]', 'git@example.org:repo.git')
+  await (await openFilter(i18n.t('ui.gitops.auth'))).choose(i18n.t('ui.gitops.ssh_key'))
+  await click(i18n.t('ui.gitops.pickKey'))
+  expect(document.querySelector<HTMLTextAreaElement>('[name=secret]')?.value).toBe('fixture-key')
+  const phrase = document.querySelector<HTMLInputElement>('[name=passphrase]')!
+  expect(phrase.type).toBe('password')
+  change('[name=passphrase]', ' space ')
+  await click(i18n.t('ui.stacks.show'))
+  expect(phrase.type).toBe('text')
+  await click(i18n.t('ui.common.save'))
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ secret: 'fixture-key', passphrase: ' space ' }))
+})
+
 it('selects the default branch, validates paths and submits Git stack settings', async () => {
   const create = vi.spyOn(commands, 'createGitStack').mockResolvedValue({ id: 's1' } as StackSummary)
   const close = vi.fn()
@@ -189,6 +218,67 @@ it('syncs, forces redeployment, edits polling', async () => {
   await (await openFilter(i18n.t('ui.gitops.interval'))).choose(i18n.t('ui.gitops.minutes', { minutes: 15 }))
   await click(i18n.t('ui.common.save'))
   expect(update).toHaveBeenCalledWith('dev', 's1', expect.objectContaining({ auto_sync_interval_secs: 900 }))
+})
+
+it('compares Compose changes before syncing, then confirms rollback and detachment', async () => {
+  const current = '1'.repeat(40)
+  const sha = '2'.repeat(40)
+  const linked = { ...binding, last_commit_sha: current }
+  client.setQueryData(qk.gitBinding('dev', 's1'), linked)
+  vi.spyOn(commands, 'getGitStackBinding').mockResolvedValue(linked)
+  vi.spyOn(commands, 'previewGitStackSync').mockResolvedValue({
+    current_commit: current,
+    remote_commit: sha,
+    commit_message: 'Upgrade',
+    commit_author: 'Dev',
+    commit_time: '',
+    has_changes: true,
+    env_changed: true,
+    local_compose_yaml: 'before',
+    remote_compose_yaml: 'after',
+  })
+  const history = vi.spyOn(commands, 'listGitStackCommits').mockResolvedValue(
+    [current, sha].map((value) => ({
+      sha: value,
+      short_sha: value.slice(0, 8),
+      message: 'Version',
+      author: 'Dev',
+      committed_at: '',
+    }))
+  )
+  const result = {
+    changed: true,
+    deployed: true,
+    op_id: 'op',
+    stack_id: 's1',
+    current_commit: sha,
+    previous_commit: current,
+    synced_at: '',
+  }
+  const sync = vi.spyOn(commands, 'syncGitStack').mockResolvedValue(result)
+  const rollback = vi.spyOn(commands, 'rollbackGitStack').mockResolvedValue(result)
+  const detach = vi.spyOn(commands, 'detachGitStackBinding').mockResolvedValue(null)
+  render(<GitSyncBar envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.gitops.check'))
+  const preview = document.querySelector('[role=dialog]')!
+  expect(preview.textContent).toContain('Upgrade')
+  expect(preview.textContent).toContain('before → after')
+  expect(preview.textContent).toContain(i18n.t('ui.gitops.envChanged'))
+  expect(sync).not.toHaveBeenCalled()
+  await click(i18n.t('ui.gitops.sync'), preview)
+  expect(sync).toHaveBeenCalledWith('dev', 's1', false)
+  await click(i18n.t('ui.gitops.history'))
+  expect(history).toHaveBeenCalledWith('dev', 's1', 30)
+  expect(document.querySelector('[role=dialog] li')?.textContent).toContain(i18n.t('ui.gitops.current'))
+  await click(i18n.t('ui.gitops.rollback'))
+  expect(rollback).not.toHaveBeenCalled()
+  await click(i18n.t('ui.gitops.rollback'), document.querySelector('[role=alertdialog]')!)
+  expect(rollback).toHaveBeenCalledWith('dev', 's1', sha)
+  await click(i18n.t('ui.gitops.settings'))
+  await click(i18n.t('ui.gitops.detach'))
+  expect(detach).not.toHaveBeenCalled()
+  await click(i18n.t('ui.gitops.detach'), document.querySelector('[role=alertdialog]')!)
+  expect(detach).toHaveBeenCalledWith('dev', 's1')
 })
 
 const environments = [

@@ -94,6 +94,31 @@ pub(super) async fn record_sync(
     Ok(now)
 }
 
+pub(super) async fn detach(pool: &SqlitePool, env_id: &str, stack_id: &str) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    let updated = sqlx::query(
+        "UPDATE stacks SET source_type='manual', source_meta_json=NULL, updated_at=?
+         WHERE id=? AND environment_id=? AND source_type='git'",
+    )
+    .bind(db::now())
+    .bind(stack_id)
+    .bind(env_id)
+    .execute(&mut *tx)
+    .await?;
+    if updated.rows_affected() != 1 {
+        return Err(AppError::not_found("gitops.binding_missing"));
+    }
+    let removed = sqlx::query("DELETE FROM git_stack_bindings WHERE stack_id=?")
+        .bind(stack_id)
+        .execute(&mut *tx)
+        .await?;
+    if removed.rows_affected() != 1 {
+        return Err(AppError::not_found("gitops.binding_missing"));
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub(super) async fn due(pool: &SqlitePool) -> AppResult<Vec<(String, String)>> {
     let due: Vec<(String, String)> = sqlx::query_as(
         "SELECT s.environment_id,b.stack_id FROM git_stack_bindings b

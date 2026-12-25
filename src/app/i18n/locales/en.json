@@ -868,6 +868,12 @@
         },
         "repository_in_use": {
           "message": "This repository is still bound to a stack and cannot be deleted."
+        },
+        "key_file_invalid": {
+          "message": "Could not read the SSH private key. Choose a valid private key file."
+        },
+        "commit_invalid": {
+          "message": "Select a valid commit from the linked branch’s history."
         }
       },
       "notifications": {
@@ -2625,7 +2631,9 @@
         "restore": "Restore",
         "test": "Test",
         "send": "Send",
-        "build": "Build"
+        "build": "Build",
+        "git_rollback": "Roll back Git revision",
+        "git_binding_detach": "Detach from Git"
       }
     },
     "gitops": {
@@ -2656,7 +2664,7 @@
       "defaultBranch": "Default branch",
       "auth": "Authentication",
       "none": "Public",
-      "https_token": "HTTPS Token",
+      "https_token": "HTTP(S) token",
       "ssh_key": "SSH private key",
       "keep": "Leave blank to keep the saved private key for this URL.",
       "test": "Test connection",
@@ -2682,7 +2690,20 @@
       "synced": "Synced",
       "deploying": "Deploying",
       "deploy_failed": "Deployment failed",
-      "error": "Sync failed"
+      "error": "Sync failed",
+      "tokenHint": "Use HTTPS, or HTTP with a private IP address or localhost.",
+      "pickKey": "Choose private key file",
+      "passphrase": "Private key passphrase (optional)",
+      "check": "Check for changes",
+      "current": "Current commit",
+      "remote": "Remote commit",
+      "envChanged": "Environment variables have changed",
+      "history": "History and rollback",
+      "rollback": "Roll back",
+      "rollbackConfirm": "Restore the configuration from commit {{sha}} and redeploy?",
+      "rollbackAutoSync": "The next automatic sync will deploy the latest commit on this branch again.",
+      "detach": "Detach from Git",
+      "detachConfirm": "Detach from {{repo}} and manage this stack manually? Containers will keep running and host files will be preserved."
     },
     "automation": {
       "jobs": "Scheduled Jobs",

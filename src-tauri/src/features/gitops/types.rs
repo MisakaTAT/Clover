@@ -19,6 +19,8 @@ pub struct GitRepositorySummary {
     pub default_branch: String,
     pub auth_type: GitAuthType,
     pub username: Option<String>,
+    #[sqlx(skip)]
+    pub has_passphrase: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -31,6 +33,8 @@ pub struct GitRepositoryInput {
     pub auth_type: GitAuthType,
     pub username: Option<String>,
     pub secret: Option<String>,
+    #[serde(default)]
+    pub passphrase: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Type)]
@@ -39,7 +43,7 @@ pub struct GitRepositoryTestResult {
     pub branches: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, sqlx::FromRow)]
 pub struct GitStackBinding {
     pub stack_id: String,
     pub repository_id: String,
@@ -92,4 +96,26 @@ pub struct GitSyncResult {
     pub deployed: bool,
     pub op_id: Option<String>,
     pub synced_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Type)]
+pub struct GitCommitSummary {
+    pub sha: String,
+    pub short_sha: String,
+    pub message: String,
+    pub author: String,
+    pub committed_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Type)]
+pub struct GitSyncPreview {
+    pub current_commit: Option<String>,
+    pub remote_commit: String,
+    pub commit_message: String,
+    pub commit_author: String,
+    pub commit_time: String,
+    pub has_changes: bool,
+    pub local_compose_yaml: String,
+    pub remote_compose_yaml: String,
+    pub env_changed: bool,
 }

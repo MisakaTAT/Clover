@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GitBranch } from 'lucide-react'
+import { Eye, EyeOff, FileKey, GitBranch } from 'lucide-react'
+import { toastAppError } from '@/shared/lib/errors'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type GitRepositoryInput, type GitAuthType, type GitRepositorySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -23,6 +24,19 @@ export function RepositoryDialog({
   const { t } = useTranslation()
   const [auth, setAuth] = useState<GitAuthType>(row?.auth_type ?? 'none')
   const [sameUrl, setSameUrl] = useState(true)
+  const keyInput = useRef<HTMLTextAreaElement>(null)
+  const [picking, setPicking] = useState(false)
+  async function pickKey() {
+    setPicking(true)
+    try {
+      const key = await commands.pickGitPrivateKey()
+      if (key && keyInput.current) keyInput.current.value = key
+    } catch (error) {
+      toastAppError(error)
+    } finally {
+      setPicking(false)
+    }
+  }
   const keepCredential = sameUrl && row?.auth_type === auth
   const save = useInvalidatingMutation({
     mutationFn: (input: GitRepositoryInput) =>
@@ -31,20 +45,21 @@ export function RepositoryDialog({
     invalidate: [qk.gitRepositories()],
     onSuccess: onSaved,
   })
+  const busy = picking || save.isPending
   return (
     <StandardDialog
       open
       onOpenChange={onClose}
-      disableClose={save.isPending}
+      disableClose={busy}
       icon={GitBranch}
       title={t(row ? 'ui.gitops.edit' : 'ui.gitops.add')}
       widthClassName="w-[min(520px,95vw)]"
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={save.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             {t('ui.common.cancel')}
           </Button>
-          <Button type="submit" form="git-repository" disabled={save.isPending}>
+          <Button type="submit" form="git-repository" disabled={busy}>
             {t('ui.common.save')}
           </Button>
         </div>
@@ -63,11 +78,12 @@ export function RepositoryDialog({
             auth_type: auth,
             username: field('username') || null,
             secret: field('secret') || null,
+            passphrase: String(fields.get('passphrase') ?? '') || null,
           }
           save.mutate(input)
         }}
       >
-        <fieldset disabled={save.isPending} className="grid gap-4 text-sm [&_label]:grid [&_label]:gap-1.5">
+        <fieldset disabled={busy} className="grid gap-4 text-sm [&_label]:grid [&_label]:gap-1.5">
           <label>
             {t('ui.common.name')}
             <Input name="name" placeholder="prod-stacks" defaultValue={row?.name} required />
@@ -81,6 +97,9 @@ export function RepositoryDialog({
               placeholder={auth === 'ssh_key' ? 'git@github.com:org/repo.git' : 'https://github.com/org/repo.git'}
               required
             />
+            {auth === 'https_token' && (
+              <span className="text-xs text-muted-foreground">{t('ui.gitops.tokenHint')}</span>
+            )}
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label>
@@ -115,33 +134,81 @@ export function RepositoryDialog({
                   autoComplete="off"
                 />
               </label>
-              <label>
-                {t(authLabels[auth])}
-                {auth === 'ssh_key' ? (
-                  <Textarea
-                    name="secret"
-                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                    rows={5}
-                    spellCheck={false}
-                    autoComplete="off"
-                    className="font-mono text-xs"
+              {auth === 'ssh_key' ? (
+                <>
+                  <div className="grid gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="git-private-key">{t(authLabels[auth])}</label>
+                      <Button type="button" size="sm" variant="outline" onClick={pickKey}>
+                        <FileKey />
+                        {t('ui.gitops.pickKey')}
+                      </Button>
+                    </div>
+                    <Textarea
+                      ref={keyInput}
+                      id="git-private-key"
+                      name="secret"
+                      placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                      rows={5}
+                      spellCheck={false}
+                      autoComplete="off"
+                      className="font-mono text-xs"
+                    />
+                    {keepCredential && <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>}
+                  </div>
+                  <CredentialInput
+                    name="passphrase"
+                    label={t('ui.gitops.passphrase')}
+                    placeholder={t(
+                      keepCredential && row.has_passphrase ? 'ui.env.keepPassphrase' : 'ui.env.passphraseHint'
+                    )}
                   />
-                ) : (
-                  <Input
-                    type="password"
-                    name="secret"
-                    autoComplete="new-password"
-                    placeholder={t(keepCredential ? 'ui.placeholders.keepCredential' : 'ui.placeholders.accessToken')}
-                  />
-                )}
-                {auth === 'ssh_key' && keepCredential && (
-                  <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>
-                )}
-              </label>
+                </>
+              ) : (
+                <CredentialInput
+                  name="secret"
+                  label={t(authLabels[auth])}
+                  placeholder={t(keepCredential ? 'ui.placeholders.keepCredential' : 'ui.placeholders.accessToken')}
+                />
+              )}
             </>
           )}
         </fieldset>
       </form>
     </StandardDialog>
+  )
+}
+
+function CredentialInput({ name, label, placeholder }: { name: string; label: string; placeholder: string }) {
+  const { t } = useTranslation()
+  const [visible, setVisible] = useState(false)
+  const toggle = t(visible ? 'ui.stacks.hide' : 'ui.stacks.show')
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={'git-' + name}>{label}</label>
+      <div className="relative">
+        <Input
+          id={'git-' + name}
+          name={name}
+          type={visible ? 'text' : 'password'}
+          autoComplete="new-password"
+          spellCheck={false}
+          className="pr-8"
+          placeholder={placeholder}
+        />
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          title={toggle}
+          aria-label={toggle}
+          aria-pressed={visible}
+          onClick={() => setVisible(!visible)}
+          className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        >
+          {visible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+        </Button>
+      </div>
+    </div>
   )
 }

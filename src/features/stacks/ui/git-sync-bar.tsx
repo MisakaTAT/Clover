@@ -6,7 +6,8 @@ import { LoadingState } from '@/shared/components/loading-state'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { GitBranch, RefreshCw, Settings2 } from 'lucide-react'
+import { FileDiff, GitBranch, History, RefreshCw, Settings2 } from 'lucide-react'
+import { GitReviewDialog } from '@/features/gitops/ui/git-review-dialog'
 import { BindingDialog } from '@/features/stacks/ui/binding-dialog'
 import { Button } from '@/shared/ui/button'
 import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
@@ -17,7 +18,8 @@ import { useGitStackSync } from '@/features/gitops/api/use-git-stacks'
 export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackId: string; disabled?: boolean }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const [dialog, setDialog] = useState(false)
+  const [dialog, setDialog] = useState<'settings' | 'check' | 'history'>()
+  const close = () => setDialog(undefined)
   const query = useQuery({
     queryKey: qk.gitBinding(envId, stackId),
     queryFn: () => commands.getGitStackBinding(envId, stackId),
@@ -84,13 +86,36 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
         >
           {t('ui.gitops.force')}
         </Button>
-        <Button size="sm" variant="ghost" disabled={disabled || sync.busy} onClick={() => setDialog(true)}>
+        <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('check')}>
+          <FileDiff />
+          {t('ui.gitops.check')}
+        </Button>
+        <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('history')}>
+          <History />
+          {t('ui.gitops.history')}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={disabled || sync.busy} onClick={() => setDialog('settings')}>
           <Settings2 />
           {t('ui.gitops.settings')}
         </Button>
       </div>
       <DialogPresence>
-        {dialog && <BindingDialog envId={envId} binding={binding} onClose={() => setDialog(false)} />}
+        {dialog === 'settings' && <BindingDialog envId={envId} binding={binding} onClose={close} />}
+      </DialogPresence>
+      <DialogPresence>
+        {(dialog === 'check' || dialog === 'history') && (
+          <GitReviewDialog
+            mode={dialog}
+            envId={envId}
+            binding={binding}
+            disabled={disabled || sync.busy}
+            onClose={close}
+            onApply={(rollbackSha) => {
+              sync.run({ stackId, target: repository_name, rollbackSha })
+              close()
+            }}
+          />
+        )}
       </DialogPresence>
     </section>
   )

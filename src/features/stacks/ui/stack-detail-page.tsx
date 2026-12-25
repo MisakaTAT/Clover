@@ -98,7 +98,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
       ? initial
       : 'compose'
   const [selectedTab, setSelectedTab] = useState<string>()
-  const tab = selectedTab ?? defaultTab
+  const tab = selectedTab === 'git' && !isGit ? 'compose' : (selectedTab ?? defaultTab)
   const editing = tab === 'compose' || tab === 'env'
   const file = tab === 'compose' ? stack?.compose_file : tab === 'env' ? '.env' : undefined
   const directory = file ? stack?.working_dir.replace(/\/$/, '') : stack?.working_dir

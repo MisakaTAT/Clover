@@ -2,7 +2,7 @@ use super::{
     task,
     types::{BuildContext, ImageBuildOptions},
 };
-use crate::{AppError, AppResult, events::ImageTaskFrame};
+use crate::{AppError, AppResult, AppState, events::ImageTaskFrame, features::registries};
 use bollard::query_parameters::BuildImageOptionsBuilder;
 use futures_util::StreamExt;
 use tauri::ipc::Channel;
@@ -28,6 +28,7 @@ fn dockerfile_path(path: &str) -> AppResult<&str> {
 }
 
 pub(super) async fn run(
+    ctx: &AppState,
     docker: &bollard::Docker,
     image: &str,
     options: ImageBuildOptions,
@@ -58,7 +59,8 @@ pub(super) async fn run(
             bollard::body_try_stream(super::transfer::upload(file, meta.len(), output))
         }
     };
-    let mut stream = docker.build_image(builder.build(), None, Some(body));
+    let auth = registries::build_credentials(ctx).await?;
+    let mut stream = docker.build_image(builder.build(), (!auth.is_empty()).then_some(auth), Some(body));
     while let Some(event) = stream.next().await {
         let event = event?;
         if let Some(error) = event.error_detail {
@@ -102,14 +104,36 @@ mod tests {
 
     #[tokio::test]
     async fn sends_build_options_and_relays_output_before_a_daemon_error() {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE};
         use hyper::client::conn::http1;
         use hyper_util::rt::TokioIo;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = AppState::for_test(dir.path(), [7; 32]).await.unwrap();
+        registries::create_registry(
+            &ctx,
+            registries::types::CreateRegistryInput {
+                name: "base".into(),
+                server_address: "https://base.example.org:5000/v2/".into(),
+                username: "Builder".into(),
+                password: "test-only".into(),
+                is_default: true,
+            },
+        )
+        .await
+        .unwrap();
         let docker = bollard::Docker::connect_with_custom_transport(
             |request: bollard::BollardRequest| async move {
                 assert!(request.uri().path().ends_with("/build"));
                 assert_eq!(request.headers()["content-type"], "application/x-tar");
+                let auth = URL_SAFE
+                    .decode(request.headers()["x-registry-config"].as_bytes())
+                    .unwrap();
+                let auth: serde_json::Value = serde_json::from_slice(&auth).unwrap();
+                assert_eq!(auth.as_object().unwrap().len(), 1);
+                assert_eq!(auth["base.example.org:5000"]["username"], "Builder");
+                assert_eq!(auth["base.example.org:5000"]["password"], "test-only");
                 let uri = reqwest::Url::parse(&request.uri().to_string()).unwrap();
                 let options = uri.query_pairs().collect::<std::collections::HashMap<_, _>>();
                 for (key, value) in [
@@ -154,14 +178,14 @@ mod tests {
         });
         let options = ImageBuildOptions {
             context: BuildContext::Inline {
-                content: "FROM scratch AS prod".into(),
+                content: "FROM base.example.org:5000/app AS prod".into(),
             },
             platform: "linux/arm64".into(),
             target: "prod".into(),
             pull: true,
             no_cache: true,
         };
-        let err = run(&docker, "app:v2", options, &channel).await.unwrap_err();
+        let err = run(&ctx, &docker, "app:v2", options, &channel).await.unwrap_err();
         assert_eq!(err.detail.as_deref(), Some("invalid instruction"));
         assert!(matches!(rx.try_recv(),Ok(ImageTaskFrame::Output(line)) if line == "Step 1/2\n"));
     }

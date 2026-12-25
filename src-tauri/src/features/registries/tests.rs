@@ -101,6 +101,14 @@ async fn only_hub_credentials_use_lowercase_docker_ids() -> AppResult<()> {
     let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
     create_registry(&ctx, input("https://index.docker.io/v1/", "HubUser")).await?;
     create_registry(&ctx, input("localhost:5000", "TeamUser")).await?;
+    let build = build_credentials(&ctx).await?;
+    assert_eq!(build.len(), 2);
+    let hub = &build["https://index.docker.io/v1/"];
+    assert_eq!(hub.username.as_deref(), Some("hubuser"));
+    assert_eq!(hub.password.as_deref(), Some("HubUser-secret"));
+    let private = &build["localhost:5000"];
+    assert_eq!(private.username.as_deref(), Some("TeamUser"));
+    assert_eq!(private.password.as_deref(), Some("TeamUser-secret"));
     for (image, expected) in [
         ("nginx", "hubuser"),
         ("docker.io/library/nginx", "hubuser"),

@@ -103,7 +103,7 @@ async fn run(
         } => transfer::export_image(&docker().await?, &image_id, &directory, &file_name, output).await,
         ImageOperation::Build { image, options } => {
             tagged_reference(&image)?;
-            build::run(&docker().await?, &image, options, output).await
+            build::run(ctx, &docker().await?, &image, options, output).await
         }
         ImageOperation::Push { image } => push(ctx, &docker().await?, &image, output).await,
     }

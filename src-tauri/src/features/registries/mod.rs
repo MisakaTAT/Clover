@@ -15,6 +15,7 @@ use crate::{
 };
 use bollard::auth::DockerCredentials;
 use reference::Address;
+use std::collections::HashMap;
 
 impl From<Registry> for RegistrySummary {
     fn from(row: Registry) -> Self {
@@ -152,6 +153,22 @@ fn credentials(ctx: &AppState, row: &Registry, host: &str) -> AppResult<DockerCr
         serveraddress: Some(host.into()),
         ..Default::default()
     })
+}
+
+pub(super) async fn build_credentials(ctx: &AppState) -> AppResult<HashMap<String, DockerCredentials>> {
+    let mut auth = HashMap::new();
+    for row in registries::list(&ctx.db).await? {
+        let host = Address::parse(&row.server_address)?.host;
+        let credentials = credentials(ctx, &row, &host)?;
+        // Docker's build API indexes Hub credentials by its legacy registry URL.
+        let key = if host == reference::HUB {
+            "https://index.docker.io/v1/".into()
+        } else {
+            host
+        };
+        auth.insert(key, credentials);
+    }
+    Ok(auth)
 }
 
 // Default entries are ordered first. A private default must never send its secret to Docker Hub.

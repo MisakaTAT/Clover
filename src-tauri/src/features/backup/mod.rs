@@ -1,7 +1,10 @@
 pub(crate) mod commands;
 pub(crate) mod types;
 
-use super::{activity, appstore, appstore::types::AppstoreSettings};
+use super::{
+    activity, appstore, appstore::types::AppstoreSettings, docker_events, environments, notifications, port_forward,
+    registries, scheduler,
+};
 use crate::{
     AppError, AppResult, AppState,
     config::app_settings,
@@ -12,7 +15,12 @@ use BackupCategory as Category;
 use aes_gcm::{Aes128Gcm, Key, aead::Generate};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use sqlx::SqliteConnection;
-use std::{collections::HashMap, io::Write, path::Path};
+use std::{
+    collections::HashMap,
+    fs::{self, File},
+    io::{Read, Write},
+    path::Path,
+};
 use tempfile::NamedTempFile;
 use types::*;
 use uuid::Uuid;
@@ -20,6 +28,7 @@ use uuid::Uuid;
 const FORMAT: &str = "clover-backup";
 const KDF: &str = "pbkdf2-hmac-sha256";
 const ITERATIONS: u32 = 200_000;
+const MAX_BACKUP_BYTES: u64 = 32 * 1024 * 1024;
 const NETWORK: &str = "network_settings";
 const STORE: &str = "appstore_settings";
 
@@ -39,7 +48,11 @@ fn write_backup(input: ExportBackupInput, data: Payload) -> AppResult<ExportBack
         payload: encrypt_string(&key, &serde_json::to_string(&data)?)?,
     };
     let path = Path::new(&input.file_path);
-    let mut file = NamedTempFile::new_in(path.parent().ok_or_else(invalid)?)?;
+    let parent = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut file = NamedTempFile::new_in(parent)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -55,7 +68,19 @@ fn write_backup(input: ExportBackupInput, data: Payload) -> AppResult<ExportBack
 
 async fn read_backup(file_path: String, passphrase: String) -> AppResult<Payload> {
     tokio::task::spawn_blocking(move || {
-        let envelope: Envelope = serde_json::from_slice(&std::fs::read(file_path)?).map_err(|_| invalid())?;
+        let metadata = fs::metadata(&file_path)?;
+        if !metadata.is_file() || metadata.len() > MAX_BACKUP_BYTES {
+            return Err(invalid());
+        }
+        let mut bytes = Vec::with_capacity(metadata.len() as usize);
+        File::open(file_path)?
+            .take(MAX_BACKUP_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_BACKUP_BYTES {
+            return Err(invalid());
+        }
+        let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        drop(bytes);
         if envelope.format != FORMAT
             || envelope.version != 1
             || envelope.kdf != KDF
@@ -242,6 +267,7 @@ struct Restore {
     result: BackupImportResult,
     strategy: Option<BackupConflictStrategy>,
     affected_envs: Vec<String>,
+    overwritten: Vec<(String, bool, Vec<db::port_forwards::PortForwardRule>)>,
     restore_desktop: Option<serde_json::Value>,
 }
 
@@ -288,6 +314,7 @@ impl Restore {
             result: Default::default(),
             strategy,
             affected_envs: Vec::new(),
+            overwritten: Vec::new(),
             restore_desktop: None,
         };
         let importing_sources =
@@ -298,20 +325,27 @@ impl Restore {
             _sync = ctx.runtime.appstore_sync.lock().await;
             _write = ctx.runtime.appstore_files.write().await;
         }
+        let _forward_changes;
+        if strategy == Some(BackupConflictStrategy::Overwrite)
+            && categories.contains(&Category::Environments)
+            && data.environments.is_some()
+        {
+            _forward_changes = ctx.runtime.forward_changes.lock().await;
+        }
         let mut tx = if strategy.is_some() {
             ctx.db.begin_with("BEGIN IMMEDIATE").await?
         } else {
             ctx.db.begin().await?
         };
         restore.merge(ctx, &mut tx, data, categories).await?;
-        let mut previous = None;
-        if let Some(settings) = restore.restore_desktop.take() {
-            previous = Some(app_settings::snapshot(&ctx.data_dir)?);
-            app_settings::restore(&ctx.data_dir, settings)?;
-        }
+        let previous = restore
+            .restore_desktop
+            .take()
+            .map(|settings| app_settings::restore(&ctx.data_dir, settings))
+            .transpose()?;
         if let Err(error) = tx.commit().await {
             if let Some(settings) = previous {
-                app_settings::restore(&ctx.data_dir, settings)?;
+                settings.rollback(&ctx.data_dir)?;
             }
             return Err(error.into());
         }
@@ -322,6 +356,13 @@ impl Restore {
             ctx.transports.invalidate(id);
             ctx.ssh_pool.invalidate_environment(id);
             ctx.runtime.invalidate_container_summaries(id);
+        }
+        for (id, _, _) in &restore.overwritten {
+            ctx.runtime.connection_changed(id);
+            docker_events::release(ctx, id, docker_events::Consumer::Watcher);
+        }
+        for (_, is_ssh, rules) in restore.overwritten.drain(..) {
+            port_forward::environment_changed(ctx, rules, is_ssh).await?;
         }
         Ok(restore)
     }
@@ -338,18 +379,31 @@ impl Restore {
         let now = db::now();
         if selected(Category::Environments) {
             // Match against the original destination, preserving duplicate names in a fresh DB.
-            let mut existing: Vec<(String, String)> =
-                sqlx::query_as("SELECT id,name FROM environments ORDER BY sort_order,id")
+            let mut existing: Vec<(String, String, String)> =
+                sqlx::query_as("SELECT id,name,kind FROM environments ORDER BY sort_order,id")
                     .fetch_all(&mut *conn)
                     .await?;
             for saved in data.environments.unwrap_or_default() {
                 let mut env = saved.environment;
+                let mut input = environments::types::EnvironmentInput {
+                    name: env.name,
+                    group_name: env.group_name,
+                    tags: env.tags,
+                    connection: env.connection,
+                };
+                environments::validate(&mut input, None).map_err(|_| invalid())?;
+                env.name = input.name.trim().into();
+                env.group_name = input.group_name;
+                env.tags = input.tags;
+                env.connection = input.connection;
                 let found = existing
                     .iter()
-                    .position(|(id, _)| id == &env.id)
-                    .or_else(|| existing.iter().position(|(_, name)| name == &env.name));
+                    .position(|(id, _, _)| id == &env.id)
+                    .or_else(|| existing.iter().position(|(_, name, _)| name == &env.name))
+                    .map(|index| existing.remove(index));
                 let id = found
-                    .map(|index| existing.remove(index).0)
+                    .as_ref()
+                    .map(|(id, _, _)| id.clone())
                     .unwrap_or_else(|| Uuid::new_v4().to_string());
                 remapped.insert(env.id.clone(), id.clone());
                 if !self.accepts(Category::Environments, found.is_some()) {
@@ -358,7 +412,12 @@ impl Restore {
                 env.id = id.clone();
                 env.updated_at = now.clone();
                 let row = db::environments::EnvironmentRow::encode(env, saved.sort_order, ctx.secrets.as_ref())?;
-                if found.is_some() {
+                if let Some((_, _, kind)) = found {
+                    if kind != row.kind {
+                        return Err(AppError::validation("environment.kind_locked"));
+                    }
+                    let rules = db::port_forwards::list(&mut *conn, &id).await?;
+                    self.overwritten.push((id.clone(), kind == "ssh", rules));
                     db::environments::update(&mut *conn, &row).await?;
                 } else {
                     db::environments::insert(&mut *conn, &row).await?;
@@ -371,13 +430,24 @@ impl Restore {
             self.jobs(conn, data.scheduled_jobs.unwrap_or_default(), remapped)
                 .await?;
         }
-        if selected(Category::Registries) {
-            for entry in data.registries.unwrap_or_default() {
-                let id: Option<String> = sqlx::query_scalar("SELECT id FROM registries WHERE server_address=?")
-                    .bind(&entry.server_address)
-                    .fetch_optional(&mut *conn)
-                    .await?;
-                if !self.accepts(Category::Registries, id.is_some()) {
+        if selected(Category::Registries)
+            && let Some(entries) = data.registries
+        {
+            let mut by_host = HashMap::new();
+            for row in db::registries::list(&mut *conn).await? {
+                let (host, _) = registries::normalize_address(&row.server_address)?;
+                by_host.insert(host, row.id);
+            }
+            for entry in entries {
+                let (host, display) = registries::normalize_address(&entry.server_address).map_err(|_| invalid())?;
+                let name = entry.name.trim();
+                let username = entry.username.trim();
+                if name.is_empty() || username.is_empty() || username.contains(':') || entry.password.is_empty() {
+                    return Err(invalid());
+                }
+                let existing = by_host.contains_key(&host);
+                let id = by_host.entry(host).or_insert_with(|| Uuid::new_v4().to_string());
+                if !self.accepts(Category::Registries, existing) {
                     continue;
                 }
                 let mut is_default = entry.is_default;
@@ -392,16 +462,16 @@ impl Restore {
                     }
                 }
                 let row = db::registries::Registry {
-                    id: id.clone().unwrap_or_else(|| Uuid::new_v4().to_string()),
-                    name: entry.name,
-                    server_address: entry.server_address,
-                    username: entry.username,
+                    id: id.clone(),
+                    name: name.into(),
+                    server_address: display,
+                    username: username.into(),
                     password_enc: encrypt_string(&ctx.secrets.master_key()?, &entry.password)?,
                     is_default,
                     created_at: now.clone(),
                     updated_at: now.clone(),
                 };
-                if id.is_some() {
+                if existing {
                     db::registries::update(&mut *conn, &row).await?;
                 } else {
                     db::registries::insert(&mut *conn, &row).await?;
@@ -441,8 +511,12 @@ impl Restore {
         }
         if selected(Category::NotificationChannels) {
             for channel in data.notification_channels.unwrap_or_default() {
+                let name = channel.name.trim();
+                let endpoint = channel.endpoint.trim();
+                notifications::validate_channel(name, &channel.provider, &channel.events, Some(endpoint))
+                    .map_err(|_| invalid())?;
                 let exists = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM notification_channels WHERE name=?)")
-                    .bind(&channel.name)
+                    .bind(name)
                     .fetch_one(&mut *conn)
                     .await?;
                 if !self.accepts(Category::NotificationChannels, exists) {
@@ -454,9 +528,9 @@ impl Restore {
                     ON CONFLICT(name) DO UPDATE SET provider=excluded.provider, endpoint_enc=excluded.endpoint_enc,events_json=excluded.events_json,enabled=excluded.enabled,updated_at=excluded.updated_at",
                 )
                 .bind(Uuid::new_v4().to_string())
-                .bind(channel.name)
+                .bind(name)
                 .bind(channel.provider)
-                .bind(encrypt_string(&ctx.secrets.master_key()?,&channel.endpoint)?)
+                .bind(encrypt_string(&ctx.secrets.master_key()?,endpoint)?)
                 .bind(serde_json::to_string(&channel.events)?)
                 .bind(channel.enabled)
                 .bind(&now)
@@ -535,9 +609,17 @@ impl Restore {
                 .fetch_all(&mut *conn)
                 .await?;
         for job in jobs {
+            let name = job.name.trim();
+            scheduler::validate_job(
+                name,
+                job.interval_secs,
+                &job.job_type,
+                job.environment_id.is_some(),
+                &job.config_json,
+            )
+            .map_err(|_| invalid())?;
             let env = match job.environment_id {
-                None if job.job_type == "activity_cleanup" => None,
-                None => return Err(invalid()),
+                None => None,
                 Some(source) => {
                     let id =
                         match remapped.get(&source) {
@@ -565,7 +647,7 @@ impl Restore {
             };
             let pos = existing
                 .iter()
-                .position(|(_, name, id)| name == &job.name && *id == env);
+                .position(|(_, existing_name, id)| existing_name == name && *id == env);
             let id = pos
                 .map(|i| existing.remove(i).0)
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -583,7 +665,7 @@ impl Restore {
                 next_run_at=excluded.next_run_at,updated_at=excluded.updated_at",
                 )
                 .bind(id)
-                .bind(job.name)
+                .bind(name)
                 .bind(env)
                 .bind(job.job_type)
                 .bind(job.interval_secs)

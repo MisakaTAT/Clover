@@ -7,6 +7,7 @@ import i18n from '@/app/i18n'
 import { AppSettingsProvider } from '@/app/settings-provider'
 import { APP_SETTINGS_STORAGE_KEY, loadSettings } from '@/app/settings-store'
 import { createQueryClient } from '@/shared/api/query-client'
+import { toast } from '@/shared/components/toast'
 import { commands } from '@/types/app-bindings'
 import { BackupActions } from '@/features/backup/ui/backup-actions'
 
@@ -46,9 +47,12 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+function button(label: string) {
+  return Array.from(document.querySelectorAll('button')).find((button) => button.textContent === label)!
+}
+
 async function click(label: string) {
-  const element = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === label)!
-  await act(async () => element.click())
+  await act(async () => button(label).click())
 }
 
 function input(element: HTMLInputElement, text: string) {
@@ -61,6 +65,44 @@ function input(element: HTMLInputElement, text: string) {
 function submit() {
   return document.querySelector<HTMLButtonElement>('button[form="config-backup"]')!
 }
+
+it('clears the passphrase when reopening the same dialog before it unmounts', async () => {
+  const trigger = button(i18n.t('ui.backup.import'))
+  await act(async () => trigger.click())
+  const field = () => document.querySelector<HTMLInputElement>('input[type="password"]')!
+  input(field(), passphrase)
+  expect(field().value).toBe(passphrase)
+  await act(async () => {
+    button(i18n.t('ui.common.cancel')).click()
+    trigger.click()
+  })
+  expect(field().value).toBe('')
+})
+
+it('restores the theme and reports success even if the backed up settings JSON is damaged', async () => {
+  vi.mocked(open).mockResolvedValue(filePath)
+  vi.spyOn(commands, 'previewConfigBackup').mockResolvedValue({
+    categories: [{ category: 'preferences', total: 1, conflicts: 1, unavailable: 0 }],
+  })
+  vi.spyOn(commands, 'importConfigBackup').mockResolvedValue({
+    imported: 1,
+    skipped: 0,
+    frontend_preferences: { [APP_SETTINGS_STORAGE_KEY]: '{invalid', 'clover-theme': 'dark' },
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const success = vi.spyOn(toast, 'success')
+  await click(i18n.t('ui.backup.import'))
+  await click(i18n.t('ui.backup.pick'))
+  input(document.querySelector<HTMLInputElement>('input[type="password"]')!, passphrase)
+  await act(async () => submit().click())
+  await click(i18n.t('ui.backup.overwrite'))
+  await act(async () => submit().click())
+  expect(warn).toHaveBeenCalledWith('Skipped invalid app settings in backup')
+  expect(loadSettings().autoCheckUpdates).toBe(false)
+  expect(setTheme).toHaveBeenCalledWith('dark')
+  expect(success).toHaveBeenCalledWith(i18n.t('ui.backup.imported', { imported: 1, skipped: 0 }))
+  expect(document.getElementById('config-backup')).toBeNull()
+})
 
 it('requires matching passphrases and submits all categories by default', async () => {
   vi.mocked(save).mockResolvedValue(filePath)

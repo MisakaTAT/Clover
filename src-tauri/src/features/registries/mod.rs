@@ -38,6 +38,11 @@ fn invalid() -> AppError {
     AppError::validation("registry.invalid")
 }
 
+pub(super) fn normalize_address(raw: &str) -> AppResult<(String, String)> {
+    let address = Address::parse(raw)?;
+    Ok((address.host, address.display))
+}
+
 pub async fn list_registries(ctx: &AppState) -> AppResult<Vec<RegistrySummary>> {
     Ok(registries::list(&ctx.db).await?.into_iter().map(Into::into).collect())
 }

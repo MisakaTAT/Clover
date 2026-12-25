@@ -60,7 +60,7 @@ pub async fn get_environment(ctx: &AppState, id: &str) -> AppResult<Environment>
         .decode(Some(ctx.secrets.as_ref()))
 }
 
-fn validate(input: &mut EnvironmentInput, previous: Option<&EnvironmentConnection>) -> AppResult<bool> {
+pub(super) fn validate(input: &mut EnvironmentInput, previous: Option<&EnvironmentConnection>) -> AppResult<bool> {
     let mut target_changed = false;
     if let Some(previous) = previous {
         target_changed = !same_target(previous, &input.connection)?;

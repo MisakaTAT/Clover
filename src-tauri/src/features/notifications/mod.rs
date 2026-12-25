@@ -65,33 +65,34 @@ pub async fn update_notification_channel(
 ) -> AppResult<NotificationChannelSummary> {
     save(ctx, Some(id), input).await
 }
+pub(super) fn validate_channel(name: &str, provider: &str, events: &[String], endpoint: Option<&str>) -> AppResult<()> {
+    if name.trim().is_empty() || events.iter().any(|v| !EVENTS.contains(&v.as_str())) {
+        return Err(invalid());
+    }
+    if !matches!(
+        provider,
+        "webhook" | "slack" | "discord" | "feishu" | "dingtalk" | "wecom" | "apprise"
+    ) {
+        return Err(invalid());
+    }
+    if let Some(raw) = endpoint {
+        let url = reqwest::Url::parse(raw).map_err(|_| invalid())?;
+        if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
 async fn save(
     ctx: &AppState,
     id: Option<&str>,
     input: UpdateNotificationChannelInput,
 ) -> AppResult<NotificationChannelSummary> {
-    let name = input.name.trim();
-    if name.is_empty() || input.events.iter().any(|v| !EVENTS.contains(&v.as_str())) {
-        return Err(invalid());
-    }
-    if !matches!(
-        input.provider.as_str(),
-        "webhook" | "slack" | "discord" | "feishu" | "dingtalk" | "wecom" | "apprise"
-    ) {
-        return Err(invalid());
-    }
-    let endpoint = input
-        .endpoint
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| {
-            let url = reqwest::Url::parse(s).map_err(|_| invalid())?;
-            if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
-                return Err(invalid());
-            }
-            crypto::encrypt_string(&ctx.secrets.master_key()?, s)
-        })
+    let endpoint = input.endpoint.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    validate_channel(&input.name, &input.provider, &input.events, endpoint)?;
+    let endpoint = endpoint
+        .map(|s| crypto::encrypt_string(&ctx.secrets.master_key()?, s))
         .transpose()?;
     let action = if id.is_some() { "update" } else { "create" };
     let row = repository::save(&ctx.db, id, &input, endpoint).await?;

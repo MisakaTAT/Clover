@@ -113,12 +113,41 @@ pub(crate) fn snapshot(dir: &Path) -> AppResult<serde_json::Value> {
     Ok(serde_json::to_value(load_settings(dir, false)?)?)
 }
 
-pub(crate) fn restore(dir: &Path, prefs: serde_json::Value) -> AppResult<()> {
+pub(crate) struct PreviousSettings {
+    original: Option<Vec<u8>>,
+    imported: Vec<u8>,
+}
+
+impl PreviousSettings {
+    pub(crate) fn rollback(self, dir: &Path) -> AppResult<()> {
+        let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let path = dir.join(APP_SETTINGS_FILE);
+        // A separate settings edit may have completed while SQLite was committing.
+        if std::fs::read(&path)? != self.imported {
+            return Ok(());
+        }
+        if let Some(raw) = self.original {
+            atomic_write(dir, &raw)?;
+        } else {
+            std::fs::remove_file(path)?;
+        }
+        apply(load_settings(dir, false)?);
+        Ok(())
+    }
+}
+
+pub(crate) fn restore(dir: &Path, prefs: serde_json::Value) -> AppResult<PreviousSettings> {
     let settings = parse_settings(&prefs)?;
+    let imported = serde_json::to_vec_pretty(&settings)?;
     let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
-    write_settings(dir, &settings)?;
+    let original = match std::fs::read(dir.join(APP_SETTINGS_FILE)) {
+        Ok(raw) => Some(raw),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(AppError::internal("settings.read_failed").with_source(error)),
+    };
+    atomic_write(dir, &imported).map_err(|e| AppError::internal("settings.write_failed").with_source(e))?;
     apply(settings);
-    Ok(())
+    Ok(PreviousSettings { original, imported })
 }
 
 fn apply(mut settings: AppSettings) {
@@ -232,6 +261,24 @@ fn settings_dir(app: &AppHandle) -> AppResult<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_import_restores_the_original_file_or_its_absence() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(APP_SETTINGS_FILE);
+        let import = || restore(dir.path(), serde_json::json!({"desktop_notifications":false}));
+        import()?.rollback(dir.path())?;
+        assert!(!path.exists());
+        let original = br#"{"close_to_tray":true}"#;
+        atomic_write(dir.path(), original)?;
+        import()?.rollback(dir.path())?;
+        assert_eq!(std::fs::read(&path)?, original);
+        let previous = import()?;
+        atomic_write(dir.path(), b"{}")?;
+        previous.rollback(dir.path())?;
+        assert_eq!(std::fs::read(path)?, b"{}");
+        Ok(())
+    }
 
     #[test]
     fn desktop_settings_require_all_ipc_fields_but_migrate_old_backups() {

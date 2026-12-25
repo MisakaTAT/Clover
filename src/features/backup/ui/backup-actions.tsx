@@ -35,19 +35,24 @@ type Mode = 'export' | 'import'
 
 export function BackupActions({ disabled }: { disabled: boolean }) {
   const { t } = useTranslation()
-  const [mode, setMode] = useState<Mode>()
+  const [{ mode, instance }, setDialog] = useState<{ mode?: Mode; instance: number }>({ instance: 0 })
+
+  function openDialog(mode: Mode) {
+    setDialog((current) => ({ mode, instance: current.instance + 1 }))
+  }
+
   return (
     <>
-      <Button variant="outline" disabled={disabled} onClick={() => setMode('export')}>
+      <Button variant="outline" disabled={disabled} onClick={() => openDialog('export')}>
         <Download />
         {t('ui.backup.export')}
       </Button>
-      <Button variant="outline" disabled={disabled} onClick={() => setMode('import')}>
+      <Button variant="outline" disabled={disabled} onClick={() => openDialog('import')}>
         <Upload />
         {t('ui.backup.import')}
       </Button>
       <DialogPresence>
-        {mode && <BackupDialog key={mode} mode={mode} close={() => setMode(undefined)} />}
+        {mode && <BackupDialog key={instance} mode={mode} close={() => setDialog({ instance })} />}
       </DialogPresence>
     </>
   )
@@ -132,7 +137,13 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
 
   function restorePreferences(prefs: Partial<Record<string, string>>) {
     const raw = prefs[APP_SETTINGS_STORAGE_KEY]
-    if (raw) app.restoreSettings(JSON.parse(raw))
+    if (raw) {
+      try {
+        app.restoreSettings(JSON.parse(raw))
+      } catch {
+        console.warn('Skipped invalid app settings in backup')
+      }
+    }
     const savedTheme = prefs['clover-theme']
     if (savedTheme === 'system' || savedTheme === 'dark' || savedTheme === 'light') setTheme(savedTheme)
   }
@@ -187,7 +198,9 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
   return (
     <StandardDialog
       open
-      onOpenChange={close}
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
       disableClose={busy}
       title={title}
       icon={Archive}

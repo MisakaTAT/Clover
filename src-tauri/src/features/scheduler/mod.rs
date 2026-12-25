@@ -49,20 +49,35 @@ pub async fn update_scheduled_job(ctx: &AppState, id: &str, input: UpdateSchedul
     save(ctx, Some(id), input).await
 }
 
-async fn save(ctx: &AppState, id: Option<&str>, input: CreateScheduledJobInput) -> AppResult<ScheduledJob> {
-    let name = input.name.trim();
-    let kind = input.job_type.as_str();
-    if name.is_empty()
-        || input.interval_secs == 0
+pub(super) fn validate_job(
+    name: &str,
+    interval_secs: u32,
+    kind: &str,
+    has_environment: bool,
+    config_json: &str,
+) -> AppResult<()> {
+    if name.trim().is_empty()
+        || interval_secs == 0
         || !match kind {
-            "docker_prune" | "image_update_check" | "git_sync" => input.environment_id.is_some(),
+            "docker_prune" | "image_update_check" | "git_sync" => has_environment,
             "activity_cleanup" => true,
             _ => false,
         }
     {
         return Err(invalid());
     }
-    parse(&input.config_json)?;
+    parse(config_json)?;
+    Ok(())
+}
+
+async fn save(ctx: &AppState, id: Option<&str>, input: CreateScheduledJobInput) -> AppResult<ScheduledJob> {
+    validate_job(
+        &input.name,
+        input.interval_secs,
+        &input.job_type,
+        input.environment_id.is_some(),
+        &input.config_json,
+    )?;
     let update = id.is_some();
     let action = if update { "update" } else { "create" };
     let due = next(input.enabled, input.interval_secs);

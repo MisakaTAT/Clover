@@ -14,6 +14,187 @@ fn export_input(path: &str) -> ExportBackupInput {
 }
 
 #[tokio::test]
+async fn exports_to_a_bare_filename_and_rejects_oversized_or_non_regular_files() -> AppResult<()> {
+    let temp = NamedTempFile::new_in(".")?.into_temp_path();
+    let filename = temp.file_name().unwrap().to_str().unwrap();
+    write_backup(
+        export_input(filename),
+        Payload {
+            known_hosts: Some(Vec::new()),
+            ..Default::default()
+        },
+    )?;
+    read_backup(filename.into(), PASSPHRASE.into()).await?;
+    // Whitespace leaves the envelope valid, so only the size limit can reject it.
+    let mut file = File::options().append(true).open(&temp)?;
+    let padding = MAX_BACKUP_BYTES + 1 - file.metadata()?.len();
+    std::io::copy(&mut std::io::repeat(b' ').take(padding), &mut file)?;
+    for path in [filename, "."] {
+        let error = read_backup(path.into(), PASSPHRASE.into()).await.err().unwrap();
+        assert_eq!(error.code, "backup.invalid_file");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn rejects_invalid_records_before_import_or_preview() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [1; 32]).await?;
+    let job = |name: &str, kind: &str, interval: u32, config: &str| {
+        json!({
+            "scheduled_jobs": [{"name":name,"job_type":kind,"interval_secs":interval,"config_json":config,"enabled":true}]
+        })
+    };
+    let channel = |url: &str, event: &str| {
+        json!({
+            "notification_channels": [{"name":"hook","provider":"webhook","endpoint":url,"events":[event],"enabled":true}]
+        })
+    };
+    let environment = |name: &str, connection| {
+        json!({
+            "environments": [{"id":"id","name":name,"connection":connection,"tags":[],"created_at":"","updated_at":"","sort_order":0}]
+        })
+    };
+    for invalid_row in [
+        job(" ", "activity_cleanup", 60, "{}"),
+        job("test", "activity_cleanup", 0, "{}"),
+        job("test", "unknown", 60, "{}"),
+        job("test", "activity_cleanup", 60, r#"{"retention_days":0}"#),
+        job("test", "activity_cleanup", 60, "broken"),
+        job("test", "docker_prune", 60, "{}"),
+        channel("file:///tmp/test", "image_update"),
+        channel("https://example.test", "unknown"),
+        environment(" ", json!({"kind":"local"})),
+        environment(
+            "ssh",
+            json!({"kind":"ssh","host":"host","port":0,"username":"user","auth":{"type":"agent"}}),
+        ),
+        environment(
+            "tls",
+            json!({"kind":"tcp_tls","endpoint":"tcp://host:2376","tls_verify":true,"client_cert_pem":"cert"}),
+        ),
+        json!({"registries":[{"name":"invalid","server_address":"ftp://example.test","username":"user","password":"pass","is_default":false}]}),
+    ] {
+        for strategy in [None, Some(BackupConflictStrategy::Overwrite)] {
+            let payload = serde_json::from_value(invalid_row.clone())?;
+            let error = Restore::apply(&ctx, payload, &Category::all(), strategy)
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(error.code, "backup.invalid_file", "{invalid_row}");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn registry_conflicts_use_the_normalized_host() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [1; 32]).await?;
+    let payload = |address: &str| Payload {
+        registries: Some(vec![SavedRegistry {
+            name: "Hub".into(),
+            server_address: address.into(),
+            username: "user".into(),
+            password: "pass".into(),
+            is_default: true,
+        }]),
+        ..Default::default()
+    };
+    let selected = &[Category::Registries];
+    let overwrite = Some(BackupConflictStrategy::Overwrite);
+    Restore::apply(&ctx, payload("docker.io"), selected, overwrite).await?;
+    let alias = "https://INDEX.DOCKER.IO/v1/";
+    let preview = Restore::apply(&ctx, payload(alias), selected, None).await?;
+    assert_eq!(preview.preview.categories[0].conflicts, 1);
+    let skipped = Restore::apply(&ctx, payload(alias), selected, Some(BackupConflictStrategy::Skip)).await?;
+    assert_eq!(skipped.result.skipped, 1);
+    Restore::apply(&ctx, payload(alias), selected, overwrite).await?;
+    let rows = db::registries::list(&ctx.db).await?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].server_address, "https://index.docker.io");
+    Ok(())
+}
+
+#[tokio::test]
+async fn overwriting_by_name_locks_kind_and_invalidates_the_original_connection() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [1; 32]).await?;
+    let target = environments::create_environment(
+        &ctx,
+        serde_json::from_value(json!({
+            "name":"dev", "connection":{"kind":"ssh","host":"old","port":22,"username":"user","auth":{"type":"agent"}}
+        }))?,
+    )
+    .await?;
+    let payload = |connection| {
+        let mut environment = target.clone();
+        environment.id = "source".into();
+        environment.connection = connection;
+        Payload {
+            environments: Some(vec![SavedEnvironment {
+                environment,
+                sort_order: 0,
+                host_os: None,
+            }]),
+            ..Default::default()
+        }
+    };
+    let selected = &[Category::Environments];
+    let overwrite = Some(BackupConflictStrategy::Overwrite);
+    let cache = ctx.runtime.host_os_cache(&target.id);
+    let revision = ctx.runtime.connection_revision(&target.id);
+    let local = environments::types::EnvironmentConnection::Local { socket_path: None };
+    let error = Restore::apply(&ctx, payload(local), selected, overwrite)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code, "environment.kind_locked");
+    assert_eq!(ctx.runtime.connection_revision(&target.id), revision);
+    assert_eq!(
+        environments::get_environment(&ctx, &target.id).await?.connection,
+        target.connection
+    );
+    let ssh =
+        serde_json::from_value(json!({"kind":"ssh","host":"new","port":22,"username":"user","auth":{"type":"agent"}}))?;
+    Restore::apply(&ctx, payload(ssh), selected, overwrite).await?;
+    assert_eq!(ctx.runtime.connection_revision(&target.id), revision + 1);
+    assert!(!ctx.runtime.owns_host_os_cache(&target.id, &cache));
+    Ok(())
+}
+
+#[tokio::test]
+async fn failed_commit_removes_new_desktop_settings() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [1; 32]).await?;
+    let path = ctx.data_dir.join("app-settings.json");
+    assert!(!path.exists());
+    // Defer the constraint until COMMIT, after the settings file is written.
+    sqlx::query("CREATE TABLE deferred_failure (ref TEXT REFERENCES environments(id) DEFERRABLE INITIALLY DEFERRED)")
+        .execute(&ctx.db)
+        .await?;
+    sqlx::query("CREATE TRIGGER fail_commit AFTER INSERT ON ssh_known_hosts BEGIN INSERT INTO deferred_failure VALUES ('missing'); END")
+        .execute(&ctx.db).await?;
+    let data = Payload {
+        known_hosts: Some(vec![KnownHost {
+            host: "localhost".into(),
+            port: 22,
+            fingerprint: "fp".into(),
+        }]),
+        preferences: Some(Preferences {
+            desktop_settings: json!({"close_to_tray":false}),
+            frontend_preferences: Default::default(),
+        }),
+        ..Default::default()
+    };
+    let result = Restore::apply(&ctx, data, &Category::all(), Some(BackupConflictStrategy::Overwrite)).await;
+    assert_eq!(result.err().unwrap().code, "db.constraint");
+    assert!(!path.exists());
+    assert!(db::known_hosts::get(&ctx.db, "localhost", 22).await?.is_none());
+    Ok(())
+}
+
+#[tokio::test]
 async fn migrates_all_credentials_and_job_links_between_machines() -> AppResult<()> {
     let dir = tempfile::tempdir()?;
     let source = AppState::for_test(&dir.path().join("source"), [1; 32]).await?;

@@ -90,6 +90,7 @@ export function AppStoreSettingsPanel() {
           <Input
             autoFocus
             required
+            placeholder={t('ui.placeholders.templateSource')}
             value={editing.name}
             disabled={saving}
             onChange={(e) => setEditing({ ...editing, name: e.target.value })}

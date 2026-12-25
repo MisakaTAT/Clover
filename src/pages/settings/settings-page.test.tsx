@@ -4,12 +4,14 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
 import { AppSettingsProvider } from '@/app/settings-provider'
+import * as theme from '@/app/theme'
+import { toast } from '@/shared/components/toast'
 import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, loadSettings, normalizeTerminal } from '@/app/settings-store'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { matchHotkey } from '@/shared/lib/hotkeys'
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
-import { commands } from '@/types/app-bindings'
+import { commands, type NetworkSettings, type ProxyScope } from '@/types/app-bindings'
 import SettingsPage from '@/pages/settings'
 
 const templateSettings = () => ({
@@ -241,96 +243,267 @@ it('keeps the application source in sync when leaving settings during a save', a
   })
 })
 
-it('saves module choices separately and preserves them and manual settings across mode changes', async () => {
-  const label = i18n.t('ui.settings.network.title')
-  const initial = {
-    mode: 'system' as const,
-    username: null,
+function networkSettings(overrides: Partial<NetworkSettings> = {}): NetworkSettings {
+  const module = { mode: 'inherit', url: '', username: null, has_password: false } as const
+  return {
+    mode: 'system',
     url: '',
-    no_proxy: 'localhost',
-    registries: true,
-    appstore: false,
+    username: null,
+    no_proxy: 'localhost, 127.0.0.1, ::1, .local',
+    has_password: false,
+    registries: { ...module },
+    appstore: { ...module },
+    app_update: { ...module },
+    gitops: { ...module },
+    notifications: { ...module, mode: 'direct' },
+    ...overrides,
   }
+}
+
+function proxyRow(scope: ProxyScope) {
+  const row = document.querySelector<HTMLElement>('[data-scope="' + scope + '"]')!
+  return {
+    field: (name: string) => row.querySelector<HTMLInputElement>('input[name="proxy-' + scope + '-' + name + '"]')!,
+    button: (label: string) => button(label, row),
+    click: async (label: string) => {
+      await act(async () => button(label, row).click())
+      await settle()
+    },
+  }
+}
+
+it('restores global and module proxy defaults and discards unsaved drafts after confirmation', async () => {
+  const manual = { mode: 'manual', url: 'http://proxy:3128', username: 'demo', has_password: true } as const
+  const initial = networkSettings({ ...manual, no_proxy: 'private', gitops: manual, notifications: manual })
   vi.spyOn(commands, 'getNetworkSettings').mockResolvedValue(initial)
-  const update = vi.spyOn(commands, 'updateNetworkSettings').mockImplementation(async (value) => value)
+  const update = vi.spyOn(commands, 'updateNetworkSettings').mockImplementation(async (settings) => settings)
   render('network')
   await settle()
-  const [registry, store] = document.querySelectorAll<HTMLElement>('[role=switch]')
-  expect(registry.getAttribute('aria-checked')).toBe('true')
-  expect(store.getAttribute('aria-checked')).toBe('false')
-  await act(async () => store.click())
+  expect(Array.from(document.querySelectorAll('code'), (node) => node.textContent)).toEqual([
+    'http://127.0.0.1:7890',
+    'socks5://127.0.0.1:7890',
+  ])
+  input(proxyRow('global').field('bypass'), 'unsaved')
+  input(proxyRow('gitops').field('password'), 'draft')
+  await proxyRow('appstore').click(i18n.t('ui.settings.network.manual'))
+  input(proxyRow('appstore').field('url'), 'socks5://proxy:7890')
+  const reset = i18n.t('ui.common.restoreDefaults')
+  await act(async () => button(reset).click())
+  expect(update).not.toHaveBeenCalled()
+  await act(async () => button(reset, document.querySelector('[role=alertdialog]')!).click())
   await settle()
-  expect(update).toHaveBeenCalledWith({ ...initial, appstore: true }, null)
-  await (await openFilter(label)).choose(i18n.t('ui.settings.network.manual'))
-  const url = document.querySelector<HTMLInputElement>('input[name="proxy-url"]')!
-  const bypass = document.querySelector<HTMLInputElement>('input[name="proxy-bypass"]')!
-  input(url, ' http://127.0.0.1:7001 ')
-  input(bypass, 'localhost, .local')
-  await act(async () => registry.click())
-  expect(update).toHaveBeenCalledTimes(1)
-  await act(async () => button(i18n.t('ui.common.save')).click())
-  await settle()
-  const expected = {
-    mode: 'manual',
-    username: null,
-    url: 'http://127.0.0.1:7001',
-    no_proxy: 'localhost, .local',
-    registries: false,
-    appstore: true,
-  }
-  expect(client.getQueryData(qk.networkSettings())).toEqual(expected)
-  await (await openFilter(label)).choose(i18n.t('ui.settings.network.direct'))
-  await settle()
-  expect(store.getAttribute('aria-checked')).toBe('false')
-  const saves = update.mock.calls.length
-  await act(async () => store.click())
-  expect(update).toHaveBeenCalledTimes(saves)
-  expect(client.getQueryData(qk.networkSettings())).toEqual({ ...expected, mode: 'direct' })
+  expect(update).toHaveBeenCalledWith(networkSettings(), {})
+  expect(client.getQueryData(qk.networkSettings())).toEqual(networkSettings())
   expect(document.querySelector('form')).toBeNull()
-  await (await openFilter(label)).choose(i18n.t('ui.settings.network.system'))
-  await settle()
-  expect(client.getQueryData(qk.networkSettings())).toEqual({ ...expected, mode: 'system' })
-  expect(store.getAttribute('aria-checked')).toBe('true')
+  expect(proxyRow('global').button(i18n.t('ui.settings.network.system')).getAttribute('aria-pressed')).toBe('true')
+  expect(proxyRow('notifications').button(i18n.t('ui.settings.network.direct')).getAttribute('aria-pressed')).toBe(
+    'true'
+  )
+  await proxyRow('gitops').click(i18n.t('ui.settings.network.manual'))
+  expect(proxyRow('gitops').field('password').value).toBe('')
+  expect(proxyRow('gitops').field('username').value).toBe('')
 })
 
-it('tests unsaved proxy credentials and only reuses a saved password for the same endpoint', async () => {
-  const initial = {
-    mode: 'manual' as const,
-    username: 'demo',
-    url: 'http://localhost:8080',
-    no_proxy: '',
-    registries: true,
-    appstore: false,
-  }
+it('tests all global modes and preserves manual settings across immediate mode changes', async () => {
+  const initial = networkSettings()
+  vi.spyOn(commands, 'getNetworkSettings').mockResolvedValue(initial)
+  const update = vi.spyOn(commands, 'updateNetworkSettings').mockImplementation(async (settings) => settings)
+  const test = vi.spyOn(commands, 'testNetworkProxy').mockResolvedValue(null)
+  render('network')
+  await settle()
+  const global = proxyRow('global')
+  const check = i18n.t('ui.settings.network.test')
+  await global.click(check)
+  expect(test).toHaveBeenCalledWith({ scope: 'global', mode: 'system', url: '', username: null, password: null })
+  await global.click(i18n.t('ui.settings.network.manual'))
+  input(global.field('url'), ' http://127.0.0.1:7001 ')
+  input(global.field('bypass'), 'localhost, .local')
+  await global.click(check)
+  expect(test).toHaveBeenLastCalledWith({
+    scope: 'global',
+    mode: 'manual',
+    url: 'http://127.0.0.1:7001',
+    username: null,
+    password: null,
+  })
+  expect(update).not.toHaveBeenCalled()
+  await global.click(i18n.t('ui.common.save'))
+  const expected = { ...initial, mode: 'manual', url: 'http://127.0.0.1:7001', no_proxy: 'localhost, .local' }
+  expect(client.getQueryData(qk.networkSettings())).toEqual(expected)
+  await global.click(i18n.t('ui.settings.network.off'))
+  expect(update).toHaveBeenLastCalledWith({ ...expected, mode: 'direct' }, {})
+  expect(document.querySelector('form')).toBeNull()
+  await global.click(check)
+  expect(test).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'global', mode: 'direct' }))
+  await global.click(i18n.t('ui.settings.network.system'))
+  await global.click(i18n.t('ui.settings.network.system'))
+  expect(client.getQueryData(qk.networkSettings())).toEqual({ ...expected, mode: 'system' })
+  expect(update).toHaveBeenCalledTimes(3)
+})
+
+it('isolates drafts and passwords while testing and saving individual module overrides', async () => {
+  const initial = networkSettings({ mode: 'direct' })
   vi.spyOn(commands, 'getNetworkSettings').mockResolvedValue(initial)
   const save = vi.spyOn(commands, 'updateNetworkSettings').mockImplementation(async (settings) => settings)
   const test = vi.spyOn(commands, 'testNetworkProxy').mockResolvedValue(null)
   render('network')
   await settle()
-  const password = document.querySelector<HTMLInputElement>('#proxy-password')!
-  const check = button(i18n.t('ui.settings.network.test'))
-  expect(password.value).toBe('')
-  await act(async () => check.click())
-  await settle()
-  expect(test).toHaveBeenCalledWith(initial, null)
-  const url = document.querySelector<HTMLInputElement>('form input')!
-  input(url, 'http://localhost:8081')
-  expect(check.disabled).toBe(true)
-  input(password, 'new value')
-  await act(async () => check.click())
-  await settle()
-  expect(test).toHaveBeenLastCalledWith({ ...initial, url: url.value }, 'new value')
+  expect(Array.from(document.querySelectorAll<HTMLElement>('[data-scope]'), (el) => el.dataset.scope)).toEqual([
+    'global',
+    'registries',
+    'appstore',
+    'app_update',
+    'gitops',
+    'notifications',
+  ])
+  const git = proxyRow('gitops')
+  const store = proxyRow('appstore')
+  const registries = proxyRow('registries')
+  for (const row of [git, store]) {
+    await row.click(i18n.t('ui.settings.network.manual'))
+    input(row.field('url'), 'socks5://localhost:7890')
+    input(row.field('username'), 'user')
+  }
+  input(git.field('password'), 'git value')
+  input(store.field('password'), 'store value')
+  await git.click(i18n.t('ui.settings.network.test'))
+  expect(test).toHaveBeenCalledWith({
+    scope: 'gitops',
+    mode: 'manual',
+    url: 'socks5://localhost:7890',
+    username: 'user',
+    password: 'git value',
+  })
   expect(save).not.toHaveBeenCalled()
-  await act(async () => button(i18n.t('ui.common.save')).click())
+  await registries.click(i18n.t('ui.settings.network.direct'))
+  const direct = { ...initial, registries: { ...initial.registries, mode: 'direct' } }
+  expect(save).toHaveBeenLastCalledWith(direct, {})
+  await store.click(i18n.t('ui.common.save'))
+  const appstore = { ...initial.appstore, mode: 'manual', url: 'socks5://localhost:7890', username: 'user' }
+  expect(save).toHaveBeenLastCalledWith({ ...direct, appstore }, { appstore: 'store value' })
+  expect(git.field('password').value).toBe('git value')
+  expect(store.field('password').value).toBe('')
+  await git.click(i18n.t('ui.common.cancel'))
+  await registries.click(i18n.t('ui.settings.network.inherit'))
+  expect(save).toHaveBeenLastCalledWith({ ...initial, appstore }, {})
+  await store.click(i18n.t('ui.settings.network.direct'))
+  expect(store.field('url')).toBeNull()
+  expect(save).toHaveBeenLastCalledWith({ ...initial, appstore: { ...appstore, mode: 'direct' } }, {})
+})
+
+it('only reuses saved credentials for the matching address and username', async () => {
+  const initial = networkSettings({
+    mode: 'manual',
+    username: 'demo',
+    url: 'http://localhost:8080',
+    has_password: true,
+  })
+  vi.spyOn(commands, 'getNetworkSettings').mockResolvedValue(initial)
+  const save = vi.spyOn(commands, 'updateNetworkSettings').mockImplementation(async (settings) => settings)
+  const test = vi.spyOn(commands, 'testNetworkProxy').mockResolvedValue(null)
+  render('network')
   await settle()
-  expect(password.value).toBe('')
-  expect(client.getQueryData(qk.networkSettings())).toEqual({ ...initial, url: url.value })
-  const toggle = document.querySelector<HTMLElement>('form [role=switch]')!
-  await act(async () => toggle.click())
-  expect(document.querySelector('#proxy-password')).toBeNull()
-  await act(async () => button(i18n.t('ui.common.save')).click())
+  const global = proxyRow('global')
+  const check = i18n.t('ui.settings.network.test')
+  const secret = global.field('password')
+  expect(secret.placeholder).toBe(i18n.t('ui.settings.network.keep'))
+  await global.click(check)
+  expect(test).toHaveBeenCalledWith({
+    scope: 'global',
+    mode: 'manual',
+    url: initial.url,
+    username: 'demo',
+    password: null,
+  })
+  input(global.field('username'), 'other')
+  expect(global.button(check).disabled).toBe(true)
+  input(global.field('username'), 'demo')
+  input(global.field('url'), 'http://localhost:8081')
+  expect(global.button(check).disabled).toBe(true)
+  input(secret, 'new value')
+  await global.click(check)
+  expect(test).toHaveBeenLastCalledWith({
+    scope: 'global',
+    mode: 'manual',
+    url: 'http://localhost:8081',
+    username: 'demo',
+    password: 'new value',
+  })
+  expect(save).not.toHaveBeenCalled()
+  await global.click(i18n.t('ui.common.save'))
+  expect(secret.value).toBe('')
+  input(global.field('username'), '')
+  await global.click(i18n.t('ui.common.save'))
+  expect(save).toHaveBeenLastCalledWith({ ...initial, url: 'http://localhost:8081', username: null }, {})
+})
+
+it('restores theme, language and update defaults after confirmation and keeps terminal preferences', async () => {
+  const setTheme = vi.fn()
+  vi.spyOn(theme, 'useTheme').mockReturnValue({ theme: 'dark', themes: ['dark', 'light', 'system'], setTheme })
+  const success = vi.spyOn(toast, 'success')
+  const terminal = { ...DEFAULT_SETTINGS.terminal, fontSize: 21 }
+  localStorage.setItem(
+    APP_SETTINGS_STORAGE_KEY,
+    JSON.stringify({
+      ...DEFAULT_SETTINGS,
+      language: 'ja',
+      updateChannel: 'stable',
+      autoCheckUpdates: false,
+      autoDownloadUpdates: true,
+      terminal,
+    })
+  )
+  render('general')
+  const reset = i18n.t('ui.common.restoreDefaults')
+  const message = i18n.t('ui.settings.general.toastReset')
+  await act(async () => button(reset).click())
+  expect(loadSettings().language).toBe('ja')
+  expect(setTheme).not.toHaveBeenCalled()
+  await act(async () => button(reset, document.querySelector('[role=alertdialog]')!).click())
+  expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, terminal })
+  expect(setTheme).toHaveBeenCalledWith('system')
+  expect(success).toHaveBeenCalledWith(message)
+})
+
+it('restores app and dependency log levels after confirmation and updates both segmented controls', async () => {
+  vi.spyOn(commands, 'getLogLevel').mockResolvedValue('error')
+  vi.spyOn(commands, 'getDependencyLogLevel').mockResolvedValue('trace')
+  const update = vi.spyOn(commands, 'updateLogLevel').mockResolvedValue('info')
+  const updateDependency = vi.spyOn(commands, 'updateDependencyLogLevel').mockResolvedValue('warn')
+  const success = vi.spyOn(toast, 'success')
+  render('debug')
+  const group = (label: string) => document.querySelector<HTMLElement>('[role=group][aria-label="' + label + '"]')!
+  const app = group(i18n.t('ui.settings.debug.logLevel.title'))
+  const dependency = group(i18n.t('ui.settings.debug.dependencyLogLevel.title'))
+  expect(button('Info', app).disabled).toBe(true)
   await settle()
-  expect(save).toHaveBeenLastCalledWith({ ...initial, url: url.value, username: null }, null)
+  expect(button('Error', app).getAttribute('aria-pressed')).toBe('true')
+  expect(button('Trace', dependency).getAttribute('aria-pressed')).toBe('true')
+  const reset = i18n.t('ui.common.restoreDefaults')
+  await act(async () => button(reset).click())
+  expect(update).not.toHaveBeenCalled()
+  expect(updateDependency).not.toHaveBeenCalled()
+  await act(async () => button(reset, document.querySelector('[role=alertdialog]')!).click())
+  expect(update).toHaveBeenCalledWith('info')
+  expect(updateDependency).toHaveBeenCalledWith('warn')
+  expect(button('Info', app).getAttribute('aria-pressed')).toBe('true')
+  expect(button('Warn', dependency).getAttribute('aria-pressed')).toBe('true')
+  expect(success).toHaveBeenCalledWith(i18n.t('ui.settings.debug.toastReset'))
+})
+
+it('exposes one pressed segment and saves the selected terminal cursor style', async () => {
+  render('terminal')
+  const label = i18n.t('ui.settings.terminal.cursorStyle.title')
+  const group = document.querySelector<HTMLElement>('[role=group][aria-label="' + label + '"]')!
+  const block = button(i18n.t('ui.settings.terminal.cursorStyle.block'), group)
+  const bar = button(i18n.t('ui.settings.terminal.cursorStyle.bar'), group)
+  expect(block.getAttribute('aria-pressed')).toBe('true')
+  expect(bar.type).toBe('button')
+  await act(async () => bar.click())
+  expect(group.querySelectorAll('[aria-pressed=true]')).toHaveLength(1)
+  expect(bar.getAttribute('aria-pressed')).toBe('true')
+  expect(block.getAttribute('aria-pressed')).toBe('false')
+  expect(loadSettings().terminal.cursorStyle).toBe('bar')
 })
 
 it('persists the selected update channel independently from automatic checks', async () => {

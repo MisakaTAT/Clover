@@ -14,8 +14,7 @@ import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/set
 import { XTERM_THEME_MAP } from '@/themes/xtermjs'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { Input } from '@/shared/ui/input'
-import { Button } from '@/shared/ui/button'
-import { ButtonGroup } from '@/shared/ui/button-group'
+import { SegmentedControl } from '@/shared/components/segmented-control'
 import { FilterSelect, toast } from '@/shared/components'
 import {
   Combobox,
@@ -89,6 +88,7 @@ function TerminalPreview({ settings }: { settings: TerminalSettings }) {
 
 function NumberField({
   label,
+  placeholder,
   value,
   step = 1,
   min = 0,
@@ -96,6 +96,7 @@ function NumberField({
   onChange,
 }: {
   label: string
+  placeholder: string
   value: number
   step?: number
   min?: number
@@ -106,6 +107,7 @@ function NumberField({
   return (
     <Input
       type="number"
+      placeholder={placeholder}
       aria-label={label}
       className="w-28 max-w-full font-mono text-sm tabular-nums"
       inputMode={step === 1 ? 'numeric' : 'decimal'}
@@ -225,6 +227,7 @@ export function TerminalSettingsPanel() {
             {t('ui.settings.terminal.fontSize.title')}
             <NumberField
               label={t('ui.settings.terminal.fontSize.title')}
+              placeholder="14"
               value={fontSize}
               min={1}
               max={50}
@@ -238,6 +241,7 @@ export function TerminalSettingsPanel() {
             {t('ui.settings.terminal.lineHeight.title')}
             <NumberField
               label={t('ui.settings.terminal.lineHeight.title')}
+              placeholder="0.2"
               value={lineHeight}
               step={0.1}
               onChange={(lineHeight) => update({ lineHeight })}
@@ -261,22 +265,22 @@ export function TerminalSettingsPanel() {
           title={t('ui.settings.terminal.cursorStyle.title')}
           description={t('ui.settings.terminal.cursorStyle.description')}
           action={
-            <ButtonGroup aria-label={t('ui.settings.terminal.cursorStyle.title')}>
-              {(['block', 'underline', 'bar'] as const).map((style) => (
-                <Button
-                  key={style}
-                  size="sm"
-                  variant={cursorStyle === style ? 'default' : 'outline'}
-                  aria-pressed={cursorStyle === style}
-                  onClick={() => update({ cursorStyle: style })}
-                >
-                  <span aria-hidden className="flex h-3 w-2 items-end justify-center">
-                    <span className={cn('bg-current', cursorShapes[style])} />
-                  </span>
-                  {t(cursorLabels[style])}
-                </Button>
-              ))}
-            </ButtonGroup>
+            <SegmentedControl
+              aria-label={t('ui.settings.terminal.cursorStyle.title')}
+              value={cursorStyle}
+              onValueChange={(cursorStyle) => update({ cursorStyle })}
+              options={(['block', 'underline', 'bar'] as const).map((value) => ({
+                value,
+                label: (
+                  <>
+                    <span aria-hidden className="flex h-3 w-2 items-end justify-center">
+                      <span className={cn('bg-current', cursorShapes[value])} />
+                    </span>
+                    {t(cursorLabels[value])}
+                  </>
+                ),
+              }))}
+            />
           }
         />
         <SettingsActionRow
@@ -314,6 +318,7 @@ export function TerminalSettingsPanel() {
           action={
             <NumberField
               label={t('ui.settings.terminal.scrollback.title')}
+              placeholder="25000"
               value={scrollback}
               onChange={(scrollback) => update({ scrollback })}
             />

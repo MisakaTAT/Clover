@@ -4,11 +4,11 @@ import { appLogDir } from '@tauri-apps/api/path'
 import { openPath } from '@tauri-apps/plugin-opener'
 import { Bug, FolderOpen, Logs, Braces } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { SettingsActionRow, SettingsGroup } from '@/pages/settings/settings-panel-shell'
+import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { Button } from '@/shared/ui/button'
-import { ButtonGroup } from '@/shared/ui/button-group'
+import { SegmentedControl } from '@/shared/components/segmented-control'
 
 const LOG_LEVELS = ['off', 'error', 'warn', 'info', 'debug', 'trace'] as const
 type LogLevel = (typeof LOG_LEVELS)[number]
@@ -22,33 +22,40 @@ const LOG_LEVEL_LABELS: Record<LogLevel, string> = {
   trace: 'Trace',
 }
 
-type PendingAction = 'devtools' | 'logs' | 'log-level' | 'dependency-log-level'
+const LOG_LEVEL_OPTIONS = LOG_LEVELS.map((value) => ({ value, label: LOG_LEVEL_LABELS[value] }))
+const DEFAULT_LOG_LEVEL = 'info'
+const DEFAULT_DEPENDENCY_LOG_LEVEL = 'warn'
+type PendingAction = 'load' | 'devtools' | 'logs' | 'log-level' | 'dependency-log-level' | 'reset'
 
 export function DebugSettingsPanel() {
   const { t } = useTranslation()
-  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
-  const [logLevel, setLogLevel] = useState<LogLevel>('info')
-  const [dependencyLogLevel, setDependencyLogLevel] = useState<LogLevel>('warn')
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>('load')
+  const [logLevel, setLogLevel] = useState<LogLevel>(DEFAULT_LOG_LEVEL)
+  const [dependencyLogLevel, setDependencyLogLevel] = useState<LogLevel>(DEFAULT_DEPENDENCY_LOG_LEVEL)
 
   useEffect(() => {
     let cancelled = false
 
     const load = (command: () => Promise<string>, apply: (level: LogLevel) => void, failedMessage: string) => {
-      command()
+      return command()
         .then((level) => {
           if (!cancelled && isLogLevel(level)) apply(level)
         })
         .catch((error) => {
-          toastAppError(error, failedMessage)
+          if (!cancelled) toastAppError(error, failedMessage)
         })
     }
 
-    load(commands.getLogLevel, setLogLevel, t('ui.settings.debug.logLevel.toastLoadFailed'))
-    load(
-      commands.getDependencyLogLevel,
-      setDependencyLogLevel,
-      t('ui.settings.debug.dependencyLogLevel.toastLoadFailed')
-    )
+    void Promise.all([
+      load(commands.getLogLevel, setLogLevel, t('ui.settings.debug.logLevel.toastLoadFailed')),
+      load(
+        commands.getDependencyLogLevel,
+        setDependencyLogLevel,
+        t('ui.settings.debug.dependencyLogLevel.toastLoadFailed')
+      ),
+    ]).then(() => {
+      if (!cancelled) setPendingAction(null)
+    })
 
     return () => {
       cancelled = true
@@ -130,6 +137,23 @@ export function DebugSettingsPanel() {
       failedMessage: t('ui.settings.debug.dependencyLogLevel.toastSaveFailed'),
     })
 
+  const resetLogLevels = async () => {
+    setPendingAction('reset')
+    let failedMessage = t('ui.settings.debug.logLevel.toastSaveFailed')
+    try {
+      await commands.updateLogLevel(DEFAULT_LOG_LEVEL)
+      setLogLevel(DEFAULT_LOG_LEVEL)
+      failedMessage = t('ui.settings.debug.dependencyLogLevel.toastSaveFailed')
+      await commands.updateDependencyLogLevel(DEFAULT_DEPENDENCY_LOG_LEVEL)
+      setDependencyLogLevel(DEFAULT_DEPENDENCY_LOG_LEVEL)
+      toast.success(t('ui.settings.debug.toastReset'))
+    } catch (error) {
+      toastAppError(error, failedMessage)
+    } finally {
+      setPendingAction(null)
+    }
+  }
+
   return (
     <>
       <SettingsGroup>
@@ -138,10 +162,12 @@ export function DebugSettingsPanel() {
           title={t('ui.settings.debug.logLevel.title')}
           description={t('ui.settings.debug.logLevel.description')}
           action={
-            <LogLevelSelect
-              label={t('ui.settings.debug.logLevel.title')}
+            <SegmentedControl
+              aria-label={t('ui.settings.debug.logLevel.title')}
+              className="font-mono"
+              options={LOG_LEVEL_OPTIONS}
               value={logLevel}
-              onChange={handleLogLevelChange}
+              onValueChange={handleLogLevelChange}
               disabled={pendingAction !== null}
             />
           }
@@ -152,10 +178,12 @@ export function DebugSettingsPanel() {
           title={t('ui.settings.debug.dependencyLogLevel.title')}
           description={t('ui.settings.debug.dependencyLogLevel.description')}
           action={
-            <LogLevelSelect
-              label={t('ui.settings.debug.dependencyLogLevel.title')}
+            <SegmentedControl
+              aria-label={t('ui.settings.debug.dependencyLogLevel.title')}
+              className="font-mono"
+              options={LOG_LEVEL_OPTIONS}
               value={dependencyLogLevel}
-              onChange={handleDependencyLogLevelChange}
+              onValueChange={handleDependencyLogLevelChange}
               disabled={pendingAction !== null}
             />
           }
@@ -194,37 +222,12 @@ export function DebugSettingsPanel() {
           </section>
         ))}
       </div>
+      <SettingsResetCard
+        description={t('ui.settings.debug.resetDesc')}
+        disabled={pendingAction !== null}
+        onReset={() => void resetLogLevels()}
+      />
     </>
-  )
-}
-
-function LogLevelSelect({
-  label,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string
-  value: LogLevel
-  onChange: (level: LogLevel) => void
-  disabled: boolean
-}) {
-  return (
-    <ButtonGroup aria-label={label} className="max-w-full">
-      {LOG_LEVELS.map((level) => (
-        <Button
-          key={level}
-          size="sm"
-          variant={level === value ? 'default' : 'outline'}
-          disabled={disabled}
-          aria-pressed={level === value}
-          className="min-w-0 shrink px-1.5 font-mono text-xs @md:px-2.5"
-          onClick={() => onChange(level)}
-        >
-          {LOG_LEVEL_LABELS[level]}
-        </Button>
-      ))}
-    </ButtonGroup>
   )
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { applyLanguage } from '@/app/i18n'
+import { useTheme } from '@/app/theme'
 import {
   APP_SETTINGS_STORAGE_KEY,
   AppSettingsContext,
@@ -11,6 +12,7 @@ import {
 } from '@/app/settings-store'
 
 export function AppSettingsProvider({ children }: { children: ReactNode }) {
+  const { setTheme } = useTheme()
   const [settings, setSettings] = useState(() => loadSettings())
 
   useEffect(() => {
@@ -60,6 +62,12 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     setSettings(DEFAULT_SETTINGS)
   }
 
+  const resetGeneralSettings = () => {
+    const { language, autoCheckUpdates, autoDownloadUpdates, updateChannel } = DEFAULT_SETTINGS
+    setSettings((current) => ({ ...current, language, autoCheckUpdates, autoDownloadUpdates, updateChannel }))
+    setTheme('system')
+  }
+
   const resetHotkeySettings: AppSettingsContextValue['resetHotkeySettings'] = () => {
     setSettings((current) => ({
       ...current,
@@ -87,6 +95,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         updateHotkeySettings,
         updateTerminalSettings,
         resetSettings,
+        resetGeneralSettings,
         resetHotkeySettings,
         resetTerminalSettings,
       }}

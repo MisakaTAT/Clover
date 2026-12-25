@@ -7,13 +7,18 @@ import { ArrowUpRight, Check, Download, Languages, Loader2, Palette, RefreshCw, 
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, type LanguageSetting } from '@/app/i18n'
 import { useAppSettings } from '@/app/settings-store'
 import { runThemeTransition, useTheme } from '@/app/theme'
-import { SettingsActionRow, SettingsGroup, SettingsHeading } from '@/pages/settings/settings-panel-shell'
+import {
+  SettingsActionRow,
+  SettingsGroup,
+  SettingsHeading,
+  SettingsResetCard,
+} from '@/pages/settings/settings-panel-shell'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { openExternalUrl } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
-import { FilterSelect } from '@/shared/components'
+import { FilterSelect, toast } from '@/shared/components'
 
 const THEME_OPTIONS = [
   { value: 'system', labelKey: 'ui.settings.general.theme.system', descKey: 'ui.settings.general.theme.systemDesc' },
@@ -70,7 +75,14 @@ function ThemePreview({ theme }: { theme: (typeof THEME_OPTIONS)[number]['value'
 export function GeneralSettingsPanel() {
   const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
-  const { settings, updateLanguage, setAutoCheckUpdates, setAutoDownloadUpdates, setUpdateChannel } = useAppSettings()
+  const {
+    settings,
+    updateLanguage,
+    setAutoCheckUpdates,
+    setAutoDownloadUpdates,
+    setUpdateChannel,
+    resetGeneralSettings,
+  } = useAppSettings()
 
   const formatProgress = (downloadedBytes: number, totalBytes: number | null) => {
     if (downloadedBytes <= 0) return t('ui.settings.general.update.progressPreparing')
@@ -331,6 +343,14 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsGroup>
+      <SettingsResetCard
+        description={t('ui.settings.general.resetDesc')}
+        disabled={busy}
+        onReset={() => {
+          resetGeneralSettings()
+          toast.success(t('ui.settings.general.toastReset'))
+        }}
+      />
     </>
   )
 }

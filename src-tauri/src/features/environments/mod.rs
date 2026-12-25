@@ -21,7 +21,7 @@ fn capabilities(env: &Environment) -> EnvironmentCapabilities {
     EnvironmentCapabilities {
         host_shell: local || ssh,
         port_forward: ssh,
-        daemon_config: local || ssh,
+        daemon_config: ssh || (local && cfg!(target_os = "linux")),
     }
 }
 
@@ -458,6 +458,7 @@ mod tests {
             }
             assert!(summaries[0].connection == public);
             assert_eq!(summaries[0].capabilities.host_shell, field != "client_key_pem");
+            assert_eq!(summaries[0].capabilities.daemon_config, field != "client_key_pem");
             assert!(!serde_json::to_string(&summaries)?.contains("private-value"));
             let update = |connection| EnvironmentInput {
                 name: "new".into(),
@@ -747,6 +748,8 @@ mod tests {
         assert_ne!(a.is_some(), b.is_some());
         let env = a.or(b).unwrap();
         assert_eq!(env.name, "Local Docker");
+        assert!(capabilities(&env).host_shell);
+        assert_eq!(capabilities(&env).daemon_config, cfg!(target_os = "linux"));
         assert_eq!(
             env.connection,
             EnvironmentConnection::Local {

@@ -5,11 +5,11 @@ use std::{collections::BTreeSet, time::Duration};
 
 use bollard::models::EventMessage;
 use futures_util::StreamExt;
-use log::{debug, error, info, warn};
+use log::{Level, debug, info, log};
 use tokio::sync::watch;
 
 use crate::config::timeouts::{DOCKER_EVENT_RECONNECT_DELAYS_SECS, DOCKER_EVENT_REFRESH_BATCH_MS};
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppErrorKind, AppResult};
 use crate::events::{
     DockerEvent, DockerEventAttribute, DockerResource, DockerStreamEvent, DockerStreamFrame, EventStreamStatus,
     EventSubscription,
@@ -174,9 +174,13 @@ impl PendingRefresh {
     }
 }
 
-enum StreamLoopExit {
-    Stopped,
-    Reconnect(Option<AppError>),
+fn can_reconnect(error: &AppError) -> bool {
+    error.retryable
+        && !error.is_host_key()
+        && !matches!(
+            error.kind,
+            AppErrorKind::Auth | AppErrorKind::Permission | AppErrorKind::NotFound | AppErrorKind::Validation
+        )
 }
 
 fn emit_stream_status(
@@ -189,6 +193,57 @@ fn emit_stream_status(
     emit_frame(&ctx.events, stream_id, DockerStreamFrame::Status(status));
 }
 
+async fn read_events(
+    ctx: &Arc<AppState>,
+    env_id: &str,
+    stream_id: &str,
+    status_slot: &watch::Sender<EventStreamStatus>,
+    pending: &mut PendingRefresh,
+    attempt: &mut usize,
+) -> AppResult<()> {
+    let env = ctx.environment_context(env_id).await?;
+    let connected = {
+        let ctx = ctx.clone();
+        let stream_id = stream_id.to_owned();
+        let env_id = env_id.to_owned();
+        let status_slot = status_slot.clone();
+        let reconnect = *attempt > 0;
+        move || {
+            emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Connected);
+            info!("event stream connected; stream_id={stream_id} env_id={env_id}");
+            if reconnect {
+                use DockerResource::*;
+                ctx.runtime.invalidate_container_summaries(&env_id);
+                emit_frame(
+                    &ctx.events,
+                    &stream_id,
+                    DockerStreamFrame::Refresh(vec![Container, Image, Network, Volume]),
+                );
+            }
+        }
+    };
+    let docker = env.docker.event_client(connected).await?;
+    let mut stream = docker.events(None);
+    let period = Duration::from_millis(DOCKER_EVENT_REFRESH_BATCH_MS);
+    let mut timer = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            _ = timer.tick() => pending.flush(&ctx.events, stream_id),
+            item = stream.next() => {
+                let Some(raw) = item else { return Ok(()) };
+                let event = parse_docker_event(raw?);
+                super::notifications::notify_container_event(ctx, env_id, &event);
+                if pending.record(&event.event_type, &event.action) == Some(DockerResource::Container) {
+                    ctx.runtime.invalidate_container_summaries(env_id);
+                }
+                *attempt = 0;
+                emit_frame(&ctx.events, stream_id, DockerStreamFrame::Data(Box::new(event)));
+            }
+        }
+    }
+}
+
 async fn run_event_stream_task(
     env_id: String,
     stream_id: String,
@@ -197,129 +252,61 @@ async fn run_event_stream_task(
     ctx: Arc<AppState>,
 ) {
     let mut attempt = 0usize;
-    info!(target: "clover_lib::features::docker_events", "event stream task started; stream_id={} env_id={}", stream_id, env_id);
-
-    loop {
-        if ctx.db.is_closed() || stop_rx.has_changed().is_err() || *stop_rx.borrow() {
-            info!(target: "clover_lib::features::docker_events", "event stream stopped before connect; stream_id={} env_id={}", stream_id, env_id);
-            emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Stopped);
-            return;
-        }
-
-        emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Connecting);
-
-        let mut pending = PendingRefresh::default();
-        let stream_result = async {
-            let env = ctx.environment_context(&env_id).await?;
-            let connected = {
-                let ctx = ctx.clone();
-                let stream_id = stream_id.clone();
-                let env_id = env_id.clone();
-                let status_slot = status_slot.clone();
-                let reconnect = attempt > 0;
-                move || {
-                    emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Connected);
-                    info!(target: "clover_lib::features::docker_events", "event stream connected; stream_id={} env_id={}", stream_id, env_id);
-                    if reconnect {
-                        use DockerResource::*;
-                        ctx.runtime.invalidate_container_summaries(&env_id);
-                        emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Refresh(vec![Container, Image, Network, Volume]));
-                    }
-                }
+    let mut pending = PendingRefresh::default();
+    let mut last_failure = None;
+    let run = async {
+        loop {
+            emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Connecting);
+            let result = read_events(&ctx, &env_id, &stream_id, &status_slot, &mut pending, &mut attempt).await;
+            pending.flush(&ctx.events, &stream_id);
+            // The headers callback marks successful connections even on an idle daemon.
+            if *status_slot.borrow() == EventStreamStatus::Connected {
+                last_failure = None;
+            }
+            let failure = match &result {
+                Err(error) => (error.code.clone(), error.detail.clone()),
+                Ok(()) => ("EOF".to_owned(), None),
             };
-            let docker = env.docker.event_client(connected).await.map_err(|error| {
-                AppError::unavailable("docker.events_start_failed")
-                    .with_detail(error.detail.unwrap_or(error.code))
-                    .retryable(true)
-            })?;
-            let mut stream = docker.events(None);
-            let period = Duration::from_millis(DOCKER_EVENT_REFRESH_BATCH_MS);
-            let mut timer = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-            timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-
-            loop {
-                tokio::select! {
-                    _ = ctx.db.close_event() => return Ok(StreamLoopExit::Stopped),
-                    changed = stop_rx.changed() => {
-                        if changed.is_err() || *stop_rx.borrow() {
-                            info!(target: "clover_lib::features::docker_events", "event stream stop requested; stream_id={} env_id={}", stream_id, env_id);
-                            return Ok::<StreamLoopExit, AppError>(StreamLoopExit::Stopped);
-                        }
-                    }
-                    _ = timer.tick() => pending.flush(&ctx.events, &stream_id),
-                    item = stream.next() => {
-                        match item {
-                            Some(Ok(raw)) => {
-                                let event = parse_docker_event(raw);
-                                super::notifications::notify_container_event(&ctx, &env_id, &event);
-                                if pending.record(&event.event_type, &event.action) == Some(DockerResource::Container) {
-                                    ctx.runtime.invalidate_container_summaries(&env_id);
-                                }
-                                attempt = 0;
-                                emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Data(Box::new(event)));
-                            }
-                            Some(Err(error)) => {
-                                let error = AppError::from(error);
-                                warn!(
-                                    target: "clover_lib::features::docker_events",
-                                    "event stream interrupted; stream_id={} env_id={} code={} message={} detail={:?}",
-                                    stream_id,
-                                    env_id,
-                                    error.code,
-                                    error,
-                                    error.detail
-                                );
-                                return Ok(StreamLoopExit::Reconnect(Some(error)));
-                            }
-                            None => {
-                                warn!(target: "clover_lib::features::docker_events", "event stream closed by remote; stream_id={} env_id={}", stream_id, env_id);
-                                return Ok(StreamLoopExit::Reconnect(None));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .await;
-
-        pending.flush(&ctx.events, &stream_id);
-        let delay = reconnect_delay(attempt);
-        attempt += 1;
-        match stream_result {
-            Ok(StreamLoopExit::Stopped) => {
-                info!(target: "clover_lib::features::docker_events", "event stream stopped; stream_id={} env_id={}", stream_id, env_id);
-                emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Stopped);
-                return;
-            }
-            Ok(StreamLoopExit::Reconnect(error)) => {
-                if let Some(error) = error {
-                    warn!(target: "clover_lib::features::docker_events", "event stream scheduling reconnect; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt, error.code, error, error.detail);
-                    emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Error(error));
-                } else {
-                    warn!(target: "clover_lib::features::docker_events", "event stream scheduling reconnect after EOF; stream_id={} env_id={} attempt={}", stream_id, env_id, attempt);
-                }
-            }
-            Err(error) => {
-                error!(target: "clover_lib::features::docker_events", "event stream loop failed; stream_id={} env_id={} attempt={} code={} message={} detail={:?}", stream_id, env_id, attempt, error.code, error, error.detail);
+            let level = if last_failure.as_ref() == Some(&failure) {
+                Level::Debug
+            } else {
+                Level::Warn
+            };
+            log!(
+                level,
+                "event stream disconnected; stream_id={stream_id} env_id={env_id} code={} detail={:?}",
+                failure.0,
+                failure.1
+            );
+            last_failure = Some(failure);
+            let retry = result.as_ref().err().is_none_or(can_reconnect);
+            if let Err(error) = result {
                 emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Error(error));
             }
-        }
-
-        emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Disconnected);
-        debug!(target: "clover_lib::features::docker_events", "event stream waiting to reconnect; stream_id={} env_id={} delay_secs={}", stream_id, env_id, delay.as_secs());
-        tokio::select! {
-            _ = tokio::time::sleep(delay) => continue,
-            _ = ctx.db.close_event() => {},
-            changed = stop_rx.changed() => {
-                if changed.is_ok() && !*stop_rx.borrow() {
-                    continue;
-                }
+            emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Disconnected);
+            if !retry {
+                return;
             }
+            let delay = reconnect_delay(attempt);
+            attempt = attempt.saturating_add(1);
+            debug!(
+                "event stream waiting to reconnect; stream_id={stream_id} env_id={env_id} delay_secs={}",
+                delay.as_secs()
+            );
+            tokio::time::sleep(delay).await;
         }
-        info!(target: "clover_lib::features::docker_events", "event stream stopped during reconnect wait; stream_id={} env_id={}", stream_id, env_id);
-        emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Stopped);
-        return;
+    };
+
+    // One cancellation boundary covers context loading, version negotiation, the stream and backoff.
+    tokio::select! {
+        biased;
+        _ = stop_rx.wait_for(|stopped| *stopped) => {},
+        _ = ctx.db.close_event() => {},
+        _ = run => return,
     }
+    pending.flush(&ctx.events, &stream_id);
+    info!("event stream stopped; stream_id={stream_id} env_id={env_id}");
+    emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Stopped);
 }
 
 fn reconnect_delay(attempt: usize) -> Duration {
@@ -338,44 +325,35 @@ pub async fn start_event_stream(ctx: &Arc<AppState>, env_id: String) -> AppResul
 
 pub(super) async fn subscribe(ctx: &Arc<AppState>, env_id: String, subscriber: Option<String>) -> AppResult<String> {
     let _session = ctx.runtime.sessions.acquire(&env_id).await;
-    ctx.environment_context(&env_id).await?;
     let mut streams = ctx.runtime.event_streams.write().unwrap_or_else(|e| e.into_inner());
-    if let Some(existing) = streams.get_mut(&env_id) {
-        if let Some(id) = subscriber {
-            let status = *existing.status.borrow();
-            existing.subscribers.insert(id);
-            emit_frame(&ctx.events, &existing.stream_id, DockerStreamFrame::Status(status));
-        } else {
-            existing.watcher = true;
-        }
-        return Ok(existing.stream_id.clone());
+    let handle = streams.entry(env_id.clone()).or_insert_with(|| EventStreamHandle {
+        watcher: false,
+        subscribers: Default::default(),
+        stream_id: Uuid::new_v4().to_string(),
+        stop_tx: watch::Sender::new(false),
+        status: watch::Sender::new(EventStreamStatus::Connecting),
+    });
+    let stream_id = handle.stream_id.clone();
+    // Keep alert watchers registered after a terminal failure so their polling loop
+    // does not reconnect. A new subscriber can explicitly restart the stream.
+    if handle.stop_tx.is_closed() {
+        handle.status.send_replace(EventStreamStatus::Connecting);
+        tokio::spawn(run_event_stream_task(
+            env_id,
+            stream_id.clone(),
+            handle.status.clone(),
+            handle.stop_tx.subscribe(),
+            ctx.clone(),
+        ));
+    } else if subscriber.is_some() {
+        let status = *handle.status.borrow();
+        emit_frame(&ctx.events, &stream_id, DockerStreamFrame::Status(status));
     }
-    let stream_id = Uuid::new_v4().to_string();
-    let (stop_tx, stop_rx) = watch::channel(false);
-    let status = watch::Sender::new(EventStreamStatus::Connecting);
-
-    let sid = stream_id.clone();
-    let status_for_thread = status.clone();
-    let state = ctx.clone();
-    streams.insert(
-        env_id.clone(),
-        EventStreamHandle {
-            watcher: subscriber.is_none(),
-            subscribers: subscriber.into_iter().collect(),
-            stream_id: stream_id.clone(),
-            stop_tx,
-            status,
-        },
-    );
-    tokio::spawn(run_event_stream_task(
-        env_id.clone(),
-        sid,
-        status_for_thread,
-        stop_rx,
-        state,
-    ));
-    info!(target: "clover_lib::features::docker_events", "event stream registered; env_id={} stream_id={}", env_id, stream_id);
-
+    if let Some(id) = subscriber {
+        handle.subscribers.insert(id);
+    } else {
+        handle.watcher = true;
+    }
     Ok(stream_id)
 }
 
@@ -523,19 +501,16 @@ mod tests {
         assert!(rx.try_recv().is_err());
     }
 
-    #[tokio::test]
-    async fn stale_stop_cannot_cancel_other_subscribers_or_watcher() -> AppResult<()> {
-        let dir = tempfile::tempdir()?;
-        let ctx = Arc::new(AppState::for_test(dir.path(), [5; 32]).await?);
+    async fn tcp_environment(ctx: &AppState, endpoint: String) -> AppResult<String> {
         use crate::features::environments::types::*;
-        let id = super::super::environments::create_environment(
-            &ctx,
+        let env = super::super::environments::create_environment(
+            ctx,
             EnvironmentInput {
                 name: "test".into(),
                 tags: vec![],
                 group_name: None,
                 connection: EnvironmentConnection::TcpTls {
-                    endpoint: "http://127.0.0.1:1".into(),
+                    endpoint,
                     tls_verify: false,
                     ca_cert_pem: None,
                     client_cert_pem: None,
@@ -543,8 +518,123 @@ mod tests {
                 },
             },
         )
-        .await?
-        .id;
+        .await?;
+        Ok(env.id)
+    }
+
+    #[test]
+    fn permanent_failures_override_retry_hints_and_backoff_is_capped() {
+        for kind in [
+            AppErrorKind::Auth,
+            AppErrorKind::Permission,
+            AppErrorKind::NotFound,
+            AppErrorKind::Validation,
+        ] {
+            assert!(!can_reconnect(&AppError::new("test", kind).retryable(true)));
+        }
+        assert!(!can_reconnect(
+            &AppError::unavailable(crate::error::HOST_KEY_CHANGED).retryable(true)
+        ));
+        assert!(can_reconnect(
+            &AppError::timeout("docker.request_timeout").retryable(true)
+        ));
+        assert_eq!(reconnect_delay(0), Duration::from_secs(2));
+        assert_eq!(reconnect_delay(usize::MAX), Duration::from_secs(300));
+    }
+
+    async fn accept_version(listener: &tokio::net::TcpListener) -> AppResult<tokio::net::TcpStream> {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let (mut socket, _) = listener.accept().await?;
+        let mut request = BufReader::new(&mut socket);
+        let mut line = String::new();
+        request.read_line(&mut line).await?;
+        assert!(line.contains("/version"), "{line}");
+        while line != "\r\n" {
+            line.clear();
+            assert!(request.read_line(&mut line).await? > 0);
+        }
+        Ok(socket)
+    }
+
+    #[tokio::test]
+    async fn denied_negotiation_ends_task_until_a_new_subscription() -> AppResult<()> {
+        use tokio::{io::AsyncWriteExt, net::TcpListener, time::timeout};
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(AppState::for_test(dir.path(), [5; 32]).await?);
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let id = tcp_environment(&ctx, format!("tcp://{}", listener.local_addr()?)).await?;
+        let mut rx = ctx.events.listen::<DockerStreamEvent>();
+        let stream = subscribe(&ctx, id.clone(), None).await?;
+        let mut socket = timeout(Duration::from_secs(3), accept_version(&listener))
+            .await
+            .unwrap()?;
+        socket
+            .write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 6\r\n\r\ndenied")
+            .await?;
+        let stop = ctx.runtime.event_streams.read().unwrap()[&id].stop_tx.clone();
+        timeout(Duration::from_secs(1), stop.closed())
+            .await
+            .expect("permission error should end the task");
+        assert!(matches!(
+            rx.try_recv().unwrap().frame,
+            DockerStreamFrame::Status(EventStreamStatus::Connecting)
+        ));
+        let DockerStreamFrame::Error(error) = rx.try_recv().unwrap().frame else {
+            panic!("missing permission error")
+        };
+        assert_eq!(error.kind, AppErrorKind::Permission);
+        assert_eq!(error.code, "docker.api_client_error");
+        assert_eq!(error.params["status"], "403");
+        assert!(!error.retryable);
+        assert!(matches!(
+            rx.try_recv().unwrap().frame,
+            DockerStreamFrame::Status(EventStreamStatus::Disconnected)
+        ));
+        assert!(rx.try_recv().is_err());
+        assert!(ctx.runtime.event_streams.read().unwrap()[&id].watcher);
+        let sub = start_event_stream(&ctx, id.clone()).await?;
+        assert_eq!(stream, sub.stream_id);
+        let _socket = timeout(Duration::from_secs(3), accept_version(&listener))
+            .await
+            .unwrap()?;
+        release(&ctx, &id, Consumer::All);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn releasing_during_version_negotiation_stops_without_an_error() -> AppResult<()> {
+        use tokio::{net::TcpListener, time::timeout};
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(AppState::for_test(dir.path(), [5; 32]).await?);
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let id = tcp_environment(&ctx, format!("tcp://{}", listener.local_addr()?)).await?;
+        let mut rx = ctx.events.listen::<DockerStreamEvent>();
+        let sub = start_event_stream(&ctx, id.clone()).await?;
+        let _socket = timeout(Duration::from_secs(3), accept_version(&listener))
+            .await
+            .unwrap()?;
+        let stop = ctx.runtime.event_streams.read().unwrap()[&id].stop_tx.clone();
+        release(&ctx, &id, Consumer::Subscription(&sub.subscription_id));
+        timeout(Duration::from_secs(1), stop.closed())
+            .await
+            .expect("must not wait for HTTP headers");
+        assert!(matches!(
+            rx.try_recv().unwrap().frame,
+            DockerStreamFrame::Status(EventStreamStatus::Connecting)
+        ));
+        assert!(matches!(
+            rx.try_recv().unwrap().frame,
+            DockerStreamFrame::Status(EventStreamStatus::Stopped)
+        ));
+        assert!(rx.try_recv().is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn stale_stop_cannot_cancel_other_subscribers_or_watcher() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(AppState::for_test(dir.path(), [5; 32]).await?);
+        let id = tcp_environment(&ctx, "http://127.0.0.1:1".into()).await?;
         let a = start_event_stream(&ctx, id.clone()).await?;
         let b = start_event_stream(&ctx, id.clone()).await?;
         assert_eq!(a.stream_id, b.stream_id);

@@ -49,14 +49,15 @@ interface WorkspaceProps {
 
 export default function Workspace({ environment, route, children }: WorkspaceProps) {
   const docker = useDockerAccess(environment.id)
-  const stream = useDockerEventInvalidation(environment.id, docker.ok)
+  const eventsEnabled = docker.ok && route.section !== 'templates' && route.section !== 'terminal'
+  const stream = useDockerEventInvalidation(environment.id, eventsEnabled)
   const client = useQueryClient()
   const canSample = docker.ok && environment.capabilities.host_shell
   useEffect(() => {
     if (canSample) void client.prefetchQuery(hostMetricsOptions(environment.id))
   }, [client, environment.id, canSample])
   return (
-    <EventStatusContext.Provider value={docker.ok ? stream.status : null}>
+    <EventStatusContext.Provider value={eventsEnabled ? stream.status : null}>
       {children}
       {route.section !== 'terminal' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

@@ -103,7 +103,7 @@ it('throttles repeated errors on the active stream and resets after reconnecting
   const send = listen.mock.calls[0][0]
   const error: DockerStreamFrame = {
     type: 'error',
-    payload: { code: 'docker.events_start_failed', kind: 'unavailable', detail: null, params: {}, retryable: true },
+    payload: { code: 'docker.request_failed', kind: 'unavailable', detail: null, params: {}, retryable: true },
   }
   send(message(error, 'other'))
   send(message(error))

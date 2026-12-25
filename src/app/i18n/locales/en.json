@@ -1855,7 +1855,7 @@
           "dirTitle": "Cache directory",
           "sizeTitle": "Cache size"
         },
-        "resetDesc": "Restore default template sources",
+        "resetDesc": "Restore template settings to defaults",
         "sources": {
           "add": "Add source",
           "delete": "Delete source",
@@ -1874,7 +1874,7 @@
         }
       },
       "debug": {
-        "resetDesc": "Restore default log levels for the app and its dependencies",
+        "resetDesc": "Restore debug settings to defaults",
         "toastReset": "Default log levels restored",
         "dependencyLogLevel": {
           "description": "Level for logs coming from third-party dependencies. Keep it at warn to hide their debug noise",
@@ -1906,7 +1906,7 @@
         }
       },
       "general": {
-        "resetDesc": "Restore default theme, language and update settings",
+        "resetDesc": "Restore general settings to defaults",
         "toastReset": "General settings restored to defaults",
         "language": {
           "description": "Choose the interface language",
@@ -1980,7 +1980,7 @@
           "title": "Command palette"
         },
         "recording": "Press a shortcut…",
-        "resetDesc": "Restore all shortcuts to their original combinations",
+        "resetDesc": "Restore hotkey settings to defaults",
         "terminalSearch": {
           "description": "Show the in-terminal search bar and focus the input",
           "title": "Terminal search"
@@ -2038,7 +2038,7 @@
           "description": "Adjust line height, which affects overall vertical density",
           "title": "Line height"
         },
-        "resetDesc": "Restore every terminal option to its initial value",
+        "resetDesc": "Restore terminal settings to defaults",
         "scrollback": {
           "description": "Number of lines kept in the buffer",
           "title": "Scrollback"
@@ -2085,7 +2085,7 @@
         "notificationsDesc": "Send webhook alerts and test messages.",
         "optional": "Optional",
         "protocols": "Supported protocols: HTTP, HTTPS, SOCKS5, SOCKS5H (examples: <example>http://127.0.0.1:7890</example>, <example>socks5://127.0.0.1:7890</example>)",
-        "resetDesc": "Restore default network settings and clear all saved proxy passwords",
+        "resetDesc": "Restore network settings to defaults and clear saved proxy passwords",
         "toast": {
           "reset": "Network settings restored to defaults"
         }

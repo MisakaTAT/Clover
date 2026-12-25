@@ -1855,7 +1855,7 @@
           "dirTitle": "キャッシュディレクトリ",
           "sizeTitle": "キャッシュサイズ"
         },
-        "resetDesc": "テンプレートの取得元を初期設定に戻す",
+        "resetDesc": "テンプレート設定を初期値に戻します",
         "sources": {
           "add": "ソースを追加",
           "delete": "ソースを削除",
@@ -1874,7 +1874,7 @@
         }
       },
       "debug": {
-        "resetDesc": "アプリと依存ライブラリのログレベルを初期値に戻します",
+        "resetDesc": "デバッグ設定を初期値に戻します",
         "toastReset": "ログレベルを初期値に戻しました",
         "dependencyLogLevel": {
           "description": "サードパーティ依存ライブラリのログレベルを選びます。warn のままにするとデバッグノイズを抑えられます",
@@ -1906,7 +1906,7 @@
         }
       },
       "general": {
-        "resetDesc": "テーマ、言語、更新設定を初期値に戻します",
+        "resetDesc": "一般設定を初期値に戻します",
         "toastReset": "一般設定を初期値に戻しました",
         "language": {
           "description": "表示言語を選択します",
@@ -1980,7 +1980,7 @@
           "title": "コマンドパレット"
         },
         "recording": "キーを押してください…",
-        "resetDesc": "すべてのショートカットを初期の組み合わせに戻します",
+        "resetDesc": "ホットキー設定を初期値に戻します",
         "terminalSearch": {
           "description": "ターミナル内の検索バーを表示して入力欄にフォーカスします",
           "title": "ターミナル内検索"
@@ -2038,7 +2038,7 @@
           "description": "行の高さを調整します。全体の縦方向の密度に影響します",
           "title": "行の高さ"
         },
-        "resetDesc": "ターミナルのすべての項目を初期値に戻します",
+        "resetDesc": "ターミナル設定を初期値に戻します",
         "scrollback": {
           "description": "バッファに保持する行数",
           "title": "スクロールバック"
@@ -2085,7 +2085,7 @@
         "notificationsDesc": "Webhook でアラートとテストメッセージを送信します。",
         "optional": "任意",
         "protocols": "対応プロトコル：HTTP、HTTPS、SOCKS5、SOCKS5H（例：<example>http://127.0.0.1:7890</example>、<example>socks5://127.0.0.1:7890</example>）",
-        "resetDesc": "ネットワーク設定を初期値に戻し、保存済みのプロキシパスワードをすべて削除します",
+        "resetDesc": "ネットワーク設定を初期値に戻し、保存済みのプロキシパスワードを削除します",
         "toast": {
           "reset": "ネットワーク設定を初期値に戻しました"
         }

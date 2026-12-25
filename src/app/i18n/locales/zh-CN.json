@@ -1855,7 +1855,7 @@
           "dirTitle": "缓存目录",
           "sizeTitle": "缓存大小"
         },
-        "resetDesc": "恢复默认应用源",
+        "resetDesc": "将应用模板设置恢复为默认值",
         "sources": {
           "add": "添加源",
           "delete": "删除源",
@@ -1874,7 +1874,7 @@
         }
       },
       "debug": {
-        "resetDesc": "将应用和依赖库的日志级别恢复为默认值",
+        "resetDesc": "将调试设置恢复为默认值",
         "toastReset": "日志级别已恢复默认值",
         "dependencyLogLevel": {
           "description": "默认记录第三方依赖的警告和错误",
@@ -1906,7 +1906,7 @@
         }
       },
       "general": {
-        "resetDesc": "将主题、语言和更新设置恢复为默认值",
+        "resetDesc": "将通用设置恢复为默认值",
         "toastReset": "通用设置已恢复默认值",
         "language": {
           "description": "选择界面显示语言",
@@ -1980,7 +1980,7 @@
           "title": "命令面板"
         },
         "recording": "按下快捷键…",
-        "resetDesc": "将全部快捷键还原为初始组合",
+        "resetDesc": "将热键设置恢复为默认值",
         "terminalSearch": {
           "description": "显示终端内搜索工具条并聚焦输入框",
           "title": "终端搜索"
@@ -2038,7 +2038,7 @@
           "description": "调整终端行高，影响整体纵向密度",
           "title": "行间距"
         },
-        "resetDesc": "将终端的全部选项还原为初始值",
+        "resetDesc": "将终端设置恢复为默认值",
         "scrollback": {
           "description": "保存在缓冲区的行数",
           "title": "滚动缓冲区"
@@ -2085,7 +2085,7 @@
         "notificationsDesc": "发送 Webhook 告警与测试消息。",
         "optional": "可选",
         "protocols": "支持协议：HTTP、HTTPS、SOCKS5、SOCKS5H（示例：<example>http://127.0.0.1:7890</example>、<example>socks5://127.0.0.1:7890</example>）",
-        "resetDesc": "恢复默认网络设置并清除所有已保存的代理密码",
+        "resetDesc": "将网络设置恢复为默认值，并清除已保存的代理密码",
         "toast": {
           "reset": "网络设置已恢复默认"
         }

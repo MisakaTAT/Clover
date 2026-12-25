@@ -2,6 +2,7 @@ import { MarkdownViewer } from '@/shared/components/markdown-viewer'
 import { events, labels } from '@/features/automation/model/options'
 import { qk } from '@/shared/api/query-keys'
 import { BackupActions } from '@/features/backup/ui/backup-actions'
+import { Checkbox } from '@/shared/ui/checkbox'
 import { Switch } from '@/shared/ui/switch'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -25,12 +26,7 @@ import {
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, type LanguageSetting } from '@/app/i18n'
 import { useAppSettings } from '@/app/settings-store'
 import { runThemeTransition, useTheme } from '@/app/theme'
-import {
-  SettingsActionRow,
-  SettingsGroup,
-  SettingsHeading,
-  SettingsResetCard,
-} from '@/pages/settings/settings-panel-shell'
+import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { openExternalUrl, toastAppError } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
@@ -54,7 +50,7 @@ function ThemePreview({ theme }: { theme: (typeof THEME_OPTIONS)[number]['value'
   return (
     <div
       aria-hidden
-      className="relative h-18 overflow-hidden rounded-md border border-black/10 @lg:h-28 dark:border-white/10"
+      className="relative aspect-[16/10] overflow-hidden rounded-md border border-black/10 dark:border-white/10"
     >
       {(['light', 'dark'] as const).map((mode) => (
         <div
@@ -68,24 +64,24 @@ function ThemePreview({ theme }: { theme: (typeof THEME_OPTIONS)[number]['value'
             mode === 'dark' ? 'bg-zinc-900 text-zinc-100' : 'bg-white text-slate-800'
           )}
         >
-          <div className="flex w-[12%] flex-col items-center gap-2 bg-current/10 py-2">
-            <span className="size-2 rounded-sm bg-blue-500" />
-            <span className="size-1.5 rounded-sm bg-current/30" />
-            <span className="size-1.5 rounded-sm bg-current/30" />
+          <div className="flex w-[14%] flex-col items-center gap-1 bg-current/10 py-1.5">
+            <span className="size-1.5 rounded-xs bg-blue-500" />
+            <span className="size-1 rounded-xs bg-current/30" />
+            <span className="size-1 rounded-xs bg-current/30" />
           </div>
-          <div className="hidden w-[24%] space-y-2 bg-current/5 px-1.5 py-3 @sm:block">
+          <div className="hidden w-[25%] space-y-1 bg-current/5 px-1 py-2 @sm:block">
             <div className="h-1 w-2/3 rounded-full bg-current/30" />
-            <div className="h-2.5 rounded-sm bg-blue-500/25" />
+            <div className="h-1.5 rounded-xs bg-blue-500/25" />
             <div className="h-1 w-3/4 rounded-full bg-current/15" />
           </div>
-          <div className="flex flex-1 flex-col gap-2 p-2 @lg:p-3">
+          <div className="flex flex-1 flex-col gap-1 p-1.5">
             <div className="flex items-center justify-between">
-              <div className="h-1.5 w-2/5 rounded bg-current/60" />
-              <div className="h-2.5 w-1/5 rounded-sm bg-blue-500" />
+              <div className="h-1 w-2/5 rounded bg-current/60" />
+              <div className="h-1.5 w-1/5 rounded-xs bg-blue-500" />
             </div>
             {[1, 2].map((i) => (
-              <div key={i} className="flex flex-1 items-center gap-1.5 rounded border border-current/10 px-1.5">
-                <div className="size-1.5 rounded-full bg-emerald-500" />
+              <div key={i} className="flex flex-1 items-center gap-1 rounded-xs border border-current/10 px-1">
+                <div className="size-1 rounded-full bg-emerald-500" />
                 <div className="h-1 w-1/2 rounded bg-current/20" />
               </div>
             ))}
@@ -205,12 +201,20 @@ export function GeneralSettingsPanel() {
                   ? t('ui.settings.general.version.latest')
                   : t('ui.settings.general.version.notChecked')
 
+  const activeTheme = THEME_OPTIONS.find((option) => option.value === theme) ?? THEME_OPTIONS[0]
+
   return (
     <>
       <SettingsGroup>
-        <div>
-          <SettingsHeading title={t('ui.settings.general.theme.title')} icon={Palette} />
-          <div className="grid grid-cols-3 gap-2 px-4 pb-4 @lg:gap-4">
+        <div className="flex flex-col gap-3 px-4 py-3.5 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Palette aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-medium">{t('ui.settings.general.theme.title')}</h2>
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{t(activeTheme.descKey)}</p>
+            </div>
+          </div>
+          <div className="grid w-full shrink-0 grid-cols-3 gap-2.5 @2xl:w-[27rem]">
             {THEME_OPTIONS.map((option) => {
               const active = theme === option.value
               return (
@@ -220,7 +224,7 @@ export function GeneralSettingsPanel() {
                   aria-pressed={active}
                   title={t(option.descKey)}
                   className={cn(
-                    'min-w-0 cursor-pointer rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring @lg:p-2',
+                    'min-w-0 cursor-pointer rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring',
                     active
                       ? 'border-primary bg-primary/5 ring-1 ring-primary'
                       : 'hover:border-primary/50 hover:bg-muted/30'
@@ -231,8 +235,8 @@ export function GeneralSettingsPanel() {
                   }}
                 >
                   <ThemePreview theme={option.value} />
-                  <span className="mt-2 flex items-center justify-between gap-1 px-0.5 text-xs font-medium @sm:text-sm">
-                    <span className={cn(active && 'text-primary')}>{t(option.labelKey)}</span>
+                  <span className="mt-1.5 flex items-center justify-between gap-1 px-0.5 text-xs font-medium">
+                    <span className={cn('truncate', active && 'text-primary')}>{t(option.labelKey)}</span>
                     <span
                       className={cn(
                         'flex size-3.5 shrink-0 items-center justify-center rounded-full border',
@@ -304,16 +308,17 @@ export function GeneralSettingsPanel() {
           >
             <legend className="pt-3 pb-2 text-xs font-medium text-muted-foreground">{t('ui.automation.events')}</legend>
             {events.map((event) => (
-              <label key={event} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+              <label
+                key={event}
+                className="flex cursor-pointer items-center gap-2 has-disabled:cursor-not-allowed has-disabled:opacity-50"
+              >
+                <Checkbox
                   name="events"
                   value={event}
+                  disabled={desktopBusy}
                   checked={subscriptions.includes(event)}
-                  onChange={({ currentTarget }) => {
-                    const next = currentTarget.checked
-                      ? [...subscriptions, event]
-                      : subscriptions.filter((key) => key !== event)
+                  onCheckedChange={(checked) => {
+                    const next = checked ? [...subscriptions, event] : subscriptions.filter((key) => key !== event)
                     saveDesktop.mutate({ ...preferences, desktop_notification_events: next })
                   }}
                 />

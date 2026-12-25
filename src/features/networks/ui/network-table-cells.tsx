@@ -27,7 +27,7 @@ export function NetworkSubnets({ network }: { network: Network }) {
   const label = t('ui.networks.colSubnets')
   return (
     <div className="flex w-max items-center gap-1.5">
-      {subnets[0] ? <span className="font-mono text-xs text-foreground select-text">{subnets[0]}</span> : '—'}
+      {subnets[0] ? <span className="font-mono text-xs text-foreground select-text">{subnets[0]}</span> : '-'}
       {subnets.length > 1 && (
         <Popover>
           <PopoverTrigger
@@ -48,8 +48,8 @@ export function NetworkSubnets({ network }: { network: Network }) {
               <TableBody className="bg-popover font-mono">
                 {subnets.map((subnet, index) => (
                   <TableRow key={index}>
-                    <TableCell>{subnet || '—'}</TableCell>
-                    <TableCell>{gateways[index] || '—'}</TableCell>
+                    <TableCell>{subnet || '-'}</TableCell>
+                    <TableCell>{gateways[index] || '-'}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -63,7 +63,7 @@ export function NetworkSubnets({ network }: { network: Network }) {
 
 export function NetworkLabels({ labels }: { labels: string[] }) {
   const { t } = useTranslation()
-  if (!labels.length) return '—'
+  if (!labels.length) return '-'
   const title = t('ui.common.labels')
   return (
     <Popover>

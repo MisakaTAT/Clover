@@ -123,7 +123,7 @@ export function useContainerTable() {
             <div className="flex items-center gap-1.5 text-xs" title={c.status}>
               {health === 'healthy' && <HeartPulse className="size-4 shrink-0 text-chart-3" />}
               {health === 'unhealthy' && <HeartCrack className="size-4 shrink-0 text-destructive" />}
-              <span className="truncate">{c.status || '—'}</span>
+              <span className="truncate">{c.status || '-'}</span>
             </div>
           )
         },
@@ -154,7 +154,7 @@ export function useContainerTable() {
               <progress className="block h-1 w-full accent-primary" max={100} value={s.mem_percent ?? 0} />
             </div>
           ) : (
-            '—'
+            '-'
           )
         },
       },
@@ -169,17 +169,17 @@ export function useContainerTable() {
         accessorKey: 'stack',
         ...flex(84, 1, 260),
         header: t('ui.table.stack'),
-        cell: ({ row }) => <TableText value={row.original.stack || '-'} />,
+        cell: ({ row }) => (row.original.stack ? <TableText value={row.original.stack} /> : '-'),
       },
       {
         id: 'ip',
         ...content(104),
         header: 'IP',
         cell: ({ row }) =>
-          row.original.ip ? (
+          row.original.ip && row.original.ip !== '-' ? (
             <span className="font-mono text-xs">{row.original.ip}</span>
           ) : (
-            <span className="text-xs">-</span>
+            '-'
           ),
       },
       {

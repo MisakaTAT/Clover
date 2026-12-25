@@ -126,7 +126,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
               {row.original.fixed_version}
             </span>
           ) : (
-            '—'
+            '-'
           ),
       },
       {
@@ -135,7 +135,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         header: t('ui.security.title'),
         cell: ({ row }) => (
           <span className="line-clamp-3 whitespace-normal" title={row.original.title ?? undefined}>
-            {row.original.title || '—'}
+            {row.original.title || '-'}
           </span>
         ),
       },

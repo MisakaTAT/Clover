@@ -94,7 +94,7 @@ export function RegistryCard({ row, busy, testing, onDefault, onTest, onEdit, on
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span className="sr-only">{t('ui.registries.user')}</span>
           <span className={row.username ? 'truncate font-mono select-text' : 'truncate'} title={row.username}>
-            {row.username || '—'}
+            {row.username || '-'}
           </span>
         </div>
         <div

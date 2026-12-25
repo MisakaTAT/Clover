@@ -34,8 +34,8 @@ function PortBindingsTable({ bindings }: { bindings: PortBinding[] }) {
         {bindings.map((binding) => (
           <TableRow key={binding.raw}>
             <TableCell>{binding.protocol}</TableCell>
-            <TableCell>{binding.address ?? '—'}</TableCell>
-            <TableCell>{binding.hostPort ?? '—'}</TableCell>
+            <TableCell>{binding.address ?? '-'}</TableCell>
+            <TableCell>{binding.hostPort ?? '-'}</TableCell>
             <TableCell>{binding.containerPort}</TableCell>
           </TableRow>
         ))}
@@ -44,7 +44,7 @@ function PortBindingsTable({ bindings }: { bindings: PortBinding[] }) {
   )
 }
 
-const emptyHostPort = <span className="text-xs">-</span>
+const emptyHostPort = '-'
 
 export function ContainerPortsCell({ ports }: { ports: string }) {
   const { t } = useTranslation()

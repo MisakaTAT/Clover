@@ -70,7 +70,7 @@ export default function VolumeDetailDialog({
                 </>
               )}
               <dt className="text-muted-foreground">{t('ui.table.mountpoint')}</dt>
-              <dd className="font-mono wrap-anywhere">{v.mountpoint || '—'}</dd>
+              <dd className="font-mono wrap-anywhere">{v.mountpoint || '-'}</dd>
             </dl>
           </ResourceSummary>
           <AttachmentTable
@@ -90,9 +90,9 @@ export default function VolumeDetailDialog({
                 <TableCell className="max-w-0">
                   <ContainerLink envId={envId} id={m.container_id} name={m.container_name} />
                 </TableCell>
-                <TableCell className="font-mono wrap-anywhere whitespace-normal">{m.destination || '—'}</TableCell>
+                <TableCell className="font-mono wrap-anywhere whitespace-normal">{m.destination || '-'}</TableCell>
                 <TableCell>
-                  {m.read_only === null ? '—' : m.read_only ? t('ui.run.readOnly') : t('ui.volumes.readWrite')}
+                  {m.read_only === null ? '-' : m.read_only ? t('ui.run.readOnly') : t('ui.volumes.readWrite')}
                 </TableCell>
               </TableRow>
             )}

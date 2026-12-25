@@ -41,7 +41,7 @@ export function normalizeHotkey(value: unknown): string | null {
 /**
  * 纯函数拿不到 t()，未设置时的文案由调用方传入；默认给一个语言无关的破折号。
  */
-export function formatHotkeyLabel(value: string | null | undefined, unsetLabel = '—') {
+export function formatHotkeyLabel(value: string | null | undefined, unsetLabel = '-') {
   const normalized = normalizeHotkey(value)
   if (!normalized) return unsetLabel
 

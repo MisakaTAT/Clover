@@ -124,7 +124,7 @@ function JobSchedule({ job }: { job: ScheduledJob }) {
             {formatDateTimeString(job.next_run_at)}
           </time>
         ) : (
-          <p className="text-muted-foreground">{job.enabled ? '—' : t('ui.common.disabled')}</p>
+          <p className="text-muted-foreground">{job.enabled ? '-' : t('ui.common.disabled')}</p>
         )}
       </div>
     </div>

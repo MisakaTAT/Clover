@@ -43,7 +43,7 @@ export function ResourceSummary({
 export function ContainerLink({ envId, id, name }: { envId: string; id: string; name: string }) {
   const [location, navigate] = useLocation()
   const params = usePageParams()
-  if (!id) return name || '—'
+  if (!id) return name || '-'
   return (
     <button
       type="button"

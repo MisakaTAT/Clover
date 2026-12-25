@@ -197,7 +197,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     await act(() => vi.dynamicImportSettled())
     expect(stats).toHaveBeenCalledTimes(1)
     const waiting = node.querySelector('[aria-busy="true"]')!
-    expect([...waiting.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(Array(7).fill('—'))
+    expect([...waiting.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(Array(7).fill('-'))
     expect(waiting.querySelectorAll('line[stroke^="var(--chart-"]')).toHaveLength(7)
     expect(waiting.textContent).not.toMatch(/\d\d:\d\d:\d\d/)
     await act(async () => {

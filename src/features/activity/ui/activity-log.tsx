@@ -53,7 +53,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
     ],
     [t('ui.activity.resource'), resource],
     [t('ui.activity.action'), action],
-    [t('ui.activity.resourceId'), entry.resource_id ? <code>{entry.resource_id}</code> : '—'],
+    [t('ui.activity.resourceId'), entry.resource_id ? <code>{entry.resource_id}</code> : '-'],
   ]
   return (
     <Details className="group/entry open:bg-surface-subtle/50">

@@ -21,7 +21,7 @@ export function formatSpeed(bytesPerSecond: number): string {
 export type MetricUnit = '%' | 'B' | 'B/s'
 
 export function formatMetric(value: number | null | undefined, unit: MetricUnit) {
-  if (value == null) return '—'
+  if (value == null) return '-'
   if (unit === 'B/s') return formatSpeed(value)
   if (unit === 'B') return prettyBytes(value)
   return value.toFixed(1) + '%'

@@ -164,7 +164,12 @@ export default function EventPanel({
         accessorFn: (row) => row.actor_name,
         ...flex(188, 3),
         header: t('ui.common.name'),
-        cell: ({ row }) => <TableText value={row.original.actor_name || '-'} className="font-medium text-foreground" />,
+        cell: ({ row }) =>
+          row.original.actor_name ? (
+            <TableText value={row.original.actor_name} className="font-medium text-foreground" />
+          ) : (
+            '-'
+          ),
       },
       {
         id: 'image',
@@ -179,25 +184,28 @@ export default function EventPanel({
         accessorFn: (row) => row.detail,
         ...flex(196, 4),
         header: t('ui.events.colDetail'),
-        cell: ({ row }) => <TableText value={row.original.detail || '-'} />,
+        cell: ({ row }) => (row.original.detail ? <TableText value={row.original.detail} /> : '-'),
       },
       {
         id: 'id',
         accessorFn: (row) => row.actor_id,
         ...compact('id'),
         header: 'ID',
-        cell: ({ row }) => (
-          <span className="font-mono text-xs" title={row.original.actor_id || undefined}>
-            {row.original.actor_id.slice(0, 12) || '-'}
-          </span>
-        ),
+        cell: ({ row }) =>
+          row.original.actor_id ? (
+            <span className="font-mono text-xs" title={row.original.actor_id}>
+              {row.original.actor_id.slice(0, 12)}
+            </span>
+          ) : (
+            '-'
+          ),
       },
       {
         id: 'scope',
         accessorFn: (row) => row.scope,
         ...flex(160, 2),
         header: t('ui.events.scope'),
-        cell: ({ row }) => <TableText value={row.original.scope || '-'} />,
+        cell: ({ row }) => (row.original.scope ? <TableText value={row.original.scope} /> : '-'),
       },
     ],
     [t]

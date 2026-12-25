@@ -145,7 +145,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                 icon={icon}
                 tone={tone}
                 label={t(labels[key])}
-                value={overview.data ? overview.data[`${key}_count`] : '—'}
+                value={overview.data ? overview.data[`${key}_count`] : '-'}
                 className={severity === key ? 'ring-1 ring-primary' : undefined}
                 onClick={() => {
                   setSeverity(severity === key ? 'all' : key)

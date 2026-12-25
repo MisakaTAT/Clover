@@ -389,9 +389,9 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                         </span>
                       </button>
                     </TableCell>
-                    <TableCell className="tabular-nums">{folder ? '—' : formatBytes(entry.size)}</TableCell>
+                    <TableCell className="tabular-nums">{folder ? '-' : formatBytes(entry.size)}</TableCell>
                     <TableCell className="text-muted-foreground tabular-nums @max-xl:hidden">
-                      {entry.modified_at ? formatDateTimeString(entry.modified_at) : '—'}
+                      {entry.modified_at ? formatDateTimeString(entry.modified_at) : '-'}
                     </TableCell>
                     <TableCell className="font-mono text-muted-foreground @max-md:hidden">{entry.mode}</TableCell>
                     <TableCell pinned>

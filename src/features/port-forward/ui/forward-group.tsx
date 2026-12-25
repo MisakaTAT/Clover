@@ -260,7 +260,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             {t(statusLabels[r.status])}
           </span>
         </div>
-        <div className="hidden w-46 shrink-0 justify-end text-muted-foreground @4xl:flex">{active ? rates : '—'}</div>
+        <div className="hidden w-46 shrink-0 justify-end text-muted-foreground @4xl:flex">{active ? rates : '-'}</div>
         <div className="flex shrink-0 items-center gap-0.5">
           <Button
             variant="ghost"
@@ -348,12 +348,12 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             </div>
             <div>
               <dt>{t('ui.portForward.method')}</dt>
-              <dd>{custom || r.target ? method : '—'}</dd>
+              <dd>{custom || r.target ? method : '-'}</dd>
             </div>
             <div>
               <dt>{t('ui.portForward.remoteAddress')}</dt>
               <dd className="font-mono">
-                {custom ? endpoint(name, r.container_port) : r.target ? endpoint(r.target.host, r.target.port) : '—'}
+                {custom ? endpoint(name, r.container_port) : r.target ? endpoint(r.target.host, r.target.port) : '-'}
               </dd>
             </div>
             <div>

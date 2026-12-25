@@ -188,7 +188,7 @@ export function EngineDetailsDialog({ info, onClose }: { info: DockerEngineInfo;
                         values.length > 0 && monoFields.has(key) && 'font-mono'
                       )}
                     >
-                      {values.length ? values.join('\n') : '—'}
+                      {values.length ? values.join('\n') : '-'}
                     </dd>
                   </div>
                 ))}

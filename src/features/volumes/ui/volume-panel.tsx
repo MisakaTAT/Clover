@@ -112,14 +112,14 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               <TableText value={getValue<string>()} />
             </button>
           ) : (
-            '—'
+            '-'
           ),
       },
       {
         accessorKey: 'stack',
         ...flex(104, 1, 260),
         header: t('ui.table.stack'),
-        cell: ({ row }) => <TableText value={row.original.stack || '-'} />,
+        cell: ({ row }) => (row.original.stack ? <TableText value={row.original.stack} /> : '-'),
       },
       {
         accessorKey: 'mountpoint',

@@ -37,7 +37,7 @@ export default function HostResources({
       ) : ncpu ? (
         t(ncpu === '1' ? 'ui.dashboard.cores_one' : 'ui.dashboard.cores_other', { count: Number(ncpu) })
       ) : (
-        '—'
+        '-'
       ),
     },
     {
@@ -52,7 +52,7 @@ export default function HostResources({
       loading: loadingDisk,
       name: t('ui.dashboard.disk'),
       stroke: 'var(--chart-3)',
-      meta: loadingDisk ? null : disk ? capacity(disk.used_bytes, disk.total_bytes) : '—',
+      meta: loadingDisk ? null : disk ? capacity(disk.used_bytes, disk.total_bytes) : '-',
     },
   ] as const
 

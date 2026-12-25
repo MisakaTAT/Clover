@@ -33,12 +33,12 @@ import { Button } from '@/shared/ui/button'
 import { isSensitive, splitEntry } from '@/features/containers/lib/container-workbench'
 
 function formatTimestamp(raw: string) {
-  if (!raw || raw.startsWith('0001-')) return '—'
+  if (!raw || raw.startsWith('0001-')) return '-'
   return formatDateTimeString(raw)
 }
 
 function formatArgs(args: string[]) {
-  if (!args.length) return '—'
+  if (!args.length) return '-'
   return args.map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' ')
 }
 
@@ -157,7 +157,7 @@ function MetadataSection({ kind, entries }: { kind: 'env' | 'labels'; entries: {
           ) : (
             <div className="wrap-anywhere" key={key}>
               <div className="text-[11px] text-muted-foreground">{key}</div>
-              <div className="mt-0.5">{value || '—'}</div>
+              <div className="mt-0.5">{value || '-'}</div>
             </div>
           )
         )}
@@ -189,16 +189,16 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
         : 'text-foreground'
 
   const runtimeSpecs: Array<[string, string, boolean?]> = [
-    [t('ui.workbench.hostname'), d.hostname || '—', Boolean(d.hostname)],
-    [t('ui.run.user'), d.user || '—', Boolean(d.user)],
-    [t('ui.workbench.directory'), d.working_dir || '—', Boolean(d.working_dir)],
+    [t('ui.workbench.hostname'), d.hostname || '-', Boolean(d.hostname)],
+    [t('ui.run.user'), d.user || '-', Boolean(d.user)],
+    [t('ui.workbench.directory'), d.working_dir || '-', Boolean(d.working_dir)],
     ['TTY', t(d.tty ? 'ui.common.enabled' : 'ui.common.disabled')],
     ['stdin', t(d.open_stdin ? 'ui.common.enabled' : 'ui.common.disabled')],
-    [t('ui.run.cpuShares'), d.cpu_shares ? String(d.cpu_shares) : '—'],
-    [t('ui.run.cpuQuota'), d.cpu_quota_cores ? String(d.cpu_quota_cores) : '—'],
-    [t('ui.run.memoryLimit'), d.memory_mb ? formatBytes(d.memory_mb * 1024 * 1024) : '—'],
+    [t('ui.run.cpuShares'), d.cpu_shares ? String(d.cpu_shares) : '-'],
+    [t('ui.run.cpuQuota'), d.cpu_quota_cores ? String(d.cpu_quota_cores) : '-'],
+    [t('ui.run.memoryLimit'), d.memory_mb ? formatBytes(d.memory_mb * 1024 * 1024) : '-'],
     [t('ui.run.privileged'), t(d.privileged ? 'ui.common.enabled' : 'ui.common.disabled')],
-    [t('ui.workbench.platform'), d.platform || '—', Boolean(d.platform)],
+    [t('ui.workbench.platform'), d.platform || '-', Boolean(d.platform)],
     [t('ui.common.created'), formatTimestamp(d.created_at)],
     [t('ui.workbench.started'), formatTimestamp(d.started_at)],
   ]
@@ -220,7 +220,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
           <ImageIcon className="size-4 shrink-0 text-primary" aria-hidden />
           <span className="sr-only">{t('ui.containers.colImage')}</span>
           <span title={d.image_id} className="font-mono text-[13px] wrap-anywhere select-text">
-            {d.image || d.image_id || '—'}
+            {d.image || d.image_id || '-'}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -273,7 +273,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
             <dl className="grid grid-cols-[fit-content(46%)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 text-xs leading-5">
               <dt className="text-muted-foreground">{t('ui.run.restartTitle')}</dt>
               <dd className="flex flex-wrap gap-x-3 tabular-nums">
-                <span className="select-text">{d.restart_policy || '—'}</span>
+                <span className="select-text">{d.restart_policy || '-'}</span>
                 <span className="text-muted-foreground">
                   {t('ui.workbench.restarts')} {d.restart_count}
                 </span>
@@ -366,7 +366,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
                         {mount.name}
                       </button>
                     ) : (
-                      <span className="text-muted-foreground">{mount.name || mount.source || '—'}</span>
+                      <span className="text-muted-foreground">{mount.name || mount.source || '-'}</span>
                     )}{' '}
                     → {mount.destination}
                   </span>

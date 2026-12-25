@@ -74,7 +74,7 @@ it('keeps the ID below the name and previews the first published port without re
         Array.from(row.querySelectorAll('td'), (cell) => cell.textContent)
       )
     ).toEqual([
-      ['UDP', '—', '—', '53'],
+      ['UDP', '-', '-', '53'],
       ['TCP', address, '65000', '443'],
       ['TCP', '127.0.0.1', '8080', '80'],
     ])

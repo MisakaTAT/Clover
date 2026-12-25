@@ -98,7 +98,7 @@ export function DiskItems({
         sortFn: 'basic',
         cell: ({ row }) => (
           <span className="tabular-nums">
-            {row.original.size_bytes == null ? '—' : formatBytes(row.original.size_bytes)}
+            {row.original.size_bytes == null ? '-' : formatBytes(row.original.size_bytes)}
           </span>
         ),
       },

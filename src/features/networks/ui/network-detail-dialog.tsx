@@ -73,9 +73,9 @@ export default function NetworkDetailDialog({
                 {n.subnets.map((subnet, i) => (
                   <div key={i} className="contents">
                     <dt className="text-muted-foreground">{t('ui.networks.colSubnets')}</dt>
-                    <dd className="font-mono">{subnet || '—'}</dd>
+                    <dd className="font-mono">{subnet || '-'}</dd>
                     <dt className="text-muted-foreground">{t('ui.networks.colGateways')}</dt>
-                    <dd className="font-mono">{n.gateways[i] || '—'}</dd>
+                    <dd className="font-mono">{n.gateways[i] || '-'}</dd>
                   </div>
                 ))}
               </dl>
@@ -117,9 +117,9 @@ export default function NetworkDetailDialog({
                   <TableCell className="max-w-0">
                     <ContainerLink envId={envId} name={c.name} id={c.id} />
                   </TableCell>
-                  <TableCell className="font-mono">{c.ipv4_address || '—'}</TableCell>
-                  <TableCell className="font-mono">{c.ipv6_address || '—'}</TableCell>
-                  <TableCell className="font-mono">{c.mac_address || '—'}</TableCell>
+                  <TableCell className="font-mono">{c.ipv4_address || '-'}</TableCell>
+                  <TableCell className="font-mono">{c.ipv6_address || '-'}</TableCell>
+                  <TableCell className="font-mono">{c.mac_address || '-'}</TableCell>
                   {editable && (
                     <TableCell pinned>
                       <Button

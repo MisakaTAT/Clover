@@ -112,7 +112,7 @@ export default function EnvironmentOverview({
                     {loadingHost ? (
                       <LoadingState compact className="h-4" label={t('ui.overview.loadingHost')} />
                     ) : uptime == null ? (
-                      '—'
+                      '-'
                     ) : (
                       t('ui.dashboard.duration', {
                         days: Math.floor(uptime / 86400),
@@ -133,12 +133,12 @@ export default function EnvironmentOverview({
                         <span key={idx} className="inline-flex items-baseline gap-1">
                           {idx > 0 && <span className="text-muted-foreground/45">/</span>}
                           <span className={idx === 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}>
-                            {n?.toFixed(2) ?? '—'}
+                            {n?.toFixed(2) ?? '-'}
                           </span>
                         </span>
                       ))
                     ) : (
-                      <span className="font-medium text-foreground">—</span>
+                      <span className="font-medium text-foreground">-</span>
                     )}
                   </dd>
                 </div>
@@ -288,7 +288,7 @@ function WorkloadOverview({
           <>
             <span className="flex items-baseline gap-2">
               <span className="text-3xl font-semibold tracking-tight tabular-nums">
-                {info?.containers_running ?? '—'}
+                {info?.containers_running ?? '-'}
               </span>
               <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
             </span>
@@ -304,7 +304,7 @@ function WorkloadOverview({
                 <span key={label} className="inline-flex items-center gap-1">
                   <span aria-hidden className={cn('size-1.5 rounded-full', color)} />
                   <span>{label}</span>
-                  <strong className="font-medium text-foreground">{Number.isFinite(count) ? count : '—'}</strong>
+                  <strong className="font-medium text-foreground">{Number.isFinite(count) ? count : '-'}</strong>
                 </span>
               ))}
             </span>
@@ -329,7 +329,7 @@ function WorkloadOverview({
                 {size != null && <span className="text-xs text-muted-foreground">{formatBytes(size)}</span>}
                 {loading && <LoadingState compact className="size-4" label={label} />}
                 {(count != null || !loading) && (
-                  <strong className="min-w-7 text-right font-medium">{count ?? '—'}</strong>
+                  <strong className="min-w-7 text-right font-medium">{count ?? '-'}</strong>
                 )}
                 <ChevronRight className="size-4 text-muted-foreground" />
               </span>
@@ -408,7 +408,7 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
         <div key={label}>
           <dt className="shrink-0 text-muted-foreground">{label}</dt>
           <dd className={cn('min-w-0 truncate text-right select-text', mono && value && 'font-mono')} title={value}>
-            {value || '—'}
+            {value || '-'}
           </dd>
         </div>
       ))}
@@ -430,7 +430,7 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
               <span className="truncate font-mono">{info.docker_root_dir}</span>
             </button>
           ) : (
-            '—'
+            '-'
           )}
         </dd>
       </div>

@@ -49,13 +49,13 @@ it('shows stack names and keeps each subnet with its own gateway when the first 
     expect(cell('id').textContent).toBe(network.id.slice(0, 12))
     expect(cell('stack').textContent).toBe('shop')
     expect(cell('stack', 1).textContent).toBe('proxy')
-    expect(cell('gateways').textContent).toBe('—')
+    expect(cell('gateways').textContent).toBe('-')
     expect(cell('labels').textContent).toBe('3')
     const toggle = (column: string) => act(async () => cell(column).querySelector('button')!.click())
     await toggle('subnets')
     const pairs = document.querySelectorAll<HTMLTableRowElement>('[data-slot="popover-content"] tbody tr')
     expect([...pairs].map((row) => [...row.cells].map((item) => item.textContent))).toEqual([
-      ['10.0.0.0/24', '—'],
+      ['10.0.0.0/24', '-'],
       ['fd00:1::/64', 'fd00:1::1'],
     ])
     await toggle('subnets')

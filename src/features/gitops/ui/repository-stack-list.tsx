@@ -119,7 +119,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
             {statusText}
           </ToneBadge>
         ) : (
-          '—'
+          '-'
         )}
       </TableCell>
       <TableCell className="text-muted-foreground tabular-nums">
@@ -128,7 +128,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
             {formatRelativeTime(timestamp, i18n.language)}
           </time>
         ) : (
-          '—'
+          '-'
         )}
       </TableCell>
       <TableCell className="text-muted-foreground tabular-nums">
@@ -141,7 +141,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
         </div>
       </TableCell>
       <TableCell title={last_commit_sha ?? undefined}>
-        {last_commit_sha ? <span className="font-mono select-text">{last_commit_sha.slice(0, 8)}</span> : '—'}
+        {last_commit_sha ? <span className="font-mono select-text">{last_commit_sha.slice(0, 8)}</span> : '-'}
       </TableCell>
       <TableCell className="max-w-0">
         <code className="block truncate text-muted-foreground select-text" title={compose_path}>

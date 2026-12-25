@@ -14,8 +14,8 @@ it.each([
 ] as const)('formats %s B/s', (input, expected) => expect(formatSpeed(input)).toBe(expected))
 
 it('distinguishes missing readings from measured zeroes', () => {
-  expect(formatMetric(undefined, '%')).toBe('—')
-  expect(formatMetric(null, 'B/s')).toBe('—')
+  expect(formatMetric(undefined, '%')).toBe('-')
+  expect(formatMetric(null, 'B/s')).toBe('-')
   expect(formatMetric(0, '%')).toBe('0.0%')
   expect(formatMetric(0, 'B/s')).toBe('0 B/s')
 })

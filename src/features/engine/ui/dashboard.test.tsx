@@ -488,7 +488,7 @@ it('shows searchable engine details and copies the complete JSON on a read-only 
     const getValue = (key: string) => dialog.querySelector('dt[title="' + key + '"]')?.nextElementSibling?.textContent
     for (const key of Object.keys(info)) expect(getValue(key), key).toBeDefined()
     expect(getValue('network_plugins')).toBe('bridge\noverlay')
-    expect(getValue('firewall_info')).toBe('—')
+    expect(getValue('firewall_info')).toBe('-')
     expect(getValue('containers_running_percent')).toBe('75.00%')
     expect(getValue('debug')).toBe('false')
     expect(getValue('warning_details')).toBe('Engine notice')
@@ -812,7 +812,7 @@ it('asks for a choice with ambiguous routes and keeps unknown rates distinct fro
   ambiguous.close()
   for (const history of [[], metrics.interfaces[0].history.slice(0, 1)]) {
     const first = mount(<HostNetwork envId="test" interfaces={[{ ...metrics.interfaces[0], history }]} />)
-    expect([...first.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['—', '—'])
+    expect([...first.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['-', '-'])
     expectNetworkBaseline(first.node, true)
     first.close()
   }

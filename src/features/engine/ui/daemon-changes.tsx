@@ -79,10 +79,10 @@ export function DaemonChanges({
                   'px-3 py-2 whitespace-pre-wrap text-muted-foreground select-text ' + (valueClass(from, format) ?? '')
                 }
               >
-                {from || '—'}
+                {from || '-'}
               </td>
               <td className={'px-3 py-2 whitespace-pre-wrap select-text ' + (valueClass(to, format) ?? '')}>
-                {to || '—'}
+                {to || '-'}
               </td>
             </tr>
           ))}

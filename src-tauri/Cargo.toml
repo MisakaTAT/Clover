@@ -1,6 +1,6 @@
 [package]
 name = "clover"
-version = "0.1.0-rc.3"
+version = "0.1.0-rc.4"
 description = "Modern, lightweight desktop client for multi-host Docker workflows."
 authors = ["MisakaTAT"]
 edition = "2024"

@@ -2087,7 +2087,8 @@
       "notConnectedTitle": "Terminal not connected",
       "reconnect": "Reconnect",
       "remoteBody": "Connects to a remote shell on this server so you can start typing commands",
-      "searchPlaceholder": "Search terminal output"
+      "searchPlaceholder": "Search terminal output",
+      "searchExport": "Search and export"
     },
     "validation": {
       "containerPortRange": "Container port must be between 1 and 65535",

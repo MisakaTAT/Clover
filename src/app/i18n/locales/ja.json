@@ -2087,7 +2087,8 @@
       "notConnectedTitle": "ターミナル未接続",
       "reconnect": "再接続",
       "remoteBody": "このサーバーのリモートシェルに接続し、コマンドを入力できるようになります",
-      "searchPlaceholder": "ターミナルの内容を検索"
+      "searchPlaceholder": "ターミナルの内容を検索",
+      "searchExport": "検索とエクスポート"
     },
     "validation": {
       "containerPortRange": "コンテナポートは 1〜65535 の範囲で指定してください",

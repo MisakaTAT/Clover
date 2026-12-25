@@ -75,14 +75,18 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
         background: terminalVisible ? terminalThemeBackground : undefined,
       }}
     >
-      {isContainerExec && terminalVisible && (
+      {terminalVisible && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-card px-3 py-1.5">
           <TerminalIcon className="size-4 text-muted-foreground" />
           <div className="flex min-w-0 flex-1 items-baseline gap-3 font-mono text-xs">
-            <span className="truncate" title={shell}>
-              {shell}
-            </span>
-            {execUser.trim() && (
+            {isContainerExec ? (
+              <span className="truncate" title={shell}>
+                {shell}
+              </span>
+            ) : (
+              <span>{t('ui.env.ssh')}</span>
+            )}
+            {isContainerExec && execUser.trim() && (
               <span className="truncate text-muted-foreground" title={execUser.trim()}>
                 {execUser.trim()}
               </span>
@@ -91,8 +95,8 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
           <Button
             variant="ghost"
             size="icon-sm"
-            title={t('ui.common.search')}
-            aria-label={t('ui.common.search')}
+            title={t('ui.terminal.searchExport')}
+            aria-label={t('ui.terminal.searchExport')}
             aria-pressed={searchToolbarOpen}
             onClick={() => (searchToolbarOpen ? closeSearch() : setSearchToolbarOpen(true))}
           >

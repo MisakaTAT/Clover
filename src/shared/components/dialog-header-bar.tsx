@@ -24,7 +24,7 @@ export function DialogHeaderBar({
   const { t } = useTranslation()
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-      {Icon && <Icon className="size-4 shrink-0 text-primary" />}
+      {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
       <DialogTitle className="truncate text-[15px] leading-none font-semibold text-foreground">{title}</DialogTitle>
       {subtitle && <span className="mr-2 text-xs leading-none text-muted-foreground">{subtitle}</span>}
       <div className="ml-auto flex shrink-0 items-center gap-2">

@@ -113,7 +113,7 @@ export function HostKeyGuard() {
       }}
       title={
         <span className="inline-flex items-center gap-2">
-          <Icon className={`size-4 ${changed ? 'text-red-600 dark:text-red-400' : 'text-amber-600'}`} />
+          <Icon className="size-4 shrink-0 text-muted-foreground" />
           {changed ? t('ui.hostKeyGuard.changedTitle') : t('ui.hostKeyGuard.firstTitle')}
         </span>
       }

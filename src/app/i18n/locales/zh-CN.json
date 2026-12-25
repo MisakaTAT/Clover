@@ -2188,7 +2188,7 @@
       "reuseLoginPassword": "复用 SSH 登录密码",
       "sudoOptional": "sudo 密码（可选）",
       "reenterCredentials": "请重新输入新目标所需的凭据。",
-      "targetChanged": "保存后，现有 Stacks、GitOps、端口转发和定时任务将应用于新目标。",
+      "targetChanged": "保存后，现有 Stacks、GitOPS、端口转发和定时任务将应用于新目标。",
       "useJump": "跳板机",
       "proxy": "跳板机地址",
       "jumpExample": "user@gateway:22",

@@ -2188,7 +2188,7 @@
       "reuseLoginPassword": "SSH ログインパスワードを使用",
       "sudoOptional": "sudo パスワード（任意）",
       "reenterCredentials": "新しい接続先に必要な認証情報を入力し直してください。",
-      "targetChanged": "保存すると、既存のスタック、GitOps、ポート転送、定期ジョブの対象が新しい接続先に変わります。",
+      "targetChanged": "保存すると、既存のスタック、GitOPS、ポート転送、定期ジョブの対象が新しい接続先に変わります。",
       "useJump": "踏み台ホスト",
       "proxy": "踏み台ホストのアドレス",
       "jumpExample": "user@gateway:22",

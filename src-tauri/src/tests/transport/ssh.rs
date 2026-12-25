@@ -53,6 +53,7 @@ impl server::Handler for Loopback {
         let channel = self.sessions.remove(&id).unwrap();
         let script = String::from_utf8_lossy(cmd);
         if script.contains("__CLOVER_STDIO_READY__") {
+            assert!(!script.contains("\r\n"), "remote sudo scripts must use LF line endings");
             assert!(!script.contains("dGVzdA==") && !script.contains("only-on-stdin"));
             let askpass = script.contains(" clover askpass ");
             let docker = self.state.docker.clone();

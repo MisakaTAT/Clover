@@ -8,7 +8,7 @@ import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { FileText, GitBranch, Plus, ScanSearch } from 'lucide-react'
+import { GitBranch, Plus, ScanSearch } from 'lucide-react'
 import { useContainers } from '@/features/containers/api/use-containers'
 import { StackUpdateDialogs } from '@/features/stacks/ui/stack-updates'
 import { useStackUpdates } from '@/features/stacks/api/use-stack-updates'
@@ -171,13 +171,13 @@ export function StackListPage({ environment }: { environment: Environment }) {
           return (
             <article
               key={stack.id}
-              className="relative space-y-1.5 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary/40"
+              className="group relative space-y-2 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary/35 hover:bg-muted/15"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex min-w-0 flex-1 basis-48 items-center gap-2 whitespace-nowrap">
+                <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5 whitespace-nowrap">
                   <button
                     title={stack.name}
-                    className="cursor-pointer truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-xl hover:text-primary"
+                    className="cursor-pointer truncate text-sm font-semibold transition-colors group-hover:text-primary after:absolute after:inset-0 after:rounded-xl"
                     onClick={() => openStack(stack.id)}
                   >
                     {stack.name}
@@ -195,22 +195,14 @@ export function StackListPage({ environment }: { environment: Environment }) {
                     </button>
                   )}
                 </div>
-                <div className="relative ml-auto flex flex-wrap items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    title={t('ui.containers.logs')}
-                    aria-label={t('ui.containers.logs')}
-                    onClick={() => openStack(stack.id, 'logs')}
-                  >
-                    <FileText />
-                  </Button>
+                <div className="relative ml-auto">
                   <StackActions
                     stack={stack}
                     updates={updates}
                     containers={byStack.get(stack.name) ?? []}
                     operation={operation}
                     compact
+                    onLogs={() => openStack(stack.id, 'logs')}
                     disabled={binding?.last_sync_status === 'deploying'}
                   />
                 </div>

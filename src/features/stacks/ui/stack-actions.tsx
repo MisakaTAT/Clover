@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CircleArrowUp,
+  FileText,
   ListChecks,
   Hammer,
   RefreshCw,
@@ -31,6 +32,7 @@ import {
 } from '@/shared/ui/dropdown-menu'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { ConfirmDialog, StatusLabel, ToolbarButton, toast } from '@/shared/components'
+import { cn } from '@/shared/lib/utils'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-updates'
 import { commands, type Container, type StackSummary } from '@/types/app-bindings'
@@ -68,6 +70,7 @@ export function StackActions({
   containers,
   operation,
   onDeleted,
+  onLogs,
   onSaveAndDeploy,
   disabled = false,
   composeAvailable = true,
@@ -78,6 +81,7 @@ export function StackActions({
   containers: Container[]
   operation: ReturnType<typeof useStackOperation>
   onDeleted?: () => void
+  onLogs?: () => void
   onSaveAndDeploy?: () => void
   disabled?: boolean
   composeAvailable?: boolean
@@ -134,8 +138,65 @@ export function StackActions({
     ['stop', Square, t('ui.containers.stop')],
     ['restart', RotateCw, t('ui.containers.restart')],
   ] as const
+  const running = stack.running_containers > 0
+  const canStart = stack.running_containers < stack.total_containers
+  const menuContent = (
+    <DropdownMenuContent align="end" className="w-max">
+      {compact && (
+        <>
+          {running && canStart && (
+            <DropdownMenuItem disabled={busy} onClick={() => power.mutate('start')}>
+              <Play />
+              {t('ui.containers.start')}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'restart' })}>
+            <RotateCw />
+            {t('ui.containers.restart')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {(compact ? images.length > 0 : !needsCheck && images.length > 0) && (
+        <DropdownMenuItem disabled={busy || updates.check.checking} onClick={check}>
+          <ListChecks />
+          {t('ui.images.check')}
+        </DropdownMenuItem>
+      )}
+      {!count && (
+        <DropdownMenuItem disabled={updateDisabled} onClick={confirmUpdate}>
+          <CircleArrowUp />
+          {t('ui.stacks.pull')}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'force_up' })}>
+        <RefreshCw />
+        {t('ui.stacks.forceUp')}
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={composeBusy} onClick={() => setDialog('build')}>
+        <Hammer />
+        {t('ui.stacks.build')}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={composeBusy}
+        onClick={() => void run(stack, { kind: 'up', config: null, build: true })}
+      >
+        <Rocket />
+        {t('ui.stacks.buildUp')}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem disabled={composeBusy} variant="destructive" onClick={() => setDialog('down')}>
+        <PowerOff />
+        {t('ui.stacks.down')}
+      </DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
+        <Trash2 />
+        {t('ui.common.delete')}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  )
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className={cn('flex flex-wrap items-center justify-end', compact ? 'gap-0.5' : 'gap-2')}>
       {current?.deployment.stackId === stack.id && (
         <Button
           variant="ghost"
@@ -148,120 +209,158 @@ export function StackActions({
           <Terminal />
         </Button>
       )}
-      <ButtonGroup aria-label={stack.name}>
-        {controls.map(([action, Icon, label]) => (
-          <ToolbarButton
-            key={action}
-            icon={Icon}
-            label={label}
-            iconOnly={compact}
-            size={compact ? 'icon-sm' : 'default'}
-            disabled={
-              busy ||
-              (action === 'restart' && !composeAvailable) ||
-              (action === 'start' && stack.running_containers >= stack.total_containers) ||
-              (action === 'stop' && !stack.running_containers)
-            }
-            onClick={() => (action === 'restart' ? void run(stack, { kind: action }) : power.mutate(action))}
-          />
-        ))}
-      </ButtonGroup>
-      {count > 0 ? (
-        <ToolbarButton
-          icon={CircleArrowUp}
-          size={compact ? 'sm' : 'default'}
-          label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
-          className={
-            localOnly
-              ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
-              : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
-          }
-          disabled={updateDisabled}
-          onClick={confirmUpdate}
-        >
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {t('ui.stacks.imageCount', { total: count })}
-          </span>
-        </ToolbarButton>
-      ) : (
-        needsCheck && (
-          <ToolbarButton
-            icon={ListChecks}
-            iconOnly={compact}
-            size={compact ? 'icon-sm' : 'default'}
-            label={t('ui.images.check')}
-            disabled={busy || !!onSaveAndDeploy || updates.check.checking}
-            onClick={check}
-          />
-        )
-      )}
-      <ButtonGroup aria-label={deployLabel}>
-        <Button
-          variant="outline"
-          size={compact ? 'icon-sm' : 'default'}
-          title={deployLabel}
-          aria-label={deployLabel}
-          disabled={composeBusy}
-          onClick={onSaveAndDeploy ?? (() => void run(stack, { kind: 'up', config: null }))}
-        >
-          <Rocket />
-          {!compact && deployLabel}
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            data-slot="button"
-            disabled={busy || !!onSaveAndDeploy}
-            render={
-              <Button
-                size={compact ? 'icon-sm' : 'icon'}
-                variant="outline"
-                title={t('ui.common.moreActions')}
-                aria-label={t('ui.common.moreActions')}
-              />
-            }
+      {compact ? (
+        <>
+          {count > 0 && (
+            <button
+              type="button"
+              title={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
+              aria-label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
+              disabled={updateDisabled}
+              onClick={confirmUpdate}
+              className={cn(
+                'mr-1 inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-xs font-medium tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50',
+                localOnly
+                  ? 'border-amber-500/20 bg-amber-500/[0.06] text-amber-600 hover:bg-amber-500/12 dark:border-amber-400/20 dark:bg-amber-400/[0.08] dark:text-amber-300'
+                  : 'border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-600 hover:bg-emerald-500/12 dark:border-emerald-400/20 dark:bg-emerald-400/[0.08] dark:text-emerald-300'
+              )}
+            >
+              <CircleArrowUp className="size-3.5 shrink-0" aria-hidden />
+              <span>{count}</span>
+            </button>
+          )}
+          {onLogs && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+              title={t('ui.containers.logs')}
+              aria-label={t('ui.containers.logs')}
+              onClick={onLogs}
+            >
+              <FileText />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground"
+            title={t(running ? 'ui.containers.stop' : 'ui.containers.start')}
+            aria-label={t(running ? 'ui.containers.stop' : 'ui.containers.start')}
+            disabled={busy || (!running && !canStart)}
+            onClick={() => power.mutate(running ? 'stop' : 'start')}
           >
-            <Ellipsis />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-max">
-            {!needsCheck && images.length > 0 && (
-              <DropdownMenuItem disabled={busy || updates.check.checking} onClick={check}>
-                <ListChecks />
-                {t('ui.images.check')}
-              </DropdownMenuItem>
-            )}
-            {!count && (
-              <DropdownMenuItem disabled={updateDisabled} onClick={confirmUpdate}>
-                <CircleArrowUp />
-                {t('ui.stacks.pull')}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'force_up' })}>
-              <RefreshCw />
-              {t('ui.stacks.forceUp')}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={composeBusy} onClick={() => setDialog('build')}>
-              <Hammer />
-              {t('ui.stacks.build')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
+            {running ? <Square /> : <Play />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground"
+            title={deployLabel}
+            aria-label={deployLabel}
+            disabled={composeBusy}
+            onClick={onSaveAndDeploy ?? (() => void run(stack, { kind: 'up', config: null }))}
+          >
+            <Rocket />
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              data-slot="button"
+              disabled={busy || !!onSaveAndDeploy}
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-foreground"
+                  title={t('ui.common.moreActions')}
+                  aria-label={t('ui.common.moreActions')}
+                />
+              }
+            >
+              <Ellipsis />
+            </DropdownMenuTrigger>
+            {menuContent}
+          </DropdownMenu>
+        </>
+      ) : (
+        <>
+          <ButtonGroup aria-label={stack.name}>
+            {controls.map(([action, Icon, label]) => (
+              <ToolbarButton
+                key={action}
+                icon={Icon}
+                label={label}
+                size="default"
+                disabled={
+                  busy ||
+                  (action === 'restart' && !composeAvailable) ||
+                  (action === 'start' && !canStart) ||
+                  (action === 'stop' && !running)
+                }
+                onClick={() => (action === 'restart' ? void run(stack, { kind: action }) : power.mutate(action))}
+              />
+            ))}
+          </ButtonGroup>
+          {count > 0 ? (
+            <ToolbarButton
+              icon={CircleArrowUp}
+              size="default"
+              label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
+              className={
+                localOnly
+                  ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
+                  : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
+              }
+              disabled={updateDisabled}
+              onClick={confirmUpdate}
+            >
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {t('ui.stacks.imageCount', { total: count })}
+              </span>
+            </ToolbarButton>
+          ) : (
+            needsCheck && (
+              <ToolbarButton
+                icon={ListChecks}
+                size="default"
+                label={t('ui.images.check')}
+                disabled={busy || !!onSaveAndDeploy || updates.check.checking}
+                onClick={check}
+              />
+            )
+          )}
+          <ButtonGroup aria-label={deployLabel}>
+            <Button
+              variant="outline"
+              size="default"
+              title={deployLabel}
+              aria-label={deployLabel}
               disabled={composeBusy}
-              onClick={() => void run(stack, { kind: 'up', config: null, build: true })}
+              onClick={onSaveAndDeploy ?? (() => void run(stack, { kind: 'up', config: null }))}
             >
               <Rocket />
-              {t('ui.stacks.buildUp')}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={composeBusy} variant="destructive" onClick={() => setDialog('down')}>
-              <PowerOff />
-              {t('ui.stacks.down')}
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
-              <Trash2 />
-              {t('ui.common.delete')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ButtonGroup>
+              {deployLabel}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                data-slot="button"
+                disabled={busy || !!onSaveAndDeploy}
+                render={
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    title={t('ui.common.moreActions')}
+                    aria-label={t('ui.common.moreActions')}
+                  />
+                }
+              >
+                <Ellipsis />
+              </DropdownMenuTrigger>
+              {menuContent}
+            </DropdownMenu>
+          </ButtonGroup>
+        </>
+      )}
       {dialog && (
         <ConfirmDialog
           open

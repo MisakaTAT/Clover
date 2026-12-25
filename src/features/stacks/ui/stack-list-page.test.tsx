@@ -116,6 +116,14 @@ function button(text: string) {
 async function click(label: string) {
   await act(async () => button(label).click())
 }
+async function clickMenuItem(label: string) {
+  await click(i18n.t('ui.common.moreActions'))
+  const item = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(
+    (el) => el.textContent === label
+  )
+  if (!item) throw new Error('Missing menuitem ' + label)
+  await act(async () => item.click())
+}
 function rowActions(name: string) {
   return document.querySelector<HTMLElement>('[role=group][aria-label="' + name + '"]')!
 }
@@ -366,7 +374,7 @@ it('checks only the distinct images of the selected stack and confirms before de
   })
   const { deploy } = stream()
   render(<StackListPage environment={env} />)
-  await click(i18n.t('ui.images.check'))
+  await clickMenuItem(i18n.t('ui.images.check'))
   await settle()
   expect(check.mock.calls[0][1]).toMatchObject({ kind: 'check', images: [expect.stringContaining('nginx')] })
   await act(async () =>
@@ -459,6 +467,7 @@ it('keeps stack removal in the actions menu and opens the confirmation before de
   await click(i18n.t('ui.common.moreActions'))
   const items = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]'))
   expect(items.map((item) => item.textContent)).toEqual([
+    i18n.t('ui.containers.restart'),
     i18n.t('ui.stacks.pull'),
     i18n.t('ui.stacks.forceUp'),
     i18n.t('ui.stacks.build'),
@@ -466,7 +475,7 @@ it('keeps stack removal in the actions menu and opens the confirmation before de
     i18n.t('ui.stacks.down'),
     i18n.t('ui.common.delete'),
   ])
-  await act(async () => items[5].click())
+  await act(async () => items[6].click())
   expect(document.querySelector('[role=dialog]')?.textContent).toContain(stack.name)
   expect(remove).not.toHaveBeenCalled()
   expect(down).not.toHaveBeenCalled()
@@ -1067,7 +1076,8 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
   const batch = vi.spyOn(commands, 'batchContainerAction').mockResolvedValue({ items: [] })
   const down = vi.spyOn(commands, 'startDeployment')
   render(<StackListPage environment={env} />)
-  await click(i18n.t(`ui.containers.${kind}`))
+  if (kind === 'start') await clickMenuItem(i18n.t(`ui.containers.${kind}`))
+  else await click(i18n.t(`ui.containers.${kind}`))
   await settle()
   expect(batch).toHaveBeenCalledWith('dev', [kind === 'start' ? 'inactive' : 'active'], { kind })
   expect(down).not.toHaveBeenCalled()

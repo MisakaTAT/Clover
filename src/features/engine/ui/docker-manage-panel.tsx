@@ -30,9 +30,16 @@ import { ButtonGroup } from '@/shared/ui/button-group'
 import { Switch } from '@/shared/ui/switch'
 import { Input } from '@/shared/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group'
-import { Textarea } from '@/shared/ui/textarea'
 import { isPermissionRelatedError, toastAppError } from '@/shared/lib/errors'
-import { ConfirmDialog, LoadingState, PageShell, PageToolbar, PageContent } from '@/shared/components'
+import {
+  ConfirmDialog,
+  LoadingState,
+  MonoInput,
+  MonoTextarea,
+  PageShell,
+  PageToolbar,
+  PageContent,
+} from '@/shared/components'
 import { toast } from '@/shared/components/toast'
 
 interface Props {
@@ -200,12 +207,11 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
             hint={t('ui.daemon.mirrorsHint')}
             htmlFor={daemonFormId + '-mirrors'}
           >
-            <Textarea
+            <MonoTextarea
               {...register('mirrorText')}
               id={daemonFormId + '-mirrors'}
-              spellCheck={false}
               placeholder="https://mirror.example.com"
-              className="h-24 resize-none font-mono text-xs"
+              className="h-24 resize-none text-xs md:text-xs"
               disabled={busy}
               aria-invalid={!!errors.mirrorText}
             />
@@ -215,12 +221,11 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
             hint={t('ui.daemon.socketHint')}
             htmlFor={daemonFormId + '-socket'}
           >
-            <Input
+            <MonoInput
               {...register('socket_path')}
               id={daemonFormId + '-socket'}
-              spellCheck={false}
               placeholder="unix:///var/run/docker.sock"
-              className="font-mono text-xs"
+              className="text-xs md:text-xs"
               disabled={busy}
               aria-invalid={!!errors.socket_path}
             />
@@ -288,7 +293,7 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
                   <div className="grid grid-cols-2 gap-3 px-4 pb-4 @xl:ml-[40%]">
                     <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
                       {t('ui.daemon.maxSize')}
-                      <Input
+                      <MonoInput
                         {...register('log_max_size')}
                         placeholder="10m"
                         disabled={busy}
@@ -304,7 +309,7 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
                         placeholder="3"
                         disabled={busy}
                         aria-invalid={!!errors.log_max_file}
-                        className="text-foreground"
+                        className="text-foreground tabular-nums"
                       />
                     </label>
                   </div>

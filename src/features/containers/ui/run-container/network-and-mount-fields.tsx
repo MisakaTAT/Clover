@@ -1,12 +1,11 @@
 import { FormFieldRow } from '@/shared/components/form-field'
-import { LoadingState } from '@/shared/components/loading-state'
+import { LoadingState, MonoInput } from '@/shared/components'
 import type { Network } from '@/types/app-bindings'
 import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, ArrowLeftRight, HardDrive, Plus, Trash2 } from 'lucide-react'
 import { NetworkIcon } from '@/shared/lib/resource-icons'
 import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 
 import { type RunContainerFormValues, isCustomNetwork } from '@/features/containers/model/run-container-schema'
@@ -107,7 +106,7 @@ export function NetworkAndMountFields({
                   htmlFor="run-ctr-ipv4"
                   invalid={fieldState.invalid}
                 >
-                  <Input
+                  <MonoInput
                     id="run-ctr-ipv4"
                     {...field}
                     placeholder={t('ui.run.autoAssign')}
@@ -126,7 +125,7 @@ export function NetworkAndMountFields({
                   htmlFor="run-ctr-ipv6"
                   invalid={fieldState.invalid}
                 >
-                  <Input
+                  <MonoInput
                     id="run-ctr-ipv6"
                     {...field}
                     placeholder={t('ui.run.autoAssign')}
@@ -156,7 +155,7 @@ export function NetworkAndMountFields({
                     control={control}
                     name={`ports.${i}.hostIp`}
                     render={({ field, fieldState }) => (
-                      <Input
+                      <MonoInput
                         {...field}
                         aria-invalid={fieldState.invalid}
                         aria-label={t('ui.workbench.hostIp')}
@@ -168,11 +167,12 @@ export function NetworkAndMountFields({
                     control={control}
                     name={`ports.${i}.hostPort`}
                     render={({ field, fieldState }) => (
-                      <Input
+                      <MonoInput
                         {...field}
                         type="number"
                         min={0}
                         max={65535}
+                        className="tabular-nums"
                         aria-label={t('ui.run.hostPortLabel')}
                         placeholder={t('ui.run.hostPortPlaceholder')}
                         value={field.value == null || field.value === 0 ? '' : field.value}
@@ -194,11 +194,12 @@ export function NetworkAndMountFields({
                     control={control}
                     name={`ports.${i}.containerPort`}
                     render={({ field, fieldState }) => (
-                      <Input
+                      <MonoInput
                         {...field}
                         type="number"
                         min={1}
                         max={65535}
+                        className="tabular-nums"
                         aria-label={t('ui.run.containerPortLabel')}
                         placeholder={t('ui.run.containerPortPlaceholder')}
                         value={field.value || ''}
@@ -272,7 +273,7 @@ export function NetworkAndMountFields({
                 control={control}
                 name={`volumes.${i}.hostPath`}
                 render={({ field, fieldState }) => (
-                  <Input
+                  <MonoInput
                     aria-label={t('ui.run.hostPathPlaceholder')}
                     placeholder={t('ui.run.hostPathPlaceholder')}
                     {...field}
@@ -285,7 +286,7 @@ export function NetworkAndMountFields({
                 control={control}
                 name={`volumes.${i}.containerPath`}
                 render={({ field, fieldState }) => (
-                  <Input
+                  <MonoInput
                     aria-label={t('ui.run.volumeTarget')}
                     placeholder={t('ui.run.containerPathPlaceholder')}
                     {...field}
@@ -293,7 +294,7 @@ export function NetworkAndMountFields({
                   />
                 )}
               />
-              <Input
+              <MonoInput
                 {...form.register(`volumes.${i}.options`)}
                 placeholder={t('ui.run.mountOptions')}
                 aria-label={t('ui.run.mountOptions')}

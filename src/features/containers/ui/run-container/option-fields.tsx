@@ -1,10 +1,9 @@
 import { isSensitive } from '@/features/containers/lib/container-workbench'
+import { MonoInput, MonoTextarea } from '@/shared/components'
 import { FormFieldRow } from '@/shared/components/form-field'
 import { PasswordInput } from '@/shared/components/password-input'
 import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Input } from '@/shared/ui/input'
-import { Textarea } from '@/shared/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
 import { CheckRow, KeyValueEditor } from '@/features/containers/ui/run-container/form-editors'
@@ -92,7 +91,7 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
               <div className={name === 'healthCmd' ? 'col-span-full' : 'min-w-0'}>
                 <FormFieldRow className="min-w-0 gap-1.5" htmlFor={id} label={t(labelKey)} invalid={fieldState.invalid}>
                   {Array.isArray(field.value) ? (
-                    <Textarea
+                    <MonoTextarea
                       {...field}
                       {...props}
                       placeholder={placeholder}
@@ -117,7 +116,7 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
                       </SelectContent>
                     </Select>
                   ) : (
-                    <Input {...field} {...props} placeholder={placeholder} value={field.value} autoComplete="off" />
+                    <MonoInput {...field} {...props} placeholder={placeholder} value={field.value} autoComplete="off" />
                   )}
                 </FormFieldRow>
               </div>
@@ -177,7 +176,7 @@ export function PairFields({
       onAdd={() => append({ key: '', value: '' })}
       onRemove={remove}
       renderKeyInput={(index) => (
-        <Input
+        <MonoInput
           {...form.register(`${name}.${index}.key`)}
           placeholder={pairs[name][1]}
           aria-invalid={!!errors?.[index]?.key}
@@ -192,7 +191,7 @@ export function PairFields({
         return maskSensitive && rows[index] && isSensitive(rows[index].key) ? (
           <PasswordInput {...props} revealLabel="value" />
         ) : (
-          <Input {...props} />
+          <MonoInput {...props} />
         )
       }}
     />

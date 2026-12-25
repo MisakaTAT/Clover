@@ -149,6 +149,7 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
                   required
                   disabled={!enabled}
                   placeholder="0"
+                  className="tabular-nums"
                   value={critical}
                   onChange={(event) => setDraft({ ...draft, critical: event.target.value })}
                 />
@@ -161,6 +162,7 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
                     min={0}
                     max={4294967295}
                     placeholder={t('ui.security.zeroDefault')}
+                    className="tabular-nums"
                     disabled={!enabled}
                     value={high}
                     onChange={(event) => setDraft({ ...draft, high: event.target.value })}

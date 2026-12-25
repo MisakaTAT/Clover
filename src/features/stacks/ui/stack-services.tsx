@@ -300,6 +300,7 @@ export function StackServices({
                 max={50}
                 step={1}
                 required
+                className="tabular-nums"
                 value={replicas}
                 onChange={(e) => setReplicas(e.target.value)}
               />

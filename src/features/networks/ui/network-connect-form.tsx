@@ -5,10 +5,9 @@ import { Cable, LoaderCircle } from 'lucide-react'
 import { z } from 'zod'
 import { useContainers } from '@/features/containers/api/use-containers'
 
-import { FilterSelect } from '@/shared/components'
+import { FilterSelect, MonoInput } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
 import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
 import type { NetworkConnectInput, NetworkDetail } from '@/types/app-bindings'
 
 export function NetworkConnectForm({
@@ -86,15 +85,15 @@ export function NetworkConnectForm({
         <>
           <label className="grid gap-1.5">
             {t('ui.networks.staticIp')}
-            <Input disabled={pending} name="ipv4" placeholder="10.0.0.10" />
+            <MonoInput disabled={pending} name="ipv4" placeholder="10.0.0.10" />
           </label>
           <label className="grid gap-1.5">
             {t('ui.networks.staticIpv6')}
-            <Input disabled={pending} name="ipv6" placeholder="fd00::10" />
+            <MonoInput disabled={pending} name="ipv6" placeholder="fd00::10" />
           </label>
           <label className="grid gap-1.5 sm:col-span-2">
             {t('ui.networks.aliases')}
-            <Input disabled={pending} name="aliases" placeholder="web, api" />
+            <MonoInput disabled={pending} name="aliases" placeholder="web, api" />
           </label>
         </>
       )}

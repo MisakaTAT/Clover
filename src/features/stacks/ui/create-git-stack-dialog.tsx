@@ -1,6 +1,6 @@
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Details } from '@/shared/components/expandable'
-import { LoadingState, FilterSelect } from '@/shared/components'
+import { LoadingState, FilterSelect, MonoInput } from '@/shared/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -8,7 +8,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { GitBranch } from 'lucide-react'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
 import { APP_PATHS, environmentPath } from '@/shared/lib/app-router'
 import {
@@ -40,7 +39,7 @@ export function GitSourceFields({
       <div className="grid grid-cols-2 gap-3">
         <label className="grid gap-1.5">
           {t('ui.gitops.branch')}
-          <Input
+          <MonoInput
             name="branch"
             placeholder="main"
             required
@@ -66,7 +65,7 @@ export function GitSourceFields({
         </label>
         <label className="grid gap-1.5">
           {t('ui.gitops.composePath')}
-          <Input
+          <MonoInput
             name="compose_path"
             placeholder="docker-compose.yml"
             value={source.compose_path}
@@ -77,7 +76,7 @@ export function GitSourceFields({
         </label>
         <label className="grid gap-1.5">
           {t('ui.gitops.envPath')}
-          <Input
+          <MonoInput
             name="env_path"
             value={source.env_path ?? ''}
             placeholder=".env"
@@ -231,7 +230,7 @@ export function CreateGitStackDialog({
           <GitSourceFields source={source} onChange={setSource} />
           <label className="grid gap-1.5">
             {t('ui.stacks.directory')}
-            <Input
+            <MonoInput
               placeholder={t('ui.common.default')}
               value={directory}
               onChange={(e) => setDirectory(e.target.value)}

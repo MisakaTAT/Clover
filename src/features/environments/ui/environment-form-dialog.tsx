@@ -17,12 +17,12 @@ import {
   Terminal,
   Zap,
 } from 'lucide-react'
+import { MonoInput, MonoTextarea } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
-import { Textarea } from '@/shared/ui/textarea'
 import { Switch } from '@/shared/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { translateIssue } from '@/shared/lib/form-error-toast'
@@ -235,6 +235,8 @@ export function EnvironmentFormDialog({ environment, initialValues, initialImpor
       'aria-describedby': message ? id + name + '-error' : undefined,
     }
     const secret = name === 'password' || name === 'passphrase' || name === 'sudo_password' || name === 'proxy_password'
+    const humanField = name === 'name' || name === 'group_name' || name === 'tags'
+    const FieldInput = humanField ? Input : MonoInput
     return (
       <div className="grid min-w-0 content-start gap-1.5 text-[13px]">
         <div className="flex items-center justify-between gap-2">
@@ -252,24 +254,23 @@ export function EnvironmentFormDialog({ environment, initialValues, initialImpor
           {action}
         </div>
         {name.endsWith('_pem') ? (
-          <Textarea
+          <MonoTextarea
             {...props}
             placeholder={placeholder}
-            className="field-sizing-fixed h-20 resize-none font-mono text-xs md:text-xs"
+            className="field-sizing-fixed h-20 resize-none text-xs md:text-xs"
             autoComplete="off"
-            spellCheck={false}
           />
         ) : secret ? (
           <PasswordInput {...props} placeholder={placeholder} />
         ) : (
           <div className="flex min-w-0 gap-2">
-            <Input
+            <FieldInput
               {...props}
               placeholder={placeholder}
               autoFocus={name === 'name' && !initialImport}
               inputMode={name === 'port' ? 'numeric' : undefined}
+              className={name === 'port' ? 'tabular-nums' : undefined}
               autoComplete="off"
-              spellCheck={false}
             />
             {name === 'key_path' && (
               <Button

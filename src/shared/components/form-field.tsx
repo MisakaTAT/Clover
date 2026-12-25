@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import { MonoInput } from '@/shared/components/mono-input'
 import { PasswordInput } from '@/shared/components/password-input'
 import { Field, FieldContent, FieldLabel, FieldTitle } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
@@ -56,7 +57,7 @@ export function FormFieldRow({
 }
 
 type FormTextFieldProps = ComponentProps<typeof Input> &
-  Pick<FormFieldRowProps, 'label' | 'invalid' | 'description'> & { placeholder: string }
+  Pick<FormFieldRowProps, 'label' | 'invalid' | 'description'> & { placeholder: string; mono?: boolean }
 
 export function FormTextField({
   label,
@@ -66,6 +67,7 @@ export function FormTextField({
   id,
   type,
   placeholder,
+  mono,
   ...props
 }: FormTextFieldProps) {
   const generatedId = useId()
@@ -73,7 +75,13 @@ export function FormTextField({
   const inputProps = { ...props, placeholder, id: inputId, 'aria-invalid': invalid }
   return (
     <FormFieldRow label={label} htmlFor={inputId} required={required} invalid={invalid} description={description}>
-      {type === 'password' ? <PasswordInput {...inputProps} /> : <Input {...inputProps} type={type} />}
+      {type === 'password' ? (
+        <PasswordInput {...inputProps} />
+      ) : mono ? (
+        <MonoInput {...inputProps} type={type} />
+      ) : (
+        <Input {...inputProps} type={type} />
+      )}
     </FormFieldRow>
   )
 }

@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
 import { Fingerprint, Loader2 } from 'lucide-react'
+import { MonoInput } from '@/shared/components'
 import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { FieldDescription, FieldGroup } from '@/shared/ui/field'
-import { Input } from '@/shared/ui/input'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { useTrustHostKey } from '@/features/host-keys/api/use-host-keys'
 import {
@@ -68,10 +68,10 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
           <FormTextField
             label={t('ui.hostKeys.hostLabel')}
             {...form.register('host')}
+            mono
             invalid={!!form.formState.errors.host}
             placeholder={t('ui.hostKeys.hostPlaceholder')}
             autoComplete="off"
-            spellCheck={false}
             disabled={submitting}
             required
           />
@@ -86,12 +86,13 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
                 required
                 invalid={fieldState.invalid}
               >
-                <Input
+                <MonoInput
                   id={`${formId}-port`}
                   type="number"
                   placeholder="22"
                   min={1}
                   max={65535}
+                  className="tabular-nums"
                   disabled={submitting}
                   aria-invalid={fieldState.invalid}
                   name={field.name}
@@ -110,12 +111,15 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
           <FormTextField
             label={t('ui.hostKeys.fingerprintLabel')}
             {...form.register('fingerprint')}
+            mono
             invalid={!!form.formState.errors.fingerprint}
-            description={<FieldDescription>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</FieldDescription>}
-            className="font-mono"
+            description={
+              <FieldDescription>
+                <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
+              </FieldDescription>
+            }
             placeholder="SHA256:"
             autoComplete="off"
-            spellCheck={false}
             disabled={submitting}
             required
           />

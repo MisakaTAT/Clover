@@ -9,10 +9,10 @@ import {
   type ImagePullFormValues,
 } from '@/features/images/model/image-pull-schema'
 import { ArrowDownToLine } from 'lucide-react'
+import { MonoInput } from '@/shared/components'
 import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 
 interface ImagePullDialogProps {
@@ -46,12 +46,22 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
               className="w-full"
               contentClassName="gap-2"
             >
-              <Input id={`${formId}-image`} aria-invalid={fieldState.invalid} {...field} placeholder="nginx:latest" />
+              <MonoInput
+                id={`${formId}-image`}
+                aria-invalid={fieldState.invalid}
+                {...field}
+                placeholder="nginx:latest"
+              />
             </FormFieldRow>
           )}
         />
         <div className="flex items-end gap-2">
-          <FormTextField label={t('ui.images.platform')} {...form.register('platform')} placeholder="linux/amd64" />
+          <FormTextField
+            label={t('ui.images.platform')}
+            mono
+            {...form.register('platform')}
+            placeholder="linux/amd64"
+          />
           <Button type="submit" className="shrink-0">
             <ArrowDownToLine /> {t('ui.images.pullAction')}
           </Button>

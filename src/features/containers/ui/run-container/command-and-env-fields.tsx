@@ -2,8 +2,8 @@ import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-h
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/shared/components/toast'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
+import { MonoInput } from '@/shared/components'
 import { OptionGrid, Toggle, PairFields } from '@/features/containers/ui/run-container/option-fields'
-import { Input } from '@/shared/ui/input'
 import { joinArguments, splitArguments } from '@/features/containers/lib/shell-arguments'
 import { ArgListEditor, FormSection } from '@/features/containers/ui/run-container/form-editors'
 
@@ -46,7 +46,7 @@ function ArgumentFields({ form, entrypoint = false }: { form: Form; entrypoint?:
           control={control}
           name={`${args}.${index}.value`}
           render={({ field }) => (
-            <Input
+            <MonoInput
               {...field}
               placeholder={
                 entrypoint

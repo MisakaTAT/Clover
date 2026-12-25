@@ -5,13 +5,12 @@ import { toastAppError } from '@/shared/lib/errors'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type GitRepositoryInput, type GitAuthType, type GitRepositorySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
-import { FilterSelect } from '@/shared/components'
+import { FilterSelect, MonoInput, MonoTextarea } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
-import { Textarea } from '@/shared/ui/textarea'
 import { authLabels } from '@/features/gitops/model/repository-form'
 
 export function RepositoryDialog({
@@ -102,7 +101,7 @@ export function RepositoryDialog({
           </label>
           <label>
             {t('ui.gitops.url')}
-            <Input
+            <MonoInput
               name="url"
               defaultValue={row?.url}
               onChange={(event) => {
@@ -119,7 +118,12 @@ export function RepositoryDialog({
           <div className="grid grid-cols-2 gap-3">
             <label>
               {t('ui.gitops.defaultBranch')}
-              <Input name="default_branch" placeholder="main" defaultValue={row?.default_branch ?? 'main'} required />
+              <MonoInput
+                name="default_branch"
+                placeholder="main"
+                defaultValue={row?.default_branch ?? 'main'}
+                required
+              />
             </label>
             <div className="grid min-w-0 gap-1.5">
               {t('ui.gitops.auth')}
@@ -143,7 +147,7 @@ export function RepositoryDialog({
             <>
               <label>
                 {t('ui.registries.user')}
-                <Input
+                <MonoInput
                   name="username"
                   defaultValue={row?.username ?? ''}
                   placeholder={auth === 'ssh_key' ? 'git' : 'oauth2'}
@@ -160,16 +164,15 @@ export function RepositoryDialog({
                         {t('ui.gitops.pickKey')}
                       </Button>
                     </div>
-                    <Textarea
+                    <MonoTextarea
                       value={privateKey}
                       onChange={(event) => changeKey(event.target.value)}
                       id="git-private-key"
                       name="secret"
                       placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
                       rows={5}
-                      spellCheck={false}
                       autoComplete="off"
-                      className="font-mono text-xs"
+                      className="text-xs md:text-xs"
                     />
                     {keepKey && <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>}
                   </div>

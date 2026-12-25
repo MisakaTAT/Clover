@@ -86,7 +86,7 @@ export function RestartFields({ form }: { form: UseFormReturn<RunContainerFormVa
               render={({ field, fieldState }) => (
                 <Input
                   id="run-restart-max"
-                  className="min-w-24 flex-1"
+                  className="min-w-24 flex-1 tabular-nums"
                   type="number"
                   min={0}
                   {...field}

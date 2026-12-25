@@ -104,6 +104,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
             />
             <FormTextField
               label={t('ui.table.driver')}
+              mono
               {...form.register('driver')}
               placeholder="local"
               disabled={submitting || enableNfs}
@@ -130,6 +131,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
             <>
               <FormTextField
                 label={t('ui.volumes.nfsAddr')}
+                mono
                 {...form.register('nfsAddr')}
                 invalid={!!form.formState.errors.nfsAddr}
                 placeholder={t('ui.volumes.nfsAddrPlaceholder')}
@@ -139,6 +141,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
               <div className="grid grid-cols-2 gap-3">
                 <FormTextField
                   label={t('ui.volumes.nfsVersion')}
+                  mono
                   {...form.register('nfsVersion')}
                   invalid={!!form.formState.errors.nfsVersion}
                   placeholder="4.1"
@@ -146,6 +149,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
                 />
                 <FormTextField
                   label={t('ui.volumes.nfsMount')}
+                  mono
                   {...form.register('nfsMount')}
                   invalid={!!form.formState.errors.nfsMount}
                   placeholder="/nfs-share"
@@ -155,6 +159,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
               </div>
               <FormTextField
                 label={t('ui.volumes.nfsOptions')}
+                mono
                 {...form.register('nfsOptions')}
                 invalid={!!form.formState.errors.nfsOptions}
                 placeholder="rw,noatime,rsize=8192,wsize=8192,tcp,timeo=14"

@@ -1,8 +1,8 @@
 import { useWatch, useFieldArray } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from 'lucide-react'
+import { MonoInput } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
 import { FormSection } from '@/features/containers/ui/run-container/form-editors'
 import { OptionGrid, PairFields, Toggle, type FormProps } from '@/features/containers/ui/run-container/option-fields'
 
@@ -117,7 +117,7 @@ export function ResourceFields({ form }: FormProps) {
         {fields.map((row, i) => (
           <div className="flex items-center gap-2" key={row.id}>
             {(['hostPath', 'containerPath', 'permissions'] as const).map((key) => (
-              <Input
+              <MonoInput
                 key={key}
                 {...form.register(`devices.${i}.${key}`)}
                 className={key === 'permissions' ? 'w-20' : 'min-w-0 flex-1'}

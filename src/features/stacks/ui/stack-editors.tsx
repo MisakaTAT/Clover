@@ -6,10 +6,10 @@ import { CodeViewer } from '@/shared/components/code-viewer'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
+import { MonoInput, MonoTextarea } from '@/shared/components'
 import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
-import { Textarea } from '@/shared/ui/textarea'
 import { resolveEnv, serializeEnv, validStackName, type EnvDraft } from '@/features/stacks/model/env-vars'
 import type { StackEnvVar } from '@/types/app-bindings'
 
@@ -51,7 +51,7 @@ export function StackPaths({
     <div className={cn('grid text-sm', adopting ? 'gap-5' : 'grid-cols-[3fr_2fr] gap-3')}>
       <label className="grid gap-1.5">
         {t('ui.stacks.directory')}
-        <Input
+        <MonoInput
           value={directory}
           required={adopting}
           placeholder={adopting ? t('ui.stacks.missingDirectory') : t('ui.common.default')}
@@ -60,7 +60,7 @@ export function StackPaths({
       </label>
       <label className="grid gap-1.5">
         {t('ui.stacks.file')}
-        <Input
+        <MonoInput
           value={file}
           placeholder={adopting ? t('ui.stacks.autoFile') : 'docker-compose.yml'}
           onChange={(e) => setFile(e.target.value)}
@@ -174,10 +174,9 @@ export function EnvEditor({
       {raw !== undefined ? (
         <>
           <p className="text-xs text-muted-foreground">{t('ui.stacks.rawHint')}</p>
-          <Textarea
+          <MonoTextarea
             placeholder="KEY=value"
-            className={cn('font-mono', fill ? 'field-sizing-fixed min-h-0 flex-1 resize-none' : 'min-h-56')}
-            spellCheck={false}
+            className={cn(fill ? 'field-sizing-fixed min-h-0 flex-1 resize-none' : 'min-h-56')}
             aria-label={t('ui.stacks.raw')}
             value={raw}
             onChange={(e) => onChange({ vars, raw: e.target.value })}
@@ -195,7 +194,7 @@ export function EnvEditor({
             }
             return (
               <div key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto] items-center gap-2">
-                <Input
+                <MonoInput
                   aria-label={t('ui.stacks.key')}
                   placeholder={t('ui.stacks.key')}
                   value={entry.key}
@@ -209,7 +208,7 @@ export function EnvEditor({
                     onVisibleChange={(show) => setVisible(show ? index : null)}
                   />
                 ) : (
-                  <Input {...valueProps} />
+                  <MonoInput {...valueProps} />
                 )}
                 <label className="flex items-center gap-2 px-1 text-xs">
                   <Switch

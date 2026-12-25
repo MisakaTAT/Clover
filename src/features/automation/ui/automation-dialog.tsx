@@ -6,10 +6,9 @@ import { useGitStacks } from '@/features/gitops/api/use-git-stacks'
 import { commands, type ScheduledJob, type NotificationChannelSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
-import { FilterSelect } from '@/shared/components'
+import { FilterSelect, MonoInput, MonoTextarea } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Input } from '@/shared/ui/input'
-import { Textarea } from '@/shared/ui/textarea'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { events, jobTypes, intervals, providers, labels } from '@/features/automation/model/options'
@@ -104,6 +103,7 @@ function JobFields({
             placeholder="30"
             type="number"
             min="1"
+            className="tabular-nums"
             defaultValue={config.retention_days ?? 30}
           />
         </label>
@@ -144,9 +144,9 @@ function JobFields({
       {kind === 'image_update_check' && (
         <label>
           {t('ui.automation.images')}
-          <Textarea
+          <MonoTextarea
             name="images"
-            spellCheck={false}
+            className="text-xs md:text-xs"
             defaultValue={config.images?.join('\n') ?? ''}
             placeholder={t('ui.automation.imagesPlaceholder')}
           />
@@ -176,11 +176,10 @@ function ChannelFields({ row }: { row?: NotificationChannelSummary }) {
       </div>
       <label>
         {t('ui.automation.endpoint')}
-        <Input
+        <MonoInput
           type="url"
           name="endpoint"
           required={!row}
-          spellCheck={false}
           autoComplete="off"
           placeholder={row ? t('ui.automation.keep') : 'https://example.org/webhook'}
         />

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useImages } from '@/features/images/api/use-images'
 import { useNetworks } from '@/features/networks/api/use-networks'
 import { listSelectableImageRefs } from '@/shared/lib/docker-image-ref'
+import { MonoInput } from '@/shared/components'
 import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { Switch } from '@/shared/ui/switch'
@@ -44,7 +45,7 @@ export function BasicFields({
                 <Autocomplete.Root items={refs} value={field.value} onValueChange={field.onChange} limit={50}>
                   <div className="relative min-w-0">
                     <Autocomplete.Input
-                      render={<Input placeholder={t('ui.run.imagePlaceholder')} />}
+                      render={<MonoInput placeholder={t('ui.run.imagePlaceholder')} />}
                       id="run-image"
                       name={field.name}
                       ref={field.ref}
@@ -64,7 +65,7 @@ export function BasicFields({
                               key={ref}
                               value={ref}
                               title={ref}
-                              className="cursor-default truncate rounded-md px-2 py-1.5 text-sm data-highlighted:bg-accent"
+                              className="cursor-default truncate rounded-md px-2 py-1.5 font-mono text-xs data-highlighted:bg-accent"
                             >
                               {ref}
                             </Autocomplete.Item>
@@ -127,7 +128,7 @@ export function BasicFields({
                 />
               )}
             />
-            <Input
+            <MonoInput
               {...form.register('platform')}
               id="run-platform"
               aria-label={t('ui.run.platform')}

@@ -4,6 +4,7 @@ import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { commands, type CreateRegistryInput, type RegistrySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { qk } from '@/shared/api/query-keys'
+import { MonoInput } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
@@ -86,7 +87,7 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
             ['password', t('ui.registries.password'), t(row ? 'ui.registries.keep' : 'ui.placeholders.accessToken')],
           ] as const
         ).map(([key, label, placeholder]) => {
-          const FieldInput = key === 'password' ? PasswordInput : Input
+          const FieldInput = key === 'password' ? PasswordInput : key === 'name' ? Input : MonoInput
           return (
             <div className="grid gap-1.5 font-medium" key={key}>
               <label htmlFor={id + key}>{label}</label>

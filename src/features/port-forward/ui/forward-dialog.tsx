@@ -6,13 +6,12 @@ import { z } from 'zod'
 import { ArrowLeftRight, Loader2, TriangleAlert } from 'lucide-react'
 import { useSshEnvironments } from '@/features/environments/api/use-environments'
 import { useContainers } from '@/features/containers/api/use-containers'
-import { FilterSelect, toast } from '@/shared/components'
+import { FilterSelect, MonoInput, toast } from '@/shared/components'
 import { FormFieldRow } from '@/shared/components/form-field'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { Switch } from '@/shared/ui/switch'
-import { Input } from '@/shared/ui/input'
 import { getErrorMessage, hasErrorCode } from '@/shared/lib/errors'
 import { APP_PATHS } from '@/shared/lib/app-router'
 import {
@@ -215,7 +214,7 @@ export function ForwardDialog({
           <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3">
             {custom ? (
               <FormFieldRow label={t('ui.portForward.remoteHost')} htmlFor={hostId}>
-                <Input
+                <MonoInput
                   id={hostId}
                   placeholder="127.0.0.1"
                   value={host}
@@ -245,11 +244,12 @@ export function ForwardDialog({
               label={t(custom ? 'ui.portForward.remotePort' : 'ui.portForward.containerPort')}
               htmlFor={portId}
             >
-              <Input
+              <MonoInput
                 id={portId}
                 inputMode="numeric"
                 list={custom || !ports.length ? undefined : optionsId}
                 placeholder="1–65535"
+                className="tabular-nums"
                 value={portText}
                 aria-invalid={invalidRemote}
                 onChange={(e) => {
@@ -330,9 +330,10 @@ export function ForwardDialog({
               />
             </FormFieldRow>
             <FormFieldRow label={t('ui.portForward.colLocalPort')} htmlFor={localId}>
-              <Input
+              <MonoInput
                 id={localId}
                 inputMode="numeric"
+                className="tabular-nums"
                 value={local}
                 placeholder={t('ui.portForward.auto')}
                 aria-invalid={invalid || conflict || unavailable}
@@ -381,7 +382,21 @@ export function ForwardDialog({
         </fieldset>
         {targetName && !invalidHost && !invalidRemote && port > 0 && (
           <div className="rounded-lg bg-muted/60 px-3 py-2 select-text">
-            <ForwardPath local={endpoint(bind, local || t('ui.portForward.auto'))} name={targetName} port={port} />
+            <ForwardPath
+              local={
+                local ? (
+                  endpoint(bind, local)
+                ) : (
+                  <>
+                    {endpoint(bind, '')}
+                    <span className="font-sans">{t('ui.portForward.auto')}</span>
+                  </>
+                )
+              }
+              localTitle={endpoint(bind, local || t('ui.portForward.auto'))}
+              name={targetName}
+              port={port}
+            />
           </div>
         )}
         {restart && <p className="text-xs text-muted-foreground">{t('ui.portForward.restartHint')}</p>}

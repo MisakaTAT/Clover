@@ -1,10 +1,10 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, type LucideIcon } from 'lucide-react'
+import { MonoTextarea } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { FieldTitle, FieldDescription } from '@/shared/ui/field'
-import { Textarea } from '@/shared/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group'
 import { cn } from '@/shared/lib/utils'
 import {
@@ -187,7 +187,7 @@ export function ArgListEditor({
       }
     >
       {mode === 'raw' ? (
-        <Textarea
+        <MonoTextarea
           aria-label={title}
           value={rawValue}
           onChange={(e) => onRawChange(e.target.value)}

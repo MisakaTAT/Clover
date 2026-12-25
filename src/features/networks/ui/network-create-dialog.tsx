@@ -131,6 +131,7 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
           <div className="grid grid-cols-2 gap-3">
             <FormTextField
               label={t('ui.networks.subnet')}
+              mono
               {...form.register('subnet')}
               invalid={!!form.formState.errors.subnet}
               placeholder="172.28.0.0/16"
@@ -138,6 +139,7 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
             />
             <FormTextField
               label={t('ui.networks.gateway')}
+              mono
               {...form.register('gateway')}
               invalid={!!form.formState.errors.gateway}
               placeholder="172.28.0.1"

@@ -4,13 +4,12 @@ import { Bell, Download, GitBranch, Globe, Loader2, Stone, Zap, type LucideIcon 
 import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { useNetworkSettings } from '@/features/network-settings/api/use-network-settings'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
-import { LoadingState } from '@/shared/components'
+import { LoadingState, MonoInput } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { PasswordInput } from '@/shared/components/password-input'
-import { Input } from '@/shared/ui/input'
 import type { NetworkSettings, ProxyScope } from '@/types/app-bindings'
 
 const defaultModule = { mode: 'inherit', url: '', username: null, has_password: false } as const
@@ -239,9 +238,8 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
         >
           <label className="col-span-full grid min-w-0 gap-1.5 text-xs font-medium @xl:col-span-2">
             {t('ui.settings.network.url')}
-            <Input
+            <MonoInput
               autoComplete="off"
-              spellCheck={false}
               name={prefix + '-url'}
               value={current.url}
               placeholder="http://127.0.0.1:7890"
@@ -254,9 +252,8 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
           </label>
           <label className="grid min-w-0 gap-1.5 text-xs font-medium">
             {t('ui.settings.network.username')}
-            <Input
+            <MonoInput
               autoComplete="off"
-              spellCheck={false}
               disabled={busy}
               name={prefix + '-username'}
               placeholder={t('ui.settings.network.optional')}
@@ -283,9 +280,8 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
           {global && (
             <label className="col-span-full grid min-w-0 gap-1.5 text-xs font-medium @xl:col-span-2">
               {t('ui.settings.network.bypass')}
-              <Input
+              <MonoInput
                 autoComplete="off"
-                spellCheck={false}
                 name={prefix + '-bypass'}
                 value={current.no_proxy}
                 disabled={busy}

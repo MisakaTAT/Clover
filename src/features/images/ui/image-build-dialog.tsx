@@ -2,12 +2,11 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderOpen, Hammer } from 'lucide-react'
 import type { ImageOperation } from '@/types/app-bindings'
+import { MonoInput, MonoTextarea } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { pickFile } from '@/shared/lib/file-dialogs'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
-import { Input } from '@/shared/ui/input'
-import { Textarea } from '@/shared/ui/textarea'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 
 type BuildRequest = Extract<ImageOperation, { kind: 'build' }>
@@ -82,15 +81,15 @@ export function ImageBuildDialog({ initial, start, close }: Props) {
         <div className="grid grid-cols-[2fr_1.3fr_1fr] gap-3 [&_label]:min-w-0">
           <label className="grid gap-1.5">
             {t('ui.images.imageRef')}
-            <Input required placeholder="my-app:latest" value={image} onChange={(e) => setImage(e.target.value)} />
+            <MonoInput required placeholder="my-app:latest" value={image} onChange={(e) => setImage(e.target.value)} />
           </label>
           <label className="grid gap-1.5">
             {t('ui.images.platform')}
-            <Input placeholder="linux/amd64" value={platform} onChange={(e) => setPlatform(e.target.value)} />
+            <MonoInput placeholder="linux/amd64" value={platform} onChange={(e) => setPlatform(e.target.value)} />
           </label>
           <label className="grid gap-1.5">
             {t('ui.images.target')}
-            <Input placeholder="production" value={target} onChange={(e) => setTarget(e.target.value)} />
+            <MonoInput placeholder="production" value={target} onChange={(e) => setTarget(e.target.value)} />
           </label>
         </div>
         <div className="space-y-2">
@@ -103,7 +102,7 @@ export function ImageBuildDialog({ initial, start, close }: Props) {
           {archive ? (
             <>
               <div className="flex items-center gap-2">
-                <Input
+                <MonoInput
                   aria-label={t('ui.images.archive')}
                   readOnly
                   value={path}
@@ -117,7 +116,7 @@ export function ImageBuildDialog({ initial, start, close }: Props) {
               </div>
               <label className="grid gap-1.5">
                 {t('ui.images.dockerfilePath')}
-                <Input
+                <MonoInput
                   required
                   value={dockerfile}
                   onChange={(e) => setDockerfile(e.target.value)}
@@ -126,14 +125,13 @@ export function ImageBuildDialog({ initial, start, close }: Props) {
               </label>
             </>
           ) : (
-            <Textarea
+            <MonoTextarea
               required
               aria-label="Dockerfile"
-              spellCheck={false}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder={'FROM alpine:latest\nCMD ["echo", "Hello"]'}
-              className="field-sizing-fixed h-[clamp(104px,calc(80vh-342px),240px)] resize-none font-mono text-xs leading-5 md:text-xs"
+              className="field-sizing-fixed h-[clamp(104px,calc(80vh-342px),240px)] resize-none text-xs leading-5 md:text-xs"
             />
           )}
           <p className="text-xs leading-5 text-muted-foreground">

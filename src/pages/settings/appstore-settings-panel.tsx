@@ -11,6 +11,7 @@ import {
 import { toast } from '@/shared/components/toast'
 import type { AppstoreSettings, AppstoreSource } from '@/types/app-bindings'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
+import { MonoInput } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
@@ -98,10 +99,9 @@ export function AppStoreSettingsPanel() {
         </label>
         <label className="grid min-w-0 gap-1.5 text-xs font-medium">
           {t('ui.gitops.url')}
-          <Input
+          <MonoInput
             required
             value={editing.repo_url}
-            spellCheck={false}
             disabled={saving}
             placeholder="https://github.com/owner/repo.git"
             onChange={(e) => setEditing({ ...editing, repo_url: e.target.value })}
@@ -201,9 +201,13 @@ export function AppStoreSettingsPanel() {
             </span>
           }
           description={
-            <code title={t('ui.settings.appstore.cache.dirTitle')} className="break-all select-text">
-              {cacheInfo?.cache_dir ?? '—'}
-            </code>
+            cacheInfo?.cache_dir ? (
+              <code title={t('ui.settings.appstore.cache.dirTitle')} className="break-all select-text">
+                {cacheInfo.cache_dir}
+              </code>
+            ) : (
+              '—'
+            )
           }
           action={
             <Button

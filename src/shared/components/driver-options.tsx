@@ -1,9 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { useFieldArray, useFormContext } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { MonoInput } from '@/shared/components/mono-input'
 import { Button } from '@/shared/ui/button'
 import { FieldTitle } from '@/shared/ui/field'
-import { Input } from '@/shared/ui/input'
 
 interface DriverOptionsProps {
   disabled: boolean
@@ -35,14 +35,14 @@ export function DriverOptions({ disabled, suggestParent }: DriverOptionsProps) {
         const label = t('ui.run.removeEntry', { section: title, index: String(index + 1) })
         return (
           <div key={field.id} className="grid grid-cols-[1fr_2fr_auto] items-center gap-2">
-            <Input
+            <MonoInput
               {...form.register(`options.${index}.key`)}
               aria-label={t('ui.docker.optionKey')}
               aria-invalid={!!errors?.[index]?.key}
               placeholder={suggestParent ? 'parent' : t('ui.docker.optionKey')}
               disabled={disabled}
             />
-            <Input
+            <MonoInput
               {...form.register(`options.${index}.value`)}
               aria-label={t('ui.docker.optionValue')}
               aria-invalid={!!errors?.[index]?.value}

@@ -4,9 +4,9 @@ import { Tag } from 'lucide-react'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type Image } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
+import { MonoInput } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
 import { normalizeRegistryHost, imageRefLabel } from '@/shared/lib/docker-image-ref'
 import { useRegistries } from '@/features/registries/api/use-registries'
 
@@ -47,7 +47,7 @@ export function ImageTagDialog({ envId, image, isBusy, close }: Props) {
         <p className="truncate font-mono text-xs text-muted-foreground">{imageRefLabel(image)}</p>
         <label className="grid gap-1.5">
           {t('ui.images.colRepository')}
-          <Input
+          <MonoInput
             required
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
@@ -65,7 +65,7 @@ export function ImageTagDialog({ envId, image, isBusy, close }: Props) {
         </label>
         <label className="grid gap-1.5">
           {t('ui.images.colTags')}
-          <Input required value={tag} onChange={(e) => setTag(e.target.value)} placeholder="v1.0" maxLength={128} />
+          <MonoInput required value={tag} onChange={(e) => setTag(e.target.value)} placeholder="v1.0" maxLength={128} />
         </label>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" disabled={save.isPending} onClick={close}>

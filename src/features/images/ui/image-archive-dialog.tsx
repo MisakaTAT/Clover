@@ -6,12 +6,12 @@ import { useId } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { imageArchiveFormSchema } from '@/features/images/model/image-archive-schema'
+import { MonoInput } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { FormFieldRow } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { FieldDescription, FieldGroup } from '@/shared/ui/field'
-import { Input } from '@/shared/ui/input'
 
 interface ImageArchiveDialogProps {
   start: (request: ImageOperation) => void
@@ -73,7 +73,7 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
                 <FieldDescription id={formId + '-name-desc'}>{t('ui.images.fileNameHint')}</FieldDescription>
               }
             >
-              <Input
+              <MonoInput
                 {...form.register('file_name')}
                 aria-invalid={nameInvalid}
                 aria-describedby={formId + '-name-desc'}
@@ -94,7 +94,7 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
             }
           >
             <div className="flex items-center gap-2">
-              <Input
+              <MonoInput
                 {...form.register(path)}
                 aria-invalid={pathInvalid}
                 aria-describedby={formId + '-path-desc'}

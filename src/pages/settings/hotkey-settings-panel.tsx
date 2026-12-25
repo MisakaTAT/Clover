@@ -78,7 +78,7 @@ export function HotkeySettingsPanel() {
               action={
                 <Button
                   type="button"
-                  variant={recording ? 'outline' : 'ghost'}
+                  variant="outline"
                   aria-pressed={recording}
                   aria-label={
                     title + ' · ' + (recording ? t('ui.settings.hotkeys.recording') : formatHotkeyLabel(value))

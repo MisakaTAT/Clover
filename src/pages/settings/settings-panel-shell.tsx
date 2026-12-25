@@ -28,13 +28,15 @@ export function SettingsHeading({
   description?: string
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <Icon className="size-4 text-muted-foreground" aria-hidden />
-        {title}
-      </h2>
-      {action && <div className="ml-auto">{action}</div>}
-      {description && <p className="basis-full text-xs leading-5 text-muted-foreground">{description}</p>}
+    <div className="flex items-center gap-3 px-4 py-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          {title}
+        </h2>
+        {description && <p className="text-xs leading-5 text-muted-foreground">{description}</p>}
+      </div>
+      {action}
     </div>
   )
 }

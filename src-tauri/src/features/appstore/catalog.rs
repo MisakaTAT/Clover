@@ -294,28 +294,6 @@ impl AppstoreRepo {
         }
     }
 
-    // Only inspect filenames for update checks. Loading every preview, icon and README
-    // would make the cost depend on the size of all installed templates.
-    pub(super) async fn versions(
-        &self,
-        source: &AppstoreSource,
-        app_key: &str,
-    ) -> AppResult<Option<(String, Vec<String>)>> {
-        let cache = self.cache_dir_for_source(source);
-        let app = self.app_dir(&cache, app_key);
-        if !is_safe_path_component(app_key)
-            || !is_directory(&cache).await?
-            || !is_directory(&self.apps_dir(&cache)).await?
-            || !is_directory(&app).await?
-        {
-            return Ok(None);
-        }
-        let Some(manifest) = self.read_manifest(&app).await? else {
-            return Ok(None);
-        };
-        Ok(Some((manifest.additional.name, Self::version_names(&app).await?)))
-    }
-
     async fn version_names(app_dir: &Path) -> AppResult<Vec<String>> {
         let mut names = Vec::new();
         let mut entries = fs::read_dir(app_dir).await?;
@@ -445,15 +423,6 @@ fn compare_versions(a: &str, b: &str) -> Ordering {
     })
 }
 
-pub(super) fn is_upgrade(installed: &str, candidate: &str) -> bool {
-    // Moving aliases like "latest" and unrelated tag families have no version ordering.
-    fn prefix(tag: &str) -> Option<&str> {
-        let (core, _) = version_parts(tag);
-        core.find(|c: char| c.is_ascii_digit()).map(|index| &core[..index])
-    }
-    prefix(installed).is_some_and(|p| Some(p) == prefix(candidate)) && compare_versions(candidate, installed).is_gt()
-}
-
 async fn read_optional(path: &Path) -> Option<String> {
     match fs::read_to_string(path).await {
         Ok(text) => Some(text),
@@ -532,7 +501,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn upgrades_compare_release_prerelease_and_natural_versions() {
+    fn installation_versions_sort_by_release_prerelease_and_numeric_components() {
         for (new, old) in [
             ("1.10.0", "1.2.0"),
             ("v2.0.0", "v2.0.0-rc.1"),
@@ -542,111 +511,17 @@ mod tests {
             ("build12a", "build9a"),
             ("2026.12-build10", "2026.12-build9"),
         ] {
-            assert!(is_upgrade(old, new), "{new} > {old}");
-            assert!(!is_upgrade(new, old));
-            assert!(!is_upgrade(new, new));
+            assert!(compare_versions(new, old).is_gt(), "{new} > {old}");
+            assert!(compare_versions(old, new).is_lt());
+            assert!(compare_versions(new, new).is_eq());
         }
-        assert!(!is_upgrade("2.0.0+build2", "v2.0.0+build1"));
+        assert!(compare_versions("2.0.0+build2", "v2.0.0+build1").is_eq());
         assert_eq!(compare_versions("1.0.0-01", "1.0.0-2"), Ordering::Less);
-        assert!(!is_upgrade("1.0.0-2", "1.0.0-01"));
-        assert!(is_upgrade("1.0.0-01", "1.0.0-2"));
         assert_eq!(compare_versions("1.0.0-rc.00", "1.0.0-rc.0"), Ordering::Equal);
-        assert!(is_upgrade("1.0.0-rc", "1.0.0-rc.0"));
         assert_eq!(compare_versions("1.0.0-rc.", "1.0.0-rc.0"), Ordering::Greater);
-        assert!(!is_upgrade("release-2+build1", "release-2+build2"));
+        assert!(compare_versions("release-2+build1", "release-2+build2").is_eq());
         assert!(is_version_name("1.0.0+build.123"));
         assert!(!is_version_name("1.0.0+../outside"));
-        assert!(!is_upgrade("latest", "v2.0.0"));
-        assert!(!is_upgrade("release-2", "10.0.0"));
-    }
-
-    #[tokio::test]
-    async fn updates_only_include_newer_versions_from_the_installed_source() -> AppResult<()> {
-        use crate::db;
-        use crate::features::{
-            appstore::{list_appstore_updates, template_cache, types::UpgradeApp, upgrade_locked},
-            environments::{
-                create_environment,
-                types::{EnvironmentConnection, EnvironmentInput},
-            },
-        };
-        let root = tempfile::tempdir()?;
-        let ctx = AppState::for_test(root.path(), [7; 32]).await?;
-        let env = create_environment(
-            &ctx,
-            EnvironmentInput {
-                name: "dev".into(),
-                group_name: None,
-                tags: vec![],
-                connection: EnvironmentConnection::Local {
-                    socket_path: Some(root.path().join("offline.sock").display().to_string()),
-                },
-            },
-        )
-        .await?;
-        let app = template_cache(&ctx, "1panel").await?.join("demo");
-        for version in ["1.0.0", "1.2.0", "1.10.0", "latest"] {
-            fs::create_dir_all(app.join(version)).await?;
-            fs::write(
-                app.join(version).join("docker-compose.yml"),
-                "services: {web: {image: demo}}",
-            )
-            .await?;
-        }
-        fs::create_dir_all(app.join("9.9.9")).await?;
-        fs::write(app.join("data.yml"), "tags: []\nadditionalProperties: {name: Demo, tags: [], shortDescZh: demo, shortDescEn: demo, type: tool, description: {}}\n").await?;
-        for (name, source_type, source_id, version) in [
-            ("first", "appstore", "1panel", "1.0.0"),
-            ("second", "appstore", "1panel", "1.2.0"),
-            ("absent", "appstore", "removed", "1.0.0"),
-            ("different", "appstore", "okxlin", "1.0.0"),
-            ("manual", "manual", "1panel", "1.0.0"),
-            ("newer", "appstore", "1panel", "2.0.0"),
-            ("current", "appstore", "1panel", "1.10.0"),
-        ] {
-            let meta = serde_json::json!({"source_id": source_id, "app_key":"demo", "version":version});
-            db::stacks::insert(
-                &ctx.db,
-                &db::stacks::Stack {
-                    id: name.into(),
-                    environment_id: env.id.clone(),
-                    name: name.into(),
-                    source_type: source_type.into(),
-                    working_dir: root.path().join(name).display().to_string(),
-                    compose_file: "docker-compose.yml".into(),
-                    compose_yaml: String::new(),
-                    env_enc: None,
-                    source_meta_json: Some(meta.to_string()),
-                    status: "unknown".into(),
-                    created_at: db::now(),
-                    updated_at: db::now(),
-                },
-            )
-            .await?;
-        }
-        let updates = list_appstore_updates(&ctx, &env.id).await?;
-        assert_eq!(updates.len(), 2);
-        assert_eq!(updates[0].stack_name, "first");
-        assert_eq!(updates[0].app_name, "Demo");
-        assert_eq!(updates[0].latest_version, "1.10.0");
-        assert_eq!(updates[0].available_versions, ["1.10.0", "1.2.0"]);
-        assert_eq!(updates[1].available_versions, ["1.10.0"]);
-        assert!(list_appstore_updates(&ctx, "other").await?.is_empty());
-        let repo = AppstoreRepo::new(&ctx);
-        let mut settings = repo.load_settings().await?;
-        settings.sources.iter_mut().find(|s| s.id == "1panel").unwrap().enabled = false;
-        repo.save_settings(settings).await?;
-        assert!(list_appstore_updates(&ctx, &env.id).await?.is_empty());
-        let request = UpgradeApp {
-            stack_id: updates[0].stack_id.clone(),
-            version: updates[0].latest_version.clone(),
-            env_values: Default::default(),
-        };
-        assert_eq!(
-            upgrade_locked(&ctx, &env.id, &request).await.unwrap_err().code,
-            "appstore.source_disabled"
-        );
-        Ok(())
     }
 
     #[test]

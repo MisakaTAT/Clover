@@ -33,6 +33,8 @@ pub use super::log_stream::get_container_logs_structured;
 pub(crate) use inspect::{ForwardContainer, forward_container};
 pub use inspect::{get_container_detail, get_container_recreate_spec};
 pub use recreate::recreate_container;
+#[cfg(test)]
+pub(crate) use recreate::update_container;
 pub use stats::{get_container_stats_history, list_containers_inline_stats};
 
 pub async fn list_containers(ctx: &AppState, env_id: &str) -> AppResult<Vec<Container>> {

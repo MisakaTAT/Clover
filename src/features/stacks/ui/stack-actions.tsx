@@ -4,7 +4,8 @@ import { statusLabels, sourceLabels } from '@/features/stacks/model/env-vars'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowDownToLine,
+  CircleArrowUp,
+  ListChecks,
   Hammer,
   RefreshCw,
   Ellipsis,
@@ -31,7 +32,8 @@ import {
 import { Checkbox } from '@/shared/ui/checkbox'
 import { ConfirmDialog, StatusLabel, ToolbarButton, toast } from '@/shared/components'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
-import { commands, type StackSummary } from '@/types/app-bindings'
+import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-updates'
+import { commands, type Container, type StackSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -62,6 +64,8 @@ export function StackStatus({ stack }: { stack: StackSummary }) {
 
 export function StackActions({
   stack,
+  updates,
+  containers,
   operation,
   onDeleted,
   onSaveAndDeploy,
@@ -70,6 +74,8 @@ export function StackActions({
   compact = false,
 }: {
   stack: StackSummary
+  updates: StackUpdates
+  containers: Container[]
   operation: ReturnType<typeof useStackOperation>
   onDeleted?: () => void
   onSaveAndDeploy?: () => void
@@ -118,6 +124,11 @@ export function StackActions({
   const deployLabel = t(onSaveAndDeploy ? 'ui.stacks.redeploy' : 'ui.stacks.up')
   const busy = disabled || operation.busy || power.isPending
   const composeBusy = busy || !composeAvailable
+  const { images, statuses, count, localOnly } = stackImages(containers, updates)
+  const needsCheck = !count && statuses.some((status) => status !== 'up_to_date')
+  const check = () => updates.check.check(images)
+  const confirmUpdate = () => updates.setTarget({ stack })
+  const updateDisabled = composeBusy || !!onSaveAndDeploy || updates.check.checking
   const controls = [
     ['start', Play, t('ui.containers.start')],
     ['stop', Square, t('ui.containers.stop')],
@@ -155,6 +166,29 @@ export function StackActions({
           />
         ))}
       </ButtonGroup>
+      {count > 0 ? (
+        <ToolbarButton
+          icon={CircleArrowUp}
+          size={compact ? 'sm' : 'default'}
+          label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
+          className={localOnly ? '[&>svg]:text-amber-600' : '[&>svg]:text-green-600 dark:[&>svg]:text-green-400'}
+          disabled={updateDisabled}
+          onClick={confirmUpdate}
+        >
+          <span className="text-xs text-muted-foreground">{t('ui.stacks.imageCount', { total: count })}</span>
+        </ToolbarButton>
+      ) : (
+        needsCheck && (
+          <ToolbarButton
+            icon={ListChecks}
+            iconOnly={compact}
+            size={compact ? 'icon-sm' : 'default'}
+            label={t('ui.images.check')}
+            disabled={busy || !!onSaveAndDeploy || updates.check.checking}
+            onClick={check}
+          />
+        )
+      )}
       <ButtonGroup aria-label={deployLabel}>
         <Button
           variant="outline"
@@ -183,10 +217,18 @@ export function StackActions({
             <Ellipsis />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-max">
-            <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'pull' })}>
-              <ArrowDownToLine />
-              {t('ui.stacks.pull')}
-            </DropdownMenuItem>
+            {!needsCheck && images.length > 0 && (
+              <DropdownMenuItem disabled={busy || updates.check.checking} onClick={check}>
+                <ListChecks />
+                {t('ui.images.check')}
+              </DropdownMenuItem>
+            )}
+            {!count && (
+              <DropdownMenuItem disabled={updateDisabled} onClick={confirmUpdate}>
+                <CircleArrowUp />
+                {t('ui.stacks.pull')}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'force_up' })}>
               <RefreshCw />
               {t('ui.stacks.forceUp')}

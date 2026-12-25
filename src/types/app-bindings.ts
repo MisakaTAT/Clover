@@ -41,6 +41,7 @@ export const commands = {
 	getContainerLogsStructured: (envId: string, containerId: string, query: ContainerLogsQuery, options?: InvokeOptions) => __TAURI_INVOKE<ContainerLogLine[]>("get_container_logs_structured", { envId, containerId, query }, options),
 	batchContainerAction: (envId: string, containerIds: string[], action: BatchContainerAction, options?: InvokeOptions) => __TAURI_INVOKE<BatchActionResult>("batch_container_action", { envId, containerIds, action }, options),
 	recreateContainer: (envId: string, containerId: string, spec: RunContainer, pullImage: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("recreate_container", { envId, containerId, spec, pullImage }, options),
+	updateContainer: (envId: string, containerId: string, localImageId: string | null, output: Channel<ContainerUpdateStep>, options?: InvokeOptions) => __TAURI_INVOKE<string>("update_container", { envId, containerId, localImageId, output }, options),
 	getContainerRecreateSpec: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<RunContainer>("get_container_recreate_spec", { envId, containerId }, options),
 	getContainerDetail: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ContainerDetail>("get_container_detail", { envId, containerId }, options),
 	startContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_container", { envId, containerId }, options),
@@ -160,7 +161,6 @@ export const commands = {
 	checkStackDrift: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDriftInfo>("check_stack_drift", { envId, stackId }, options),
 	reloadStackFromDisk: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("reload_stack_from_disk", { envId, stackId }, options),
 	syncAppstore: (progress: Channel<AppstoreSyncProgress>, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSyncProgress[]>("sync_appstore", { progress }, options),
-	listAppstoreUpdates: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<InstalledAppUpdate[]>("list_appstore_updates", { envId }, options),
 	listApps: (sourceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AppListItem[]>("list_apps", { sourceId }, options),
 	getAppstoreSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("get_appstore_settings", undefined, options),
 	updateAppstoreSettings: (settings: AppstoreSettings | null, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("update_appstore_settings", { settings }, options),
@@ -399,6 +399,7 @@ export type Container = {
 	id: string,
 	name: string,
 	image: string,
+	image_id?: string | null,
 	status: string,
 	state: string,
 	stack: string,
@@ -508,6 +509,8 @@ export type ContainerStatsPoint = {
 	blk_write_bytes: number,
 };
 
+export type ContainerUpdateStep = "pull" | "stop" | "create" | "start" | "rollback";
+
 export type CreateGitStackInput = {
 	name: string,
 	repository_id: string,
@@ -588,7 +591,7 @@ export type DeleteStackOptions = {
 
 export type DeploymentFrame = { type: "step"; payload: DeploymentStep } | { type: "registered"; payload: string } | { type: "saved" } | { type: "output"; payload: string } | { type: "done"; payload?: AppError | null };
 
-export type DeploymentRequest = { kind: "install"; input: InstallApp } | { kind: "upgrade_app"; input: UpgradeApp } | { kind: "create"; input: CreateStackInput } | { kind: "up"; stack_id: string; config?: UpdateStackInput | null; service?: string | null; build?: boolean } | { kind: "force_up"; stack_id: string; service?: string | null } | { kind: "down"; stack_id: string; remove_volumes: boolean } | { kind: "restart"; stack_id: string; service?: string | null } | { kind: "pull"; stack_id: string; service?: string | null } | { kind: "build"; stack_id: string; service?: string | null; no_cache?: boolean } | { kind: "scale"; stack_id: string; service: string; replicas: number };
+export type DeploymentRequest = { kind: "install"; input: InstallApp } | { kind: "create"; input: CreateStackInput } | { kind: "up"; stack_id: string; config?: UpdateStackInput | null; service?: string | null; build?: boolean } | { kind: "force_up"; stack_id: string; service?: string | null } | { kind: "down"; stack_id: string; remove_volumes: boolean } | { kind: "restart"; stack_id: string; service?: string | null } | { kind: "apply_local"; stack_id: string; service?: string | null } | { kind: "pull"; stack_id: string; service?: string | null } | { kind: "build"; stack_id: string; service?: string | null; no_cache?: boolean } | { kind: "scale"; stack_id: string; service: string; replicas: number };
 
 export type DeploymentStep = {
 	step: string,
@@ -1101,17 +1104,6 @@ export type InstallApp = {
 
 export type InstallOutcome = { status: "installed" } | { status: "cancelled" } | { status: "changed"; release?: AppUpdate | null };
 
-export type InstalledAppUpdate = {
-	stack_id: string,
-	stack_name: string,
-	source_id: string,
-	app_key: string,
-	app_name: string,
-	installed_version: string,
-	latest_version: string,
-	available_versions: string[],
-};
-
 export type KnownHostEntry = {
 	host: string,
 	port: number,
@@ -1591,12 +1583,6 @@ export type UpdateStackInput = {
 	env_vars: StackEnvVar[],
 };
 
-export type UpgradeApp = {
-	stack_id: string,
-	version: string,
-	env_values: { [key in string]: string },
-};
-
 export type Volume = {
 	name: string,
 	driver: string,
@@ -1736,6 +1722,7 @@ export type MockCommandHandlers = {
     getContainerLogsStructured: (args: { envId: string; containerId: string; query: ContainerLogsQuery }) => ContainerLogLine[] | Promise<ContainerLogLine[]>,
     batchContainerAction: (args: { envId: string; containerIds: string[]; action: BatchContainerAction }) => BatchActionResult | Promise<BatchActionResult>,
     recreateContainer: (args: { envId: string; containerId: string; spec: RunContainer; pullImage: boolean }) => string | Promise<string>,
+    updateContainer: (args: { envId: string; containerId: string; localImageId: string | null; output: Channel<ContainerUpdateStep> }) => string | Promise<string>,
     getContainerRecreateSpec: (args: { envId: string; containerId: string }) => RunContainer | Promise<RunContainer>,
     getContainerDetail: (args: { envId: string; containerId: string }) => ContainerDetail | Promise<ContainerDetail>,
     startContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
@@ -1855,7 +1842,6 @@ export type MockCommandHandlers = {
     checkStackDrift: (args: { envId: string; stackId: string }) => StackDriftInfo | Promise<StackDriftInfo>,
     reloadStackFromDisk: (args: { envId: string; stackId: string }) => StackDetail | Promise<StackDetail>,
     syncAppstore: (args: { progress: Channel<AppstoreSyncProgress> }) => AppstoreSyncProgress[] | Promise<AppstoreSyncProgress[]>,
-    listAppstoreUpdates: (args: { envId: string }) => InstalledAppUpdate[] | Promise<InstalledAppUpdate[]>,
     listApps: (args: { sourceId: string | null }) => AppListItem[] | Promise<AppListItem[]>,
     getAppstoreSettings: () => AppstoreSettings | Promise<AppstoreSettings>,
     updateAppstoreSettings: (args: { settings: AppstoreSettings | null }) => AppstoreSettings | Promise<AppstoreSettings>,
@@ -1991,6 +1977,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "get_container_logs_structured": calls.push({ command: "getContainerLogsStructured", args }); return mockCommandHandler(mockHandlers.getContainerLogsStructured, "get_container_logs_structured", args);
             case "batch_container_action": calls.push({ command: "batchContainerAction", args }); return mockCommandHandler(mockHandlers.batchContainerAction, "batch_container_action", args);
             case "recreate_container": calls.push({ command: "recreateContainer", args }); return mockCommandHandler(mockHandlers.recreateContainer, "recreate_container", args);
+            case "update_container": calls.push({ command: "updateContainer", args }); return mockCommandHandler(mockHandlers.updateContainer, "update_container", args);
             case "get_container_recreate_spec": calls.push({ command: "getContainerRecreateSpec", args }); return mockCommandHandler(mockHandlers.getContainerRecreateSpec, "get_container_recreate_spec", args);
             case "get_container_detail": calls.push({ command: "getContainerDetail", args }); return mockCommandHandler(mockHandlers.getContainerDetail, "get_container_detail", args);
             case "start_container": calls.push({ command: "startContainer", args }); return mockCommandHandler(mockHandlers.startContainer, "start_container", args);
@@ -2110,7 +2097,6 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "check_stack_drift": calls.push({ command: "checkStackDrift", args }); return mockCommandHandler(mockHandlers.checkStackDrift, "check_stack_drift", args);
             case "reload_stack_from_disk": calls.push({ command: "reloadStackFromDisk", args }); return mockCommandHandler(mockHandlers.reloadStackFromDisk, "reload_stack_from_disk", args);
             case "sync_appstore": calls.push({ command: "syncAppstore", args }); return mockCommandHandler(mockHandlers.syncAppstore, "sync_appstore", args);
-            case "list_appstore_updates": calls.push({ command: "listAppstoreUpdates", args }); return mockCommandHandler(mockHandlers.listAppstoreUpdates, "list_appstore_updates", args);
             case "list_apps": calls.push({ command: "listApps", args }); return mockCommandHandler(mockHandlers.listApps, "list_apps", args);
             case "get_appstore_settings": calls.push({ command: "getAppstoreSettings", args }); return mockCommandHandler(mockHandlers.getAppstoreSettings, "get_appstore_settings", args);
             case "update_appstore_settings": calls.push({ command: "updateAppstoreSettings", args }); return mockCommandHandler(mockHandlers.updateAppstoreSettings, "update_appstore_settings", args);

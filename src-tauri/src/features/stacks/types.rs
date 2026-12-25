@@ -156,9 +156,6 @@ pub enum DeploymentRequest {
     Install {
         input: crate::features::appstore::types::InstallApp,
     },
-    UpgradeApp {
-        input: crate::features::appstore::types::UpgradeApp,
-    },
     Create {
         input: CreateStackInput,
     },
@@ -180,6 +177,11 @@ pub enum DeploymentRequest {
         remove_volumes: bool,
     },
     Restart {
+        stack_id: String,
+        #[serde(default)]
+        service: Option<String>,
+    },
+    ApplyLocal {
         stack_id: String,
         #[serde(default)]
         service: Option<String>,

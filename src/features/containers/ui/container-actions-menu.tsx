@@ -30,15 +30,18 @@ interface ContainerActionsMenuProps {
 
 export function ContainerEditItems({
   onEdit,
+  compose,
   disabled,
-}: Pick<ContainerActionsMenuProps, 'onEdit'> & { disabled?: boolean }) {
+}: Pick<ContainerActionsMenuProps, 'onEdit'> & { disabled?: boolean; compose?: boolean }) {
   const { t } = useTranslation()
   return (
     <>
-      <DropdownMenuItem onClick={() => onEdit('recreate')} disabled={disabled}>
-        <Pencil />
-        {t('ui.workbench.recreate')}
-      </DropdownMenuItem>
+      {!compose && (
+        <DropdownMenuItem onClick={() => onEdit('recreate')} disabled={disabled}>
+          <Pencil />
+          {t('ui.workbench.recreate')}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onClick={() => onEdit('duplicate')} disabled={disabled}>
         <Copy />
         {t('ui.workbench.duplicate')}
@@ -67,7 +70,7 @@ export function ContainerActionsMenu({
         <PanelTop />
         {t('ui.common.details')}
       </DropdownMenuItem>
-      <ContainerEditItems onEdit={onEdit} disabled={disabled} />
+      <ContainerEditItems compose={!!container.stack} onEdit={onEdit} disabled={disabled} />
       <DropdownMenuItem onClick={() => onAction(primaryAction)} disabled={disabled}>
         {canStop ? <Square /> : <Play />}
         {t(`ui.containers.${primaryAction}`)}

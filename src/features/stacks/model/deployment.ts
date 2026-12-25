@@ -18,11 +18,11 @@ const titles = {
   restart: 'ui.containers.restart',
   down: 'ui.stacks.down',
   pull: 'ui.stacks.pull',
+  apply_local: 'ui.images.apply',
   force_up: 'ui.stacks.forceUp',
   build: 'ui.stacks.build',
   scale: 'ui.stacks.scale',
   install: 'ui.common.install',
-  upgrade_app: 'ui.appstore.upgrade',
   create: 'ui.stacks.deploy',
 } as const
 export class Deployment {
@@ -47,7 +47,6 @@ export class Deployment {
   ) {
     this.kind = request.kind
     this.saving = request.kind === 'up' && !!request.config
-    if (request.kind === 'upgrade_app') this.stackId = request.input.stack_id
     if ('stack_id' in request) {
       this.stackId = request.stack_id
       // Keep the service and flags for retry without retaining the editor's secrets.
@@ -85,7 +84,12 @@ export class Deployment {
   }
   start(qc: QueryClient, request: DeploymentRequest) {
     const env = this.envId
-    const title = request.kind === 'up' && request.build ? 'ui.stacks.buildUp' : titles[request.kind]
+    const title =
+      request.kind === 'pull' && request.service
+        ? 'ui.stacks.updateService'
+        : request.kind === 'up' && request.build
+          ? 'ui.stacks.buildUp'
+          : titles[request.kind]
     const task = beginTask({ envId: env, kind: 'stack', title, name: this.name, deployment: this })
     this.task = task
     const channel = new Channel<DeploymentFrame>()
@@ -106,8 +110,6 @@ export class Deployment {
       const state = !error ? 'completed' : getErrorCode(error) === 'stack.cancelled' ? 'cancelled' : 'failed'
       task.update({ state, error })
       this.publish()
-      if (this.kind === 'install' || this.kind === 'upgrade_app')
-        void qc.invalidateQueries({ queryKey: qk.appstoreUpdates(env) })
       for (const key of [
         qk.stacks,
         qk.externalStacks,

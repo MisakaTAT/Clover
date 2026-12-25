@@ -46,6 +46,7 @@ pub(crate) enum Action {
     Down(bool),
     Restart,
     PullRedeploy,
+    ApplyLocal,
     Build { no_cache: bool },
     Scale { replicas: u32 },
     Logs { tail: u32, timestamps: bool },
@@ -63,7 +64,7 @@ fn validate_service(yaml: &str, service: Option<&str>) -> AppResult<()> {
 impl Action {
     fn name(&self) -> &'static str {
         match self {
-            Self::Up => "up",
+            Self::Up | Self::ApplyLocal => "up",
             Self::BuildUp => "build_up",
             Self::ForceUp => "force_up",
             Self::Down(_) => "down",
@@ -87,6 +88,11 @@ impl Action {
         };
         let mut commands = match self {
             Self::Up => vec![up()],
+            Self::ApplyLocal => {
+                let mut args = up();
+                args.extend(["--pull".into(), "never".into(), "--no-build".into()]);
+                vec![args]
+            }
             Self::ForceUp | Self::BuildUp => {
                 let mut args = up();
                 args.push(
@@ -198,7 +204,12 @@ async fn execute(
     let binary = &cli(env).await?.binary;
     if matches!(
         action,
-        Action::Up | Action::BuildUp | Action::ForceUp | Action::PullRedeploy | Action::Scale { .. }
+        Action::Up
+            | Action::ApplyLocal
+            | Action::BuildUp
+            | Action::ForceUp
+            | Action::PullRedeploy
+            | Action::Scale { .. }
     ) {
         if !config_checked {
             check_config(env, row).await?;
@@ -313,6 +324,9 @@ pub(super) async fn deploy_to(
         deployment::emit(Frame::Saved);
     }
     let result = execute(ctx, &env, &row, &action, config_checked, service).await;
+    if result.is_ok() && matches!(action, Action::PullRedeploy) {
+        super::projects::forget_pulled_images(ctx, &row, service).await;
+    }
     finish(ctx, &row, &action, &op, result).await.map(|_| ())
 }
 
@@ -418,6 +432,10 @@ mod tests {
         );
         assert_eq!(Action::Up.commands(web)?, [["up", "-d", "--no-deps", "web"]]);
         assert_eq!(Action::Up.name(), "up");
+        assert_eq!(
+            Action::ApplyLocal.commands(web)?,
+            [["up", "-d", "--no-deps", "--pull", "never", "--no-build", "web"]]
+        );
         assert_eq!(Action::BuildUp.name(), "build_up");
         assert_eq!(
             Action::BuildUp.commands(web)?,

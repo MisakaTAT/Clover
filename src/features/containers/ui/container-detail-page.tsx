@@ -3,8 +3,15 @@ import { Overview } from '@/features/containers/ui/container-overview'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { hasUpdate, useImageUpdates } from '@/features/images/api/use-image-updates'
-import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
+import { useImageCheck, useImageUpdates, useLocalImageIds } from '@/features/images/api/use-image-updates'
+import { Channel } from '@tauri-apps/api/core'
+import { useStacks } from '@/features/stacks/api/use-stacks'
+import { pendingImage, imageUpdateKey } from '@/features/images/lib/image-updates'
+import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
+import { ContainerUpdateProgress } from '@/features/containers/ui/container-update-progress'
+import { isActive, trackTask, useTasks } from '@/features/tasks/model/tasks'
+import { DialogPresence } from '@/shared/components/dialog-presence'
+import { useMutation } from '@tanstack/react-query'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BarChart2,
@@ -14,7 +21,8 @@ import {
   LayoutGrid,
   Pause,
   Play,
-  ArrowDownToLine,
+  CircleArrowUp,
+  ListChecks,
   RotateCw,
   ScanSearch,
   Square,
@@ -24,14 +32,15 @@ import {
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { FileBrowser } from '@/features/files/ui/file-browser'
 import TerminalPanel from '@/features/terminal/ui/terminal-panel'
-import { commands } from '@/types/app-bindings'
+import { commands, type ContainerUpdateStep } from '@/types/app-bindings'
 import { containerStatsOptions } from '@/shared/api/metrics'
 import { qk } from '@/shared/api/query-keys'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { environmentPath } from '@/shared/lib/app-router'
 import {
+  toast,
   LoadingState,
   EmptyState,
   ConfirmDialog,
@@ -71,14 +80,43 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   const [filesDirty, setFilesDirty] = useState(false)
   const [remove, setRemove] = useState(false)
   const queryClient = useQueryClient()
+  const local = useLocalImageIds(envId)
   const updates = useImageUpdates(envId)
-  const update = useInvalidatingMutation({
-    mutationFn: async () => {
-      const spec = await commands.getContainerRecreateSpec(envId, containerId)
-      return commands.recreateContainer(envId, containerId, spec, true)
+  const check = useImageCheck(envId)
+  const [confirmedImage, setConfirmedImage] = useState<string | null>()
+  const [selectedUpdate, selectUpdate] = useState('')
+  const tasks = useTasks()
+  const activeUpdate = tasks.some(
+    (task) => task.kind === 'container' && task.envId === envId && task.containerId === containerId && isActive(task)
+  )
+  const progress = tasks.find((task) => task.envId === envId && task.id === selectedUpdate)
+  const update = useMutation({
+    mutationFn: ({ name, image, localId }: { name: string; image: string; localId: string | null }) =>
+      trackTask(
+        envId,
+        {
+          kind: 'container',
+          title: localId ? 'ui.images.apply' : 'ui.images.recreate',
+          name,
+          image,
+          containerId,
+          stages: [],
+        },
+        async (publish, id) => {
+          selectUpdate(id)
+          const stages: ContainerUpdateStep[] = []
+          const output = new Channel<ContainerUpdateStep>((step) => {
+            stages.push(step)
+            publish({ stages: [...stages] })
+          })
+          return commands.updateContainer(envId, containerId, localId, output)
+        }
+      ),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.containers(envId), exact: true })
+      void queryClient.invalidateQueries({ queryKey: qk.images(envId) })
+      void queryClient.invalidateQueries({ queryKey: qk.stacks(envId) })
     },
-    invalidate: [qk.images(envId), qk.stacks(envId)],
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.containers(envId), exact: true }),
   })
   const action = useContainerAction(envId)
   const query = useQuery({
@@ -87,6 +125,8 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     gcTime: 0,
   })
   const d = query.data
+  const project = d?.labels['com.docker.compose.project'] || d?.stack
+  const stacks = useStacks(envId, !!project && environment.capabilities.host_shell)
   const runningId = d?.state === 'running' ? d.id : undefined
   useEffect(() => {
     if (runningId) void queryClient.prefetchQuery(containerStatsOptions(envId, runningId))
@@ -112,7 +152,16 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     ['files', t('ui.workbench.files'), Folder],
     ['inspect', t('ui.workbench.inspect'), ScanSearch],
   ] as const
-  const refresh = <RefreshButton busy={query.isFetching} onClick={() => void query.refetch()} />
+  const refresh = (
+    <RefreshButton
+      busy={query.isFetching}
+      onClick={() => {
+        void query.refetch()
+        void local.refetch()
+        if (project && environment.capabilities.host_shell) void stacks.refetch()
+      }}
+    />
+  )
   const tabList = (
     <TabsList variant="line">
       {tabs.map(([id, label, Icon]) => (
@@ -147,10 +196,34 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         </Tabs>
       </PageShell>
     )
-  const busy = action.isPending || update.isPending
+  const busy = action.isPending || update.isPending || activeUpdate
   const canStop = isActiveContainer(d.state)
   const primaryAction = d.state === 'paused' ? 'unpause' : canStop ? 'stop' : 'start'
-  const availableUpdate = hasUpdate(updates, d.image)
+  const imageStatus = updates?.get(imageUpdateKey(d.image))?.status
+  const localId = pendingImage(d, local.data) ?? null
+  const availableUpdate = !!localId || imageStatus === 'update_available'
+  const label = t(localId ? 'ui.images.apply' : project ? 'ui.stacks.updateService' : 'ui.images.recreate')
+  const openUpdate = () => {
+    if (!project) return setConfirmedImage(localId)
+    const stack = stacks.data?.find((s) => s.name === project)
+    const service = d.labels['com.docker.compose.service']
+    if (stacks.error) return toastAppError(stacks.error)
+    if (!stack || !service || !d.labels['com.docker.compose.project']) {
+      toast.error(t('backend.errors.container.compose_managed.message'))
+      if (environment.capabilities.host_shell)
+        navigate(environmentPath(envId, 'stacks') + (stack ? '/' + stack.id + '?tab=services' : ''))
+      return
+    }
+    const next = new URLSearchParams({ tab: 'services', update: service, container: d.id.slice(0, 12) })
+    navigate(environmentPath(envId, 'stacks', stack.id) + '?' + next)
+  }
+  const checkImage = () => check.check([d.image])
+  const updateDisabled =
+    busy ||
+    filesDirty ||
+    d.state === 'removing' ||
+    check.checking ||
+    (availableUpdate && (local.isFetching || stacks.isFetching))
   const inactive = <EmptyState title={t('ui.workbench.requiresRunning')} />
   return (
     <PageShell>
@@ -162,8 +235,8 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           status={
             <>
               <ContainerStateBadge state={d.state} plain />
+              {localId && <ToneBadge tone="warning">{t('ui.images.pending')}</ToneBadge>}
               {d.health_status === 'unhealthy' && <ToneBadge tone="danger">{t('ui.containers.unhealthy')}</ToneBadge>}
-              {availableUpdate && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
             </>
           }
           actions={
@@ -196,21 +269,27 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                 )}
               </ButtonGroup>
               <ButtonGroup aria-label={t('ui.common.actions')}>
-                {availableUpdate && (
+                {availableUpdate ? (
                   <ToolbarButton
-                    icon={ArrowDownToLine}
-                    label={t('ui.images.recreate')}
-                    busy={update.isPending}
-                    disabled={busy || filesDirty}
-                    onClick={() =>
-                      update.mutate(undefined, {
-                        onSuccess: (id) =>
-                          navigate(environmentPath(envId, 'containers', id) + (params.size ? '?' + params : ''), {
-                            replace: true,
-                          }),
-                      })
+                    icon={CircleArrowUp}
+                    className={
+                      localId ? '[&>svg]:text-amber-600' : '[&>svg]:text-green-600 dark:[&>svg]:text-green-400'
                     }
+                    label={label}
+                    busy={activeUpdate}
+                    disabled={updateDisabled}
+                    onClick={openUpdate}
                   />
+                ) : (
+                  imageStatus !== 'up_to_date' && (
+                    <ToolbarButton
+                      icon={ListChecks}
+                      label={t('ui.images.check')}
+                      busy={check.checking}
+                      disabled={updateDisabled}
+                      onClick={checkImage}
+                    />
+                  )
                 )}
                 <DropdownMenu>
                   <DropdownMenuTrigger
@@ -219,7 +298,13 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                     render={<ToolbarButton iconOnly icon={Ellipsis} label={t('ui.common.moreActions')} />}
                   />
                   <DropdownMenuContent align="end" className="w-auto min-w-40">
-                    <ContainerEditItems onEdit={(mode) => openEditor({ mode, containerId })} />
+                    {(availableUpdate || imageStatus === 'up_to_date') && (
+                      <DropdownMenuItem disabled={updateDisabled} onClick={checkImage}>
+                        <ListChecks />
+                        {t('ui.images.check')}
+                      </DropdownMenuItem>
+                    )}
+                    <ContainerEditItems compose={!!project} onEdit={(mode) => openEditor({ mode, containerId })} />
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onClick={() => setRemove(true)}>
                       <Trash2 />
@@ -270,6 +355,34 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           </TabsContent>
         </PageContent>
       </Tabs>
+      <DialogPresence>
+        {check.task && <ImageTaskDialog task={check.task} close={check.close} retry={checkImage} />}
+      </DialogPresence>
+      <DialogPresence>
+        {progress?.kind === 'container' && progress.containerId === containerId && (
+          <ContainerUpdateProgress task={progress} close={() => selectUpdate('')} />
+        )}
+      </DialogPresence>
+      <ConfirmDialog
+        open={!project && confirmedImage !== undefined && confirmedImage === localId && availableUpdate}
+        onOpenChange={() => setConfirmedImage(undefined)}
+        title={label + ' · ' + d.name}
+        description={t(localId ? 'ui.containers.applyConfirm' : 'ui.containers.updateConfirm', { image: d.image })}
+        extra={<p className="text-sm font-medium">{t('ui.containers.updateStorage')}</p>}
+        confirmText={label}
+        onConfirm={() => {
+          if (project || updateDisabled || !availableUpdate || confirmedImage !== localId) return
+          update.mutate(
+            { name: d.name, image: d.image, localId },
+            {
+              onSuccess: (id) =>
+                navigate(environmentPath(envId, 'containers', id) + (params.size ? '?' + params : ''), {
+                  replace: true,
+                }),
+            }
+          )
+        }}
+      />
       <ConfirmDialog
         open={remove}
         onOpenChange={setRemove}

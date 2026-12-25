@@ -2,6 +2,7 @@ import { ProgressBar } from '@/shared/components/progress-bar'
 import { AutoScrollLog } from '@/shared/components/auto-scroll-log'
 import { titles, label, checkCounts, exportPath } from '@/features/images/model/image-task-labels'
 import { updateBadges } from '@/features/images/lib/image-updates'
+import { toneText } from '@/shared/styles/variants'
 import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
 import type { ImageOperation, ImageUpdateCheckResult } from '@/types/app-bindings'
 import { useSyncExternalStore } from 'react'
@@ -26,7 +27,7 @@ function ResultRows({ results }: { results: ImageUpdateCheckResult[] }) {
             className={
               row.error
                 ? 'max-w-2/3 text-right wrap-anywhere whitespace-pre-wrap text-destructive'
-                : 'shrink-0 text-muted-foreground'
+                : toneText({ tone: updateBadges[row.status].tone, className: 'shrink-0' })
             }
           >
             {row.error ? (row.error_detail ?? translateErrorCode(row.error)) : t(updateBadges[row.status].label)}
@@ -41,7 +42,7 @@ function CheckSummary({ results, total }: { results: ImageUpdateCheckResult[]; t
   const { updates, skipped, failed } = checkCounts(results, total)
   const stats = [
     [t('ui.images.checkTotal'), total, ''],
-    [t('ui.images.checkUpdates'), updates, 'text-primary'],
+    [t('ui.images.checkUpdates'), updates, toneText({ tone: updateBadges.update_available.tone })],
     [t('ui.images.checkSkipped'), skipped, ''],
     [t('ui.images.checkErrors'), failed, 'text-destructive'],
   ] as const
@@ -74,7 +75,7 @@ function CheckResults({ results }: { results: ImageUpdateCheckResult[] }) {
         return (
           rows.length > 0 && (
             <details key={status}>
-              <summary className="cursor-pointer py-2 text-muted-foreground">
+              <summary className={toneText({ tone: updateBadges[status].tone, className: 'cursor-pointer py-2' })}>
                 {t(updateBadges[status].label)}
                 <span className="float-right tabular-nums">{rows.length}</span>
               </summary>

@@ -6,16 +6,14 @@ pub(crate) mod types;
 use crate::utils::formatting::format_bytes_u64;
 use crate::{AppState, transport::HostExecutor};
 use log::{debug, info};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::{path::Path, sync::Arc};
 use tokio::fs;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 use crate::events::{DeploymentFrame, DeploymentStep};
-use crate::features::appstore::types::{
-    AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings, InstallApp, InstalledAppUpdate, UpgradeApp,
-};
+use crate::features::appstore::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings, InstallApp};
 use crate::features::stacks::deployment;
 use crate::{
     db,
@@ -56,68 +54,6 @@ pub async fn list_apps(ctx: &AppState, source_id: Option<&str>) -> AppResult<Arc
 
 pub async fn get_appstore_settings(ctx: &AppState) -> AppResult<AppstoreSettings> {
     AppstoreRepo::new(ctx).load_settings().await
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-struct InstalledTemplate {
-    source_id: String,
-    app_key: String,
-    version: String,
-    #[serde(flatten)]
-    extra: BTreeMap<String, serde_json::Value>,
-}
-
-fn installed_template(row: &db::stacks::Stack) -> Option<InstalledTemplate> {
-    if row.source_type != "appstore" {
-        return None;
-    }
-    let meta: InstalledTemplate = serde_json::from_str(row.source_meta_json.as_deref()?).ok()?;
-    (!meta.source_id.trim().is_empty() && !meta.app_key.trim().is_empty() && !meta.version.trim().is_empty())
-        .then_some(meta)
-}
-
-pub async fn list_appstore_updates(ctx: &AppState, env_id: &str) -> AppResult<Vec<InstalledAppUpdate>> {
-    let _read = ctx.runtime.appstore_files.read().await;
-    let repo = AppstoreRepo::new(ctx);
-    let sources = repo.load_settings().await?.sources;
-    let mut cache = HashMap::new();
-    let mut updates = Vec::new();
-    for row in db::stacks::list(&ctx.db, env_id).await? {
-        let Some(meta) = installed_template(&row) else { continue };
-        let Some(source) = sources.iter().find(|s| s.id == meta.source_id && s.enabled) else {
-            continue;
-        };
-        let key = (meta.source_id.clone(), meta.app_key.clone());
-        let versions = match cache.entry(key) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let result = repo.versions(source, &meta.app_key).await.unwrap_or_else(|e| {
-                    log::warn!("cannot load template versions for {}: {}", meta.app_key, e.code);
-                    None
-                });
-                entry.insert(result)
-            }
-        };
-        let Some((name, versions)) = versions else { continue };
-        let available_versions: Vec<_> = versions
-            .iter()
-            .filter(|version| catalog::is_upgrade(&meta.version, version))
-            .cloned()
-            .collect();
-        if let Some(latest) = available_versions.first() {
-            updates.push(InstalledAppUpdate {
-                stack_id: row.id,
-                stack_name: row.name,
-                source_id: meta.source_id,
-                app_key: meta.app_key,
-                app_name: name.clone(),
-                installed_version: meta.version,
-                latest_version: latest.clone(),
-                available_versions,
-            });
-        }
-    }
-    Ok(updates)
 }
 
 pub async fn update_appstore_settings(ctx: &AppState, settings: AppstoreSettings) -> AppResult<AppstoreSettings> {
@@ -330,99 +266,6 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     Ok(row.id)
 }
 
-pub(crate) async fn upgrade_app(ctx: &AppState, env_id: &str, req: &UpgradeApp) -> AppResult<()> {
-    crate::features::activity::audited(
-        ctx,
-        Some(env_id),
-        "stack",
-        Some(&req.stack_id),
-        "upgrade",
-        upgrade_locked(ctx, env_id, req),
-    )
-    .await
-}
-
-fn upgrade_vars(mut vars: Vec<StackEnvVar>, values: &HashMap<String, String>) -> Vec<StackEnvVar> {
-    let mut added = values.clone();
-    for var in &mut vars {
-        if let Some(value) = added.remove(&var.key) {
-            var.value = value;
-        }
-    }
-    // New keys follow the install policy. Existing keys keep their visibility.
-    vars.extend(added.into_iter().map(|(key, value)| StackEnvVar {
-        key,
-        value,
-        secret: true,
-    }));
-    vars.sort_by(|a, b| a.key.cmp(&b.key));
-    vars
-}
-
-async fn upgrade_locked(ctx: &AppState, env_id: &str, req: &UpgradeApp) -> AppResult<()> {
-    let mut row = stacks::load(ctx, env_id, &req.stack_id).await?;
-    let mut meta = installed_template(&row).ok_or_else(|| AppError::validation("appstore.invalid_installation"))?;
-    if !catalog::is_upgrade(&meta.version, &req.version) {
-        return Err(AppError::conflict("appstore.upgrade_version_invalid"));
-    }
-    let files = ctx.runtime.appstore_files.read().await;
-    let repo = AppstoreRepo::new(ctx);
-    let source = repo.source(&meta.source_id).await?;
-    if !source.enabled {
-        return Err(AppError::conflict("appstore.source_disabled").param("source_id", &meta.source_id));
-    }
-    let version_dir = repo.version_dir(&source, &meta.app_key, &req.version).await?;
-    row.compose_yaml = read_template(&version_dir).await?;
-    meta.version.clone_from(&req.version);
-    row.source_meta_json = Some(serde_json::to_string(&meta)?);
-
-    let vars = upgrade_vars(stacks::config::decode(ctx, row.env_enc.as_deref())?, &req.env_values);
-    runtime::validate_install(&row.compose_yaml, &vars)?;
-    let env = ctx.environment_context(env_id).await?;
-    stacks::compose::cli(&env).await?;
-    let host = env.executor.as_ref();
-    deployment::step("deploy");
-    let mut backup = deployment::stage_upgrade(ctx, host, &mut row, &vars).await?;
-    let result = async {
-        let data = version_dir.join("data");
-        if catalog::is_directory(&data).await? {
-            copy_data_dir_to_remote(&mut backup, host, &data, &format!("{}/data", row.working_dir)).await?;
-        }
-        if runtime::detect(&row.compose_yaml).is_some() {
-            let script = format!("{}/run.sh", row.working_dir);
-            if !host.file_exists(&script).await? {
-                let helper = version_dir.join("run.sh");
-                if !fs::symlink_metadata(&helper).await.is_ok_and(|m| m.is_file()) {
-                    return Err(AppError::validation("appstore.runtime_script_missing"));
-                }
-                if host
-                    .upload_file_if_missing(&helper, &script, &mut |_| {})
-                    .await?
-                    .is_some()
-                {
-                    backup.track_new_file(script);
-                }
-            }
-        }
-        drop(files);
-        deployment::check()?;
-        deployment::step("network");
-        ensure_network(&env, &row.working_dir, &row.compose_yaml).await?;
-        stacks::compose::run(ctx, &env, &row, stacks::compose::Action::PullRedeploy).await?;
-        row.updated_at = db::now();
-        if !db::stacks::update(&ctx.db, &row).await? {
-            return Err(AppError::not_found("stack.not_found"));
-        }
-        Ok(())
-    }
-    .await;
-    if let Err(error) = result {
-        return Err(backup.rollback(host, error).await);
-    }
-    deployment::emit(DeploymentFrame::Saved);
-    Ok(())
-}
-
 async fn measure_dir_size(path: &Path) -> AppResult<u64> {
     let mut total = 0u64;
     let mut stack = vec![path.to_path_buf()];
@@ -534,49 +377,4 @@ async fn copy_data_dir_to_remote(
         step_params([("total", format_bytes_u64(uploaded))]),
     );
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn upgrade_keeps_existing_env_visibility_and_custom_values() {
-        let existing = vec![
-            StackEnvVar {
-                key: "PORT".into(),
-                value: "80".into(),
-                secret: false,
-            },
-            StackEnvVar {
-                key: "TOKEN".into(),
-                value: "old".into(),
-                secret: true,
-            },
-            StackEnvVar {
-                key: "CUSTOM".into(),
-                value: "keep".into(),
-                secret: false,
-            },
-        ];
-        let values = HashMap::from([
-            ("PORT".into(), "8080".into()),
-            ("TOKEN".into(), "changed".into()),
-            ("NEW".into(), "added".into()),
-        ]);
-        let vars = upgrade_vars(existing, &values);
-        let result: Vec<_> = vars
-            .iter()
-            .map(|v| (v.key.as_str(), v.value.as_str(), v.secret))
-            .collect();
-        assert_eq!(
-            result,
-            [
-                ("CUSTOM", "keep", false),
-                ("NEW", "added", true),
-                ("PORT", "8080", false),
-                ("TOKEN", "changed", true)
-            ]
-        );
-    }
 }

@@ -1,3 +1,4 @@
+import { discardTasks } from '@/features/tasks/model/tasks'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -322,7 +323,8 @@ it.each(['recreate', 'duplicate'] as const)('submits a prefilled %s and navigate
   }
 })
 
-it('uses the cached update and pulls before recreating from the original spec', async () => {
+it.each([false, true])('confirms the cached update and reports recovery on failure (%s)', async (fail) => {
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const node = document.createElement('div')
   document.body.append(node)
@@ -330,13 +332,22 @@ it('uses the cached update and pulls before recreating from the original spec', 
   const client = createQueryClient()
   client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], detail)
   client.setQueryData(qk.imageUpdates('dev'), [{ image: 'docker.io/library/web:1', status: 'update_available' }])
-  const spec = { name: 'api', image: 'web:1', restart_policy: 'always', env: ['A=b'] }
-  vi.spyOn(commands, 'getContainerRecreateSpec').mockResolvedValue(spec)
   vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
   const search = new URLSearchParams({ from: '/env/dev/topology?node=c1&zoom=125' })
   history.replaceState(null, '', '/env/dev/containers/c1?' + search)
   const check = vi.spyOn(commands, 'startImageTask')
-  const recreate = vi.spyOn(commands, 'recreateContainer').mockResolvedValue('new')
+  client.setQueryData(qk.images('dev'), [])
+  const recreate = vi.spyOn(commands, 'updateContainer').mockImplementation(async (_, __, _localId, output) => {
+    output.onmessage('pull')
+    output.onmessage('stop')
+    output.onmessage('create')
+    if (fail) {
+      output.onmessage('rollback')
+      throw { kind: 'internal', code: 'internal.error', detail: 'failed to create', params: { rollback: 'restored' } }
+    }
+    output.onmessage('start')
+    return 'new'
+  })
   try {
     await act(async () =>
       root.render(
@@ -345,17 +356,81 @@ it('uses the cached update and pulls before recreating from the original spec', 
         </QueryClientProvider>
       )
     )
-    expect(node.textContent).toContain(i18n.t('ui.images.hasUpdate'))
     const action = Array.from(node.querySelectorAll('button')).find(
       (el) => el.textContent === i18n.t('ui.images.recreate')
     )
     await act(async () => action!.click())
     expect(check).not.toHaveBeenCalled()
-    expect(recreate).toHaveBeenCalledWith('dev', 'c1', spec, true)
-    expect(location.pathname).toBe('/env/dev/containers/new')
+    expect(recreate).not.toHaveBeenCalled()
+    const dialog = document.querySelector('[role=alertdialog]')!
+    expect(dialog.textContent).toContain(i18n.t('ui.containers.updateStorage'))
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(
+      (el) => el.textContent === i18n.t('ui.images.recreate')
+    )!
+    await act(async () => confirm.click())
+    expect(recreate).toHaveBeenCalledWith('dev', 'c1', null, expect.anything())
+    if (fail) {
+      expect(document.body.textContent).toContain(i18n.t('ui.containers.restored'))
+      expect(document.body.textContent).toContain('failed to create')
+      expect(location.pathname).toBe('/env/dev/containers/c1')
+    } else expect(location.pathname).toBe('/env/dev/containers/new')
     expect(location.search).toBe('?' + search)
   } finally {
     act(() => root.unmount())
+    discardTasks('dev')
+    client.clear()
+    node.remove()
+    history.replaceState(null, '', '/')
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each([true, false])('applies the local image through the correct owner (Compose %s)', async (compose) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  const node = document.createElement('div')
+  document.body.append(node)
+  const root = createRoot(node)
+  const client = createQueryClient()
+  const updated = vi.spyOn(commands, 'updateContainer').mockResolvedValue('new')
+  const managed = {
+    ...detail,
+    stack: 'demo',
+    labels: { 'com.docker.compose.project': 'demo', 'com.docker.compose.service': 'web' },
+  }
+  client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], compose ? managed : detail)
+  client.setQueryData(qk.stacks('dev'), [{ name: 'demo', id: 's1' }])
+  client.setQueryData(qk.images('dev'), [{ id: 'sha256:2', repository: 'docker.io/library/web', tag: '1' }])
+  client.setQueryData(qk.imageUpdates('dev'), [{ image: 'web:1', status: 'up_to_date' }])
+  vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
+  vi.spyOn(commands, 'listImages').mockResolvedValue([])
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ContainerDetailPage environment={environment} containerId="c1" />
+        </QueryClientProvider>
+      )
+    )
+    expect(node.textContent).toContain(i18n.t('ui.images.pending'))
+    await act(async () =>
+      node.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.images.apply') + '"]')!.click()
+    )
+    if (compose) {
+      expect(location.pathname).toBe('/env/dev/stacks/s1')
+      expect(new URLSearchParams(location.search).get('update')).toBe('web')
+      expect(updated).not.toHaveBeenCalled()
+    } else {
+      const button = Array.from(document.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find(
+        (b) => b.textContent === i18n.t('ui.images.apply')
+      )!
+      await act(async () => button.click())
+      expect(updated).toHaveBeenCalledWith('dev', 'c1', 'sha256:2', expect.anything())
+    }
+  } finally {
+    act(() => root.unmount())
+    discardTasks('dev')
     client.clear()
     node.remove()
     history.replaceState(null, '', '/')

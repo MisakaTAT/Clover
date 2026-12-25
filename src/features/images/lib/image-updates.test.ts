@@ -28,8 +28,8 @@ it('matches docker hub aliases, ports and implicit latest but preserves distinct
 })
 
 it('does not report unknown digests or failures as current', () => {
-  expect(updateBadges.up_to_date.tone).toBe('success')
-  expect(updateBadges.update_available.tone).toBe('warning')
+  expect(updateBadges.up_to_date.tone).toBe('info')
+  expect(updateBadges.update_available.tone).toBe('success')
   expect(updateBadges.error.tone).toBe('danger')
   expect(updateBadges.unknown.tone).toBe('muted')
 })

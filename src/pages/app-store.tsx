@@ -10,15 +10,14 @@ import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { RefreshCw, Loader2, Settings2 } from 'lucide-react'
 import { useLocation } from 'wouter'
-import { useApps, useAppStoreSettings, useAppStoreSync, useAppStoreUpdates } from '@/features/appstore/api/use-appstore'
+import { useApps, useAppStoreSettings, useAppStoreSync } from '@/features/appstore/api/use-appstore'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { PageShell, PageToolbar, PageContent, ToolbarSearch, EmptyState, FilterSelect } from '@/shared/components'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
-import { AppUpgradeDialog } from '@/features/appstore/ui/app-upgrade-dialog'
 import { TagFilterBar } from '@/features/appstore/ui/tag-filter-bar'
-import type { AppListItem, InstalledAppUpdate } from '@/types/app-bindings'
+import type { AppListItem } from '@/types/app-bindings'
 import { settingsPath } from '@/shared/lib/settings-sections'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
@@ -39,24 +38,11 @@ export default function AppStorePage({ environment }: { environment: Environment
   const current = progress?.find((source) => source.source_id === activeSourceId)
   const list = useApps(activeSourceId || null)
   const apps = list.data ?? emptyApps
-  const canInstall = environment.capabilities.host_shell
-  const updates = useAppStoreUpdates(environment.id, canInstall)
-  const updatesByKey = useMemo(() => {
-    const groups = new Map<string, InstalledAppUpdate[]>()
-    for (const update of updates.data ?? []) {
-      if (update.source_id !== activeSourceId) continue
-      const group = groups.get(update.app_key) ?? []
-      group.push(update)
-      groups.set(update.app_key, group)
-    }
-    return groups
-  }, [activeSourceId, updates.data])
-  const [updatesOnly, setUpdatesOnly] = useState(canInstall && params.get('updates') === '1')
-  const [upgrade, setUpgrade] = useState<InstalledAppUpdate[]>([])
-  const [upgradeTarget] = upgrade
-  const isLoading = settings.isLoading || list.isLoading || (updatesOnly && updates.isLoading)
-  const { error, isFetching, refetch } = settings.error ? settings : updatesOnly && updates.error ? updates : list
+  const isLoading = settings.isLoading || list.isLoading
+  const error = settings.error ?? list.error
+  const { isFetching, refetch } = settings.error ? settings : list
   const installing = useTask('stack', environment.id)?.deployment.template
+  const canInstall = environment.capabilities.host_shell
   const stacks = useStacks(environment.id, canInstall && !!apps.length)
   const [search, setSearch] = usePageSearch()
   const [requestedTags, setSelectedTags] = useState(() => new Set(params.getAll('tag')))
@@ -81,7 +67,7 @@ export default function AppStorePage({ environment }: { environment: Environment
   }, [allTags, requestedTags])
 
   const filtered = useMemo(() => {
-    let result = updatesOnly ? apps.filter((app) => updatesByKey.has(app.key)) : apps
+    let result = apps
     if (search.trim()) {
       const q = search.trim().toLowerCase()
       result = result.filter(
@@ -96,7 +82,7 @@ export default function AppStorePage({ environment }: { environment: Environment
       result = result.filter((app) => pickAppTags(app, language).some((tag) => selectedTags.has(tag)))
     }
     return result
-  }, [apps, search, selectedTags, language, updatesOnly, updatesByKey])
+  }, [apps, search, selectedTags, language])
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) => {
@@ -109,7 +95,6 @@ export default function AppStorePage({ environment }: { environment: Environment
 
   function openStack(id: string, offset: number) {
     const filters = new URLSearchParams()
-    if (updatesOnly) filters.set('updates', '1')
     if (search) filters.set('q', search)
     for (const tag of selectedTags) filters.append('tag', tag)
     if (offset) filters.set('scroll', String(offset))
@@ -130,7 +115,6 @@ export default function AppStorePage({ environment }: { environment: Environment
                 value={activeSourceId}
                 onValueChange={(id) => {
                   setSelectedTags(new Set())
-                  setUpdatesOnly(false)
                   setSelectedSourceId(id)
                 }}
                 disabled={syncing}
@@ -164,17 +148,6 @@ export default function AppStorePage({ environment }: { environment: Environment
         }
       >
         <ToolbarSearch placeholder={t('ui.pageSearch.templates')} value={search} onChange={setSearch} />
-        {canInstall && (
-          <Button
-            size="sm"
-            variant={updatesOnly ? 'secondary' : 'ghost'}
-            aria-pressed={updatesOnly}
-            className="shrink-0 aria-pressed:bg-primary/10 aria-pressed:text-primary"
-            onClick={() => setUpdatesOnly(!updatesOnly)}
-          >
-            {t('ui.appstore.updatesFilter', { count: updatesByKey.size })}
-          </Button>
-        )}
         <TagFilterBar tags={allTags} selected={selectedTags} onToggle={toggleTag} />
       </PageToolbar>
       <PageContent bleed={!error && filtered.length > 0} loading={isLoading || (isFetching && isEmpty)}>
@@ -220,23 +193,11 @@ export default function AppStorePage({ environment }: { environment: Environment
             apps={filtered}
             installing={installing?.source === activeSourceId ? installing.key : undefined}
             stacks={canInstall ? stacks.data : undefined}
-            updates={canInstall ? updatesByKey : undefined}
-            onUpgrade={setUpgrade}
             onOpen={(app, mode) => setSelectedApp({ app, mode })}
             onStack={openStack}
           />
         )}
       </PageContent>
-      <DialogPresence>
-        {upgradeTarget && (
-          <AppUpgradeDialog
-            key={JSON.stringify([environment.id, upgradeTarget.source_id, upgradeTarget.app_key])}
-            updates={upgrade}
-            environment={environment}
-            onClose={() => setUpgrade([])}
-          />
-        )}
-      </DialogPresence>
       <DialogPresence>
         {selectedApp && (
           <AppDetailDialog

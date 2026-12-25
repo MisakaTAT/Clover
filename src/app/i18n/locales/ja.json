@@ -213,15 +213,6 @@
         },
         "repo_url_required": {
           "message": "アプリストアのリポジトリ URL を入力してください。"
-        },
-        "invalid_installation": {
-          "message": "このスタックには有効なアプリストアのインストール情報がありません"
-        },
-        "upgrade_version_invalid": {
-          "message": "現在より新しいテンプレートのバージョンを選択してください"
-        },
-        "source_disabled": {
-          "message": "アプリストアのソースは無効です：{{source_id}}"
         }
       },
       "config": {
@@ -275,6 +266,9 @@
         },
         "recreating": {
           "message": "このコンテナは再作成中です。"
+        },
+        "compose_managed": {
+          "message": "スタックからこの Compose サービスを更新してください。外部プロジェクトは先に管理対象に追加してください。"
         }
       },
       "daemon": {
@@ -1092,16 +1086,7 @@
       "syncDone": "同期が完了しました",
       "website": "公式サイト",
       "document": "ドキュメント",
-      "regenerate": "再生成",
-      "upgrade": "アップグレード",
-      "updateAvailable": "更新あり",
-      "updatesFilter": "更新あり（{{count}}）",
-      "compareCompose": "Compose 設定を比較",
-      "targetVersion": "アップグレード先のバージョン",
-      "installationChanged": "このインスタンスは変更されました。アップグレード画面を開き直してください。",
-      "upgrading": "アップグレード中",
-      "upgraded": "アップグレード完了",
-      "upgradeFailed": "アップグレードに失敗しました"
+      "regenerate": "再生成"
     },
     "appStore": {
       "installed": "インストール済み",
@@ -1209,7 +1194,17 @@
       "terminal": "コンテナのターミナル",
       "title": "コンテナ",
       "pause": "一時停止",
-      "unpause": "再開"
+      "unpause": "再開",
+      "updateConfirm": "{{image}} を取得し、現在の設定とマウントを引き継いでコンテナを再作成し、起動します。稼働中のサービスは一時的に停止します。",
+      "updateStorage": "コンテナの書き込み可能レイヤーにのみ保存されているデータは失われます。",
+      "updateStop": "元のコンテナを停止",
+      "updateCreate": "新しいコンテナを作成",
+      "updateStart": "新しいコンテナを起動",
+      "restoring": "元のコンテナを復元",
+      "restored": "元のコンテナを復元しました。",
+      "restoreFailed": "復元に失敗しました。コンテナ名と稼働状態を確認してください。",
+      "restoreUnknown": "元のコンテナの状態を確認できません。コンテナ一覧を確認してください。",
+      "applyConfirm": "ローカルの {{image}} と現在の設定でコンテナを再作成し、起動します。稼働中のサービスは一時的に停止します。"
     },
     "daemon": {
       "preview": "変更をプレビュー",
@@ -1375,13 +1370,12 @@
       "saveDirectoryHint": "イメージは tar アーカイブとしてこのフォルダーに保存されます。",
       "selectDirectoryPlaceholder": "ローカルフォルダーを選択",
       "selectFilePlaceholder": "ローカルのイメージ tar を選択",
-      "hasUpdate": "更新あり",
-      "recreate": "プルして再作成",
+      "recreate": "コンテナを更新",
       "current": "最新",
       "available": "新バージョンあり",
       "unknown": "ダイジェストなし",
       "checkFailed": "確認失敗",
-      "pullUpdate": "更新をプル",
+      "pullUpdate": "イメージを更新",
       "run": "コンテナを実行",
       "tag": "タグを付ける",
       "push": "イメージをプッシュ",
@@ -1407,7 +1401,9 @@
       "checkTotal": "合計",
       "checkUpdates": "更新あり",
       "checkSkipped": "スキップ",
-      "checkErrors": "失敗"
+      "checkErrors": "失敗",
+      "pending": "更新の適用待ち",
+      "apply": "ローカルイメージを適用"
     },
     "logs": {
       "connecting": "ログストリームに接続中…",
@@ -2366,7 +2362,7 @@
       "files": "このディレクトリ内の無関係なファイルも含め、すべてを完全に削除",
       "up": "デプロイ",
       "down": "Compose down",
-      "pull": "取得して再デプロイ",
+      "pull": "スタックを更新",
       "searchServices": "サービス、コンテナ、イメージ、ポートを検索",
       "compare": "変更を比較",
       "savedVersion": "保存済みの設定",
@@ -2410,7 +2406,17 @@
       "pauseLogs": "ログの更新を一時停止",
       "resumeLogs": "ログの更新を再開",
       "clearLogs": "表示をクリア",
-      "logsEnded": "ログストリームが終了しました"
+      "logsEnded": "ログストリームが終了しました",
+      "updateService": "サービスを更新",
+      "updateConfirm": "設定されたイメージを取得し、変更のあるサービスを再デプロイします。対象のサービスは一時的に停止します。",
+      "serviceConfirm": "このサービスのイメージを取得して再デプロイします。サービスが一時的に停止する場合があります。",
+      "serviceName": "サービス",
+      "currentImage": "現在のイメージ",
+      "lastCheck": "前回の確認",
+      "noContainer": "コンテナなし",
+      "unchecked": "未確認",
+      "imageCount": "{{total}} 件",
+      "applyConfirm": "ローカルイメージと現在の Compose 設定で再デプロイします。対象のサービスが一時的に停止する場合があります。"
     },
     "workbench": {
       "requiresRunning": "コンテナの実行中に利用できます",
@@ -2633,7 +2639,7 @@
         "adopt": "管理対象に追加",
         "up": "デプロイ",
         "down": "停止して削除",
-        "pull_redeploy": "プルして再デプロイ",
+        "pull_redeploy": "スタックまたはサービスを更新",
         "logs": "ログを表示",
         "git_binding_update": "Git 連携を更新",
         "git_create": "Git から作成",

@@ -6,6 +6,8 @@ pub struct Container {
     pub id: String,
     pub name: String,
     pub image: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_id: Option<String>,
     pub status: String,
     pub state: String,
     pub stack: String,
@@ -14,6 +16,16 @@ pub struct Container {
     pub created_at: String,
     pub created_ago: String,
     pub volumes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ContainerUpdateStep {
+    Pull,
+    Stop,
+    Create,
+    Start,
+    Rollback,
 }
 
 pub use crate::docker::stats::{ContainerInlineStats, ContainerStatsPoint};

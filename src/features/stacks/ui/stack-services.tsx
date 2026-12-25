@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDownToLine, FileText, Layers, Play, RotateCw, Square } from 'lucide-react'
+import { CircleArrowUp, FileText, Layers, Play, RotateCw, Square } from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
@@ -11,7 +11,8 @@ import { qk } from '@/shared/api/query-keys'
 import { environmentPath } from '@/shared/lib/app-router'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
-import { EmptyState, ToolbarSearch, ToolbarButton } from '@/shared/components'
+import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-updates'
+import { EmptyState, ToneBadge, ToolbarSearch, ToolbarButton } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -23,11 +24,15 @@ export function StackServices({
   detail,
   action,
   run,
+  updates,
+  onUpdate,
   composeBusy,
   busy,
 }: {
   detail: StackDetail
   action: ReturnType<typeof useContainerAction>
+  updates: StackUpdates
+  onUpdate: (service: string) => void
   run: ReturnType<typeof useStackOperation>['run']
   composeBusy: boolean
   busy: boolean
@@ -71,28 +76,29 @@ export function StackServices({
       ? all
       : all.filter((c) => [c.name, c.image, c.id, c.ports].some((value) => value.toLowerCase().includes(query)))
     if (!matchesService && !containers.length) return []
-    return [{ name, containers, summary: serviceSummary(all) }]
+    return [{ name, containers, summary: serviceSummary(all), localOnly: stackImages(all, updates).localOnly }]
   })
   return (
     <div className="space-y-3 text-sm">
       <ToolbarSearch value={search} onChange={setSearch} placeholder={t('ui.stacks.searchServices')} />
       {!visible.length && <EmptyState compact illustration="search" title={t('ui.common.noMatch')} />}
-      {visible.map(({ name, containers, summary }) => (
+      {visible.map(({ name, containers, summary, localOnly }) => (
         <section key={name} className="divide-y overflow-hidden rounded-lg border bg-card">
           <header className="flex items-center gap-3 bg-muted/40 px-3 py-2">
             <h3 className="truncate font-semibold" title={name}>
               {name || t('ui.workspace.tabContainers')}
             </h3>
             {summary && <span className="shrink-0 text-xs text-muted-foreground">{summary}</span>}
+            {localOnly && <ToneBadge tone="warning">{t('ui.images.pending')}</ToneBadge>}
             {detail.services.includes(name) && (
               <ButtonGroup aria-label={name} className="ml-auto">
                 <ToolbarButton
                   iconOnly
                   size="icon-sm"
-                  icon={ArrowDownToLine}
-                  label={t('ui.stacks.pull')}
+                  icon={CircleArrowUp}
+                  label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.updateService')}
                   disabled={composeBusy}
-                  onClick={() => void run(detail.summary, { kind: 'pull', service: name })}
+                  onClick={() => onUpdate(name)}
                 />
                 <ToolbarButton
                   iconOnly

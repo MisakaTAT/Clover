@@ -3,7 +3,7 @@ import type { ParseKeys } from 'i18next'
 import type { Deployment } from '@/features/stacks/model/deployment'
 import type { ImageTask } from '@/features/images/model/image-tasks'
 import type { CleanupStep } from '@/features/engine/api/use-disk-cleanup'
-import type { AppstoreSyncProgress, GitSyncResult } from '@/types/app-bindings'
+import type { AppstoreSyncProgress, ContainerUpdateStep, GitSyncResult } from '@/types/app-bindings'
 
 export type TaskState = 'running' | 'cancelling' | 'cancelled' | 'failed' | 'partial' | 'completed'
 export const taskStateLabels = {
@@ -29,6 +29,7 @@ export interface TaskInfo {
   error?: unknown
 }
 type Operation = { title: ParseKeys; name: string } & (
+  | { kind: 'container'; containerId: string; image: string; stages: ContainerUpdateStep[] }
   | { kind: 'stack'; deployment: Deployment }
   | { kind: 'report'; reportId?: string }
   | { kind: 'git'; force: boolean; result?: GitSyncResult }
@@ -86,6 +87,7 @@ export function discardTasks(envId: string) {
 }
 
 type Patch = {
+  stages?: ContainerUpdateStep[]
   state?: TaskState
   error?: unknown
   steps?: CleanupStep[]

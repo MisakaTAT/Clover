@@ -10,9 +10,10 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { FileText, GitBranch, Plus, ScanSearch } from 'lucide-react'
 import { useContainers } from '@/features/containers/api/use-containers'
-import { hasUpdate, useImageUpdates } from '@/features/images/api/use-image-updates'
+import { StackUpdateDialogs } from '@/features/stacks/ui/stack-updates'
+import { useStackUpdates } from '@/features/stacks/api/use-stack-updates'
+import type { Container } from '@/types/app-bindings'
 import {
-  ToneBadge,
   PageShell,
   PageToolbar,
   ToolbarButton,
@@ -46,9 +47,15 @@ export function StackListPage({ environment }: { environment: Environment }) {
   const hasGit = stacks.data?.some((s) => s.source_type === 'git') ?? false
   const git = useGitStacks(envId, hasGit)
   const bindings = new Map(git.data?.map(({ binding }) => [binding.stack_id, binding]))
-  const updates = useImageUpdates(envId)
-  const containers = useContainers(envId, !!updates?.size)
-  const outdated = new Set(containers.data?.filter((c) => hasUpdate(updates, c.image)).map((c) => c.stack))
+  const updates = useStackUpdates(envId)
+  const containers = useContainers(envId, !!stacks.data?.length)
+  const byStack = new Map<string, Container[]>()
+  for (const container of containers.data ?? []) {
+    if (!container.stack) continue
+    const group = byStack.get(container.stack) ?? []
+    group.push(container)
+    byStack.set(container.stack, group)
+  }
   const external = useDiscoverExternalStacks(envId)
   const operation = useStackOperation(envId)
   const [search, setSearch] = usePageSearch()
@@ -114,6 +121,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
             busy={refreshing}
             onClick={() => {
               void stacks.refetch()
+              void containers.refetch()
               void external.refetch()
               if (hasGit) void git.refetch()
             }}
@@ -184,7 +192,6 @@ export function StackListPage({ environment }: { environment: Environment }) {
                       <GitStackStatus binding={binding} />
                     </button>
                   )}
-                  {outdated.has(stack.name) && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
                 </div>
                 <div className="relative ml-auto flex flex-wrap items-center gap-1">
                   <Button
@@ -198,6 +205,8 @@ export function StackListPage({ environment }: { environment: Environment }) {
                   </Button>
                   <StackActions
                     stack={stack}
+                    updates={updates}
+                    containers={byStack.get(stack.name) ?? []}
                     operation={operation}
                     compact
                     disabled={binding?.last_sync_status === 'deploying'}
@@ -225,6 +234,11 @@ export function StackListPage({ environment }: { environment: Environment }) {
       <DialogPresence>
         {dialog === 'adopt' && <AdoptStackDialog envId={envId} onClose={() => setDialog(null)} />}
       </DialogPresence>
+      <StackUpdateDialogs
+        updates={updates}
+        operation={operation}
+        disabled={operation.busy || bindings.get(updates.target?.stack.id ?? '')?.last_sync_status === 'deploying'}
+      />
       {operation.task && (
         <DeploymentDialog
           key={operation.task.id}

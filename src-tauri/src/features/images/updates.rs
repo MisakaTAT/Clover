@@ -98,6 +98,24 @@ async fn check_one(
     result
 }
 
+fn cache_key(image: &str) -> String {
+    match ImageReference::parse(image) {
+        Ok(target) => format!("{}/{}:{}", target.host, target.repo, target.tag),
+        Err(_) => image.to_owned(),
+    }
+}
+
+fn merge_checks(
+    cached: Vec<ImageUpdateCheckResult>,
+    results: &[ImageUpdateCheckResult],
+) -> Vec<ImageUpdateCheckResult> {
+    let mut merged = std::collections::BTreeMap::new();
+    for row in cached.into_iter().chain(results.iter().cloned()) {
+        merged.insert(cache_key(&row.image), row);
+    }
+    merged.into_values().collect()
+}
+
 pub async fn check_image_updates(
     ctx: &AppState,
     env_id: &str,
@@ -117,12 +135,15 @@ pub async fn check_image_updates(
     }
     let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
     discard_changed(env_id, &mut changes, &mut results);
-    db::kv::set(
-        &mut *tx,
-        &format!("image_updates:{env_id}"),
-        &serde_json::to_value(&results)?,
-    )
-    .await?;
+    // A check can target a single container or stack. Merge under the same write lock as invalidation.
+    let key = format!("image_updates:{env_id}");
+    let cached = db::kv::get(&mut *tx, &key)
+        .await?
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    let merged = merge_checks(cached, &results);
+    db::kv::set(&mut *tx, &key, &serde_json::to_value(merged)?).await?;
     tx.commit().await?;
     Ok(results)
 }
@@ -168,6 +189,23 @@ pub(super) async fn invalidate_updates(ctx: &AppState, env: &str, image: Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scoped_check_replaces_aliases_and_preserves_other_tags() {
+        let row = |image: &str| ImageUpdateCheckResult {
+            image: image.into(),
+            local_digest: None,
+            remote_digest: None,
+            status: ImageUpdateStatus::Unknown,
+            checked_at: String::new(),
+            error: None,
+            error_detail: None,
+        };
+        let merged = merge_checks(vec![row("web"), row("web:dev")], &[row("docker.io/library/web:latest")]);
+        assert_eq!(merged.len(), 2);
+        assert!(merged.iter().any(|r| r.image == "web:dev"));
+        assert!(merged.iter().any(|r| r.image == "docker.io/library/web:latest"));
+    }
 
     #[test]
     fn pending_check_ignores_changed_aliases_only_in_its_environment() {

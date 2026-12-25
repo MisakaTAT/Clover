@@ -4,7 +4,7 @@ import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { createdColumn } from '@/features/resources/ui/resource-columns'
 import { createContext, useContext, useMemo, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ToneBadge, type ColumnDef } from '@/shared/components'
+import type { ColumnDef } from '@/shared/components'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
 import { HeartCrack, HeartPulse } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
@@ -13,7 +13,6 @@ import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
 import { ContainerPortsCell } from '@/features/containers/ui/container-ports-cell'
-import { hasUpdate, useImageUpdates } from '@/features/images/api/use-image-updates'
 
 export interface ContainerTableProps {
   controls: TableControls<Container>
@@ -32,7 +31,6 @@ export interface ContainerTableProps {
 export const TableState = createContext<
   | (ContainerTableProps & {
       stats: ReturnType<typeof useInlineStats>['stats']
-      updates: ReturnType<typeof useImageUpdates>
     })
   | null
 >(null)
@@ -165,16 +163,7 @@ export function useContainerTable() {
         ...flex(144, 4),
         enableHiding: false,
         header: t('ui.containers.colImage'),
-        cell: function Image({ row }) {
-          const { updates } = useContext(TableState)!
-          const { image } = row.original
-          return (
-            <div className="flex items-center gap-1.5">
-              <TableText value={image} />
-              {hasUpdate(updates, image) && <ToneBadge tone="warning">{t('ui.images.hasUpdate')}</ToneBadge>}
-            </div>
-          )
-        },
+        cell: ({ row }) => <TableText value={row.original.image} />,
       },
       {
         accessorKey: 'stack',

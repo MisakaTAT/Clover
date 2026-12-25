@@ -1,7 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { isActive } from '@/features/tasks/model/tasks'
+import { startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
-import { imageUpdateKey, indexUpdates } from '@/features/images/lib/image-updates'
+import { imagesOptions } from '@/features/images/api/use-images'
+import { imageUpdateKey, indexUpdates, localImageIds } from '@/features/images/lib/image-updates'
+
+export function useLocalImageIds(envId: string) {
+  return useQuery({ ...imagesOptions(envId), select: localImageIds })
+}
 
 export function useImageUpdates(envId: string) {
   const { data } = useQuery({
@@ -14,4 +22,16 @@ export function useImageUpdates(envId: string) {
 
 export function hasUpdate(index: ReturnType<typeof useImageUpdates>, image: string) {
   return index?.get(imageUpdateKey(image))?.status === 'update_available'
+}
+
+export function useImageCheck(envId: string) {
+  const client = useQueryClient()
+  const tasks = useImageTasks(envId)
+  const [selected, select] = useState('')
+  const checking = tasks.some((task) => task.request.kind === 'check' && isActive(task))
+  function check(images: string[]) {
+    if (!images.length || checking) return
+    select(startImageTask(client, envId, { kind: 'check', images }))
+  }
+  return { checking, check, task: tasks.find((task) => task.id === selected), close: () => select('') }
 }

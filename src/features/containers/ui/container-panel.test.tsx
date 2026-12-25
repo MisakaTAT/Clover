@@ -25,7 +25,6 @@ async function mountPanel(ports = '') {
     { ...base, id: 'e', name: 'worker', state: 'paused', status: 'Paused' },
   ]
   client.setQueryData(qk.containers('dev'), rows)
-  client.setQueryData(qk.imageUpdates('dev'), [])
   vi.spyOn(commands, 'listContainers').mockResolvedValue(rows)
   const click = async (label: string) =>
     act(async () =>

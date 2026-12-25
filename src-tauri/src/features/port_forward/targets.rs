@@ -342,6 +342,7 @@ mod tests {
             name: name.into(),
             state: state.into(),
             image: String::new(),
+            image_id: None,
             status: String::new(),
             stack: String::new(),
             ip: String::new(),

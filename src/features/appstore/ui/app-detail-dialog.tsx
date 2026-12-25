@@ -327,7 +327,7 @@ const runtimeLabels: Record<string, ParseKeys> = {
   CUSTOM_SCRIPT: 'ui.appstore.runtimeCustomScript',
 }
 
-export function FormFieldInput({
+function FormFieldInput({
   field,
   control,
   defaultValue,

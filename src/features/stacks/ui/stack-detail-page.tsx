@@ -1,4 +1,5 @@
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
+import { usePageIntent } from '@/shared/hooks/use-page-intent'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -16,6 +17,8 @@ import {
 } from '@/features/stacks/api/use-stacks'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { resolveEnv, type EnvDraft } from '@/features/stacks/model/env-vars'
+import { StackUpdateDialogs } from '@/features/stacks/ui/stack-updates'
+import { useStackUpdates } from '@/features/stacks/api/use-stack-updates'
 import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
 import { ComposeEditor, EnvEditor } from '@/features/stacks/ui/stack-editors'
@@ -63,6 +66,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const cliMissing = getErrorCode(cli.error) === 'stack.compose_cli_missing'
   const cliErrorDetail = cli.error ? getErrorDescription(cli.error) : undefined
   const operation = useStackOperation(envId)
+  const updates = useStackUpdates(envId)
   const stack = detail.data?.summary
   const diskManaged = stack?.source_type === 'manual' || stack?.source_type === 'adopted'
   const drift = useStackDrift(envId, stackId, diskManaged)
@@ -79,6 +83,8 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
       },
     })
   const params = usePageParams()
+  const [intent, setIntent] = useState<{ service: string; container: string }>()
+  usePageIntent('update', (service) => setIntent({ service, container: params.get('container') ?? '' }))
   const source = detailSource(envId, params, 'stack')
   const back = () => navigate(source?.path ?? environmentPath(envId, 'stacks'))
   const initial = params.get('tab')
@@ -211,6 +217,8 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                 <StackActions
                   stack={stack}
                   operation={operation}
+                  containers={detail.data?.containers ?? []}
+                  updates={updates}
                   disabled={busy}
                   composeAvailable={!cliMissing}
                   onDeleted={back}
@@ -347,6 +355,8 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                   action={service}
                   busy={busy}
                   run={operation.run}
+                  updates={updates}
+                  onUpdate={(service) => updates.setTarget({ stack, service })}
                   composeBusy={busy || cliMissing || changed}
                 />
               </TabsContent>
@@ -403,6 +413,13 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           retry={busy || cliMissing ? undefined : retry}
         />
       )}
+      <StackUpdateDialogs
+        updates={updates}
+        operation={operation}
+        disabled={busy || cliMissing || changed || binding?.last_sync_status === 'deploying'}
+        intent={intent && stack ? { stack, ...intent } : undefined}
+        clearIntent={() => setIntent(undefined)}
+      />
     </PageShell>
   )
 }

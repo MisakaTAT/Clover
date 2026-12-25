@@ -91,6 +91,7 @@ pub fn api_container_to_dto(c: &ContainerSummary) -> Container {
     Container {
         id: short_container_id(c.id.as_deref().unwrap_or_default()),
         name,
+        image_id: c.image_id.clone(),
         image: source_image(c.image.clone().unwrap_or_default(), c.labels.as_ref()),
         state: c.state.map(|v| v.to_string()).unwrap_or_default(),
         status: c.status.clone().unwrap_or_default(),

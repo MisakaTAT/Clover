@@ -81,6 +81,20 @@ pub async fn get_container_recreate_spec(
 }
 
 #[tauri::command]
+pub async fn update_container(
+    env_id: String,
+    container_id: String,
+    local_image_id: Option<String>,
+    output: tauri::ipc::Channel<ContainerUpdateStep>,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<String> {
+    super::recreate::update_container(ctx.inner(), &env_id, &container_id, local_image_id, |step| {
+        let _ = output.send(step);
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn recreate_container(
     env_id: String,
     container_id: String,

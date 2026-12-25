@@ -82,9 +82,11 @@ async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io:
         json!({"ApiVersion":"1.41"}).to_string()
     } else if path.contains("/new/json") {
         json!({"Id":"new","Image":mock_image_id(),"Config":engine.created_config.lock().unwrap().clone()}).to_string()
+    } else if path.contains("/managed/json") {
+        json!({"Id":"managed","Name":"/managed","State":{"Running":true},"Config":{"Image":"web:latest","Labels":{"com.docker.compose.project":"demo","com.docker.compose.service":"web"}}}).to_string()
     } else if path.contains("/old/json") {
         json!({"Id":"old","Name":"/web","State":{"Running":true,"Status":"running","Health":{"Status":"healthy"}},
-            "Config":{"Image":"web:latest","Env":["A=x=y "],"Cmd":["echo","a b"],"Entrypoint":["sh"],"Tty":true,"OpenStdin":true,"Labels":{"com.docker.compose.project":"demo"}},
+            "Config":{"Image":"web:latest","Env":["A=x=y "],"Cmd":["echo","a b"],"Entrypoint":["sh"],"Tty":true,"OpenStdin":true,"Labels":{"example":"demo"}},
             "HostConfig":{"Tmpfs":{"/cache":"size=1m"},"CpuShares":512,"NanoCpus":1500000000,"Memory":134217728,"Privileged":true,"NetworkMode":"app",
               "RestartPolicy":{"Name":"on-failure","MaximumRetryCount":3},
               "PortBindings":{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"},{"HostIp":"::1","HostPort":"8080"}]}},
@@ -143,7 +145,7 @@ async fn get_container_recreate_spec_preserves_bindings_mounts_and_static_ips() 
     assert_eq!(s.env, ["A=x=y "]);
     assert_eq!(s.command, ["echo", "a b"]);
     assert_eq!(s.entrypoint, ["sh"]);
-    assert_eq!(s.labels, ["com.docker.compose.project=demo"]);
+    assert_eq!(s.labels, ["example=demo"]);
     assert!(s.privileged && s.tty && s.open_stdin);
     assert_eq!((s.cpu_shares, s.cpu_quota_cores, s.memory_mb), (512, 1.5, 128));
     assert_eq!(s.restart_policy, "on-failure");
@@ -159,8 +161,40 @@ async fn get_container_recreate_spec_preserves_bindings_mounts_and_static_ips() 
     assert_eq!(s.extra_networks[0].ipv4_address, "");
     let d = get_container_detail(&ctx, &env, "old").await?;
     assert_eq!(d.health_status, "healthy");
-    assert_eq!(d.stack, "demo");
+    assert_eq!(get_container_detail(&ctx, &env, "managed").await?.stack, "demo");
     assert_eq!(d.networks[1].ipv4_address, "10.0.0.2");
+    Ok(())
+}
+
+#[tokio::test]
+async fn local_update_validates_before_stopping_and_pins_without_pulling() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("").await?;
+    let err = update_container(&ctx, &env, "managed", None, |_| {}).await.unwrap_err();
+    assert_eq!(err.code, "container.compose_managed");
+    let err = update_container(&ctx, &env, "old", Some("sha256:old".into()), |_| {})
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "security.image_mismatch");
+    assert!(!engine.calls.lock().unwrap().iter().any(|p| p.contains("/stop")));
+    let mut stages = vec![];
+    update_container(&ctx, &env, "old", Some(mock_image_id()), |step| stages.push(step)).await?;
+    assert_eq!(
+        stages,
+        [
+            ContainerUpdateStep::Stop,
+            ContainerUpdateStep::Create,
+            ContainerUpdateStep::Start
+        ]
+    );
+    assert_eq!(engine.created_config.lock().unwrap()["Image"], mock_image_id());
+    assert!(
+        !engine
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|p| p.contains("/images/create"))
+    );
     Ok(())
 }
 
@@ -207,6 +241,7 @@ async fn recreate_container_rolls_back_start_failure() -> AppResult<()> {
     let s = get_container_recreate_spec(&ctx, &env, "old").await?;
     let err = recreate_container(&ctx, &env, "old", s, false).await.unwrap_err();
     assert_eq!(err.detail.as_deref(), Some("mock failure"));
+    assert_eq!(err.params["rollback"], "restored");
     let logs = db::activity::list(&ctx.db, Some(&env), 10).await?;
     assert_eq!(logs[0].action, "recreate");
     assert_eq!(logs[0].status, "error");

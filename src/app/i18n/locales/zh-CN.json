@@ -213,15 +213,6 @@
         },
         "repo_url_required": {
           "message": "请填写应用商店仓库地址"
-        },
-        "invalid_installation": {
-          "message": "此 Stack 缺少有效的应用商店安装信息"
-        },
-        "upgrade_version_invalid": {
-          "message": "请选择比当前版本更新的模板"
-        },
-        "source_disabled": {
-          "message": "应用商店源已禁用：{{source_id}}"
         }
       },
       "config": {
@@ -275,6 +266,9 @@
         },
         "recreating": {
           "message": "此容器正在重建中。"
+        },
+        "compose_managed": {
+          "message": "请在应用栈中更新此 Compose 服务。外部项目需先接管。"
         }
       },
       "daemon": {
@@ -1092,16 +1086,7 @@
       "syncDone": "同步完成",
       "website": "官网",
       "document": "文档",
-      "regenerate": "重新生成",
-      "upgrade": "升级",
-      "updateAvailable": "可更新",
-      "updatesFilter": "可更新（{{count}}）",
-      "compareCompose": "对比 Compose 配置",
-      "targetVersion": "目标版本",
-      "installationChanged": "此实例已变更，请重新打开升级窗口。",
-      "upgrading": "正在升级",
-      "upgraded": "升级成功",
-      "upgradeFailed": "升级失败"
+      "regenerate": "重新生成"
     },
     "appStore": {
       "installed": "已安装",
@@ -1209,7 +1194,17 @@
       "terminal": "容器终端",
       "title": "容器",
       "pause": "暂停",
-      "unpause": "恢复"
+      "unpause": "恢复",
+      "updateConfirm": "将拉取 {{image}}，沿用当前配置和挂载重新创建并启动容器。运行中的服务会短暂中断。",
+      "updateStorage": "仅保存在容器可写层中的数据将丢失。",
+      "updateStop": "停止原容器",
+      "updateCreate": "创建新容器",
+      "updateStart": "启动新容器",
+      "restoring": "恢复原容器",
+      "restored": "已恢复原容器。",
+      "restoreFailed": "原容器恢复失败，请检查容器名称和运行状态。",
+      "restoreUnknown": "无法确认原容器状态，请检查容器列表。",
+      "applyConfirm": "将使用本地的 {{image}} 和现有配置重新创建并启动容器。运行中的服务会短暂中断。"
     },
     "daemon": {
       "preview": "预览变更",
@@ -1375,13 +1370,12 @@
       "saveDirectoryHint": "镜像会以 tar 包形式保存到该目录。",
       "selectDirectoryPlaceholder": "请选择本地目录",
       "selectFilePlaceholder": "请选择本地镜像 tar 包",
-      "hasUpdate": "有更新",
-      "recreate": "拉取并重建",
+      "recreate": "更新容器",
       "current": "已是最新",
       "available": "有新版本",
       "unknown": "缺少摘要",
       "checkFailed": "检查失败",
-      "pullUpdate": "拉取更新",
+      "pullUpdate": "更新镜像",
       "run": "运行容器",
       "tag": "打标签",
       "push": "推送镜像",
@@ -1407,7 +1401,9 @@
       "checkTotal": "总计",
       "checkUpdates": "可更新",
       "checkSkipped": "已跳过",
-      "checkErrors": "失败"
+      "checkErrors": "失败",
+      "pending": "待应用更新",
+      "apply": "应用本地镜像"
     },
     "logs": {
       "connecting": "正在连接日志流...",
@@ -2366,7 +2362,7 @@
       "files": "永久删除整个工作目录，包括其中与 Stack 无关的文件",
       "up": "部署",
       "down": "停止并移除容器",
-      "pull": "拉取并重新部署",
+      "pull": "更新应用栈",
       "searchServices": "搜索服务、容器、镜像或端口",
       "compare": "对比变更",
       "savedVersion": "已保存的配置",
@@ -2410,7 +2406,17 @@
       "pauseLogs": "暂停日志更新",
       "resumeLogs": "恢复日志更新",
       "clearLogs": "清空当前视图",
-      "logsEnded": "日志流已结束"
+      "logsEnded": "日志流已结束",
+      "updateService": "更新服务",
+      "updateConfirm": "将拉取当前配置指定的镜像，并重新部署有变化的服务。相关服务会短暂中断。",
+      "serviceConfirm": "将拉取该服务的镜像并重新部署，服务可能短暂中断。",
+      "serviceName": "服务",
+      "currentImage": "当前镜像",
+      "lastCheck": "上次检查",
+      "noContainer": "暂无容器",
+      "unchecked": "尚未检查",
+      "imageCount": "{{total}} 个镜像",
+      "applyConfirm": "将使用本地镜像按当前 Compose 配置重新部署。涉及的服务可能短暂中断。"
     },
     "workbench": {
       "requiresRunning": "容器运行时可用",
@@ -2633,7 +2639,7 @@
         "adopt": "接管",
         "up": "部署",
         "down": "下线",
-        "pull_redeploy": "拉取并重新部署",
+        "pull_redeploy": "更新应用栈或服务",
         "logs": "查看日志",
         "git_binding_update": "更新 Git 关联",
         "git_create": "从 Git 创建",

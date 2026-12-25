@@ -75,6 +75,7 @@ export function operationPresentation(task: OperationTask, environment: string):
     }
     case 'report':
       return { ...base, detail: base.detail || (task.state === 'completed' && !!task.reportId && !!task.envId) }
+    case 'container':
     case 'stack':
       return { ...base, detail: true }
   }

@@ -158,25 +158,6 @@ pub struct InstallApp {
     pub env_values: std::collections::HashMap<String, String>,
 }
 
-#[derive(Serialize, Type)]
-pub struct InstalledAppUpdate {
-    pub stack_id: String,
-    pub stack_name: String,
-    pub source_id: String,
-    pub app_key: String,
-    pub app_name: String,
-    pub installed_version: String,
-    pub latest_version: String,
-    pub available_versions: Vec<String>,
-}
-
-#[derive(Deserialize, Type)]
-pub struct UpgradeApp {
-    pub stack_id: String,
-    pub version: String,
-    pub env_values: std::collections::HashMap<String, String>,
-}
-
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]
 pub struct AppstoreSource {
     pub id: String,

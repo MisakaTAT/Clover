@@ -26,7 +26,6 @@ import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
 import { actionLabels } from '@/features/activity/ui/activity-labels'
 import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
-import { AppUpgradeDialog } from '@/features/appstore/ui/app-upgrade-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }))
@@ -146,6 +145,9 @@ beforeEach(() => {
   const node = document.createElement('div')
   document.body.append(node)
   root = createRoot(node)
+  vi.spyOn(commands, 'listImages').mockResolvedValue([])
+  vi.spyOn(commands, 'listContainers').mockResolvedValue([])
+  vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
   vi.spyOn(commands, 'listStacks').mockResolvedValue([stack])
   vi.spyOn(commands, 'discoverExternalStacks').mockResolvedValue([external])
   client.setQueryData(qk.stacks(env.id), [stack])
@@ -306,6 +308,121 @@ it('labels a build and deploy consistently in the deployment dialog and activity
   expect(deploy.mock.calls[0][1]).toMatchObject({ kind: 'up', build: true })
   expect(document.querySelector('[role=dialog]')?.textContent).toContain(label)
   expect(actionLabels.get('build_up')).toBe('ui.stacks.buildUp')
+})
+
+it('checks only the distinct images of the selected stack and confirms before deployment', async () => {
+  const web = {
+    id: 'a',
+    name: 'web-1',
+    image: 'nginx',
+    state: 'running',
+    status: 'Up',
+    stack: stack.name,
+    ip: '',
+    ports: '',
+    created_at: '',
+    created_ago: '',
+    volumes: [],
+  }
+  const replicas = [web, { ...web, id: 'b', name: 'web-2', image: 'docker.io/library/nginx:latest' }]
+  client.setQueryData(qk.containers(env.id), [...replicas, { ...web, id: 'c', stack: 'other', image: 'db' }])
+  client.setQueryData(qk.imageUpdates(env.id), [])
+  const checked = [{ image: 'nginx', status: 'update_available' as const, checked_at: '' }]
+  vi.mocked(commands.getCachedImageUpdates).mockResolvedValue(checked)
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue({
+    ...detail,
+    containers: replicas,
+    container_services: { a: 'web', b: 'web' },
+    services: ['web', 'worker'],
+  })
+  const check = vi.spyOn(commands, 'startImageTask').mockImplementation(async (_, __, output) => {
+    output.onmessage({ type: 'checked', payload: checked })
+    output.onmessage({ type: 'done' })
+    return 'check'
+  })
+  const { deploy } = stream()
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.images.check'))
+  await settle()
+  expect(check.mock.calls[0][1]).toMatchObject({ kind: 'check', images: [expect.stringContaining('nginx')] })
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('[role=dialog] button[aria-label="' + i18n.t('ui.common.close') + '"]')!
+      .click()
+  )
+  await click(i18n.t('ui.stacks.pull'))
+  await settle()
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain(i18n.t('ui.images.available'))
+  expect(dialog.textContent).toContain(i18n.t('ui.stacks.noContainer'))
+  await click(i18n.t('ui.common.cancel'))
+  expect(deploy).not.toHaveBeenCalled()
+  await click(i18n.t('ui.stacks.pull'))
+  await settle()
+  await act(async () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] button'))
+      .find((b) => b.textContent === i18n.t('ui.stacks.pull'))!
+      .click()
+  )
+  expect(deploy.mock.calls[0][1]).toEqual({ kind: 'pull', stack_id: stack.id })
+})
+
+it('applies a locally updated service when one replica still uses the previous image', async () => {
+  const { deploy } = stream()
+  const web = {
+    id: 'a',
+    name: 'web-1',
+    image: 'web',
+    image_id: 'sha256:1',
+    state: 'running',
+    status: 'Up',
+    stack: stack.name,
+    ip: '',
+    ports: '',
+    volumes: [],
+    created_at: '',
+    created_ago: '',
+  }
+  const page = {
+    ...detail,
+    services: ['web', 'db'],
+    containers: [web, { ...web, id: 'b', image_id: 'sha256:2' }],
+    container_services: { a: 'web', b: 'web' },
+  }
+  client.setQueryData(qk.images(env.id), [{ id: 'sha256:2', repository: 'web', tag: 'latest' }])
+  client.setQueryData(qk.stackDetail(env.id, stack.id), page)
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services&update=web&container=a')
+  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  await settle()
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain(i18n.t('ui.images.pending'))
+  expect(dialog.querySelectorAll('tbody tr')).toHaveLength(1)
+  await act(async () =>
+    Array.from(dialog.querySelectorAll('button'))
+      .find((b) => b.textContent === i18n.t('ui.images.apply'))!
+      .click()
+  )
+  expect(deploy.mock.calls[0][1]).toEqual({ kind: 'apply_local', service: 'web', stack_id: 's1' })
+})
+
+it('confirms only the selected service and preserves its deployment scope', async () => {
+  const { deploy } = stream()
+  const page = { ...detail, services: ['web', 'db'] }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), page)
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services')
+  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  await settle()
+  await click(i18n.t('ui.stacks.updateService'))
+  expect(deploy).not.toHaveBeenCalled()
+  expect(document.querySelector('[role=dialog] tbody')?.textContent).not.toContain('db')
+  await act(async () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] button'))
+      .find((b) => b.textContent === i18n.t('ui.stacks.updateService'))!
+      .click()
+  )
+  expect(deploy.mock.calls[0][1]).toEqual({ kind: 'pull', stack_id: stack.id, service: 'web' })
 })
 
 it('keeps stack removal in the actions menu and opens the confirmation before deleting', async () => {
@@ -593,67 +710,6 @@ it('generates empty random fields, preserves defaults and submits regenerated va
     }),
     expect.anything()
   )
-})
-
-it('previews an upgrade, preserves current values and retries the same version after a failed pull', async () => {
-  const { deploy, emit } = stream()
-  const source = { source_id: 'custom', app_key: 'app', version: '1' }
-  const instance = {
-    ...source,
-    stack_id: stack.id,
-    stack_name: stack.name,
-    app_name: 'App',
-    installed_version: '1',
-    latest_version: '2',
-    available_versions: ['2'],
-  }
-  const current: StackDetail = {
-    ...detail,
-    summary: { ...stack, source_type: 'appstore', source_meta: source },
-  }
-  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(current)
-  client.setQueryData(qk.stackDetail(env.id, stack.id), current)
-  const field = { type: 'password', label: {}, required: true }
-  client.setQueryData(qk.appDetail(source.source_id, source.app_key), {
-    versions: [
-      {
-        version: '2',
-        compose_preview: 'services: {web: {image: nginx}}',
-        form_fields: [
-          { ...field, envKey: 'TOKEN', default: 'replace' },
-          { ...field, envKey: 'NEW_VALUE', random: true },
-        ],
-      },
-    ],
-  })
-  render(<AppUpgradeDialog environment={env} updates={[instance]} onClose={vi.fn()} />)
-  const added = document.querySelector<HTMLInputElement>('input[name="NEW_VALUE"]')!.value
-  expect(added).toMatch(/^[a-zA-Z0-9]{16}$/)
-  expect(document.querySelector<HTMLInputElement>('input[name="TOKEN"]')!.value).toBe('abc')
-  await click(i18n.t('ui.appstore.compareCompose'))
-  await settle()
-  expect(document.querySelector('[data-testid="diff"]')?.textContent).toContain(
-    'services: {} → services: {web: {image: nginx}}'
-  )
-  await click(i18n.t('ui.appstore.upgrade'))
-  act(() => emit({ type: 'step', payload: { step: 'pull', status: 'running', message_code: '', params: {} } }))
-  expect(document.querySelector('[aria-current="step"]')?.textContent).toBe(i18n.t('ui.tasks.pullImages'))
-  await act(async () => emit({ type: 'done', payload: failure }))
-  await settle()
-  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.appstore.upgradeFailed'))
-  await click(i18n.t('ui.common.retry'))
-  expect(deploy).toHaveBeenCalledTimes(2)
-  expect(deploy).toHaveBeenLastCalledWith(
-    env.id,
-    {
-      kind: 'upgrade_app',
-      input: { stack_id: stack.id, version: '2', env_values: { TOKEN: 'abc', NEW_VALUE: added } },
-    },
-    expect.anything()
-  )
-  await act(async () => emit({ type: 'done', payload: null }))
-  await settle()
-  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.appstore.upgraded'))
 })
 
 it('renders short Compose chunks during installation and retains the last one in StrictMode', async () => {

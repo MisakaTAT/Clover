@@ -213,15 +213,6 @@
         },
         "repo_url_required": {
           "message": "Enter the app store repository URL."
-        },
-        "invalid_installation": {
-          "message": "This stack lacks valid app store installation details"
-        },
-        "upgrade_version_invalid": {
-          "message": "Choose a newer template version"
-        },
-        "source_disabled": {
-          "message": "App store source is disabled: {{source_id}}"
         }
       },
       "config": {
@@ -275,6 +266,9 @@
         },
         "recreating": {
           "message": "This container is already being recreated."
+        },
+        "compose_managed": {
+          "message": "Update this Compose service from Stacks. Adopt external projects first."
         }
       },
       "daemon": {
@@ -1092,16 +1086,7 @@
       "syncDone": "Sync complete",
       "website": "Website",
       "document": "Documentation",
-      "regenerate": "Regenerate",
-      "upgrade": "Upgrade",
-      "updateAvailable": "Update available",
-      "updatesFilter": "Updates ({{count}})",
-      "compareCompose": "Compare Compose files",
-      "targetVersion": "Target version",
-      "installationChanged": "This installation has changed. Reopen the upgrade dialog.",
-      "upgrading": "Upgrading",
-      "upgraded": "Upgraded",
-      "upgradeFailed": "Upgrade failed"
+      "regenerate": "Regenerate"
     },
     "appStore": {
       "installed": "Installed",
@@ -1209,7 +1194,17 @@
       "terminal": "Container terminal",
       "title": "Containers",
       "pause": "Pause",
-      "unpause": "Unpause"
+      "unpause": "Unpause",
+      "updateConfirm": "Clover will pull {{image}}, then recreate and start the container with its current settings and mounts. Running services will be briefly interrupted.",
+      "updateStorage": "Data stored only in the container’s writable layer will be lost.",
+      "updateStop": "Stop original container",
+      "updateCreate": "Create new container",
+      "updateStart": "Start new container",
+      "restoring": "Restore original container",
+      "restored": "The original container was restored.",
+      "restoreFailed": "Recovery failed. Check the container name and running state.",
+      "restoreUnknown": "Could not verify the original container’s state. Check the container list.",
+      "applyConfirm": "Recreate and start the container with the local {{image}} image and its existing settings. Running services will be briefly interrupted."
     },
     "daemon": {
       "preview": "Preview changes",
@@ -1375,13 +1370,12 @@
       "saveDirectoryHint": "The image is written to this folder as a tar archive.",
       "selectDirectoryPlaceholder": "Choose a local folder",
       "selectFilePlaceholder": "Choose a local image tar file",
-      "hasUpdate": "Update available",
-      "recreate": "Pull & recreate",
+      "recreate": "Update container",
       "current": "Up to date",
       "available": "New version",
       "unknown": "No digest",
       "checkFailed": "Check failed",
-      "pullUpdate": "Pull update",
+      "pullUpdate": "Update image",
       "run": "Run container",
       "tag": "Tag image",
       "push": "Push image",
@@ -1407,7 +1401,9 @@
       "checkTotal": "Total",
       "checkUpdates": "Updates",
       "checkSkipped": "Skipped",
-      "checkErrors": "Failed"
+      "checkErrors": "Failed",
+      "pending": "Update pending",
+      "apply": "Apply local image"
     },
     "logs": {
       "connecting": "Connecting to the log stream…",
@@ -2366,7 +2362,7 @@
       "files": "Permanently delete this directory and all its contents, including unrelated files",
       "up": "Deploy",
       "down": "Compose down",
-      "pull": "Pull & Redeploy",
+      "pull": "Update stack",
       "searchServices": "Search services, containers, images or ports",
       "compare": "Compare changes",
       "savedVersion": "Saved configuration",
@@ -2410,7 +2406,17 @@
       "pauseLogs": "Pause log updates",
       "resumeLogs": "Resume log updates",
       "clearLogs": "Clear view",
-      "logsEnded": "Log stream ended"
+      "logsEnded": "Log stream ended",
+      "updateService": "Update service",
+      "updateConfirm": "Clover will pull the configured images and redeploy changed services. Affected services will be briefly interrupted.",
+      "serviceConfirm": "Clover will pull the image and redeploy this service. A brief interruption is possible.",
+      "serviceName": "Service",
+      "currentImage": "Current image",
+      "lastCheck": "Last check",
+      "noContainer": "No container",
+      "unchecked": "Not checked",
+      "imageCount": "{{total}}",
+      "applyConfirm": "Redeploy using local images and the current Compose configuration. Affected services may be briefly interrupted."
     },
     "workbench": {
       "requiresRunning": "Available while the container is running",
@@ -2633,7 +2639,7 @@
         "adopt": "Adopt",
         "up": "Deploy",
         "down": "Bring down",
-        "pull_redeploy": "Pull and redeploy",
+        "pull_redeploy": "Update stack or service",
         "logs": "View logs",
         "git_binding_update": "Update Git binding",
         "git_create": "Create from Git",

@@ -1,3 +1,4 @@
+import { ContainerUpdateProgress } from '@/features/containers/ui/container-update-progress'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
 import { taskAction } from '@/features/tasks/model/task-presentation'
 import { useState } from 'react'
@@ -39,6 +40,7 @@ function TaskDetail({
     return <ReportDialog envId={task.envId} scanId={task.reportId} close={close} />
   if (task.kind === 'cleanup' && task.steps?.length)
     return <CleanupResultsDialog steps={task.steps} state={task.state} close={close} />
+  if (task.kind === 'container') return <ContainerUpdateProgress task={task} close={close} />
   if (task.kind === 'stack')
     return <DeploymentDialog key={task.id} select={select} task={task} close={close} environment={environment} />
   return <TaskErrorDialog task={task} environment={environment} close={close} />

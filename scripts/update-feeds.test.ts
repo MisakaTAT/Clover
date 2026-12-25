@@ -1,6 +1,14 @@
-import { expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import semver from 'semver'
+import { expect, it, vi } from 'vitest'
 import config from '../src-tauri/tauri.conf.json'
-import { buildManifest, channelManifest, replaceChannel, selectChannels } from './update-feeds.mjs'
+import { buildManifest, channelManifest, publishVersion, replaceChannel, selectChannels } from './update-feeds.mjs'
+
+const gh = vi.hoisted(() => vi.fn())
+vi.mock('node:child_process', () => ({ execFileSync: gh }))
 
 const [directFeed] = config.plugins.updater.endpoints
 
@@ -61,6 +69,75 @@ const build = {
   published_at: '2026-01-02T00:00:00Z',
   assets: installers.map(asset),
 }
+
+it('resumes a public release after an interrupted upload and never overwrites published files', ({
+  onTestFinished,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'clover-publish-'))
+  onTestFinished(() => {
+    gh.mockReset()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const tag = 'v' + config.version
+  const remote = {
+    ...build,
+    tag_name: tag,
+    prerelease: Boolean(semver.prerelease(tag)),
+    immutable: false,
+    assets: [] as { name: string; state: string; size: number; digest: string }[],
+  }
+  const names = [...installers, ...installers.map((name) => name + '.sig'), 'Clover_x64.dmg', 'Clover_aarch64.dmg']
+  for (const name of names) writeFileSync(join(dir, name), name)
+  let manifest = ''
+  let uploads = 0
+  gh.mockImplementation((binary: string, [command, action, target, ...args]: string[]) => {
+    expect(binary).toBe('gh')
+    if (command === 'api') return JSON.stringify(action === '--paginate' ? [[remote]] : remote)
+    expect([command, target]).toEqual(['release', tag])
+    if (action === 'download') return manifest
+    expect(action).toBe('upload')
+    expect(args).not.toContain('--clobber')
+    uploads++
+    for (const path of args) {
+      const name = basename(path)
+      expect(remote.assets.some((a) => a.name === name)).toBe(false)
+      const data = readFileSync(path)
+      if (name === 'latest.json') {
+        expect(remote.assets).toHaveLength(names.length)
+        expect(args).toHaveLength(1)
+        manifest = data.toString()
+      }
+      remote.assets.push({
+        name,
+        state: 'uploaded',
+        size: data.length,
+        digest: 'sha256:' + createHash('sha256').update(data).digest('hex'),
+      })
+      if (uploads === 1) throw new Error('interrupted')
+    }
+  })
+  const publish = () => publishVersion(tag, dir)
+  remote.prerelease = !remote.prerelease
+  expect(publish).toThrow('prerelease status')
+  remote.prerelease = !remote.prerelease
+  remote.immutable = true
+  expect(publish).toThrow('immutable')
+  remote.immutable = false
+  expect(publish).toThrow('interrupted')
+  expect(manifest).toBe('')
+  const first = remote.assets[0]
+  writeFileSync(join(dir, first.name), 'different')
+  expect(publish).toThrow('Conflicting release asset')
+  writeFileSync(join(dir, first.name), first.name)
+  publish()
+  expect(JSON.parse(manifest)).toMatchObject({ notes: build.body, pub_date: build.published_at })
+  publish()
+  manifest = JSON.stringify({ version: config.version, platforms: {} })
+  expect(publish).toThrow('Conflicting published manifest')
+  remote.assets.shift()
+  expect(publish).toThrow('missing packages')
+  expect(uploads).toBe(3)
+})
 
 it('pairs each signed installer with its own URL, including all Linux ARM64 bundles', () => {
   const manifest = buildManifest(build, (name: string) => name + '\n')

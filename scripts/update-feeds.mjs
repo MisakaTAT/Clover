@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import semver from 'semver'
 import { isValidVersion } from './release-version.mjs'
 import config from '../src-tauri/tauri.conf.json' with { type: 'json' }
@@ -95,13 +97,25 @@ function listReleases() {
   return JSON.parse(gh('api', '--paginate', '--slurp', 'repos/{owner}/{repo}/releases?per_page=100')).flat()
 }
 
-function publishVersion(tag) {
+function checkRelease(release, tag) {
+  if (release?.tag_name !== tag || release.prerelease !== Boolean(semver.prerelease(tag)))
+    throw new Error('Unexpected release tag or prerelease status for ' + tag)
+}
+
+function missingPackages(release, names, digest) {
+  const missing = []
+  for (const name of names) {
+    const asset = release.assets.find((item) => item.name === name)
+    if (!asset) missing.push(name)
+    else if (asset.state !== 'uploaded' || !asset.size || asset.digest !== digest(name))
+      throw new Error('Conflicting release asset: ' + name)
+  }
+  return missing
+}
+
+export function publishVersion(tag, dir = 'release-assets') {
   if (tag !== 'v' + config.version || !isValidVersion(config.version)) throw new Error('Unexpected release tag')
   let release = listReleases().find((item) => item.tag_name === tag)
-  if (release && !release.draft) {
-    if (release.assets.some((a) => a.name === 'latest.json' && a.state === 'uploaded')) return
-    throw new Error('Refusing to overwrite published release ' + tag)
-  }
   if (!release) {
     gh(
       'release',
@@ -115,27 +129,56 @@ function publishVersion(tag) {
       ...(semver.prerelease(tag) ? ['--prerelease'] : [])
     )
     release = listReleases().find((item) => item.tag_name === tag)
+    if (!release?.draft) throw new Error('Expected a new release draft for ' + tag)
   }
-  if (!release?.draft || release.prerelease !== Boolean(semver.prerelease(tag)))
-    throw new Error('Unexpected release draft')
-  const dir = 'release-assets'
-  const names = readdirSync(dir)
+  checkRelease(release, tag)
+  const names = readdirSync(dir).filter((name) => name !== 'latest.json')
   const assets = names.map((name) => ({
     name,
     state: 'uploaded',
     browser_download_url: directBase + tag + '/' + encodeURIComponent(name),
   }))
-  const manifest = buildManifest({ ...release, draft: false, published_at: new Date().toISOString(), assets }, (name) =>
-    readFileSync(join(dir, name), 'utf8')
+  const manifest = buildManifest(
+    { ...release, draft: false, published_at: release.published_at ?? new Date().toISOString(), assets },
+    (name) => readFileSync(join(dir, name), 'utf8')
   )
-  writeFileSync('latest.json', JSON.stringify(manifest, null, 2))
-  gh('release', 'upload', tag, ...names.map((name) => join(dir, name)), 'latest.json', '--clobber')
-  const draft = JSON.parse(gh('api', 'repos/{owner}/{repo}/releases/' + release.id))
-  for (const name of [...names, 'latest.json']) {
-    if (!draft.assets.some((a) => a.name === name && a.state === 'uploaded' && a.size > 0))
-      throw new Error('Incomplete upload: ' + name)
+  const refresh = () => {
+    const current = JSON.parse(gh('api', 'repos/{owner}/{repo}/releases/' + release.id))
+    checkRelease(current, tag)
+    if (current.draft !== release.draft) throw new Error('Release visibility changed for ' + tag)
+    return current
   }
-  gh('release', 'edit', tag, '--draft=false')
+  const digest = (name) =>
+    'sha256:' +
+    createHash('sha256')
+      .update(readFileSync(join(dir, name)))
+      .digest('hex')
+  const missing = release.draft ? names : missingPackages(release, names, digest)
+  const published = !release.draft && release.assets.find((a) => a.name === 'latest.json')
+  if (published) {
+    if (published.state !== 'uploaded' || !published.size) throw new Error('Incomplete published manifest for ' + tag)
+    if (missing.length) throw new Error('Published manifest has missing packages: ' + missing.join(', '))
+    const existing = JSON.parse(download(tag, 'latest.json'))
+    if (existing.version !== manifest.version || !isDeepStrictEqual(existing.platforms, manifest.platforms))
+      throw new Error('Conflicting published manifest for ' + tag)
+    return
+  }
+  if (release.immutable) throw new Error('Cannot complete immutable release ' + tag)
+
+  // A release created in the GitHub UI may already be public. Never overwrite its attachments.
+  const flags = release.draft ? ['--clobber'] : []
+  if (missing.length) {
+    gh('release', 'upload', tag, ...missing.map((name) => join(dir, name)), ...flags)
+    const incomplete = missingPackages(refresh(), names, digest)
+    if (incomplete.length) throw new Error('Incomplete upload: ' + incomplete.join(', '))
+  }
+  // The channel selector treats latest.json as the completion marker.
+  const body = JSON.stringify(manifest, null, 2)
+  const path = join(dir, 'latest.json')
+  writeFileSync(path, body)
+  gh('release', 'upload', tag, path, ...flags)
+  if (download(tag, 'latest.json') !== body) throw new Error('Manifest readback failed for ' + tag)
+  if (release.draft) gh('release', 'edit', tag, '--draft=false')
 }
 
 function download(tag, file) {

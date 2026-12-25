@@ -7,6 +7,10 @@ on:
         description: 手动预览构建时要检出的分支、tag 或 commit，留空则使用当前提交
         required: false
         type: string
+      resume_run_id:
+        description: 补发当前版本时填写原标签构建的 Run ID，仅限默认分支，留空则只构建预览包
+        required: false
+        type: string
   release:
     types: [edited]
   push:
@@ -27,7 +31,7 @@ concurrency:
 
 jobs:
   prepare-release:
-    if: github.event_name != 'release'
+    if: github.event_name != 'release' && !inputs.resume_run_id
     name: Resolve build commit
     runs-on: ubuntu-latest
     outputs:
@@ -117,7 +121,7 @@ jobs:
           sudo apt-get install -y "${packages[@]}"
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
@@ -142,14 +146,14 @@ jobs:
       - name: Collect signed packages
         if: github.event_name == 'push'
         run: node scripts/release-assets.mjs collect ${{ matrix.target }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
           name: packages-${{ matrix.target }}
           path: release-assets/*
           if-no-files-found: error
           compression-level: 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch'
         with:
           name: release-preview-${{ matrix.os == 'ubuntu-22.04-arm' && 'linux-arm64' || matrix.target }}
@@ -159,20 +163,49 @@ jobs:
   publish:
     name: Verify and publish all packages
     needs: [prepare-release, build]
-    if: github.event_name == 'push'
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'push' && needs.build.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && inputs.resume_run_id != ''))
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare-release.outputs.sha }}
-      - uses: actions/download-artifact@v4
+          ref: ${{ github.sha }}
+      - name: Match the original build to the release tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.resume_run_id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PREVIEW_REF: ${{ inputs.ref }}
+        run: |
+          tag="v$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          git fetch --no-tags origin "refs/tags/$tag"
+          sha=$(git rev-parse 'FETCH_HEAD^{commit}')
+          if [[ -n "$RUN_ID" ]]; then
+            [[ "$RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" && -z "$PREVIEW_REF" ]] || {
+              echo '::error::Use the default branch, leave ref empty and provide a numeric run ID.'
+              exit 1
+            }
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e \
+              --arg tag "$tag" --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+                .path == ".github/workflows/release.yml" and .event == "push" and .status == "completed" and
+                .head_repository.full_name == $repo and .head_branch == $tag and .head_sha == $sha'
+          else
+            [[ "$GITHUB_REF" == "refs/tags/$tag" && "$GITHUB_SHA" == "$sha" ]]
+          fi
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v8
         with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.resume_run_id || github.run_id }}
           pattern: packages-*
           path: release-assets
           merge-multiple: true
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: "24.16.0"
@@ -186,7 +219,6 @@ jobs:
       - name: Publish the complete release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
         run: node scripts/update-feeds.mjs publish
 
   publish-update-channels:
@@ -206,7 +238,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.sha }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: "24.16.0"

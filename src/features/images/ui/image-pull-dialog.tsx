@@ -9,7 +9,7 @@ import {
   type ImagePullFormValues,
 } from '@/features/images/model/image-pull-schema'
 import { ArrowDownToLine } from 'lucide-react'
-import { FormFieldRow } from '@/shared/components/form-field'
+import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -28,12 +28,12 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
     defaultValues: imagePullDefaultValues(),
     mode: 'onSubmit',
   })
-  const handlePull = createToastFormSubmit(form, ({ image }) => {
-    start({ kind: 'pull', image: image.trim(), platform: null })
+  const handlePull = createToastFormSubmit(form, ({ image, platform }) => {
+    start({ kind: 'pull', image, platform: platform || null })
   })
   return (
     <StandardDialog open onOpenChange={onOpenChange} title={t('ui.images.pull')} icon={ArrowDownToLine}>
-      <form id={`${formId}-pull`} onSubmit={handlePull} className="contents">
+      <form id={`${formId}-pull`} onSubmit={handlePull} className="grid gap-4">
         <Controller
           control={form.control}
           name="image"
@@ -46,15 +46,16 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
               className="w-full"
               contentClassName="gap-2"
             >
-              <div className="flex items-center gap-2">
-                <Input id={`${formId}-image`} aria-invalid={fieldState.invalid} {...field} placeholder="nginx:latest" />
-                <Button type="submit" form={`${formId}-pull`} className="shrink-0">
-                  <ArrowDownToLine /> {t('ui.images.pullAction')}
-                </Button>
-              </div>
+              <Input id={`${formId}-image`} aria-invalid={fieldState.invalid} {...field} placeholder="nginx:latest" />
             </FormFieldRow>
           )}
         />
+        <div className="flex items-end gap-2">
+          <FormTextField label={t('ui.images.platform')} {...form.register('platform')} placeholder="linux/amd64" />
+          <Button type="submit" className="shrink-0">
+            <ArrowDownToLine /> {t('ui.images.pullAction')}
+          </Button>
+        </div>
       </form>
     </StandardDialog>
   )

@@ -183,6 +183,8 @@ fn local_path(raw: &str) -> AppResult<PathBuf> {
 }
 
 const MAX_EXEC_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Default)]
 pub(crate) struct OutputBuffer {
@@ -315,6 +317,8 @@ async fn run_streaming(
     if stop.is_some() {
         command.process_group(0);
     }
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
 
     let mut child = command
         .stdin(if stdin.is_empty() {
@@ -356,7 +360,10 @@ async fn run_streaming(
                 #[cfg(unix)]
                 let result=Command::new("/bin/kill").args(["-KILL","--",&format!("-{pid}")]).output().await?;
                 #[cfg(windows)]
-                let result=Command::new("taskkill").args(["/PID",&pid.to_string(),"/T","/F"]).output().await?;
+                let result = Command::new("taskkill")
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .args(["/PID", &pid.to_string(), "/T", "/F"])
+                    .output().await?;
                 if !result.status.success() && child.try_wait()?.is_none(){return Err(AppError::unavailable("stack.cancel_unconfirmed").with_detail(String::from_utf8_lossy(&result.stderr)));}
             }
             let status=child.wait().await?;

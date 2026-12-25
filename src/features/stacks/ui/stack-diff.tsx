@@ -25,6 +25,7 @@ export default function StackDiff({
         originalEditable: false,
         automaticLayout: true,
         minimap: { enabled: false },
+        renderOverviewRuler: false,
         renderSideBySide: true,
         renderSideBySideInlineBreakpoint: 720,
         ignoreTrimWhitespace: false,

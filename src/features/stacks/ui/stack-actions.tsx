@@ -63,6 +63,7 @@ export function StackActions({
   onDeleted,
   onSaveAndDeploy,
   disabled = false,
+  composeAvailable = true,
   compact = false,
 }: {
   stack: StackSummary
@@ -70,6 +71,7 @@ export function StackActions({
   onDeleted?: () => void
   onSaveAndDeploy?: () => void
   disabled?: boolean
+  composeAvailable?: boolean
   compact?: boolean
 }) {
   const { t } = useTranslation()
@@ -110,6 +112,7 @@ export function StackActions({
   })
   const deployLabel = t(onSaveAndDeploy ? 'ui.stacks.redeploy' : 'ui.stacks.up')
   const busy = disabled || operation.busy || power.isPending
+  const composeBusy = busy || !composeAvailable
   const controls = [
     ['start', Play, t('ui.containers.start')],
     ['stop', Square, t('ui.containers.stop')],
@@ -139,6 +142,7 @@ export function StackActions({
             size={compact ? 'icon-sm' : 'default'}
             disabled={
               busy ||
+              (action === 'restart' && !composeAvailable) ||
               (action === 'start' && stack.running_containers >= stack.total_containers) ||
               (action === 'stop' && !stack.running_containers)
             }
@@ -152,7 +156,7 @@ export function StackActions({
           size={compact ? 'icon-sm' : 'default'}
           title={deployLabel}
           aria-label={deployLabel}
-          disabled={busy}
+          disabled={composeBusy}
           onClick={onSaveAndDeploy ?? (() => void run(stack, 'up'))}
         >
           <Rocket />
@@ -174,12 +178,12 @@ export function StackActions({
             <Ellipsis />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-max">
-            <DropdownMenuItem onClick={() => void run(stack, 'pull')}>
+            <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, 'pull')}>
               <ArrowDownToLine />
               {t('ui.stacks.pull')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => void run(stack, 'down')}>
+            <DropdownMenuItem disabled={composeBusy} variant="destructive" onClick={() => void run(stack, 'down')}>
               <PowerOff />
               {t('ui.stacks.down')}
             </DropdownMenuItem>
@@ -194,6 +198,7 @@ export function StackActions({
         {deleting && (
           <DeleteStackDialog
             stack={stack}
+            composeAvailable={composeAvailable}
             onClose={() => setDeleting(false)}
             onDeleted={() => {
               setDeleting(false)

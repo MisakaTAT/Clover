@@ -9,15 +9,18 @@ import type { StackSummary } from '@/types/app-bindings'
 
 export function DeleteStackDialog({
   stack,
+  composeAvailable = true,
   onClose,
   onDeleted,
 }: {
   stack: StackSummary
+  composeAvailable?: boolean
   onClose: () => void
   onDeleted: () => void
 }) {
   const { t } = useTranslation()
-  const [down, setDown] = useState(false)
+  const [downRequested, setDown] = useState(false)
+  const down = composeAvailable && downRequested
   const [volumes, setVolumes] = useState(false)
   const [files, setFiles] = useState(false)
   const remove = useDeleteStack(stack.environment_id, stack.id)
@@ -52,6 +55,7 @@ export function DeleteStackDialog({
       <fieldset disabled={remove.isPending} className="space-y-4 text-sm">
         <label className="flex items-center gap-2">
           <Checkbox
+            disabled={!composeAvailable}
             checked={down}
             onCheckedChange={(checked) => {
               setDown(checked)

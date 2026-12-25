@@ -6,7 +6,7 @@ import { usePageParams } from '@/shared/hooks/use-page-params'
 import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { skipToken, useIsMutating, useQuery } from '@tanstack/react-query'
-import { FileDiff, Folder, Save } from 'lucide-react'
+import { AlertTriangle, FileDiff, Folder, RefreshCw, Save } from 'lucide-react'
 import { useComposeCli, useStackDetail, useUpdateStack } from '@/features/stacks/api/use-stacks'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { resolveEnv, type EnvDraft } from '@/features/stacks/model/env-vars'
@@ -21,7 +21,7 @@ import { StackChanges } from '@/features/stacks/ui/stack-changes'
 import { StackServices } from '@/features/stacks/ui/stack-services'
 import { qk } from '@/shared/api/query-keys'
 import { environmentPath } from '@/shared/lib/app-router'
-import { getErrorCode } from '@/shared/lib/errors'
+import { getErrorCode, getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
 import { EntityHero, PageShell, PageContent, toast } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { UnsavedChanges } from '@/shared/components/app-router'
@@ -54,6 +54,8 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const [, navigate] = useLocation()
   const detail = useStackDetail(envId, stackId)
   const cli = useComposeCli(envId)
+  const cliMissing = getErrorCode(cli.error) === 'stack.compose_cli_missing'
+  const cliErrorDetail = cli.error ? getErrorDescription(cli.error) : undefined
   const operation = useStackOperation(envId)
   const stack = detail.data?.summary
   const params = usePageParams()
@@ -159,7 +161,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                       <GitStackStatus binding={binding} />
                     </button>
                   )}
-                  {cli.data && (
+                  {cli.data && !cli.error && (
                     <span className="ml-auto hidden shrink-0 @xl:inline">
                       {cli.data.binary} {cli.data.version}
                     </span>
@@ -174,6 +176,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                 stack={stack}
                 operation={operation}
                 disabled={busy}
+                composeAvailable={!cliMissing}
                 onDeleted={back}
                 onSaveAndDeploy={changed ? () => void save(true) : undefined}
               />
@@ -194,7 +197,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                   <TabsTrigger disabled={!stack} value="services" title={t('ui.stacks.services')}>
                     {t('ui.workspace.tabContainers')}
                   </TabsTrigger>
-                  <TabsTrigger disabled={!stack} value="logs">
+                  <TabsTrigger disabled={!stack || cliMissing} value="logs">
                     {t('ui.containers.logs')}
                   </TabsTrigger>
                   {isGit && <TabsTrigger value="git">{t('ui.stacks.gitSync')}</TabsTrigger>}
@@ -226,11 +229,32 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
             )
           }
         />
-        {[cli, detail].map(
-          (query, i) =>
-            query.error && (
-              <QueryErrorAlert compact key={i} className="px-4 py-2" error={query.error} onRetry={query.refetch} />
-            )
+        {detail.error && (
+          <QueryErrorAlert compact className="px-4 py-2" error={detail.error} onRetry={detail.refetch} />
+        )}
+        {stack && cli.error && (
+          <div role="alert" className="mx-4 mt-2 flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+            <div className="min-w-0 flex-1 text-xs leading-5">
+              <p className="wrap-anywhere text-muted-foreground">
+                <strong className="font-medium text-foreground">
+                  {t(cliMissing ? 'ui.stacks.composeMissing' : 'ui.stacks.composeCheckFailed')}
+                </strong>{' '}
+                {getErrorMessage(cli.error)}
+              </p>
+              {cliErrorDetail && <p className="wrap-anywhere text-muted-foreground select-text">{cliErrorDetail}</p>}
+            </div>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={cli.isFetching}
+              onClick={() => void cli.refetch()}
+            >
+              <RefreshCw className={cli.isFetching ? 'animate-spin' : undefined} />
+              {t('ui.stacks.recheckCompose')}
+            </Button>
+          </div>
         )}
         {editing && missing.length > 0 && vars && (
           <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
@@ -271,7 +295,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                 </fieldset>
               </TabsContent>
               <TabsContent value="logs" className="min-h-0 overflow-auto p-4">
-                <StackLogs detail={detail.data} />
+                {!cli.isPending && !cliMissing && <StackLogs detail={detail.data} />}
               </TabsContent>
               {isGit && (
                 <TabsContent value="git" keepMounted className="min-h-0 overflow-auto p-5">
@@ -298,7 +322,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           task={operation.task}
           close={() => operation.setOpen(false)}
           select={changed ? undefined : operation.select}
-          retry={busy ? undefined : retry}
+          retry={busy || cliMissing ? undefined : retry}
         />
       )}
     </PageShell>

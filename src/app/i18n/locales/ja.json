@@ -41,7 +41,7 @@
           "message": "この名前または作業ディレクトリは別のスタックが使用しています"
         },
         "compose_cli_missing": {
-          "message": "このホストに docker compose または docker-compose をインストールしてください"
+          "message": "対象ホストに Docker Compose がインストールされ、アプリの PATH から docker compose または docker-compose を実行できることを確認してください。"
         },
         "compose_file_invalid": {
           "message": "ディレクトリを含まない Compose ファイル名を指定してください"
@@ -2303,6 +2303,9 @@
       "failed": "失敗",
       "services": "サービスとコンテナ",
       "compose": "Compose YAML",
+      "composeMissing": "Docker Compose が見つかりません",
+      "composeCheckFailed": "Docker Compose の検出に失敗しました",
+      "recheckCompose": "再検出",
       "env": ".env",
       "saveAll": "すべて保存",
       "redeploy": "保存してデプロイ",

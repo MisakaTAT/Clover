@@ -41,7 +41,7 @@
           "message": "A stack already uses this name or working directory"
         },
         "compose_cli_missing": {
-          "message": "Install docker compose or docker-compose on this host"
+          "message": "Check that Docker Compose is installed on the target host and that docker compose or docker-compose is on the application's PATH."
         },
         "compose_file_invalid": {
           "message": "Use a plain Compose filename without a directory"
@@ -2303,6 +2303,9 @@
       "failed": "Failed",
       "services": "Services & Containers",
       "compose": "Compose YAML",
+      "composeMissing": "Docker Compose not found",
+      "composeCheckFailed": "Docker Compose check failed",
+      "recheckCompose": "Check again",
       "env": ".env",
       "saveAll": "Save all",
       "redeploy": "Save and deploy",

@@ -345,6 +345,50 @@ const changedYaml = 'services: {web: {image: nginx}}'
 const yamlField = () => document.querySelector<HTMLInputElement>('[aria-label=yaml]')!
 const saveAll = () => button(i18n.t('ui.stacks.saveAll'))
 
+it('keeps container controls available when Compose is missing and rechecks it beside the warning', async () => {
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
+  const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue('web | running')
+  const partial = { ...stack, status: 'partial' as const, running_containers: 1, source_type: 'adopted' as const }
+  const data = { ...detail, summary: partial }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), data)
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(data)
+  const detect = vi
+    .spyOn(commands, 'detectComposeCli')
+    .mockRejectedValueOnce({ ...failure, code: 'stack.compose_cli_missing', detail: 'docker: command not found' })
+    .mockResolvedValue({ binary: 'docker compose', version: '2.20' })
+  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  await settle()
+  const alert = document.querySelector('[role=alert]')!
+  expect(alert.textContent).toContain(i18n.t('ui.stacks.composeMissing'))
+  expect(alert.textContent).toContain('docker: command not found')
+  expect(alert.contains(button(i18n.t('ui.stacks.recheckCompose')))).toBe(true)
+  expect(logs).not.toHaveBeenCalled()
+  expect(button(i18n.t('ui.common.moreActions')).disabled).toBe(false)
+  expect(button(i18n.t('ui.stacks.up')).disabled).toBe(true)
+  expect(button(i18n.t('ui.containers.restart')).disabled).toBe(true)
+  expect(button(i18n.t('ui.containers.start')).disabled).toBe(false)
+  expect(button(i18n.t('ui.containers.stop')).disabled).toBe(false)
+  await click(i18n.t('ui.stacks.recheckCompose'))
+  await settle()
+  expect(detect).toHaveBeenCalledTimes(2)
+  expect(logs).toHaveBeenCalledOnce()
+  expect(document.querySelector('[role=alert]')).toBeNull()
+  expect(button(i18n.t('ui.stacks.up')).disabled).toBe(false)
+  expect(button(i18n.t('ui.containers.restart')).disabled).toBe(false)
+})
+
+it('distinguishes a failed Compose check from a missing CLI', async () => {
+  client.setQueryData(qk.stackDetail(env.id, stack.id), detail)
+  vi.spyOn(commands, 'detectComposeCli').mockRejectedValue(failure)
+  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  await settle()
+  const alert = document.querySelector('[role=alert]')!
+  expect(alert.textContent).toContain(i18n.t('ui.stacks.composeCheckFailed'))
+  expect(alert.textContent).not.toContain(i18n.t('ui.stacks.composeMissing'))
+  expect(alert.textContent).toContain('compose failed')
+  expect(button(i18n.t('ui.stacks.up')).disabled).toBe(false)
+})
+
 it('deploys both drafts together, streams progress and keeps secret metadata', async () => {
   const update = editStack()
   const { deploy, emit } = stream({ type: 'saved' })

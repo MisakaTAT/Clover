@@ -41,7 +41,7 @@
           "message": "已有 Stack 使用此名称或工作目录"
         },
         "compose_cli_missing": {
-          "message": "请在目标主机安装 docker compose 或 docker-compose"
+          "message": "请确认目标主机已安装 Docker Compose，且应用可通过 PATH 运行 docker compose 或 docker-compose。"
         },
         "compose_file_invalid": {
           "message": "请填写安全的 Compose 文件名，不含目录"
@@ -2303,6 +2303,9 @@
       "failed": "执行失败",
       "services": "服务与容器",
       "compose": "Compose YAML",
+      "composeMissing": "未检测到 Docker Compose",
+      "composeCheckFailed": "Docker Compose 检测失败",
+      "recheckCompose": "重新检测",
       "env": ".env",
       "saveAll": "保存全部",
       "redeploy": "保存并部署",

@@ -27,7 +27,7 @@ export function useDiscoverExternalStacks(envId: string) {
 }
 
 export function useComposeCli(envId: string) {
-  return useQuery({ queryKey: qk.composeCli(envId), queryFn: () => commands.detectComposeCli(envId) })
+  return useQuery({ queryKey: qk.composeCli(envId), queryFn: () => commands.detectComposeCli(envId), retry: false })
 }
 
 export function useStackLogs(

@@ -14,7 +14,14 @@ export type ProbeState =
 
 export function matchEnvironments(entry: KnownHostEntry, environments: SshHost[]) {
   const id = hostKeyId(entry.host, entry.port)
-  return environments.filter((environment) => hostKeyId(environment.host, environment.port) === id)
+  const matches = ({ host, port }: Pick<SshHost, 'host' | 'port'>) => hostKeyId(host, port) === id
+  return environments.filter((environment) => matches(environment) || environment.jumps.some(matches))
+}
+
+// The SSH probe can reuse a saved route only for that environment's primary endpoint.
+export function probeEnvironmentId(entry: KnownHostEntry, environments: SshHost[]) {
+  const id = hostKeyId(entry.host, entry.port)
+  return environments.find((environment) => hostKeyId(environment.host, environment.port) === id)?.id
 }
 
 const FINGERPRINT_PATTERN = /^SHA256:[A-Za-z0-9+/]{43}$/

@@ -30,7 +30,7 @@ import {
   useKnownHosts,
   useTrustHostKey,
 } from '@/features/host-keys/api/use-host-keys'
-import { hostKeyId, matchEnvironments } from '@/features/host-keys/model/host-key'
+import { hostKeyId, matchEnvironments, probeEnvironmentId } from '@/features/host-keys/model/host-key'
 import { HostKeyCard } from '@/features/host-keys/ui/host-key-card'
 import HostKeyAddDialog from '@/features/host-keys/ui/host-key-add-dialog'
 
@@ -133,7 +133,7 @@ export default function HostKeysPage() {
   async function probeAll() {
     setProbingAll(true)
     try {
-      for (const { entry, environments: matched } of filtered) await probe(entry, matched[0]?.id)
+      for (const { entry, environments: matched } of filtered) await probe(entry, probeEnvironmentId(entry, matched))
     } finally {
       setProbingAll(false)
     }
@@ -153,7 +153,7 @@ export default function HostKeysPage() {
       environments={matched}
       state={results[hostKeyId(entry.host, entry.port)]}
       probeDisabled={probingAll}
-      onProbe={() => void probe(entry, matched[0]?.id)}
+      onProbe={() => void probe(entry, probeEnvironmentId(entry, matched))}
       onCopy={() => void copyText(entry.fingerprint, t('ui.hostKeys.copied'))}
       onTrust={(fingerprint) => handleTrust(entry, fingerprint)}
       onDelete={() => setPendingDelete(entry)}

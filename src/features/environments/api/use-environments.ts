@@ -26,10 +26,19 @@ export function useEnvironments() {
   return useQuery(environmentOptions)
 }
 
-function sshHosts(environments: Environment[]) {
+export function sshHosts(environments: Pick<Environment, 'id' | 'name' | 'connection'>[]) {
   return environments.flatMap(({ id, name, connection: c }) =>
-    c.kind === 'ssh' ? [{ id, name, host: c.host, port: c.port }] : []
+    c.kind === 'ssh' ? [{ id, name, host: c.host, port: c.port, jumps: jumpHosts(c.proxy_jump) }] : []
   )
+}
+
+function jumpHosts(spec?: string | null) {
+  if (!spec) return []
+  return spec.split(',').flatMap((part) => {
+    const match = /^(?:[^@:\s/[\]]+@)?(?:\[([^\]]+)\]|([^@:\s[\]]+))(?::(\d+))?$/.exec(part.trim())
+    if (!match) return []
+    return [{ host: match[1] || match[2], port: Number(match[3] ?? 22) }]
+  })
 }
 export type SshHost = ReturnType<typeof sshHosts>[number]
 

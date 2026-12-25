@@ -128,7 +128,14 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
           aria-haspopup="menu"
           className={cn('h-full w-full overflow-hidden', !terminalVisible && 'invisible')}
         />
-        <DropdownMenuContent className="w-auto min-w-40" finalFocus={searchOpen ? searchInputRef : undefined}>
+        <DropdownMenuContent
+          className="w-auto min-w-40"
+          finalFocus={() => {
+            if (searchOpen) return searchInputRef.current
+            if (terminalVisible) termFocus()
+            return false
+          }}
+        >
           <DropdownMenuItem
             disabled={!menuSelection}
             onClick={() => {

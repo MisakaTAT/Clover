@@ -1150,7 +1150,9 @@
       "stats": "リソース監視",
       "stop": "停止",
       "terminal": "コンテナのターミナル",
-      "title": "コンテナ"
+      "title": "コンテナ",
+      "pause": "一時停止",
+      "unpause": "再開"
     },
     "daemon": {
       "preview": "変更をプレビュー",

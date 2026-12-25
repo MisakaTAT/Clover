@@ -22,6 +22,16 @@ pub async fn stop_container(env_id: String, container_id: String, ctx: State<'_,
 }
 
 #[tauri::command]
+pub async fn pause_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
+    super::audited_container_action(ctx.inner(), &env_id, &container_id, BatchContainerAction::Pause).await
+}
+
+#[tauri::command]
+pub async fn unpause_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
+    super::audited_container_action(ctx.inner(), &env_id, &container_id, BatchContainerAction::Unpause).await
+}
+
+#[tauri::command]
 pub async fn restart_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
     super::audited_container_action(ctx.inner(), &env_id, &container_id, BatchContainerAction::Restart).await
 }

@@ -21,6 +21,8 @@ async function mountPanel(ports = '') {
     { ...base, id: 'a', name: 'api', ports, state: 'running', status: 'Up (healthy)' },
     { ...base, id: 'b', name: 'db', state: 'running', status: 'Up (unhealthy)' },
     { ...base, id: 'c', name: 'old', state: 'exited', status: 'Exited (0)' },
+    { ...base, id: 'd', name: 'new', state: 'created', status: 'Created' },
+    { ...base, id: 'e', name: 'worker', state: 'paused', status: 'Paused' },
   ]
   client.setQueryData(qk.containers('dev'), rows)
   client.setQueryData(qk.imageUpdates('dev'), [])
@@ -121,6 +123,25 @@ it.each([
   }
 })
 
+it.each([
+  ['a', 'ui.containers.pause', 'pauseContainer'],
+  ['e', 'ui.containers.unpause', 'unpauseContainer'],
+] as const)('runs %s menu action %s on the selected container', async (id, label, command) => {
+  const { node, close } = await mountPanel()
+  const invoke = vi.spyOn(commands, command).mockResolvedValue(null)
+  try {
+    const row = node.querySelector('tr[data-row-id="' + id + '"]')!
+    await act(async () => row.querySelector<HTMLButtonElement>('[data-slot="dropdown-menu-trigger"]')!.click())
+    const item = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
+      (entry) => entry.textContent === i18n.t(label)
+    )
+    await act(async () => item!.click())
+    expect(invoke).toHaveBeenCalledWith('dev', id)
+  } finally {
+    close()
+  }
+})
+
 it('restores the list offset and captures the current position on the next detail visit', async () => {
   history.replaceState(null, '', '/env/dev/containers?q=api&scroll=172')
   const { node, click, close } = await mountPanel()
@@ -141,9 +162,9 @@ it('keeps batch actions scoped to selected rows matching the active state and se
     .spyOn(commands, 'batchContainerAction')
     .mockResolvedValue({ items: [{ container_id: 'b', success: true, error: null }] })
   try {
-    expect(count()).toBe(3)
+    expect(count()).toBe(5)
     await click(i18n.t('ui.containers.stateExited'))
-    expect(count()).toBe(1)
+    expect([...node.querySelectorAll('tbody tr')].map((row) => row.getAttribute('data-row-id'))).toEqual(['c', 'd'])
     await click(i18n.t('ui.containers.stateRunning'))
     expect(count()).toBe(2)
     const selectAll = node.querySelector<HTMLElement>('thead [role=checkbox]')!

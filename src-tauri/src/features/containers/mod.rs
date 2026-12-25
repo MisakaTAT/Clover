@@ -70,6 +70,8 @@ async fn audited_container_action(
     let name = match action {
         Start => "start",
         Stop => "stop",
+        Pause => "pause",
+        Unpause => "unpause",
         Restart => "restart",
         Remove { .. } => "remove",
     };
@@ -79,6 +81,8 @@ async fn audited_container_action(
         match action {
             Start => { docker.start_container(id, None::<StartContainerOptions>).await?; },
             Stop => { docker.stop_container(id, None::<StopContainerOptions>).await?; },
+            Pause => docker.pause_container(id).await?,
+            Unpause => docker.unpause_container(id).await?,
             Restart => docker.restart_container(id, None::<RestartContainerOptions>).await?,
             Remove { force } => docker.remove_container(id, Some(RemoveContainerOptions { force, ..Default::default() })).await?,
         }

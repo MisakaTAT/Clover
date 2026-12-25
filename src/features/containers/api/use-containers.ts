@@ -20,7 +20,7 @@ export function useContainers(envId: string, enabled = true) {
   })
 }
 
-export type ContainerAction = 'start' | 'stop' | 'restart' | 'remove'
+export type ContainerAction = 'start' | 'stop' | 'pause' | 'unpause' | 'restart' | 'remove'
 
 interface ContainerActionVars {
   containerId: string
@@ -36,6 +36,10 @@ export function useContainerAction(envId: string) {
           return commands.startContainer(envId, containerId)
         case 'stop':
           return commands.stopContainer(envId, containerId)
+        case 'pause':
+          return commands.pauseContainer(envId, containerId)
+        case 'unpause':
+          return commands.unpauseContainer(envId, containerId)
         case 'restart':
           return commands.restartContainer(envId, containerId)
         case 'remove':

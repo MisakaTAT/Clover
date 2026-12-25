@@ -1150,7 +1150,9 @@
       "stats": "Resource usage",
       "stop": "Stop",
       "terminal": "Container terminal",
-      "title": "Containers"
+      "title": "Containers",
+      "pause": "Pause",
+      "unpause": "Unpause"
     },
     "daemon": {
       "preview": "Preview changes",

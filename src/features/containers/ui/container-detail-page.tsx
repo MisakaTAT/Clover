@@ -12,6 +12,7 @@ import {
   FileText,
   Folder,
   LayoutGrid,
+  Pause,
   Play,
   ArrowDownToLine,
   RotateCw,
@@ -148,7 +149,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     )
   const busy = action.isPending || update.isPending
   const canStop = isActiveContainer(d.state)
-  const primaryAction = canStop ? 'stop' : 'start'
+  const primaryAction = d.state === 'paused' ? 'unpause' : canStop ? 'stop' : 'start'
   const availableUpdate = hasUpdate(updates, d.image)
   const inactive = <EmptyState title={t('ui.workbench.requiresRunning')} />
   return (
@@ -170,11 +171,20 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
               <ButtonGroup aria-label={d.name}>
                 <ToolbarButton
                   icon={canStop ? Square : Play}
-                  label={t(canStop ? 'ui.containers.stop' : 'ui.containers.start')}
+                  label={t(`ui.containers.${primaryAction}`)}
                   busy={action.isPending && action.variables.action === primaryAction}
-                  disabled={busy || d.state === 'paused' || d.state === 'removing'}
+                  disabled={busy || d.state === 'removing'}
                   onClick={() => action.mutate({ containerId, action: primaryAction })}
                 />
+                {runningId && (
+                  <ToolbarButton
+                    icon={Pause}
+                    label={t('ui.containers.pause')}
+                    disabled={busy}
+                    busy={action.isPending && action.variables.action === 'pause'}
+                    onClick={() => action.mutate({ containerId, action: 'pause' })}
+                  />
+                )}
                 {canStop && (
                   <ToolbarButton
                     icon={RotateCw}

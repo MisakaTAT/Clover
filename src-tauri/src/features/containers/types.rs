@@ -289,6 +289,8 @@ pub struct ContainerDetail {
 pub enum BatchContainerAction {
     Start,
     Stop,
+    Pause,
+    Unpause,
     Restart,
     Remove { force: bool },
 }

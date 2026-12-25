@@ -44,6 +44,8 @@ export const commands = {
 	getContainerRecreateSpec: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<RunContainer>("get_container_recreate_spec", { envId, containerId }, options),
 	getContainerDetail: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ContainerDetail>("get_container_detail", { envId, containerId }, options),
 	startContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_container", { envId, containerId }, options),
+	pauseContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("pause_container", { envId, containerId }, options),
+	unpauseContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unpause_container", { envId, containerId }, options),
 	stopContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_container", { envId, containerId }, options),
 	restartContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_container", { envId, containerId }, options),
 	removeContainer: (envId: string, containerId: string, force: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_container", { envId, containerId, force }, options),
@@ -341,7 +343,7 @@ export type BatchActionResult = {
 	items: BatchActionItemResult[],
 };
 
-export type BatchContainerAction = { kind: "start" } | { kind: "stop" } | { kind: "restart" } | { kind: "remove"; force: boolean };
+export type BatchContainerAction = { kind: "start" } | { kind: "stop" } | { kind: "pause" } | { kind: "unpause" } | { kind: "restart" } | { kind: "remove"; force: boolean };
 
 export type BuildContext = { kind: "inline"; content: string } | { kind: "archive"; path: string; dockerfile: string };
 
@@ -1607,6 +1609,8 @@ export type MockCommandHandlers = {
     getContainerRecreateSpec: (args: { envId: string; containerId: string }) => RunContainer | Promise<RunContainer>,
     getContainerDetail: (args: { envId: string; containerId: string }) => ContainerDetail | Promise<ContainerDetail>,
     startContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
+    pauseContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
+    unpauseContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
     stopContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
     restartContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
     removeContainer: (args: { envId: string; containerId: string; force: boolean }) => null | Promise<null>,
@@ -1844,6 +1848,8 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "get_container_recreate_spec": calls.push({ command: "getContainerRecreateSpec", args }); return mockCommandHandler(mockHandlers.getContainerRecreateSpec, "get_container_recreate_spec", args);
             case "get_container_detail": calls.push({ command: "getContainerDetail", args }); return mockCommandHandler(mockHandlers.getContainerDetail, "get_container_detail", args);
             case "start_container": calls.push({ command: "startContainer", args }); return mockCommandHandler(mockHandlers.startContainer, "start_container", args);
+            case "pause_container": calls.push({ command: "pauseContainer", args }); return mockCommandHandler(mockHandlers.pauseContainer, "pause_container", args);
+            case "unpause_container": calls.push({ command: "unpauseContainer", args }); return mockCommandHandler(mockHandlers.unpauseContainer, "unpause_container", args);
             case "stop_container": calls.push({ command: "stopContainer", args }); return mockCommandHandler(mockHandlers.stopContainer, "stop_container", args);
             case "restart_container": calls.push({ command: "restartContainer", args }); return mockCommandHandler(mockHandlers.restartContainer, "restart_container", args);
             case "remove_container": calls.push({ command: "removeContainer", args }); return mockCommandHandler(mockHandlers.removeContainer, "remove_container", args);

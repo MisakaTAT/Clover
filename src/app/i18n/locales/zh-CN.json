@@ -1150,7 +1150,9 @@
       "stats": "资源监控",
       "stop": "停止",
       "terminal": "容器终端",
-      "title": "容器"
+      "title": "容器",
+      "pause": "暂停",
+      "unpause": "恢复"
     },
     "daemon": {
       "preview": "预览变更",

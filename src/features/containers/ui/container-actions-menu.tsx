@@ -6,6 +6,7 @@ import {
   PanelTop,
   FileText,
   Folder,
+  Pause,
   Play,
   RotateCw,
   ScanSearch,
@@ -15,12 +16,13 @@ import {
 } from 'lucide-react'
 import { DropdownMenuContent, DropdownMenuItem } from '@/shared/ui/dropdown-menu'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
+import type { ContainerAction } from '@/features/containers/api/use-containers'
 import type { Container } from '@/types/app-bindings'
 
 interface ContainerActionsMenuProps {
   container: Container
   busy?: boolean
-  onAction: (action: 'start' | 'stop' | 'restart') => void
+  onAction: (action: Exclude<ContainerAction, 'remove'>) => void
   onDetails: (tab?: 'logs' | 'stats' | 'terminal' | 'files' | 'inspect') => void
   onEdit: (mode: 'recreate' | 'duplicate') => void
   onRemove: () => void
@@ -56,6 +58,7 @@ export function ContainerActionsMenu({
   const { t } = useTranslation()
   const isRunning = container.state === 'running'
   const canStop = isActiveContainer(container.state)
+  const primaryAction = container.state === 'paused' ? 'unpause' : canStop ? 'stop' : 'start'
   const disabled = Boolean(busy) || container.state === 'removing'
 
   return (
@@ -65,13 +68,16 @@ export function ContainerActionsMenu({
         {t('ui.common.details')}
       </DropdownMenuItem>
       <ContainerEditItems onEdit={onEdit} disabled={disabled} />
-      <DropdownMenuItem
-        onClick={() => onAction(canStop ? 'stop' : 'start')}
-        disabled={disabled || container.state === 'paused'}
-      >
+      <DropdownMenuItem onClick={() => onAction(primaryAction)} disabled={disabled}>
         {canStop ? <Square /> : <Play />}
-        {t(canStop ? 'ui.containers.stop' : 'ui.containers.start')}
+        {t(`ui.containers.${primaryAction}`)}
       </DropdownMenuItem>
+      {isRunning && (
+        <DropdownMenuItem onClick={() => onAction('pause')} disabled={disabled}>
+          <Pause />
+          {t('ui.containers.pause')}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onClick={() => onAction('restart')} disabled={disabled}>
         <RotateCw />
         {t('ui.containers.restart')}

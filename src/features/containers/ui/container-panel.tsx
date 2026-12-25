@@ -62,7 +62,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
     const q = search.trim().toLowerCase()
     return containers.filter((c) => {
       if (state === 'running' && c.state !== 'running') return false
-      if (state === 'stopped' && c.state !== 'exited' && c.state !== 'dead') return false
+      if (state === 'stopped' && !['exited', 'dead', 'created'].includes(c.state)) return false
       if (state === 'problem' && !isProblemContainer(c)) return false
       return (
         !q || [c.name, c.image, c.stack, c.id, c.state, ...c.volumes].some((value) => value.toLowerCase().includes(q))

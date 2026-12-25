@@ -27,6 +27,8 @@ export const actionLabels = new Map<string, ParseKeys>([
   ['start', 'ui.activity.actions.start'],
   ['stop', 'ui.activity.actions.stop'],
   ['restart', 'ui.activity.actions.restart'],
+  ['pause', 'ui.containers.pause'],
+  ['unpause', 'ui.containers.unpause'],
   ['recreate', 'ui.activity.actions.recreate'],
   ['batch', 'ui.activity.actions.batch'],
   ['prune', 'ui.activity.actions.prune'],

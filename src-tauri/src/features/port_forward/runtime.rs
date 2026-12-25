@@ -1,6 +1,6 @@
 use super::bridge::{BridgeShared, accept_loop, error_message};
 use super::types::{ForwardTarget, PortForwardError, PortForwardRule};
-use crate::config::timeouts::{DOCKER_EVENT_RECONNECT_DELAYS_SECS, PORT_FORWARD_WARMUP_TIMEOUT};
+use crate::config::timeouts::{PORT_FORWARD_WARMUP_DELAYS_SECS, PORT_FORWARD_WARMUP_TIMEOUT};
 use crate::error::{AppError, AppResult};
 use crate::runtime::{PortForwardRuntimeHandle, PortForwardRuntimeState};
 use crate::{
@@ -193,7 +193,7 @@ fn spawn_environment_warmup(
             // A complete restart can fall between two traffic ticks.
             events.emit(&crate::events::PortForwardsChanged);
             let Some(error) = failure else { return };
-            let delay = DOCKER_EVENT_RECONNECT_DELAYS_SECS[attempt.min(DOCKER_EVENT_RECONNECT_DELAYS_SECS.len() - 1)];
+            let delay = PORT_FORWARD_WARMUP_DELAYS_SECS[attempt.min(PORT_FORWARD_WARMUP_DELAYS_SECS.len() - 1)];
             warn!(target:LOG_TARGET,"port forward warmup retry; env_id={} delay_secs={} code={} detail={}",environment.id,delay,error.code,error_message(&error));
             attempt = attempt.saturating_add(1);
             tokio::select! {

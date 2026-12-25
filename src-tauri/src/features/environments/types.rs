@@ -1,6 +1,49 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SshProxyMode {
+    #[default]
+    Direct,
+    AppSettings,
+    Manual,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SshProxy {
+    #[serde(default)]
+    pub mode: SshProxyMode,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub has_password: bool,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SshElevationMode {
+    #[default]
+    None,
+    Sudo,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SshElevation {
+    #[serde(default)]
+    pub mode: SshElevationMode,
+    #[serde(default)]
+    pub reuse_ssh_password: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub has_password: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EnvironmentConnection {
@@ -12,6 +55,10 @@ pub enum EnvironmentConnection {
         port: u16,
         username: String,
         auth: SshAuthMethod,
+        #[serde(default)]
+        elevation: SshElevation,
+        #[serde(default)]
+        proxy: SshProxy,
         proxy_jump: Option<String>,
         docker_host_override: Option<String>,
     },
@@ -25,6 +72,23 @@ pub enum EnvironmentConnection {
     },
 }
 
+impl EnvironmentConnection {
+    pub(crate) fn effective_sudo_password(&self) -> Option<&str> {
+        let Self::Ssh { auth, elevation, .. } = self else {
+            return None;
+        };
+        if elevation.mode != SshElevationMode::Sudo {
+            return None;
+        }
+        if elevation.reuse_ssh_password
+            && let SshAuthMethod::Password { password } = auth
+        {
+            return password.as_deref();
+        }
+        elevation.password.as_deref()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SshAuthMethod {
@@ -34,6 +98,8 @@ pub enum SshAuthMethod {
     },
     KeyFile {
         key_path: String,
+        #[serde(default)]
+        has_passphrase: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         passphrase: Option<String>,
     },
@@ -74,7 +140,7 @@ pub enum EnvironmentConnectionTest {
     },
     Draft {
         id: Option<String>,
-        connection: EnvironmentConnection,
+        connection: Box<EnvironmentConnection>,
     },
 }
 

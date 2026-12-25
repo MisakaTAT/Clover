@@ -455,14 +455,6 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
     assert!(!update_environment(&ctx, id, edit(tcp("tcp"))).await?);
     assert!(Arc::ptr_eq(&a, &ctx.environment_context(id).await?));
     assert_eq!(ctx.runtime.connection_revision(id), 0);
-    let mut moved = tcp("tcp");
-    if let EnvironmentConnection::TcpTls { endpoint, .. } = &mut moved {
-        *endpoint = "tcp://other:2375".into();
-    }
-    assert_eq!(
-        update_environment(&ctx, id, edit(moved)).await.unwrap_err().code,
-        "environment.target_locked"
-    );
     let guard = ctx.runtime.deployments.acquire(id).await;
     let rename = update_environment(&ctx, id, edit(tcp("tcp")));
     tokio::pin!(rename);
@@ -473,6 +465,13 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
     );
     drop(guard);
     assert!(!rename.await?);
+    let mut moved = tcp("tcp");
+    if let EnvironmentConnection::TcpTls { endpoint, .. } = &mut moved {
+        *endpoint = "tcp://other:2375".into();
+    }
+    assert!(update_environment(&ctx, id, edit(moved)).await?);
+    assert_eq!(ctx.runtime.connection_revision(id), 1);
+    assert!(a.docker.api_version().await.is_err());
     update_environment(
         &ctx,
         id,
@@ -484,7 +483,7 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
         },
     )
     .await?;
-    assert_eq!(ctx.runtime.connection_revision(id), 1);
+    assert_eq!(ctx.runtime.connection_revision(id), 2);
     let b = ctx.environment_context(id).await?;
     assert!(!Arc::ptr_eq(&a, &b));
     assert!(a.docker.api_version().await.is_err());
@@ -617,6 +616,8 @@ async fn ssh_is_injected_and_never_falls_back_to_local() -> AppResult<()> {
             auth: SshAuthMethod::Agent,
             proxy_jump: None,
             docker_host_override: None,
+            elevation: Default::default(),
+            proxy: Default::default(),
         },
     )
     .await?;

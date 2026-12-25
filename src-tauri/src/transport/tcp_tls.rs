@@ -114,7 +114,12 @@ fn certificates(pem: &str) -> AppResult<Vec<CertificateDer<'static>>> {
     Ok(certs)
 }
 
-fn tls_config(verify: bool, ca: Option<&str>, cert: Option<&str>, key: Option<&str>) -> AppResult<ClientConfig> {
+pub(super) fn tls_config(
+    verify: bool,
+    ca: Option<&str>,
+    cert: Option<&str>,
+    key: Option<&str>,
+) -> AppResult<ClientConfig> {
     let provider = crypto::aws_lc_rs::default_provider();
     let algorithms = provider.signature_verification_algorithms;
     let builder = ClientConfig::builder_with_provider(Arc::new(provider))

@@ -61,6 +61,22 @@ pub trait HostExecutor: Send + Sync {
     async fn exec_with_stdin(&self, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
         self.run_command(cmd, stdin, None, None).await
     }
+    fn uses_sudo(&self) -> bool {
+        false
+    }
+    /// Only Docker operations opt into the SSH environment's elevation policy.
+    async fn run_docker_script(
+        &self,
+        cmd: &str,
+        _sudo_override: Option<&str>,
+        on_chunk: Option<ChunkCallback<'_>>,
+        stop: Option<tokio::sync::watch::Receiver<bool>>,
+    ) -> AppResult<ExecOutput> {
+        self.run_command(cmd, &[], on_chunk, stop).await
+    }
+    async fn exec_docker_script(&self, cmd: &str) -> AppResult<ExecOutput> {
+        self.run_docker_script(cmd, None, None, None).await
+    }
     /// Run a Docker CLI command with literal arguments. SSH uses a POSIX shell,
     /// local execution passes arguments directly to the OS (including Windows).
     async fn exec_docker(
@@ -77,7 +93,7 @@ pub trait HostExecutor: Send + Sync {
             .map(|v| format!("unset DOCKER_CONTEXT && export DOCKER_HOST={} && ", shell_quote(v)))
             .unwrap_or_default();
         let cmd = format!("cd {} && {host}exec {args}", shell_quote(dir));
-        self.run_command(&cmd, &[], Some(on_chunk), stop).await
+        self.run_docker_script(&cmd, None, Some(on_chunk), stop).await
     }
     /// Resolve the home directory and open one session for a whole directory scan.
     async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {

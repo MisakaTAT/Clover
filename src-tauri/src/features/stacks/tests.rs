@@ -350,6 +350,8 @@ async fn recording(root: &Path, version: u8) -> AppResult<(AppState, String, Arc
             auth: SshAuthMethod::Agent,
             proxy_jump: None,
             docker_host_override: None,
+            elevation: Default::default(),
+            proxy: Default::default(),
         },
     )
     .await?;

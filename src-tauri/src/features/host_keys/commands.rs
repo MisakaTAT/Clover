@@ -57,6 +57,15 @@ pub async fn clear_known_hosts(ctx: State<'_, Arc<AppState>>) -> AppResult<u32> 
 }
 
 #[tauri::command]
-pub async fn probe_host_key(host: String, port: u16) -> AppResult<String> {
-    crate::ssh::probe_host_key(&host, port).await
+pub async fn probe_host_key(
+    host: String,
+    port: u16,
+    env_id: Option<String>,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<String> {
+    let env = match env_id {
+        Some(id) => Some(crate::features::environments::get_environment(&ctx, &id).await?),
+        None => None,
+    };
+    crate::ssh::probe_host_key(&ctx.ssh_pool, &host, port, env.as_ref().map(|env| &env.connection)).await
 }

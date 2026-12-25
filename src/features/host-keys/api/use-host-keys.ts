@@ -82,11 +82,11 @@ export function useHostKeyProbe() {
   }, [])
 
   const probe = useCallback(
-    async (entry: KnownHostEntry) => {
+    async (entry: KnownHostEntry, envId?: string) => {
       const id = hostKeyId(entry.host, entry.port)
       update(id, { status: 'probing' })
       try {
-        const fingerprint = await commands.probeHostKey(entry.host, entry.port)
+        const fingerprint = await commands.probeHostKey(entry.host, entry.port, envId ?? null)
         update(id, fingerprint === entry.fingerprint ? { status: 'match' } : { status: 'mismatch', fingerprint })
       } catch (error) {
         update(id, { status: 'failed', message: getErrorMessage(error, i18n.t('ui.hostKeys.checkFailed')) })

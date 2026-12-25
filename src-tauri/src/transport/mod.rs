@@ -12,6 +12,7 @@ pub mod executor;
 pub mod hijack;
 mod http;
 pub mod local;
+pub(crate) mod proxy_dial;
 mod registry;
 pub mod ssh;
 pub mod tcp_tls;

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { endpoint } from '@/shared/lib/endpoint'
 import type { EnvironmentInput, EnvironmentConnection, EnvironmentSummary, SshConfigHost } from '@/types/app-bindings'
 
 export type Environment = EnvironmentSummary
@@ -16,6 +17,13 @@ const fields = z.object({
   password: z.string(),
   key_path: z.string().trim(),
   passphrase: z.string(),
+  elevation_mode: z.enum(['none', 'sudo']),
+  reuse_ssh_password: z.boolean(),
+  sudo_password: z.string(),
+  proxy_mode: z.enum(['direct', 'app_settings', 'manual']),
+  proxy_url: z.string().trim(),
+  proxy_username: z.string().trim(),
+  proxy_password: z.string(),
   proxy_jump: z.string().trim().nullable(),
   docker_host_override: z.string().trim(),
   endpoint: z.string().trim(),
@@ -31,25 +39,28 @@ const validPort = (port: string) => /^\d+$/.test(port) && Number(port) > 0 && Nu
 const ipv6 = z.ipv6()
 const validHost = (host: string) => /^(?!-)[\p{L}\p{N}_.-]+$/u.test(host) || ipv6.safeParse(host).success
 
-function validAuthority(value: string, requirePort: boolean) {
+function parseAuthority(value: string, requirePort: boolean) {
   const match = /^(?:\[([^\]]+)\]|([^:[\]]+))(?::(\d+))?$/.exec(value)
-  if (!match || (match[1] ? !ipv6.safeParse(match[1]).success : !validHost(match[2]))) return false
-  return match[3] ? validPort(match[3]) : !requirePort
+  if (!match || (match[1] ? !ipv6.safeParse(match[1]).success : !validHost(match[2]))) return null
+  if (match[3] ? !validPort(match[3]) : requirePort) return null
+  return { host: match[1] || match[2], port: match[3] ? Number(match[3]) : undefined }
 }
 
-function validEndpoint(value: string, ssh = false) {
+function parseEndpoint(value: string, ssh = false) {
   const parts = /^(tcp|https?):\/\/([^/]+)\/?$/.exec(value)
-  return (
-    !!parts &&
-    (parts[1] === 'tcp' || parts[1] === (ssh ? 'http' : 'https')) &&
-    validAuthority(parts[2], parts[1] === 'tcp')
-  )
+  if (!parts || (parts[1] !== 'tcp' && parts[1] !== (ssh ? 'http' : 'https'))) return null
+  const address = parseAuthority(parts[2], parts[1] === 'tcp')
+  if (!address) return null
+  // Match parse_docker_host: wildcard addresses connect to loopback.
+  const { host, port = ssh ? 80 : 443 } = address
+  const target = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host
+  return parts[1] + '://' + endpoint(target, port)
 }
 
 function validJump(value: string) {
   return value.split(',').every((part) => {
     const match = /^(?:[^@:\s/[\]]+@)?([^@]+)$/.exec(part.trim())
-    return !!match && validAuthority(match[1], false)
+    return !!match && parseAuthority(match[1], false)
   })
 }
 
@@ -58,11 +69,58 @@ const namedPipe = /^(?:npipe:\/\/)?[\\/]{2}\.[\\/]pipe[\\/].+/
 const certificates = /^(?:-----BEGIN CERTIFICATE-----\s+[a-zA-Z0-9+/=\s]+-----END CERTIFICATE-----\s*)+$/
 const privateKey = /^-----BEGIN ((?:RSA |EC )?PRIVATE KEY)-----\s+[a-zA-Z0-9+/=\s]+-----END \1-----$/
 
-export function environmentFormSchema(previous?: Environment['connection']) {
-  const previousCert = previous?.kind === 'tcp_tls' && previous.client_cert_pem
+export function isSameEnvironmentTarget(previous: EnvironmentConnection, values: EnvironmentFormValues) {
+  if (previous.kind !== values.kind) return false
+  switch (previous.kind) {
+    case 'local':
+      return values.socket_path.trim() === (previous.socket_path ?? '')
+    case 'ssh':
+      return (
+        previous.host === values.host.trim() &&
+        previous.port === Number(values.port) &&
+        previous.username === values.username.trim() &&
+        (previous.proxy_jump ?? null) === (values.proxy_jump?.trim() || null) &&
+        (previous.docker_host_override ?? null) === (values.docker_host_override.trim() || null)
+      )
+    case 'tcp_tls': {
+      const endpoint = parseEndpoint(values.endpoint.trim())
+      return endpoint !== null && endpoint === parseEndpoint(previous.endpoint.trim())
+    }
+  }
+}
+
+function reuseLoginPassword(v: EnvironmentFormValues) {
+  return v.elevation_mode === 'sudo' && v.auth_type === 'password' && v.reuse_ssh_password
+}
+
+export function credentialRules(previous: EnvironmentConnection | undefined, v: EnvironmentFormValues) {
+  const changed = !!previous && !isSameEnvironmentTarget(previous, v)
+  const ssh = previous?.kind === 'ssh' ? previous : undefined
+  const sameKey = ssh?.auth.type === 'key_file' && ssh.auth.key_path === v.key_path.trim() && ssh.auth.has_passphrase
+  const savedSudo = ssh?.elevation?.has_password
+  return {
+    changed,
+    keepPassword: !changed && ssh?.auth.type === 'password',
+    keepPassphrase: !changed && sameKey,
+    keepSudo: !changed && savedSudo,
+    keepProxy:
+      !changed &&
+      v.proxy_mode === 'manual' &&
+      ssh?.proxy?.mode === 'manual' &&
+      ssh.proxy.has_password &&
+      ssh.proxy.url === v.proxy_url.trim() &&
+      ssh.proxy.username === v.proxy_username.trim(),
+    keepClientKey: !changed && previous?.kind === 'tcp_tls' && !!previous.client_cert_pem,
+    requirePassphrase: changed && sameKey && v.auth_type === 'key_file',
+    requireSudo: changed && savedSudo && v.elevation_mode === 'sudo' && !reuseLoginPassword(v),
+  }
+}
+
+export function environmentFormSchema(previous?: EnvironmentConnection) {
   return fields.superRefine((v, ctx) => {
     const issue = (field: keyof EnvironmentFormValues, message: string) =>
       ctx.addIssue({ code: 'custom', path: [field], message })
+    const rules = credentialRules(previous, v)
     switch (v.kind) {
       case 'local':
         if (!v.socket_path && previous?.kind === 'local' && previous.socket_path === null) break
@@ -74,30 +132,47 @@ export function environmentFormSchema(previous?: Environment['connection']) {
         if (!validPort(v.port)) issue('port', 'ui.validation.portRange')
         if (!v.username || /\s/.test(v.username)) issue('username', 'ui.validation.username')
         if (v.auth_type === 'key_file' && !v.key_path) issue('key_path', 'ui.validation.keyPath')
-        if (
-          v.auth_type === 'password' &&
-          !v.password.trim() &&
-          (previous?.kind !== 'ssh' || previous.auth.type !== 'password')
-        )
+        if (v.auth_type === 'password' && !v.password.trim() && !rules.keepPassword)
           issue('password', 'ui.validation.password')
+        if (rules.requirePassphrase && !v.passphrase.trim())
+          issue('passphrase', 'backend.errors.ssh.passphrase_required.message')
+        if (rules.requireSudo && !v.sudo_password.trim())
+          issue('sudo_password', 'backend.errors.environment.sudo_password_required.message')
+        if (v.proxy_mode === 'manual') {
+          const parts = /^(https?|socks5h?):\/\/([^/]+)\/?$/i.exec(v.proxy_url)
+          if (!parts || !parseAuthority(parts[2], false))
+            issue('proxy_url', 'backend.errors.network_settings.proxy_invalid.message')
+          if (v.proxy_username) {
+            const bytes = new TextEncoder()
+            if (/[:\p{Cc}]/u.test(v.proxy_username) || bytes.encode(v.proxy_username).length > 255)
+              issue('proxy_username', 'backend.errors.network_settings.username_invalid.message')
+            if (!v.proxy_password && !rules.keepProxy)
+              issue('proxy_password', 'backend.errors.network_settings.password_required.message')
+            if (
+              /\p{Cc}/u.test(v.proxy_password) ||
+              (/^socks/i.test(v.proxy_url) && bytes.encode(v.proxy_password).length > 255)
+            )
+              issue('proxy_password', 'backend.errors.network_settings.password_invalid.message')
+          }
+        }
         if (v.proxy_jump !== null && !validJump(v.proxy_jump)) issue('proxy_jump', 'ui.env.invalidJump')
         if (
           v.docker_host_override &&
           v.docker_host_override !== 'fd://' &&
           !/^unix:\/\/\/.+/.test(v.docker_host_override) &&
-          !validEndpoint(v.docker_host_override, true)
+          !parseEndpoint(v.docker_host_override, true)
         )
           issue('docker_host_override', 'ui.env.invalidOverride')
         break
       case 'tcp_tls':
-        if (!validEndpoint(v.endpoint)) issue('endpoint', 'ui.env.invalidEndpoint')
+        if (!parseEndpoint(v.endpoint)) issue('endpoint', 'ui.env.invalidEndpoint')
         for (const field of ['ca_cert_pem', 'client_cert_pem'] as const) {
           if (v[field] && !certificates.test(v[field])) issue(field, 'ui.env.invalidPem')
         }
         if (v.client_key_pem && !privateKey.test(v.client_key_pem)) issue('client_key_pem', 'ui.env.invalidPem')
         // The list exposes the certificate, but never its matching key.
-        if (v.client_cert_pem && !v.client_key_pem && !previousCert) issue('client_key_pem', 'ui.env.pair')
-        if (!v.client_cert_pem && (v.client_key_pem || previousCert)) issue('client_cert_pem', 'ui.env.pair')
+        if (v.client_cert_pem && !v.client_key_pem && !rules.keepClientKey) issue('client_key_pem', 'ui.env.pair')
+        if (!v.client_cert_pem && (v.client_key_pem || rules.keepClientKey)) issue('client_cert_pem', 'ui.env.pair')
     }
   })
 }
@@ -116,6 +191,13 @@ export function defaultEnvironmentFormValues(): EnvironmentFormValues {
     key_path: '',
     password: '',
     passphrase: '',
+    elevation_mode: 'none',
+    reuse_ssh_password: true,
+    sudo_password: '',
+    proxy_mode: 'direct',
+    proxy_url: '',
+    proxy_username: '',
+    proxy_password: '',
     proxy_jump: null,
     docker_host_override: '',
     endpoint: '',
@@ -159,7 +241,12 @@ export function environmentToFormValues(env: Environment): EnvironmentFormValues
         port: String(c.port),
         username: c.username,
         auth_type: c.auth.type,
+        elevation_mode: c.elevation?.mode ?? 'none',
+        reuse_ssh_password: c.elevation?.mode !== 'sudo' || (c.elevation.reuse_ssh_password ?? false),
         key_path: c.auth.type === 'key_file' ? c.auth.key_path : '',
+        proxy_mode: c.proxy?.mode ?? 'direct',
+        proxy_url: c.proxy?.url ?? '',
+        proxy_username: c.proxy?.username ?? '',
         proxy_jump: c.proxy_jump || null,
         docker_host_override: c.docker_host_override ?? '',
       }
@@ -197,12 +284,28 @@ export function toEnvironmentConnection(v: EnvironmentFormValues): EnvironmentCo
   switch (kind) {
     case 'local':
       return { kind, socket_path: v.socket_path.trim() || null }
-    case 'ssh':
+    case 'ssh': {
+      const reuse = reuseLoginPassword(v)
+      const manual = v.proxy_mode === 'manual'
+      const proxyUser = manual ? v.proxy_username.trim() || null : null
       return {
         kind,
+        elevation: {
+          mode: v.elevation_mode,
+          reuse_ssh_password: reuse,
+          has_password: false,
+          password: v.elevation_mode === 'sudo' && !reuse ? secret(v.sudo_password) : null,
+        },
         host: v.host.trim(),
         port: Number(v.port),
         username: v.username.trim(),
+        proxy: {
+          mode: v.proxy_mode,
+          url: manual ? v.proxy_url.trim() : '',
+          username: proxyUser,
+          password: proxyUser ? v.proxy_password || null : null,
+          has_password: false,
+        },
         proxy_jump: v.proxy_jump?.trim() || null,
         docker_host_override: v.docker_host_override.trim() || null,
         auth:
@@ -210,8 +313,14 @@ export function toEnvironmentConnection(v: EnvironmentFormValues): EnvironmentCo
             ? { type: 'agent' }
             : v.auth_type === 'password'
               ? { type: 'password', password: secret(v.password) }
-              : { type: 'key_file', key_path: v.key_path.trim(), passphrase: secret(v.passphrase) },
+              : {
+                  type: 'key_file',
+                  key_path: v.key_path.trim(),
+                  passphrase: secret(v.passphrase),
+                  has_passphrase: false,
+                },
       }
+    }
     case 'tcp_tls':
       return {
         kind,

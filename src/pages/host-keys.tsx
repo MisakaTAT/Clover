@@ -133,7 +133,7 @@ export default function HostKeysPage() {
   async function probeAll() {
     setProbingAll(true)
     try {
-      for (const { entry } of filtered) await probe(entry)
+      for (const { entry, environments: matched } of filtered) await probe(entry, matched[0]?.id)
     } finally {
       setProbingAll(false)
     }
@@ -153,7 +153,7 @@ export default function HostKeysPage() {
       environments={matched}
       state={results[hostKeyId(entry.host, entry.port)]}
       probeDisabled={probingAll}
-      onProbe={() => void probe(entry)}
+      onProbe={() => void probe(entry, matched[0]?.id)}
       onCopy={() => void copyText(entry.fingerprint, t('ui.hostKeys.copied'))}
       onTrust={(fingerprint) => handleTrust(entry, fingerprint)}
       onDelete={() => setPendingDelete(entry)}

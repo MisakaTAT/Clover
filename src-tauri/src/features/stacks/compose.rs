@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 async fn probe(host: &dyn HostExecutor) -> AppResult<ComposeCliInfo> {
     for binary in ["docker compose", "docker-compose"] {
-        let output = host.exec(&format!("{binary} version")).await?;
+        let output = host.exec_docker_script(&format!("{binary} version")).await?;
         if output.exit_code == 0 {
             let version = output
                 .stdout

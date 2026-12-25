@@ -11,12 +11,13 @@ use russh::{
 use tokio::time::timeout;
 
 use super::{
-    KnownHosts,
+    KnownHosts, SshPool,
     ssh_config::{SshConfigHost, expand_home, list_ssh_config_hosts},
 };
 use crate::{
     AppError, AppResult,
-    features::environments::types::{EnvironmentConnection, SshAuthMethod},
+    features::environments::types::{EnvironmentConnection, SshAuthMethod, SshProxy},
+    transport::BoxedHijackIo,
 };
 
 use crate::config::timeouts::{SSH_CONNECT_TIMEOUT as CONNECT_TIMEOUT, SSH_KEEPALIVE_INTERVAL, SSH_SOCKET_IO_TIMEOUT};
@@ -98,15 +99,19 @@ impl JumpHost {
         let config = configs.iter().find(|c| c.alias.eq_ignore_ascii_case(&self.host));
         let identity = config.and_then(|c| c.identity_file.as_ref());
         let auth = match identity {
-            Some(path) => SshAuthMethod::KeyFile {
-                key_path: path.clone(),
-                passphrase: match auth {
-                    SshAuthMethod::KeyFile { key_path, passphrase } if expand_home(key_path) == *path => {
-                        passphrase.clone()
-                    }
+            Some(path) => {
+                let passphrase = match auth {
+                    SshAuthMethod::KeyFile {
+                        key_path, passphrase, ..
+                    } if expand_home(key_path) == *path => passphrase.clone(),
                     _ => None,
-                },
-            },
+                };
+                SshAuthMethod::KeyFile {
+                    key_path: path.clone(),
+                    has_passphrase: passphrase.is_some(),
+                    passphrase,
+                }
+            }
             None => auth.clone(),
         };
         Target {
@@ -226,11 +231,39 @@ fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
     }
 }
 
-pub async fn probe_host_key(host: &str, port: u16) -> AppResult<String> {
-    let probe = client::connect(Arc::default(), (host, port), ProbeHandler);
+pub async fn probe_host_key(
+    pool: &SshPool,
+    host: &str,
+    port: u16,
+    connection: Option<&EnvironmentConnection>,
+) -> AppResult<String> {
+    let route = match connection {
+        Some(
+            connection @ EnvironmentConnection::Ssh {
+                host: saved,
+                port: saved_port,
+                ..
+            },
+        ) if saved.eq_ignore_ascii_case(host) && *saved_port == port => {
+            let (_, route) = prepare_route(connection, pool).await?;
+            Some(route)
+        }
+        Some(_) => return Err(AppError::validation("environment.invalid_config")),
+        None => None,
+    };
+    let probe = async {
+        let stream = match route {
+            Some(route) => route.stream(host, port).await?,
+            None => None,
+        };
+        Ok::<_, AppError>(match stream {
+            Some(stream) => client::connect_stream(Arc::default(), stream, ProbeHandler).await,
+            None => client::connect(Arc::default(), (host, port), ProbeHandler).await,
+        })
+    };
     match timeout(CONNECT_TIMEOUT, probe)
         .await
-        .map_err(|_| connect_timeout(host, port))?
+        .map_err(|_| connect_timeout(host, port))??
     {
         Err(HandshakeError::Rejected(fingerprint)) => Ok(fingerprint),
         Err(HandshakeError::Protocol(e)) => Err(map_ssh_connect_error(host, port, e)),
@@ -311,7 +344,9 @@ async fn authenticate(handle: &mut Handle, user: &str, auth: SshAuthMethod) -> A
             .await
             .map_err(|e| AppError::auth("ssh.password_auth_failed").with_source(e))?
             .success(),
-        SshAuthMethod::KeyFile { key_path, passphrase } => {
+        SshAuthMethod::KeyFile {
+            key_path, passphrase, ..
+        } => {
             let key = load_key(&key_path, passphrase).await?;
             let hash = rsa_hash(handle, key.public_key()).await?;
             handle
@@ -328,7 +363,26 @@ async fn authenticate(handle: &mut Handle, user: &str, auth: SshAuthMethod) -> A
     Ok(())
 }
 
-async fn connect_hop(target: Target, outer: Option<&Handle>, hosts: Arc<KnownHosts>) -> AppResult<Handle> {
+struct Route<'a> {
+    pool: &'a SshPool,
+    proxy: &'a SshProxy,
+    outer: Option<Handle>,
+}
+
+impl Route<'_> {
+    async fn stream(&self, host: &str, port: u16) -> AppResult<Option<BoxedHijackIo>> {
+        let Some(outer) = &self.outer else {
+            return self.pool.dialer.dial(self.proxy, host, port).await;
+        };
+        let channel = outer
+            .channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)
+            .await
+            .map_err(|e| AppError::unavailable("ssh.channel_open_failed").with_source(e))?;
+        Ok(Some(Box::pin(channel.into_stream())))
+    }
+}
+
+async fn connect_hop(target: Target, route: &Route<'_>) -> AppResult<Handle> {
     let Target { host, port, user, auth } = target;
     let mut config = client::Config::default();
     config.inactivity_timeout = Some(SSH_SOCKET_IO_TIMEOUT);
@@ -338,15 +392,11 @@ async fn connect_hop(target: Target, outer: Option<&Handle>, hosts: Arc<KnownHos
     let handler = VerifyHandler {
         host: host.clone(),
         port,
-        known_hosts: hosts,
+        known_hosts: route.pool.known_hosts.clone(),
     };
     let handshake = async {
-        let mut handle = if let Some(outer) = outer {
-            let channel = outer
-                .channel_open_direct_tcpip(&host, u32::from(port), "127.0.0.1", 0)
-                .await
-                .map_err(|e| AppError::unavailable("ssh.channel_open_failed").with_source(e))?;
-            client::connect_stream(config, channel.into_stream(), handler).await
+        let mut handle = if let Some(stream) = route.stream(&host, port).await? {
+            client::connect_stream(config, stream, handler).await
         } else {
             client::connect(config, (host.as_str(), port), handler).await
         }
@@ -362,26 +412,31 @@ async fn connect_hop(target: Target, outer: Option<&Handle>, hosts: Arc<KnownHos
         .map_err(|_| connect_timeout(&host, port))?
 }
 
-pub(super) async fn connect(connection: &EnvironmentConnection, hosts: Arc<KnownHosts>) -> AppResult<Handle> {
+async fn prepare_route<'a>(connection: &'a EnvironmentConnection, pool: &'a SshPool) -> AppResult<(Target, Route<'a>)> {
     let EnvironmentConnection::Ssh {
         host,
         port,
         username,
         auth,
+        proxy,
         proxy_jump,
         ..
     } = connection
     else {
         return Err(AppError::validation("environment.invalid_config"));
     };
-    let mut outer = None;
+    let mut route = Route {
+        pool,
+        proxy,
+        outer: None,
+    };
     if let Some(spec) = proxy_jump.as_deref().filter(|s| !s.trim().is_empty()) {
         let jumps = parse_proxy_jump(spec)?;
         let configs = list_ssh_config_hosts().await?;
         for jump in jumps {
             let target = jump.resolve(&configs, username, auth);
             // Each ChannelStream retains the sender of its parent session.
-            outer = Some(connect_hop(target, outer.as_ref(), hosts.clone()).await?);
+            route.outer = Some(connect_hop(target, &route).await?);
         }
     }
     let target = Target {
@@ -390,7 +445,12 @@ pub(super) async fn connect(connection: &EnvironmentConnection, hosts: Arc<Known
         user: username.clone(),
         auth: auth.clone(),
     };
-    connect_hop(target, outer.as_ref(), hosts).await
+    Ok((target, route))
+}
+
+pub(super) async fn connect(connection: &EnvironmentConnection, pool: &SshPool) -> AppResult<Handle> {
+    let (target, route) = prepare_route(connection, pool).await?;
+    connect_hop(target, &route).await
 }
 
 #[cfg(test)]

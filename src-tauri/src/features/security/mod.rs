@@ -66,7 +66,7 @@ async fn probe_scanners(policy: &SecurityPolicy, env_ctx: &EnvironmentContext) -
     }
     let output = env_ctx
         .executor
-        .exec("sh -c 'command -v trivy >/dev/null 2>&1 && echo trivy; command -v grype >/dev/null 2>&1 && echo grype; command -v docker >/dev/null 2>&1 && echo docker; true'")
+        .exec_docker_script("sh -c 'command -v trivy >/dev/null 2>&1 && echo trivy; command -v grype >/dev/null 2>&1 && echo grype; command -v docker >/dev/null 2>&1 && echo docker; true'")
         .await?.checked()?;
     let lines: Vec<&str> = output.lines().map(str::trim).collect();
     let trivy_cli = lines.contains(&"trivy");
@@ -109,7 +109,7 @@ async fn scan_image_with_context(
         .as_deref()
         .and_then(|raw| raw.strip_prefix("unix://"));
     let cmd = build_scan_command(scanner, image_ref, policy.ignore_unfixed, socket_path);
-    let output = match env_ctx.executor.exec(&cmd).await?.checked() {
+    let output = match env_ctx.executor.exec_docker_script(&cmd).await?.checked() {
         Ok(output) => output,
         Err(error) => {
             let detail = error.detail.as_deref().unwrap_or(&error.code).trim();

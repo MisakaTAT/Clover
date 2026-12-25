@@ -89,6 +89,7 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
                 <Input
                   id={`${formId}-port`}
                   type="number"
+                  placeholder="22"
                   min={1}
                   max={65535}
                   disabled={submitting}

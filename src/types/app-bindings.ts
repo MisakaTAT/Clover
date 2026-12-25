@@ -33,7 +33,7 @@ export const commands = {
 	listKnownHosts: (options?: InvokeOptions) => __TAURI_INVOKE<KnownHostEntry[]>("list_known_hosts", undefined, options),
 	forgetHostKey: (host: string, port: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("forget_host_key", { host, port }, options),
 	clearKnownHosts: (options?: InvokeOptions) => __TAURI_INVOKE<number>("clear_known_hosts", undefined, options),
-	probeHostKey: (host: string, port: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("probe_host_key", { host, port }, options),
+	probeHostKey: (host: string, port: number, envId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("probe_host_key", { host, port, envId }, options),
 	listContainers: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<Container[]>("list_containers", { envId }, options),
 	startLogStreamFiltered: (envId: string, containerId: string, query: ContainerLogsQuery, output: Channel<LogFrame>, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_log_stream_filtered", { envId, containerId, query, output }, options),
 	listContainersInlineStats: (envId: string, containerIds: string[], options?: InvokeOptions) => __TAURI_INVOKE<ContainerInlineStats[]>("list_containers_inline_stats", { envId, containerIds }, options),
@@ -60,8 +60,8 @@ export const commands = {
 	updateGitStackBinding: (envId: string, stackId: string, input: UpdateGitStackBindingInput, options?: InvokeOptions) => __TAURI_INVOKE<GitStackBinding>("update_git_stack_binding", { envId, stackId, input }, options),
 	syncGitStack: (envId: string, stackId: string, forceRedeploy: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncResult>("sync_git_stack", { envId, stackId, forceRedeploy }, options),
 	getNetworkSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NetworkSettings>("get_network_settings", undefined, options),
-	updateNetworkSettings: (settings: NetworkSettings, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<NetworkSettings>("update_network_settings", { settings, password }, options),
-	testNetworkProxy: (settings: NetworkSettings, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("test_network_proxy", { settings, password }, options),
+	updateNetworkSettings: (settings: NetworkSettings, passwords: ProxyPasswords, options?: InvokeOptions) => __TAURI_INVOKE<NetworkSettings>("update_network_settings", { settings, passwords }, options),
+	testNetworkProxy: (input: TestProxyInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("test_network_proxy", { input }, options),
 	listRegistries: (options?: InvokeOptions) => __TAURI_INVOKE<RegistrySummary[]>("list_registries", undefined, options),
 	createRegistry: (input: CreateRegistryInput, options?: InvokeOptions) => __TAURI_INVOKE<RegistrySummary>("create_registry", { input }, options),
 	updateRegistry: (id: string, input: UpdateRegistryInput, options?: InvokeOptions) => __TAURI_INVOKE<RegistrySummary>("update_registry", { id, input }, options),
@@ -696,7 +696,7 @@ export type EnvironmentCapabilities = {
 	daemon_config: boolean,
 };
 
-export type EnvironmentConnection = { kind: "local"; socket_path?: string | null } | { kind: "ssh"; host: string; port: number; username: string; auth: SshAuthMethod; proxy_jump?: string | null; docker_host_override?: string | null } | { kind: "tcp_tls"; endpoint: string; tls_verify: boolean; ca_cert_pem?: string | null; client_cert_pem?: string | null; client_key_pem?: string | null };
+export type EnvironmentConnection = { kind: "local"; socket_path?: string | null } | { kind: "ssh"; host: string; port: number; username: string; auth: SshAuthMethod; elevation?: SshElevation; proxy?: SshProxy; proxy_jump?: string | null; docker_host_override?: string | null } | { kind: "tcp_tls"; endpoint: string; tls_verify: boolean; ca_cert_pem?: string | null; client_cert_pem?: string | null; client_key_pem?: string | null };
 
 export type EnvironmentConnectionTest = { source: "saved"; id: string } | { source: "draft"; id?: string | null; connection: EnvironmentConnection };
 
@@ -1022,6 +1022,15 @@ export type LocalizedText = {
 
 export type LogFrame = { type: "data"; stream: string; chunk: string } | { type: "done" };
 
+export type ModuleProxyMode = "inherit" | "direct" | "manual";
+
+export type ModuleProxySettings = {
+	mode: ModuleProxyMode,
+	url: string,
+	username?: string | null,
+	has_password: boolean,
+};
+
 export type Network = {
 	id: string,
 	name: string,
@@ -1089,9 +1098,13 @@ export type NetworkSettings = {
 	mode: ProxyMode,
 	url: string,
 	no_proxy: string,
-	registries: boolean,
-	appstore: boolean,
 	username?: string | null,
+	has_password: boolean,
+	registries: ModuleProxySettings,
+	appstore: ModuleProxySettings,
+	app_update: ModuleProxySettings,
+	gitops: ModuleProxySettings,
+	notifications: ModuleProxySettings,
 };
 
 export type NotificationChannelSummary = {
@@ -1127,6 +1140,17 @@ export type PortForwardError = {
 export type PortForwardsChanged = null;
 
 export type ProxyMode = "system" | "direct" | "manual";
+
+export type ProxyPasswords = {
+	global?: string | null,
+	registries?: string | null,
+	appstore?: string | null,
+	app_update?: string | null,
+	gitops?: string | null,
+	notifications?: string | null,
+};
+
+export type ProxyScope = "global" | "registries" | "appstore" | "app_update" | "gitops" | "notifications";
 
 export type RegistrySummary = {
 	id: string,
@@ -1286,7 +1310,7 @@ export type SecurityPolicy = {
 	updated_at: string,
 };
 
-export type SshAuthMethod = { type: "password"; password?: string | null } | { type: "key_file"; key_path: string; passphrase?: string | null } | { type: "agent" };
+export type SshAuthMethod = { type: "password"; password?: string | null } | { type: "key_file"; key_path: string; has_passphrase?: boolean; passphrase?: string | null } | { type: "agent" };
 
 export type SshConfigHost = {
 	alias: string,
@@ -1296,6 +1320,25 @@ export type SshConfigHost = {
 	identity_file?: string | null,
 	proxy_jump?: string | null,
 };
+
+export type SshElevation = {
+	mode?: SshElevationMode,
+	reuse_ssh_password?: boolean,
+	password?: string | null,
+	has_password?: boolean,
+};
+
+export type SshElevationMode = "none" | "sudo";
+
+export type SshProxy = {
+	mode?: SshProxyMode,
+	url?: string,
+	username?: string | null,
+	password?: string | null,
+	has_password?: boolean,
+};
+
+export type SshProxyMode = "direct" | "app_settings" | "manual";
 
 export type StackDetail = {
 	summary: StackSummary,
@@ -1334,6 +1377,14 @@ export type StackSummary = {
 };
 
 export type TerminalEvent = { type: "ready" } | { type: "data"; bytes: number[] } | { type: "closed" } | { type: "error"; error: AppError };
+
+export type TestProxyInput = {
+	scope: ProxyScope,
+	mode: ProxyMode,
+	url: string,
+	username?: string | null,
+	password?: string | null,
+};
 
 export type TopologyEdge = {
 	source: string,
@@ -1535,7 +1586,7 @@ export type MockCommandHandlers = {
     listKnownHosts: () => KnownHostEntry[] | Promise<KnownHostEntry[]>,
     forgetHostKey: (args: { host: string; port: number }) => boolean | Promise<boolean>,
     clearKnownHosts: () => number | Promise<number>,
-    probeHostKey: (args: { host: string; port: number }) => string | Promise<string>,
+    probeHostKey: (args: { host: string; port: number; envId: string | null }) => string | Promise<string>,
     listContainers: (args: { envId: string }) => Container[] | Promise<Container[]>,
     startLogStreamFiltered: (args: { envId: string; containerId: string; query: ContainerLogsQuery; output: Channel<LogFrame> }) => string | Promise<string>,
     listContainersInlineStats: (args: { envId: string; containerIds: string[] }) => ContainerInlineStats[] | Promise<ContainerInlineStats[]>,
@@ -1562,8 +1613,8 @@ export type MockCommandHandlers = {
     updateGitStackBinding: (args: { envId: string; stackId: string; input: UpdateGitStackBindingInput }) => GitStackBinding | Promise<GitStackBinding>,
     syncGitStack: (args: { envId: string; stackId: string; forceRedeploy: boolean }) => GitSyncResult | Promise<GitSyncResult>,
     getNetworkSettings: () => NetworkSettings | Promise<NetworkSettings>,
-    updateNetworkSettings: (args: { settings: NetworkSettings; password: string | null }) => NetworkSettings | Promise<NetworkSettings>,
-    testNetworkProxy: (args: { settings: NetworkSettings; password: string | null }) => null | Promise<null>,
+    updateNetworkSettings: (args: { settings: NetworkSettings; passwords: ProxyPasswords }) => NetworkSettings | Promise<NetworkSettings>,
+    testNetworkProxy: (args: { input: TestProxyInput }) => null | Promise<null>,
     listRegistries: () => RegistrySummary[] | Promise<RegistrySummary[]>,
     createRegistry: (args: { input: CreateRegistryInput }) => RegistrySummary | Promise<RegistrySummary>,
     updateRegistry: (args: { id: string; input: UpdateRegistryInput }) => RegistrySummary | Promise<RegistrySummary>,

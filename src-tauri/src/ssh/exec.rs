@@ -6,15 +6,20 @@ use crate::{
 };
 
 pub(crate) async fn run(
-    mut channel: Channel<client::Msg>,
+    channel: Channel<client::Msg>,
     cmd: &str,
     stdin: &[u8],
-    mut on_chunk: Option<ChunkCallback<'_>>,
-    mut stop: Option<tokio::sync::watch::Receiver<bool>>,
+    on_chunk: Option<ChunkCallback<'_>>,
+    stop: Option<tokio::sync::watch::Receiver<bool>>,
 ) -> AppResult<ExecOutput> {
     if stop.as_ref().is_some_and(|rx| *rx.borrow()) {
         return Err(AppError::conflict("stack.cancelled"));
     }
+    start(&channel, cmd, stdin).await?;
+    collect(channel, &[], on_chunk, stop).await
+}
+
+pub(crate) async fn start(channel: &Channel<client::Msg>, cmd: &str, stdin: &[u8]) -> AppResult<()> {
     channel
         .exec(true, cmd)
         .await
@@ -23,13 +28,23 @@ pub(crate) async fn run(
         channel
             .data(stdin)
             .await
-            .map_err(|e| AppError::unavailable("ssh.stdin_write_failed").with_source(e))?;
+            .map_err(|_| AppError::unavailable("ssh.stdin_write_failed"))?;
     }
+    Ok(())
+}
+
+pub(crate) async fn collect(
+    mut channel: Channel<client::Msg>,
+    prefix: &[u8],
+    mut on_chunk: Option<ChunkCallback<'_>>,
+    mut stop: Option<tokio::sync::watch::Receiver<bool>>,
+) -> AppResult<ExecOutput> {
     channel
         .eof()
         .await
         .map_err(|e| AppError::unavailable("ssh.stdin_close_failed").with_source(e))?;
     let mut out = OutputBuffer::default();
+    out.push(prefix, &mut on_chunk);
     let mut err = OutputBuffer::default();
     let mut code = None;
     let mut cancelling = false;

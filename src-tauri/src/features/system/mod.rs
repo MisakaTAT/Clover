@@ -13,14 +13,13 @@ use crate::{
         ssh::{RemoteEndpoint, daemon_endpoint, remote_endpoint},
     },
 };
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bollard::models::SystemInfo;
 use log::{debug, info, warn};
 
 use crate::error::{AppError, AppResult};
 use crate::scripts::{
     DOCKER_CHECK_SOCKET_SH, DOCKER_CHECK_TCP_SH, DOCKER_READ_DAEMON_CONFIG_SH, SYSTEM_PRIVILEGED_SH, SYSTEM_RESTART_SH,
-    SYSTEM_WRITE_DAEMON_FROM_TEMP_SH, shell_quote,
+    SYSTEM_WRITE_DAEMON_FROM_TEMP_SH, shell_quote, sudo_stdin,
 };
 use crate::utils::formatting::format_bytes_i64;
 use uuid::Uuid;
@@ -53,9 +52,9 @@ struct DaemonConfig {
     extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
-async fn read_daemon_config(host: &dyn HostExecutor) -> AppResult<DaemonConfig> {
+async fn read_daemon_config(host: &dyn HostExecutor, sudo_override: Option<&str>) -> AppResult<DaemonConfig> {
     let raw = host
-        .exec(DOCKER_READ_DAEMON_CONFIG_SH)
+        .run_docker_script(DOCKER_READ_DAEMON_CONFIG_SH, sudo_override, None, None)
         .await?
         .checked()
         .map_err(|e| AppError::unavailable("daemon.read_failed").with_source(e))?;
@@ -145,19 +144,17 @@ fn map_privileged_error(err: AppError) -> AppError {
     if detail.contains(ERR_RC_SERVICE) || detail.contains(ERR_SERVICE_OP) {
         return AppError::unavailable("system.service_operation_failed").retryable(true);
     }
-    AppError::internal("system.restart_failed").with_detail(detail)
+    AppError::internal("system.restart_failed")
 }
 
 async fn run_privileged_script(host: &dyn HostExecutor, action: &str, password: Option<&str>) -> AppResult<()> {
     let script = format!("{SYSTEM_PRIVILEGED_SH}\n{action}");
-    let output = match password.filter(|value| !value.is_empty()) {
-        Some(password) => {
-            // Keep credentials out of command lines and process listings.
-            let mut stdin = STANDARD.encode(password).into_bytes();
-            stdin.push(b'\n');
-            host.exec_with_stdin(&script, &stdin).await?
-        }
-        None => host.exec(&script).await?,
+    let output = if host.uses_sudo() {
+        host.run_docker_script(&script, password, None, None).await?
+    } else if let Some(password) = password.filter(|value| !value.is_empty()) {
+        host.exec_with_stdin(&script, &sudo_stdin(password)).await?
+    } else {
+        host.exec(&script).await?
     };
     output.checked().map_err(map_privileged_error)?;
     Ok(())
@@ -273,13 +270,24 @@ pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<Dock
             Ok(info)
         }
         Err(e) => {
-            if e.is_host_key() || !matches!(env.executor.kind(), HostKind::Remote) {
+            if e.is_host_key()
+                || matches!(
+                    e.code.as_str(),
+                    "system.sudo_password_invalid"
+                        | "system.sudo_noninteractive_required"
+                        | "system.sudo_unavailable"
+                        | "system.sudo_command_failed"
+                        | "docker.stdio_bridge_missing"
+                        | "docker.stdio_bridge_failed"
+                )
+                || !matches!(env.executor.kind(), HostKind::Remote)
+            {
                 return Err(e);
             }
             let endpoint = match &env.docker_host {
                 Some(host) => remote_endpoint(host)?,
                 None => {
-                    let raw = env.executor.exec(DOCKER_READ_DAEMON_CONFIG_SH).await?;
+                    let raw = env.executor.exec_docker_script(DOCKER_READ_DAEMON_CONFIG_SH).await?;
                     daemon_endpoint(&raw.stdout)?
                 }
             };
@@ -287,7 +295,7 @@ pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<Dock
             match endpoint {
                 RemoteEndpoint::Unix { path } => {
                     let check = DOCKER_CHECK_SOCKET_SH.replace("__SOCKET_PATH__", &shell_quote(&path));
-                    match env.executor.exec(&check).await?.stdout.trim() {
+                    match env.executor.exec_docker_script(&check).await?.stdout.trim() {
                         "no_docker" => return Err(AppError::unavailable("docker.unavailable").param("path", path)),
                         "no_permission" => {
                             return Err(AppError::permission("docker.permission_denied").param("path", path));
@@ -299,7 +307,7 @@ pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<Dock
                     let check = DOCKER_CHECK_TCP_SH
                         .replace("__PORT__", &port.to_string())
                         .replace("__HOST__", &shell_quote(&host));
-                    if env.executor.exec(&check).await?.stdout.trim() == "no_docker" {
+                    if env.executor.exec_docker_script(&check).await?.stdout.trim() == "no_docker" {
                         return Err(AppError::unavailable("docker.tcp_unreachable")
                             .param("host", host)
                             .param("port", port));
@@ -316,7 +324,7 @@ pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<Dock
 pub async fn get_docker_daemon_settings(ctx: &AppState, env_id: &str) -> AppResult<DaemonSettings> {
     debug!(target: "clover_lib::features::system", "fetching docker daemon settings; env_id={}", env_id);
     let env = ctx.environment_context(env_id).await?;
-    let cfg = read_daemon_config(env.executor.as_ref()).await?;
+    let cfg = read_daemon_config(env.executor.as_ref(), None).await?;
 
     let mirror_url = cfg.registry_mirrors.clone().unwrap_or_default();
     let cgroup_driver = cfg
@@ -373,7 +381,7 @@ pub async fn update_docker_daemon_settings(ctx: &AppState, env_id: &str, params:
     );
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
-    let mut cfg = read_daemon_config(env.executor.as_ref()).await?;
+    let mut cfg = read_daemon_config(env.executor.as_ref(), params.sudo_password.as_deref()).await?;
 
     cfg.apply(params);
 
@@ -385,7 +393,11 @@ pub async fn update_docker_daemon_settings(ctx: &AppState, env_id: &str, params:
     let remote_tmp_path = format!("{folder}/daemon-{}.json.tmp", Uuid::new_v4());
     host.write_file(&remote_tmp_path, json.as_bytes()).await?;
     let action = SYSTEM_WRITE_DAEMON_FROM_TEMP_SH.replace("__TMP_PATH__", &shell_quote(&remote_tmp_path));
-    run_privileged_script(host, &action, params.sudo_password.as_deref()).await?;
+    let result = run_privileged_script(host, &action, params.sudo_password.as_deref()).await;
+    if let Err(error) = host.remove_file(&remote_tmp_path).await {
+        warn!("could not remove temporary daemon configuration: {error}");
+    }
+    result?;
     ctx.transports.invalidate(env_id);
     info!(target: "clover_lib::features::system", "docker daemon settings updated; env_id={}", env_id);
     Ok(())

@@ -1,3 +1,5 @@
+mod sudo;
+
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -12,7 +14,7 @@ use super::{
 };
 use crate::{
     AppError, AppResult,
-    features::environments::types::{Environment, EnvironmentConnection},
+    features::environments::types::{Environment, EnvironmentConnection, SshElevationMode},
     ssh::SshPool,
 };
 
@@ -51,8 +53,7 @@ pub(crate) fn daemon_endpoint(content: &str) -> AppResult<RemoteEndpoint> {
 }
 
 pub struct SshConnector {
-    pool: Arc<SshPool>,
-    env: Arc<Environment>,
+    host: Arc<SshHostExecutor>,
     endpoint: OnceCell<RemoteEndpoint>,
 }
 
@@ -64,13 +65,18 @@ impl DockerConnector for SshConnector {
         let endpoint = self
             .endpoint
             .get_or_try_init(|| async {
-                let output = self.pool.exec(&self.env, READ_DAEMON).await?;
+                let output = self.host.exec_docker_script(READ_DAEMON).await?;
                 daemon_endpoint(if output.exit_code == 0 { &output.stdout } else { "" })
             })
             .await?;
+        let SshHostExecutor { pool, env } = self.host.as_ref();
         let channel = match endpoint {
-            RemoteEndpoint::Unix { path } => self.pool.open_direct_streamlocal(&self.env, path).await?,
-            RemoteEndpoint::Tcp { host, port } => self.pool.open_direct_tcpip(&self.env, host, *port).await?,
+            RemoteEndpoint::Unix { path } if self.host.uses_sudo() => {
+                let channel = pool.open_shell_channel(env).await?;
+                return sudo::dial(channel, path, env.connection.effective_sudo_password()).await;
+            }
+            RemoteEndpoint::Unix { path } => pool.open_direct_streamlocal(env, path).await?,
+            RemoteEndpoint::Tcp { host, port } => pool.open_direct_tcpip(env, host, *port).await?,
         };
         Ok(Box::pin(channel.into_stream()))
     }
@@ -78,11 +84,11 @@ impl DockerConnector for SshConnector {
 
 pub struct SshHostExecutor {
     pool: Arc<SshPool>,
-    env: Arc<Environment>,
+    env: Environment,
 }
 
 impl SshHostExecutor {
-    pub fn new(pool: Arc<SshPool>, env: Arc<Environment>) -> Self {
+    pub fn new(pool: Arc<SshPool>, env: Environment) -> Self {
         Self { pool, env }
     }
 }
@@ -103,6 +109,32 @@ impl HostExecutor for SshHostExecutor {
         let channel = self.pool.open_shell_channel(&self.env).await?;
         crate::ssh::exec::run(channel, cmd, stdin, on_chunk, stop).await
     }
+
+    fn uses_sudo(&self) -> bool {
+        matches!(&self.env.connection, EnvironmentConnection::Ssh { elevation, .. } if elevation.mode == SshElevationMode::Sudo)
+    }
+
+    async fn run_docker_script(
+        &self,
+        cmd: &str,
+        sudo_override: Option<&str>,
+        on_chunk: Option<ChunkCallback<'_>>,
+        stop: Option<tokio::sync::watch::Receiver<bool>>,
+    ) -> AppResult<ExecOutput> {
+        if !self.uses_sudo() {
+            return self.run_command(cmd, &[], on_chunk, stop).await;
+        }
+        let mut channel = self.pool.open_shell_channel(&self.env).await?;
+        if stop.as_ref().is_some_and(|rx| *rx.borrow()) {
+            return Err(AppError::conflict("stack.cancelled"));
+        }
+        let password = sudo_override
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.env.connection.effective_sudo_password());
+        let prefix = sudo::Target::Command(cmd).start(&mut channel, password).await?;
+        crate::ssh::exec::collect(channel, &prefix, on_chunk, stop).await
+    }
+
     async fn upload_file(
         &self,
         src: &std::path::Path,
@@ -158,23 +190,19 @@ impl SshTransportFactory for DefaultSshTransportFactory {
         };
         let host = docker_host_override.as_deref().map(str::trim).filter(|v| !v.is_empty());
         let endpoint = host.map(remote_endpoint).transpose()?;
-        let env = Arc::new(env.clone());
+        let executor = Arc::new(SshHostExecutor::new(self.0.clone(), env.clone()));
         let transport = SshDockerTransport::from_connector(SshConnector {
-            pool: self.0.clone(),
-            env: env.clone(),
+            host: executor.clone(),
             endpoint: OnceCell::new_with(endpoint),
         });
-        let mut context =
-            EnvironmentContext::new(Arc::new(transport), Arc::new(SshHostExecutor::new(self.0.clone(), env)));
+        let mut context = EnvironmentContext::new(Arc::new(transport), executor);
         context.docker_host = host.map(str::to_owned);
         Ok(context)
     }
 
     async fn build_for_test(&self, env: &Environment) -> AppResult<EnvironmentContext> {
         // Use a fresh login even when testing an existing environment and key path.
-        Self(Arc::new(SshPool::new(self.0.known_hosts.clone())))
-            .build(env)
-            .await
+        Self(Arc::new(self.0.fresh())).build(env).await
     }
 }
 

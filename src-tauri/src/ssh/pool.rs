@@ -6,14 +6,19 @@ use std::{
 };
 use tokio::time::Instant;
 
-use super::{KnownHosts, client, exec, sftp::SshSftpSession};
+use super::{KnownHosts, client, sftp::SshSftpSession};
 use crate::{
     AppError, AppResult,
-    features::environments::types::{Environment, EnvironmentConnection},
-    transport::executor::ExecOutput,
+    features::environments::types::{Environment, EnvironmentConnection, SshProxy},
+    transport::BoxedHijackIo,
 };
 
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[async_trait::async_trait]
+pub(crate) trait ProxyDialer: Send + Sync {
+    async fn dial(&self, proxy: &SshProxy, host: &str, port: u16) -> AppResult<Option<BoxedHijackIo>>;
+}
 
 struct Connection {
     config: EnvironmentConnection,
@@ -26,15 +31,21 @@ type Slot = Arc<tokio::sync::Mutex<Option<Connection>>>;
 /// Multiplex SSH channels over one authenticated session per environment.
 pub struct SshPool {
     pub known_hosts: Arc<KnownHosts>,
+    pub(super) dialer: Arc<dyn ProxyDialer>,
     slots: Mutex<HashMap<String, Slot>>,
 }
 
 impl SshPool {
-    pub fn new(known_hosts: Arc<KnownHosts>) -> Self {
+    pub(crate) fn new(known_hosts: Arc<KnownHosts>, dialer: Arc<dyn ProxyDialer>) -> Self {
         Self {
             known_hosts,
+            dialer,
             slots: Mutex::default(),
         }
+    }
+
+    pub(crate) fn fresh(&self) -> Self {
+        Self::new(self.known_hosts.clone(), self.dialer.clone())
     }
 
     pub fn spawn_idle_reaper(self: &Arc<Self>) {
@@ -83,7 +94,7 @@ impl SshPool {
             entry.last_used = Instant::now();
             return Ok(entry.handle.clone());
         }
-        let handle = Arc::new(client::connect(&env.connection, self.known_hosts.clone()).await?);
+        let handle = Arc::new(client::connect(&env.connection, self).await?);
         *cached = Some(Connection {
             config: env.connection.clone(),
             handle: handle.clone(),
@@ -123,10 +134,6 @@ impl SshPool {
             .channel_open_session()
             .await
             .map_err(|e| AppError::unavailable("ssh.channel_open_failed").with_source(e))
-    }
-
-    pub async fn exec(&self, env: &Environment, cmd: &str) -> AppResult<ExecOutput> {
-        exec::run(self.open_shell_channel(env).await?, cmd, &[], None, None).await
     }
 
     pub async fn warm_up(&self, env: &Environment) -> AppResult<()> {

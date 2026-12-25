@@ -50,6 +50,9 @@ export function DockerAccessGuide({
               ? t('ui.env.tlsHint')
               : sshHint[status]}
         </p>
+        {status === 'no_permission' && connection.kind === 'ssh' && connection.elevation?.mode !== 'sudo' && (
+          <p className="text-muted-foreground">{t('ui.accessGuide.sudoHint')}</p>
+        )}
         <p className="w-full rounded-lg bg-muted p-3 text-xs break-words select-text" role="alert">
           {getErrorMessage(error)}
         </p>

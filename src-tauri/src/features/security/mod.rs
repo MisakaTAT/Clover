@@ -9,9 +9,13 @@ use crate::{
     scripts::shell_quote,
     transport::{EnvironmentContext, executor::HostKind},
 };
+use tokio::sync::watch;
 use tokio::time::{Duration, timeout};
+use uuid::Uuid;
 
 const SCAN_TIMEOUT: Duration = Duration::from_secs(600);
+const SCAN_CANCEL_GRACE: Duration = Duration::from_secs(2);
+const SCAN_CONTAINER_CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn validate_image_ref(image: &str) -> AppResult<()> {
     if image.len() > 512 || image.trim() != image {
@@ -34,7 +38,13 @@ fn choose_active_scanner(preferred: &str, trivy_cli: bool, grype_cli: bool, dock
     }
 }
 
-fn build_scan_command(scanner: &str, image_ref: &str, ignore_unfixed: bool, socket_path: Option<&str>) -> String {
+fn build_scan_command(
+    scanner: &str,
+    image_ref: &str,
+    ignore_unfixed: bool,
+    socket_path: Option<&str>,
+    container_name: Option<&str>,
+) -> String {
     let quoted_ref = shell_quote(image_ref);
     let unfixed_flag = match (ignore_unfixed, scanner) {
         (false, _) => "",
@@ -46,8 +56,11 @@ fn build_scan_command(scanner: &str, image_ref: &str, ignore_unfixed: bool, sock
         "docker-trivy" => {
             let sock = socket_path.unwrap_or("/var/run/docker.sock");
             let quoted_sock = shell_quote(sock);
+            let name_flag = container_name
+                .map(|name| format!(" --name {}", shell_quote(name)))
+                .unwrap_or_default();
             format!(
-                "docker run --rm -v {quoted_sock}:/var/run/docker.sock -v clover-trivy-cache:/root/.cache aquasec/trivy:latest image --format json --quiet{unfixed_flag} {quoted_ref}"
+                "docker run --rm{name_flag} -v {quoted_sock}:/var/run/docker.sock -v clover-trivy-cache:/root/.cache aquasec/trivy:latest image --format json --quiet{unfixed_flag} {quoted_ref}"
             )
         }
         _ => format!("trivy image --format json --quiet{unfixed_flag} {quoted_ref}"),
@@ -115,11 +128,36 @@ async fn scan_image_with_context(
         .docker_host
         .as_deref()
         .and_then(|raw| raw.strip_prefix("unix://"));
-    let cmd = build_scan_command(scanner, image_ref, policy.ignore_unfixed, socket_path);
-    let execution = timeout(SCAN_TIMEOUT, env_ctx.executor.exec_docker_script(&cmd)).await;
-    let output = match execution {
-        Ok(result) => result?,
-        Err(_) => {
+    let container_name = (scanner == "docker-trivy").then(|| format!("clover-trivy-{}", Uuid::new_v4()));
+    let cmd = build_scan_command(
+        scanner,
+        image_ref,
+        policy.ignore_unfixed,
+        socket_path,
+        container_name.as_deref(),
+    );
+    let (stop_tx, stop_rx) = watch::channel(false);
+    let mut run = std::pin::pin!(env_ctx.executor.run_docker_script(&cmd, None, None, Some(stop_rx)));
+    let output = tokio::select! {
+        result = &mut run => result?,
+        _ = tokio::time::sleep(SCAN_TIMEOUT) => {
+            let _ = stop_tx.send(true);
+            let _ = timeout(SCAN_CANCEL_GRACE, run).await;
+            if let Some(name) = container_name.as_deref()
+                && let Ok(docker) = env_ctx.docker.docker().await
+            {
+                let _ = timeout(
+                    SCAN_CONTAINER_CLEANUP_TIMEOUT,
+                    docker.remove_container(
+                        name,
+                        Some(bollard::query_parameters::RemoveContainerOptions {
+                            force: true,
+                            ..Default::default()
+                        }),
+                    ),
+                )
+                .await;
+            }
             let error = AppError::timeout("security.scan_timeout").retryable(true);
             repository::failed(&ctx.db, env, image_ref, scanner, &error.code).await;
             return Err(error);

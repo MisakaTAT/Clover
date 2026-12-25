@@ -130,13 +130,20 @@ fn chooses_scanner_and_builds_quoted_commands() {
         Some("docker-trivy")
     );
 
-    let trivy = build_scan_command("trivy", "nginx:1.27", true, None);
+    let trivy = build_scan_command("trivy", "nginx:1.27", true, None, None);
     assert_eq!(trivy, "trivy image --format json --quiet --ignore-unfixed 'nginx:1.27'");
-    let grype = build_scan_command("grype", "nginx:1.27", false, None);
+    let grype = build_scan_command("grype", "nginx:1.27", false, None, None);
     assert_eq!(grype, "grype 'nginx:1.27' -o json");
-    let fixed = build_scan_command("grype", "nginx:1.27", true, None);
+    let fixed = build_scan_command("grype", "nginx:1.27", true, None, None);
     assert_eq!(fixed, "grype 'nginx:1.27' -o json --only-fixed");
-    let docker = build_scan_command("docker-trivy", "nginx:1.27", false, Some("/tmp/docker.sock"));
+    let docker = build_scan_command(
+        "docker-trivy",
+        "nginx:1.27",
+        false,
+        Some("/tmp/docker.sock"),
+        Some("clover-trivy-test"),
+    );
+    assert!(docker.contains("--name 'clover-trivy-test'"));
     assert!(docker.contains("'/tmp/docker.sock':/var/run/docker.sock"));
     assert!(docker.contains("-v clover-trivy-cache:/root/.cache aquasec/trivy:latest"));
     assert!(docker.contains("aquasec/trivy:latest image --format json --quiet 'nginx:1.27'"));

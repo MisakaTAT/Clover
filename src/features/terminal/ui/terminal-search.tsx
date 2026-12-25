@@ -1,137 +1,138 @@
-import { toastAppError } from '@/shared/lib/errors'
-import { toast } from '@/shared/components/toast'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Download, X } from 'lucide-react'
-import type { useTerminalRenderer } from '@/features/terminal/ui/use-terminal-renderer'
-import { saveTextFile } from '@/shared/lib/file-dialogs'
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import type { ISearchResultChangeEvent, SearchAddon } from '@xterm/addon-search'
 import { SearchInput } from '@/shared/components/search-input'
 import { Button } from '@/shared/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 
 const decorations = {
   matchBackground: '#3b82f633',
   matchOverviewRuler: '#3b82f6',
   activeMatchBackground: '#f59e0b55',
+  activeMatchBorder: '#f59e0b',
   activeMatchColorOverviewRuler: '#f59e0b',
 }
 
-export function TerminalSearch({
-  searchAddonRef,
-  serializeAddonRef,
-  close,
-}: Pick<ReturnType<typeof useTerminalRenderer>, 'searchAddonRef' | 'serializeAddonRef'> & { close: () => void }) {
+interface TerminalSearchProps {
+  searchInputRef: RefObject<HTMLInputElement | null>
+  searchAddonRef: RefObject<SearchAddon | null>
+  close: () => void
+}
+
+export function TerminalSearch({ searchInputRef, searchAddonRef, close }: TerminalSearchProps) {
   const { t } = useTranslation()
-  const searchInputRef = useRef<HTMLInputElement | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResultIndex, setSearchResultIndex] = useState(0)
-  const [searchResultCount, setSearchResultCount] = useState(0)
+  const [query, setQuery] = useState('')
+  const [{ resultIndex, resultCount }, setResults] = useState<ISearchResultChangeEvent>({
+    resultIndex: -1,
+    resultCount: 0,
+  })
+  const term = query.trim() ? query : ''
+  const canNavigate = !!term && resultCount > 0
+  let summary = ''
+  if (term) {
+    summary = t('ui.terminal.noMatches')
+    if (resultCount) summary = resultIndex < 0 ? resultCount + '+' : resultIndex + 1 + ' / ' + resultCount
+  }
 
   useEffect(() => {
-    searchInputRef.current?.focus()
     const addon = searchAddonRef.current
-    const listener = addon?.onDidChangeResults(({ resultIndex, resultCount }) => {
-      setSearchResultIndex(resultCount > 0 ? resultIndex + 1 : 0)
-      setSearchResultCount(resultCount)
-    })
+    const listener = addon?.onDidChangeResults(setResults)
     return () => {
       listener?.dispose()
       addon?.clearDecorations()
     }
   }, [searchAddonRef])
-  function runSearch(term: string, direction: 'next' | 'previous' = 'next') {
-    const addon = searchAddonRef.current
-    if (!term.trim()) {
-      addon?.clearDecorations()
-      setSearchResultIndex(0)
-      setSearchResultCount(0)
-    } else if (direction === 'previous') addon?.findPrevious(term, { decorations })
-    else addon?.findNext(term, { decorations })
+
+  function clearMatches() {
+    // An empty search also clears xterm's selection underneath the active match.
+    if (term) searchAddonRef.current?.findNext('')
   }
-  async function downloadExport(content: string, filename: string) {
-    try {
-      if (!(await saveTextFile(filename, content))) return
-      toast.success(t('ui.terminal.exportDone'))
-    } catch (error) {
-      toastAppError(error, t('ui.terminal.exportFailed'))
-    }
+
+  function dismiss() {
+    clearMatches()
+    close()
+  }
+
+  function navigate(previous: boolean) {
+    if (!canNavigate) return
+    if (previous) searchAddonRef.current?.findPrevious(term, { decorations })
+    else searchAddonRef.current?.findNext(term, { decorations })
+    searchInputRef.current?.focus()
   }
 
   return (
-    <div className="motion-enter pointer-events-auto flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/85 px-1.5 py-1 backdrop-blur-sm">
-      <div className="flex items-center gap-1.5">
-        <SearchInput
-          ref={searchInputRef}
-          value={searchQuery}
-          onChange={(nextQuery) => {
-            setSearchQuery(nextQuery)
-            runSearch(nextQuery)
-          }}
-          size="sm"
-          placeholder={t('ui.terminal.searchPlaceholder')}
-          className="w-48"
-          inputClassName="rounded-md border-border bg-card/80 py-0 text-sm"
-          name="terminal-search"
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              runSearch(searchQuery, event.shiftKey ? 'previous' : 'next')
-            }
-            if (event.key === 'Escape') close()
-          }}
-        />
-        <span className="min-w-10 text-center text-[11px] text-muted-foreground">
-          {searchResultCount > 0 ? `${searchResultIndex}/${searchResultCount}` : '0/0'}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          aria-label={t('ui.workbench.previous')}
-          onClick={() => runSearch(searchQuery, 'previous')}
-        >
-          <ChevronDown className="rotate-180" />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          aria-label={t('ui.workbench.next')}
-          onClick={() => runSearch(searchQuery, 'next')}
-        >
-          <ChevronDown />
-        </Button>
-      </div>
-
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button type="button" variant="outline" size="icon-sm" aria-label={t('ui.common.export')} />}
-        >
-          <Download />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-40">
-          <DropdownMenuItem
-            onClick={() => {
-              const content = serializeAddonRef.current?.serialize()
-              if (!content) return
-              downloadExport(content, 'terminal.txt')
-            }}
-          >
-            {t('ui.terminal.exportTxt')}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => {
-              const content = serializeAddonRef.current?.serializeAsHTML()
-              if (!content) return
-              downloadExport(content, 'terminal.html')
-            }}
-          >
-            {t('ui.terminal.exportHtml')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <Button type="button" variant="outline" size="icon-sm" aria-label={t('ui.common.close')} onClick={close}>
-        <X />
+    <div
+      role="search"
+      aria-label={t('ui.terminal.searchPlaceholder')}
+      className="motion-enter @container absolute top-3 right-3 z-10 flex w-88 max-w-[calc(100%-1.5rem)] items-center rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg focus-within:border-ring/60"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        event.preventDefault()
+        event.stopPropagation()
+        dismiss()
+      }}
+    >
+      <SearchInput
+        ref={searchInputRef}
+        name="terminal-search"
+        autoFocus
+        size="sm"
+        value={query}
+        placeholder={t('ui.terminal.searchPlaceholder')}
+        className="min-w-0 flex-1 @max-xs:[&>svg]:hidden"
+        inputClassName="border-0 bg-transparent text-sm focus-visible:ring-0 @max-xs:pl-2 dark:bg-transparent"
+        onChange={(value) => {
+          setQuery(value)
+          if (value.trim()) searchAddonRef.current?.findNext(value, { decorations, incremental: true })
+          else {
+            clearMatches()
+            searchInputRef.current?.focus()
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          navigate(event.shiftKey)
+        }}
+      />
+      <span
+        role="status"
+        className="mx-2 shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums @max-xs:mx-1 @max-xs:text-[11px]"
+      >
+        {summary}
+      </span>
+      <span className="mr-1 h-4 w-px bg-border" aria-hidden />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="@max-xs:size-6"
+        title={t('ui.workbench.previous') + ' (Shift + Enter)'}
+        aria-label={t('ui.workbench.previous')}
+        disabled={!canNavigate}
+        onClick={() => navigate(true)}
+      >
+        <ChevronUp />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="@max-xs:size-6"
+        title={t('ui.workbench.next') + ' (Enter)'}
+        aria-label={t('ui.workbench.next')}
+        disabled={!canNavigate}
+        onClick={() => navigate(false)}
+      >
+        <ChevronDown />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="@max-xs:size-6"
+        title={t('ui.common.close') + ' (Esc)'}
+        aria-label={t('ui.common.close')}
+        onClick={dismiss}
+      >
+        <X className="size-3.5" />
       </Button>
     </div>
   )

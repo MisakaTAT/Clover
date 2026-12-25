@@ -2157,7 +2157,7 @@
       "reconnect": "重新连接",
       "remoteBody": "将连接到当前服务器的远程终端，连接后即可开始输入命令",
       "searchPlaceholder": "搜索终端内容",
-      "searchExport": "搜索和导出"
+      "noMatches": "无匹配"
     },
     "validation": {
       "containerPortRange": "容器端口须在 1–65535",

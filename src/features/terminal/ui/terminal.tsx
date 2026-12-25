@@ -1,19 +1,36 @@
 import { Expandable } from '@/shared/components/expandable'
 import { LoadingState } from '@/shared/components/loading-state'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ContextMenu } from '@base-ui/react/context-menu'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, RotateCcw, Search, Unplug, ShieldAlert, Terminal as TerminalIcon } from 'lucide-react'
+import {
+  ChevronDown,
+  FileCode2,
+  FileText,
+  RotateCcw,
+  Search,
+  Unplug,
+  ShieldAlert,
+  Terminal as TerminalIcon,
+} from 'lucide-react'
 import { useTerminalSession } from '@/features/terminal/ui/use-terminal-session'
 import { useTerminalRenderer } from '@/features/terminal/ui/use-terminal-renderer'
 import { TerminalSearch } from '@/features/terminal/ui/terminal-search'
 import { useAppSettings } from '@/app/settings-store'
 import { Button } from '@/shared/ui/button'
-import { matchHotkey } from '@/shared/lib/hotkeys'
+import { toast } from '@/shared/components/toast'
+import { toastAppError } from '@/shared/lib/errors'
+import { saveTextFile } from '@/shared/lib/file-dialogs'
+import { formatHotkeyLabel, matchHotkey } from '@/shared/lib/hotkeys'
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+} from '@/shared/ui/dropdown-menu'
 import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { cn } from '@/shared/lib/utils'
-
-const TERMINAL_VIEW_PADDING_PX = 8
 
 interface TerminalProps {
   envId: string
@@ -29,18 +46,36 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
   const [execUser, setExecUser] = useState('')
   const [execShellPreset, setExecShellPreset] = useState<'/bin/ash' | '/bin/bash' | '/bin/sh' | 'custom'>('/bin/sh')
   const [execCustomShell, setExecCustomShell] = useState('')
-  const [searchToolbarOpen, setSearchToolbarOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement>(null)
   const shell = execShellPreset === 'custom' ? execCustomShell.trim() : execShellPreset
 
   const session = useTerminalSession(envId, containerId, shell, execUser)
   const { phase, wasEverConnected, connect, endSession, termFocus, terminalMountRef } = session
   const { terminalThemeBackground, searchAddonRef, serializeAddonRef } = useTerminalRenderer(session)
+  async function exportTerminal(format: 'txt' | 'html') {
+    try {
+      const addon = serializeAddonRef.current
+      const content = format === 'txt' ? addon?.serialize() : addon?.serializeAsHTML()
+      if (content && (await saveTextFile('terminal.' + format, content))) toast.success(t('ui.terminal.exportDone'))
+    } catch (error) {
+      toastAppError(error, t('ui.terminal.exportFailed'))
+    }
+  }
+
+  function openSearch() {
+    setMenuOpen(false)
+    setSearchOpen(true)
+    searchInputRef.current?.select()
+  }
   function closeSearch() {
-    setSearchToolbarOpen(false)
+    setSearchOpen(false)
     termFocus()
   }
   function startSession() {
-    setSearchToolbarOpen(false)
+    setMenuOpen(false)
+    setSearchOpen(false)
     void connect()
   }
   useEffect(() => {
@@ -52,17 +87,16 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
       const active = document.activeElement
       const tag = active?.tagName
       const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || (active as HTMLElement | null)?.isContentEditable
-      const isTerminalInput =
-        active instanceof HTMLElement &&
-        (active.classList.contains('xterm-helper-textarea') || Boolean(active.closest('.xterm')))
-      if (isEditable && active?.getAttribute('name') !== 'terminal-search' && !isTerminalInput) return
+      if (isEditable && active !== searchInputRef.current && !terminalMountRef.current.contains(active)) return
 
       event.preventDefault()
-      setSearchToolbarOpen(true)
+      event.stopPropagation()
+      openSearch()
     }
 
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    // Capture the shortcut before xterm forwards Ctrl+F to the shell.
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
   }, [hotkeys.openTerminalSearch, phase, terminalMountRef])
 
   const terminalVisible = phase === 'connected'
@@ -70,59 +104,42 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
 
   return (
     <div
-      className="relative flex h-full w-full flex-col overflow-hidden select-text"
-      style={{
-        background: terminalVisible ? terminalThemeBackground : undefined,
-      }}
+      className="relative h-full w-full overflow-hidden p-2 select-text"
+      style={{ background: terminalThemeBackground }}
     >
-      {terminalVisible && (
-        <div className="flex shrink-0 items-center gap-2 border-b bg-card px-3 py-1.5">
-          <TerminalIcon className="size-4 text-muted-foreground" />
-          <div className="flex min-w-0 flex-1 items-baseline gap-3 font-mono text-xs">
-            {isContainerExec ? (
-              <span className="truncate" title={shell}>
-                {shell}
-              </span>
-            ) : (
-              <span>{t('ui.env.ssh')}</span>
-            )}
-            {isContainerExec && execUser.trim() && (
-              <span className="truncate text-muted-foreground" title={execUser.trim()}>
-                {execUser.trim()}
-              </span>
-            )}
-          </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={t('ui.terminal.searchExport')}
-            aria-label={t('ui.terminal.searchExport')}
-            aria-pressed={searchToolbarOpen}
-            onClick={() => (searchToolbarOpen ? closeSearch() : setSearchToolbarOpen(true))}
-          >
+      <ContextMenu.Root open={terminalVisible && menuOpen} onOpenChange={setMenuOpen}>
+        <ContextMenu.Trigger
+          ref={terminalMountRef}
+          aria-haspopup="menu"
+          className={cn('h-full w-full overflow-hidden', !terminalVisible && 'invisible')}
+        />
+        <DropdownMenuContent className="w-auto min-w-40" finalFocus={searchOpen ? searchInputRef : undefined}>
+          <DropdownMenuItem onClick={openSearch}>
             <Search />
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => endSession()}>
+            {t('ui.common.search')}
+            {hotkeys.openTerminalSearch && (
+              <DropdownMenuShortcut>{formatHotkeyLabel(hotkeys.openTerminalSearch)}</DropdownMenuShortcut>
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => void exportTerminal('txt')}>
+            <FileText />
+            {t('ui.terminal.exportTxt')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void exportTerminal('html')}>
+            <FileCode2 />
+            {t('ui.terminal.exportHtml')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => endSession()}>
             <Unplug />
             {t('ui.workbench.disconnect')}
-          </Button>
-        </div>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </ContextMenu.Root>
+      {searchOpen && terminalVisible && (
+        <TerminalSearch searchInputRef={searchInputRef} searchAddonRef={searchAddonRef} close={closeSearch} />
       )}
-      <div
-        className="relative min-h-0 flex-1"
-        style={{
-          background: terminalThemeBackground,
-          padding: TERMINAL_VIEW_PADDING_PX,
-          visibility: terminalVisible ? 'visible' : 'hidden',
-        }}
-      >
-        <div className="pointer-events-none absolute top-2 right-2 left-2 z-10 flex justify-end">
-          {searchToolbarOpen && terminalVisible && (
-            <TerminalSearch searchAddonRef={searchAddonRef} serializeAddonRef={serializeAddonRef} close={closeSearch} />
-          )}
-        </div>
-        <div ref={terminalMountRef} className="h-full w-full overflow-hidden" />
-      </div>
 
       <div
         className={cn(

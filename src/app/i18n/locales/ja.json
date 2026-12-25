@@ -2157,7 +2157,7 @@
       "reconnect": "再接続",
       "remoteBody": "このサーバーのリモートシェルに接続し、コマンドを入力できるようになります",
       "searchPlaceholder": "ターミナルの内容を検索",
-      "searchExport": "検索とエクスポート"
+      "noMatches": "一致なし"
     },
     "validation": {
       "containerPortRange": "コンテナポートは 1〜65535 の範囲で指定してください",

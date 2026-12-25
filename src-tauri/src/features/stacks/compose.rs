@@ -61,6 +61,16 @@ fn validate_service(yaml: &str, service: Option<&str>) -> AppResult<()> {
     Ok(())
 }
 
+fn supports_pull_flag(cli: &ComposeCliInfo) -> bool {
+    cli.version
+        .as_deref()
+        .map(|version| version.trim_start_matches('v'))
+        .and_then(|version| version.split('.').next())
+        .and_then(|major| major.parse::<u64>().ok())
+        .map(|major| major >= 2)
+        .unwrap_or(cli.binary == "docker compose")
+}
+
 impl Action {
     fn name(&self) -> &'static str {
         match self {
@@ -76,7 +86,7 @@ impl Action {
         }
     }
 
-    fn commands(&self, service: Option<&str>) -> AppResult<Vec<Vec<String>>> {
+    fn commands(&self, service: Option<&str>, supports_pull: bool) -> AppResult<Vec<Vec<String>>> {
         // A targeted up must leave unrelated services and orphans alone.
         let up = || {
             let scope = if service.is_some() {
@@ -90,7 +100,10 @@ impl Action {
             Self::Up => vec![up()],
             Self::ApplyLocal => {
                 let mut args = up();
-                args.extend(["--pull".into(), "never".into(), "--no-build".into()]);
+                if supports_pull {
+                    args.extend(["--pull".into(), "never".into()]);
+                }
+                args.push("--no-build".into());
                 vec![args]
             }
             Self::ForceUp | Self::BuildUp => {
@@ -137,7 +150,7 @@ impl Action {
 }
 
 fn log_args(tail: u32, timestamps: bool, follow: bool) -> Vec<String> {
-    let mut args = vec!["logs".into(), "--no-color".into()];
+    let mut args = vec!["logs".into()];
     if follow {
         args.push("--follow".into());
     }
@@ -200,8 +213,9 @@ async fn execute(
     deployment::check()?;
     config::validate_name(&row.name)?;
     config::validate_file(&row.compose_file)?;
-    let commands = action.commands(service)?;
-    let binary = &cli(env).await?.binary;
+    let cli = cli(env).await?;
+    let commands = action.commands(service, supports_pull_flag(cli))?;
+    let binary = &cli.binary;
     if matches!(
         action,
         Action::Up
@@ -417,41 +431,64 @@ mod tests {
     #[test]
     fn deployment_arguments() -> AppResult<()> {
         let web = Some("web");
-        assert_eq!(Action::Build { no_cache: false }.commands(None)?, [["build"]]);
+        assert_eq!(Action::Build { no_cache: false }.commands(None, true)?, [["build"]]);
         assert_eq!(
-            Action::Build { no_cache: true }.commands(web)?,
+            Action::Build { no_cache: true }.commands(web, true)?,
             [["build", "--no-cache", "web"]]
         );
         assert_eq!(
-            Action::ForceUp.commands(None)?,
+            Action::ForceUp.commands(None, true)?,
             [["up", "-d", "--remove-orphans", "--force-recreate"]]
         );
         assert_eq!(
-            Action::ForceUp.commands(web)?,
+            Action::ForceUp.commands(web, true)?,
             [["up", "-d", "--no-deps", "--force-recreate", "web"]]
         );
-        assert_eq!(Action::Up.commands(web)?, [["up", "-d", "--no-deps", "web"]]);
+        assert_eq!(Action::Up.commands(web, true)?, [["up", "-d", "--no-deps", "web"]]);
         assert_eq!(Action::Up.name(), "up");
         assert_eq!(
-            Action::ApplyLocal.commands(web)?,
+            Action::ApplyLocal.commands(web, true)?,
             [["up", "-d", "--no-deps", "--pull", "never", "--no-build", "web"]]
+        );
+        assert_eq!(
+            Action::ApplyLocal.commands(web, false)?,
+            [["up", "-d", "--no-deps", "--no-build", "web"]]
         );
         assert_eq!(Action::BuildUp.name(), "build_up");
         assert_eq!(
-            Action::BuildUp.commands(web)?,
+            Action::BuildUp.commands(web, true)?,
             [["up", "-d", "--no-deps", "--build", "web"]]
         );
         assert_eq!(
-            Action::PullRedeploy.commands(web)?,
+            Action::PullRedeploy.commands(web, true)?,
             [vec!["pull", "web"], vec!["up", "-d", "--no-deps", "web"]]
         );
-        assert_eq!(Action::Restart.commands(web)?, [["restart", "web"]]);
-        assert_eq!(Action::Down(true).commands(None)?, [["down", "-v"]]);
+        assert_eq!(Action::Restart.commands(web, true)?, [["restart", "web"]]);
+        assert_eq!(Action::Down(true).commands(None, true)?, [["down", "-v"]]);
         assert_eq!(
             log_args(100, true, true),
-            ["logs", "--no-color", "--follow", "--tail", "100", "--timestamps"]
+            ["logs", "--follow", "--tail", "100", "--timestamps"]
         );
         Ok(())
+    }
+
+    #[test]
+    fn apply_local_flag_support_follows_compose_major_version() {
+        for (binary, version, expected) in [
+            ("docker compose", Some("2.24.0"), true),
+            ("docker compose", Some("1.29.2"), false),
+            ("docker-compose", Some("v2.5.0"), true),
+            ("docker-compose", Some("1.29.2"), false),
+            ("docker compose", None, true),
+            ("docker-compose", None, false),
+            ("docker-compose", Some("unknown"), false),
+        ] {
+            let cli = ComposeCliInfo {
+                binary: binary.into(),
+                version: version.map(str::to_owned),
+            };
+            assert_eq!(supports_pull_flag(&cli), expected, "{binary} {version:?}");
+        }
     }
 
     #[test]
@@ -467,12 +504,12 @@ mod tests {
         for replicas in [0, 50] {
             let scale = Action::Scale { replicas };
             assert_eq!(
-                scale.commands(Some("web"))?,
+                scale.commands(Some("web"), true)?,
                 [["up", "-d", "--no-deps", "--scale", &format!("web={replicas}"), "web"]]
             );
-            assert!(scale.commands(None).is_err());
+            assert!(scale.commands(None, true).is_err());
         }
-        assert!(Action::Scale { replicas: 51 }.commands(Some("web")).is_err());
+        assert!(Action::Scale { replicas: 51 }.commands(Some("web"), true).is_err());
         Ok(())
     }
 

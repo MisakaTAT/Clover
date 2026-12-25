@@ -540,7 +540,7 @@ async fn lifecycle_streams_and_audits_success_and_failure() -> AppResult<()> {
     assert!(calls[2].ends_with("'compose' '-p' 'demo' '-f' 'custom.yml' 'up' '-d' '--remove-orphans'"));
     assert!(calls[3].ends_with("'down' '-v'"));
     assert_eq!(calls[5], calls[1]);
-    assert!(calls[7].ends_with("'logs' '--no-color' '--tail' '15' '--timestamps' 'web'"));
+    assert!(calls[7].ends_with("'logs' '--tail' '15' '--timestamps' 'web'"));
     Ok(())
 }
 

@@ -25,6 +25,10 @@ window.MonacoEnvironment = {
 
 loader.config({ monaco })
 
+if (typeof document !== 'undefined' && document.fonts?.ready) {
+  void document.fonts.ready.then(() => monaco.editor.remeasureFonts())
+}
+
 // Monaco includes INI but has no built-in TOML grammar.
 monaco.languages.register({ id: 'toml', extensions: ['.toml'] })
 monaco.languages.setMonarchTokensProvider('toml', {

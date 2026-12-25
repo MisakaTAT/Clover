@@ -308,7 +308,6 @@ function ComposePreview({ yaml }: { yaml: string }) {
             options={{
               readOnly: true,
               wordWrap: 'on',
-              fontSize: 12,
               renderLineHighlight: 'none',
               padding: { top: 12, bottom: 12 },
             }}

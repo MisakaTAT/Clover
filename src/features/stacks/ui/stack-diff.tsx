@@ -2,6 +2,7 @@ import '@/shared/lib/monaco'
 import { DiffEditor } from '@monaco-editor/react'
 import { useIsLightMode } from '@/app/theme'
 import { LoadingState } from '@/shared/components/loading-state'
+import { resolveMonoFontFamily } from '@/shared/lib/mono-font'
 
 export default function StackDiff({
   original,
@@ -30,6 +31,7 @@ export default function StackDiff({
         renderSideBySideInlineBreakpoint: 720,
         ignoreTrimWhitespace: false,
         scrollBeyondLastLine: false,
+        fontFamily: resolveMonoFontFamily(),
         fontSize: 13,
         padding: { top: 10 },
         wordWrap: 'on',

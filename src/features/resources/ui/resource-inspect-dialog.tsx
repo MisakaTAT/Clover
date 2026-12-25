@@ -12,7 +12,6 @@ const EDITOR_OPTIONS = {
   readOnly: true,
   minimap: { enabled: true, scale: 0.85 },
   wordWrap: 'on' as const,
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
   tabSize: 2,
   padding: { top: 12, bottom: 12 },
   renderLineHighlight: 'none' as const,

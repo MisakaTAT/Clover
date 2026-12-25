@@ -1,10 +1,13 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from '@/App'
+import { applyLanguage } from '@/app/i18n'
 import { installContextMenuGuard } from '@/app/init-context-menu-guard'
+import { loadSettings } from '@/app/settings-store'
 import '@/app/styles/index.css'
 
 installContextMenuGuard({ isProd: import.meta.env.PROD })
+applyLanguage(loadSettings().language)
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

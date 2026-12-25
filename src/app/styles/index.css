@@ -8,7 +8,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
+  --font-heading: var(--app-font-sans);
   --font-sans: var(--app-font-sans);
   --font-mono: var(--app-font-mono);
   --color-rail: var(--rail);
@@ -54,8 +54,9 @@
 }
 
 :root {
-  --app-font-sans: 'Geist Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --app-font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Mono', 'SFMono-Regular', monospace;
+  --app-font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --app-font-mono:
+    'Geist Mono Variable', ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, system-ui, sans-serif, monospace;
   --rail: oklch(0.958 0.003 250);
   --rail-foreground: oklch(0.36 0.014 252);
   --rail-border: oklch(0.91 0.005 250);
@@ -126,18 +127,6 @@
   --chart-3: oklch(0.72 0.15 158);
   --chart-4: oklch(0.78 0.16 72);
   --chart-5: oklch(0.7 0.19 18);
-}
-
-:root:lang(zh) {
-  --app-font-sans:
-    'Geist Variable', 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI Variable Text', 'Microsoft YaHei UI',
-    sans-serif;
-  --app-font-mono: 'Geist Mono Variable', 'PingFang SC', 'MiSans', 'Microsoft YaHei UI', ui-monospace, monospace;
-}
-
-:root:lang(ja) {
-  --app-font-sans: 'Geist Variable', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
-  --app-font-mono: 'Geist Mono Variable', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', ui-monospace, monospace;
 }
 
 @layer base {

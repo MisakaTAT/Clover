@@ -252,6 +252,49 @@ fn shell_command(cmd: &str) -> Command {
 
     command
 }
+
+// GUI launches may omit Docker Desktop and Homebrew from PATH. Keep the user's
+// CLI first and allow standalone docker-compose in the plugin directories.
+#[cfg(unix)]
+fn local_docker_path(current: Option<&std::ffi::OsStr>, home: Option<&Path>) -> Option<std::ffi::OsString> {
+    let current = current
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| "/usr/bin:/bin".as_ref());
+    let mut paths = std::env::split_paths(current).collect::<Vec<_>>();
+    let mut append = |dir: PathBuf| {
+        if !paths.contains(&dir) {
+            paths.push(dir);
+        }
+    };
+    if let Some(home) = home {
+        append(home.join(".docker/bin"));
+    }
+    #[cfg(target_os = "macos")]
+    append("/opt/homebrew/bin".into());
+    append("/usr/local/bin".into());
+    #[cfg(target_os = "macos")]
+    append("/Applications/Docker.app/Contents/Resources/bin".into());
+    if let Some(home) = home {
+        append(home.join(".docker/cli-plugins"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        append("/opt/homebrew/lib/docker/cli-plugins".into());
+        append("/Applications/Docker.app/Contents/Resources/cli-plugins".into());
+    }
+    for dir in ["/usr/local/lib", "/usr/local/libexec", "/usr/lib", "/usr/libexec"] {
+        append(Path::new(dir).join("docker/cli-plugins"));
+    }
+    std::env::join_paths(paths).ok()
+}
+
+#[cfg(unix)]
+fn configure_docker_command(command: &mut Command) {
+    if let Some(path) = local_docker_path(std::env::var_os("PATH").as_deref(), dirs::home_dir().as_deref()) {
+        command.env("PATH", path);
+    }
+}
+
 pub(crate) async fn stopped(stop: &mut Option<tokio::sync::watch::Receiver<bool>>) {
     if let Some(rx) = stop {
         let _ = rx.wait_for(|v| *v).await;
@@ -344,6 +387,19 @@ impl HostExecutor for LocalHostExecutor {
         run_streaming(shell_command(cmd), stdin, on_chunk, stop).await
     }
 
+    #[cfg(unix)]
+    async fn run_docker_script(
+        &self,
+        cmd: &str,
+        _sudo_override: Option<&str>,
+        on_chunk: Option<ChunkCallback<'_>>,
+        stop: Option<tokio::sync::watch::Receiver<bool>>,
+    ) -> AppResult<ExecOutput> {
+        let mut command = shell_command(cmd);
+        configure_docker_command(&mut command);
+        run_streaming(command, &[], on_chunk, stop).await
+    }
+
     async fn exec_docker(
         &self,
         dir: &str,
@@ -354,6 +410,8 @@ impl HostExecutor for LocalHostExecutor {
     ) -> AppResult<ExecOutput> {
         let (program, args) = argv.split_first().ok_or_else(invalid)?;
         let mut command = Command::new(program);
+        #[cfg(unix)]
+        configure_docker_command(&mut command);
         command.args(args).current_dir(local_path(dir)?);
         if let Some(host) = docker_host {
             command.env_remove("DOCKER_CONTEXT").env("DOCKER_HOST", host);
@@ -437,6 +495,57 @@ impl HostExecutor for UnsupportedHostExecutor {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[cfg(unix)]
+    #[test]
+    fn docker_search_preserves_existing_priority_and_adds_plugin_directories() {
+        let current = "/custom/bin:/usr/local/bin:/usr/bin:/bin";
+        let home = Path::new("/Users/test user");
+        let path = local_docker_path(Some(current.as_ref()), Some(home)).unwrap();
+        let dirs: Vec<_> = std::env::split_paths(&path).collect();
+        assert!(dirs.starts_with(&std::env::split_paths(current).collect::<Vec<_>>()));
+        assert_eq!(dirs.iter().filter(|dir| *dir == Path::new("/usr/local/bin")).count(), 1);
+        assert!(dirs.contains(&home.join(".docker/bin")));
+        assert!(dirs.contains(&home.join(".docker/cli-plugins")));
+        #[cfg(target_os = "macos")]
+        for dir in [
+            "/opt/homebrew/bin",
+            "/opt/homebrew/lib/docker/cli-plugins",
+            "/Applications/Docker.app/Contents/Resources/bin",
+            "/Applications/Docker.app/Contents/Resources/cli-plugins",
+        ] {
+            assert!(dirs.contains(&PathBuf::from(dir)), "{dir}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn docker_probe_and_direct_execution_find_user_cli_with_minimal_path() -> AppResult<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir()?;
+        let home = temp.path().join("test user");
+        let bin = home.join(".docker/bin");
+        fs::create_dir_all(&bin).await?;
+        let docker = bin.join("docker");
+        fs::write(&docker, b"#!/bin/sh\necho \"$*\"\n").await?;
+        fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).await?;
+        let empty = temp.path().join("empty");
+        fs::create_dir(&empty).await?;
+        let path = local_docker_path(Some(empty.as_os_str()), Some(&home)).unwrap();
+        let output = shell_command("docker compose version")
+            .env("PATH", &path)
+            .output()
+            .await?;
+        assert_eq!(output.stdout, b"compose version\n");
+        let output = Command::new("docker")
+            .args(["compose", "config", "--quiet"])
+            .env("PATH", path)
+            .output()
+            .await?;
+        assert_eq!(output.stdout, b"compose config --quiet\n");
+        Ok(())
+    }
 
     #[tokio::test]
     async fn filesystem_and_commands() -> AppResult<()> {

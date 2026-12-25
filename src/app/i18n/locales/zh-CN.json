@@ -219,6 +219,9 @@
         },
         "upgrade_version_invalid": {
           "message": "请选择比当前版本更新的模板"
+        },
+        "source_disabled": {
+          "message": "应用商店源已禁用：{{source_id}}"
         }
       },
       "config": {

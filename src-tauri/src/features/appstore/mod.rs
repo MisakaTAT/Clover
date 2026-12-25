@@ -101,7 +101,7 @@ pub async fn list_appstore_updates(ctx: &AppState, env_id: &str) -> AppResult<Ve
         let Some((name, versions)) = versions else { continue };
         let available_versions: Vec<_> = versions
             .iter()
-            .filter(|version| catalog::is_upgrade(version, &meta.version))
+            .filter(|version| catalog::is_upgrade(&meta.version, version))
             .cloned()
             .collect();
         if let Some(latest) = available_versions.first() {
@@ -342,28 +342,41 @@ pub(crate) async fn upgrade_app(ctx: &AppState, env_id: &str, req: &UpgradeApp) 
     .await
 }
 
+fn upgrade_vars(mut vars: Vec<StackEnvVar>, values: &HashMap<String, String>) -> Vec<StackEnvVar> {
+    let mut added = values.clone();
+    for var in &mut vars {
+        if let Some(value) = added.remove(&var.key) {
+            var.value = value;
+        }
+    }
+    // New keys follow the install policy. Existing keys keep their visibility.
+    vars.extend(added.into_iter().map(|(key, value)| StackEnvVar {
+        key,
+        value,
+        secret: true,
+    }));
+    vars.sort_by(|a, b| a.key.cmp(&b.key));
+    vars
+}
+
 async fn upgrade_locked(ctx: &AppState, env_id: &str, req: &UpgradeApp) -> AppResult<()> {
     let mut row = stacks::load(ctx, env_id, &req.stack_id).await?;
     let mut meta = installed_template(&row).ok_or_else(|| AppError::validation("appstore.invalid_installation"))?;
-    if !catalog::is_upgrade(&req.version, &meta.version) {
+    if !catalog::is_upgrade(&meta.version, &req.version) {
         return Err(AppError::conflict("appstore.upgrade_version_invalid"));
     }
     let files = ctx.runtime.appstore_files.read().await;
-    let (_, version_dir) = AppstoreRepo::new(ctx)
-        .resolve_version_dir(&meta.source_id, &meta.app_key, &req.version)
-        .await?;
+    let repo = AppstoreRepo::new(ctx);
+    let source = repo.source(&meta.source_id).await?;
+    if !source.enabled {
+        return Err(AppError::conflict("appstore.source_disabled").param("source_id", &meta.source_id));
+    }
+    let version_dir = repo.version_dir(&source, &meta.app_key, &req.version).await?;
     row.compose_yaml = read_template(&version_dir).await?;
     meta.version.clone_from(&req.version);
     row.source_meta_json = Some(serde_json::to_string(&meta)?);
 
-    let mut vars = stacks::config::decode(ctx, row.env_enc.as_deref())?;
-    vars.retain(|var| !req.env_values.contains_key(&var.key));
-    vars.extend(req.env_values.iter().map(|(key, value)| StackEnvVar {
-        key: key.clone(),
-        value: value.clone(),
-        secret: true,
-    }));
-    vars.sort_by(|a, b| a.key.cmp(&b.key));
+    let vars = upgrade_vars(stacks::config::decode(ctx, row.env_enc.as_deref())?, &req.env_values);
     runtime::validate_install(&row.compose_yaml, &vars)?;
     let env = ctx.environment_context(env_id).await?;
     stacks::compose::cli(&env).await?;
@@ -521,4 +534,49 @@ async fn copy_data_dir_to_remote(
         step_params([("total", format_bytes_u64(uploaded))]),
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upgrade_keeps_existing_env_visibility_and_custom_values() {
+        let existing = vec![
+            StackEnvVar {
+                key: "PORT".into(),
+                value: "80".into(),
+                secret: false,
+            },
+            StackEnvVar {
+                key: "TOKEN".into(),
+                value: "old".into(),
+                secret: true,
+            },
+            StackEnvVar {
+                key: "CUSTOM".into(),
+                value: "keep".into(),
+                secret: false,
+            },
+        ];
+        let values = HashMap::from([
+            ("PORT".into(), "8080".into()),
+            ("TOKEN".into(), "changed".into()),
+            ("NEW".into(), "added".into()),
+        ]);
+        let vars = upgrade_vars(existing, &values);
+        let result: Vec<_> = vars
+            .iter()
+            .map(|v| (v.key.as_str(), v.value.as_str(), v.secret))
+            .collect();
+        assert_eq!(
+            result,
+            [
+                ("CUSTOM", "keep", false),
+                ("NEW", "added", true),
+                ("PORT", "8080", false),
+                ("TOKEN", "changed", true)
+            ]
+        );
+    }
 }

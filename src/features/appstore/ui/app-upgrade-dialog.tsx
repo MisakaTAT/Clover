@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpCircle, ChevronDown, FileDiff } from 'lucide-react'
@@ -137,7 +137,7 @@ export function AppUpgradeDialog({ updates, environment, onClose }: Props) {
         </p>
       ) : (
         <UpgradeForm
-          key={JSON.stringify([instance.stack_id, version])}
+          key={instance.stack_id}
           stack={current}
           target={target}
           installed={instance.installed_version}
@@ -166,20 +166,29 @@ function UpgradeForm({
 }) {
   const { t } = useTranslation()
   const [compare, setCompare] = useState(false)
-  const [defaultValues] = useState(() => {
-    if (draft) return draft
+  const defaultValues = useMemo(() => {
     const existing = new Map(stack.env_vars.map(({ key, value }) => [key, value]))
     const defaults: Record<string, string> = {}
     for (const field of target.form_fields) {
       const value = existing.get(field.envKey)
-      if (value === undefined) continue
       // Runtime templates interpolate the image tag through a generated version field.
       const followsTemplate = field.rule === 'runtime' && field.envKey.endsWith('_VERSION') && value === installed
-      defaults[field.envKey] = followsTemplate ? target.version : value
+      // FormFieldInput generates a value on first mount for random fields without a default.
+      if (value === undefined && field.random && !field.default) continue
+      defaults[field.envKey] = followsTemplate ? target.version : (value ?? field.default ?? '')
     }
     return defaults
-  })
-  const form = useForm<Record<string, string>>({ defaultValues })
+  }, [stack.env_vars, installed, target])
+  const form = useForm<Record<string, string>>({ defaultValues: draft ?? defaultValues, shouldUnregister: true })
+  const previousVersion = useRef(target.version)
+  const { getFieldState, resetField } = form
+  useLayoutEffect(() => {
+    if (target.version === previousVersion.current) return
+    previousVersion.current = target.version
+    for (const [name, defaultValue] of Object.entries(defaultValues)) {
+      if (!getFieldState(name).isDirty) resetField(name, { defaultValue })
+    }
+  }, [defaultValues, getFieldState, resetField, target.version])
   return (
     <form id="upgrade-app" className="mt-4 space-y-4" onSubmit={createToastFormSubmit(form, submit)}>
       {target.form_fields.length > 0 && (
@@ -188,7 +197,7 @@ function UpgradeForm({
             <FormFieldInput
               key={field.envKey}
               field={field}
-              defaultValue={field.default ?? ''}
+              defaultValue={defaultValues[field.envKey] ?? ''}
               control={form.control}
               error={form.formState.errors[field.envKey]}
             />

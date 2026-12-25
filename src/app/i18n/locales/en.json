@@ -219,6 +219,9 @@
         },
         "upgrade_version_invalid": {
           "message": "Choose a newer template version"
+        },
+        "source_disabled": {
+          "message": "App store source is disabled: {{source_id}}"
         }
       },
       "config": {

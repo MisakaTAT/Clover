@@ -39,7 +39,8 @@ export default function AppStorePage({ environment }: { environment: Environment
   const current = progress?.find((source) => source.source_id === activeSourceId)
   const list = useApps(activeSourceId || null)
   const apps = list.data ?? emptyApps
-  const updates = useAppStoreUpdates(environment.id)
+  const canInstall = environment.capabilities.host_shell
+  const updates = useAppStoreUpdates(environment.id, canInstall)
   const updatesByKey = useMemo(() => {
     const groups = new Map<string, InstalledAppUpdate[]>()
     for (const update of updates.data ?? []) {
@@ -50,9 +51,9 @@ export default function AppStorePage({ environment }: { environment: Environment
     }
     return groups
   }, [activeSourceId, updates.data])
-  const canInstall = environment.capabilities.host_shell
   const [updatesOnly, setUpdatesOnly] = useState(canInstall && params.get('updates') === '1')
-  const [upgrade, setUpgrade] = useState<InstalledAppUpdate[]>()
+  const [upgrade, setUpgrade] = useState<InstalledAppUpdate[]>([])
+  const [upgradeTarget] = upgrade
   const isLoading = settings.isLoading || list.isLoading || (updatesOnly && updates.isLoading)
   const { error, isFetching, refetch } = settings.error ? settings : updatesOnly && updates.error ? updates : list
   const installing = useTask('stack', environment.id)?.deployment.template
@@ -227,12 +228,12 @@ export default function AppStorePage({ environment }: { environment: Environment
         )}
       </PageContent>
       <DialogPresence>
-        {upgrade && (
+        {upgradeTarget && (
           <AppUpgradeDialog
-            key={environment.id}
+            key={JSON.stringify([environment.id, upgradeTarget.source_id, upgradeTarget.app_key])}
             updates={upgrade}
             environment={environment}
-            onClose={() => setUpgrade(undefined)}
+            onClose={() => setUpgrade([])}
           />
         )}
       </DialogPresence>

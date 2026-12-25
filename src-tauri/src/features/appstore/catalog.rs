@@ -54,7 +54,7 @@ impl AppstoreRepo {
         self.cache_root_dir.join(format!("{}-{suffix}", source.id))
     }
 
-    async fn source(&self, id: &str) -> AppResult<AppstoreSource> {
+    pub(super) async fn source(&self, id: &str) -> AppResult<AppstoreSource> {
         self.load_settings()
             .await?
             .sources
@@ -69,12 +69,22 @@ impl AppstoreRepo {
         app_key: &str,
         version: &str,
     ) -> AppResult<(String, PathBuf)> {
+        let source = self.source(source_id).await?;
+        let path = self.version_dir(&source, app_key, version).await?;
+        Ok((source.id, path))
+    }
+
+    pub(super) async fn version_dir(
+        &self,
+        source: &AppstoreSource,
+        app_key: &str,
+        version: &str,
+    ) -> AppResult<PathBuf> {
         Self::ensure_safe_component("appstore.app_key_invalid", app_key)?;
         if !is_version_name(version) {
             return Err(AppError::validation("appstore.version_invalid").param("value", version));
         }
-        let source = self.source(source_id).await?;
-        let cache = self.cache_dir_for_source(&source);
+        let cache = self.cache_dir_for_source(source);
         let app = self.app_dir(&cache, app_key);
         let path = app.join(version);
         if is_directory(&cache).await?
@@ -82,7 +92,7 @@ impl AppstoreRepo {
             && is_directory(&app).await?
             && is_directory(&path).await?
         {
-            return Ok((source.id, path));
+            return Ok(path);
         }
         Err(AppError::not_found("appstore.version_not_found")
             .param("app", app_key)
@@ -393,13 +403,34 @@ fn version_parts(version: &str) -> (&str, Option<&str>) {
         .unwrap_or(version);
     let base = version.split_once('+').map_or(version, |(base, _)| base);
     let (core, pre) = base.split_once('-').unwrap_or((base, ""));
-    if core
-        .split('.')
-        .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    {
+    if core.split('.').all(is_numeric) {
         (core, (!pre.is_empty()).then_some(pre))
     } else {
-        (version, None)
+        (base, None)
+    }
+}
+
+fn is_numeric(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn prerelease_cmp(a: &str, b: &str) -> Ordering {
+    let mut left = a.split('.');
+    let mut right = b.split('.');
+    loop {
+        let (x, y) = match (left.next(), right.next()) {
+            (Some(x), Some(y)) => (x, y),
+            (x, y) => return x.cmp(&y),
+        };
+        let order = match (is_numeric(x), is_numeric(y)) {
+            (true, true) => number_cmp(x, y),
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+            (false, false) => x.cmp(y),
+        };
+        if !order.is_eq() {
+            return order;
+        }
     }
 }
 
@@ -409,21 +440,12 @@ fn compare_versions(a: &str, b: &str) -> Ordering {
     natural_cmp(a, b).then_with(|| match (pre_a, pre_b) {
         // SemVer releases outrank prereleases. Numeric identifiers sort below text.
         (Some(left), Some(right)) if a.split('.').count() != 3 => natural_cmp(left, right),
-        (Some(a), Some(b)) => {
-            fn identifier(s: &str) -> (bool, usize, &str) {
-                if s.bytes().all(|c| c.is_ascii_digit()) {
-                    (false, s.len(), s)
-                } else {
-                    (true, 0, s)
-                }
-            }
-            a.split('.').map(identifier).cmp(b.split('.').map(identifier))
-        }
+        (Some(a), Some(b)) => prerelease_cmp(a, b),
         _ => pre_a.is_none().cmp(&pre_b.is_none()),
     })
 }
 
-pub(super) fn is_upgrade(candidate: &str, installed: &str) -> bool {
+pub(super) fn is_upgrade(installed: &str, candidate: &str) -> bool {
     // Moving aliases like "latest" and unrelated tag families have no version ordering.
     fn prefix(tag: &str) -> Option<&str> {
         let (core, _) = version_parts(tag);
@@ -520,11 +542,18 @@ mod tests {
             ("build12a", "build9a"),
             ("2026.12-build10", "2026.12-build9"),
         ] {
-            assert!(is_upgrade(new, old), "{new} > {old}");
-            assert!(!is_upgrade(old, new));
+            assert!(is_upgrade(old, new), "{new} > {old}");
+            assert!(!is_upgrade(new, old));
             assert!(!is_upgrade(new, new));
         }
         assert!(!is_upgrade("2.0.0+build2", "v2.0.0+build1"));
+        assert_eq!(compare_versions("1.0.0-01", "1.0.0-2"), Ordering::Less);
+        assert!(!is_upgrade("1.0.0-2", "1.0.0-01"));
+        assert!(is_upgrade("1.0.0-01", "1.0.0-2"));
+        assert_eq!(compare_versions("1.0.0-rc.00", "1.0.0-rc.0"), Ordering::Equal);
+        assert!(is_upgrade("1.0.0-rc", "1.0.0-rc.0"));
+        assert_eq!(compare_versions("1.0.0-rc.", "1.0.0-rc.0"), Ordering::Greater);
+        assert!(!is_upgrade("release-2+build1", "release-2+build2"));
         assert!(is_version_name("1.0.0+build.123"));
         assert!(!is_version_name("1.0.0+../outside"));
         assert!(!is_upgrade("latest", "v2.0.0"));
@@ -535,7 +564,7 @@ mod tests {
     async fn updates_only_include_newer_versions_from_the_installed_source() -> AppResult<()> {
         use crate::db;
         use crate::features::{
-            appstore::{list_appstore_updates, template_cache},
+            appstore::{list_appstore_updates, template_cache, types::UpgradeApp, upgrade_locked},
             environments::{
                 create_environment,
                 types::{EnvironmentConnection, EnvironmentInput},
@@ -603,6 +632,20 @@ mod tests {
         assert_eq!(updates[0].available_versions, ["1.10.0", "1.2.0"]);
         assert_eq!(updates[1].available_versions, ["1.10.0"]);
         assert!(list_appstore_updates(&ctx, "other").await?.is_empty());
+        let repo = AppstoreRepo::new(&ctx);
+        let mut settings = repo.load_settings().await?;
+        settings.sources.iter_mut().find(|s| s.id == "1panel").unwrap().enabled = false;
+        repo.save_settings(settings).await?;
+        assert!(list_appstore_updates(&ctx, &env.id).await?.is_empty());
+        let request = UpgradeApp {
+            stack_id: updates[0].stack_id.clone(),
+            version: updates[0].latest_version.clone(),
+            env_values: Default::default(),
+        };
+        assert_eq!(
+            upgrade_locked(&ctx, &env.id, &request).await.unwrap_err().code,
+            "appstore.source_disabled"
+        );
         Ok(())
     }
 

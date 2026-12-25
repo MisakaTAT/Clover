@@ -219,6 +219,9 @@
         },
         "upgrade_version_invalid": {
           "message": "現在より新しいテンプレートのバージョンを選択してください"
+        },
+        "source_disabled": {
+          "message": "アプリストアのソースは無効です：{{source_id}}"
         }
       },
       "config": {

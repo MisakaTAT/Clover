@@ -53,10 +53,11 @@ export function useApps(sourceId: string | null) {
   })
 }
 
-export function useAppStoreUpdates(envId: string) {
+export function useAppStoreUpdates(envId: string, enabled: boolean) {
   return useQuery({
     queryKey: qk.appstoreUpdates(envId),
     queryFn: () => commands.listAppstoreUpdates(envId),
+    enabled: !!envId && enabled,
   })
 }
 

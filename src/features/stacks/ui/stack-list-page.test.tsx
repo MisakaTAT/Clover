@@ -1094,6 +1094,22 @@ it('keeps single-container actions available when Compose commands are disabled'
   expect(deploy).not.toHaveBeenCalled()
 })
 
+it('offers unpause for paused containers in the stack service menu', async () => {
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services')
+  const paused = { ...serviceContainer, state: 'paused' }
+  const page = { ...detail, container_services: { a: 'web' }, containers: [paused] }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), page)
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
+  const unpause = vi.spyOn(commands, 'unpauseContainer').mockResolvedValue(null)
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  const items = await openRowMenu('blue')
+  expect(items[0].textContent).toBe(i18n.t('ui.containers.unpause'))
+  expect(items[0].hasAttribute('data-disabled')).toBe(false)
+  await act(async () => items[0].click())
+  expect(unpause).toHaveBeenCalledWith('dev', 'a')
+})
+
 it('keeps service operations on the group when a search narrows the list to one replica', async () => {
   editStack()
   const { deploy } = stream()

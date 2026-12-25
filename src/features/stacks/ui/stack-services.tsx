@@ -123,8 +123,9 @@ export function StackServices({
 
   function containerRow(c: Container, service?: string, serviceItems?: ReactNode, pending?: ReactNode) {
     const stop = isActiveContainer(c.state)
+    const primaryAction = c.state === 'paused' ? 'unpause' : stop ? 'stop' : 'start'
     const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
-    const mutate = (command: 'start' | 'stop' | 'restart') =>
+    const mutate = (command: 'start' | 'stop' | 'restart' | 'unpause') =>
       action.mutate(
         { action: command, containerId: c.id },
         { onSuccess: () => void qc.invalidateQueries({ queryKey: qk.stacks(envId) }) }
@@ -166,11 +167,11 @@ export function StackServices({
           />
           <RowMenu disabled={busy}>
             <DropdownMenuItem
-              disabled={busy || (!stop && c.state !== 'exited' && c.state !== 'created')}
-              onClick={() => mutate(stop ? 'stop' : 'start')}
+              disabled={busy || (!stop && c.state !== 'paused' && c.state !== 'exited' && c.state !== 'created')}
+              onClick={() => mutate(primaryAction)}
             >
               {stop ? <Square /> : <Play />}
-              {t(stop ? 'ui.containers.stop' : 'ui.containers.start')}
+              {t(`ui.containers.${primaryAction}`)}
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={busy || c.state === 'removing' || c.state === 'dead'}

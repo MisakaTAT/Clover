@@ -1,0 +1,40 @@
+import type { ReactNode } from 'react'
+import { X, type LucideIcon } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { DialogAction } from '@/shared/components/dialog-action'
+import { DialogTitle } from '@/shared/ui/dialog'
+
+interface DialogHeaderBarProps {
+  title: ReactNode
+  subtitle?: ReactNode
+  icon?: LucideIcon
+  children?: ReactNode
+  onClose?: () => void
+  disableClose?: boolean
+}
+
+export function DialogHeaderBar({
+  title,
+  subtitle,
+  icon: Icon,
+  children,
+  onClose,
+  disableClose,
+}: DialogHeaderBarProps) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+      {Icon && <Icon className="size-4 shrink-0 text-primary" />}
+      <DialogTitle className="truncate text-[15px] leading-none font-semibold text-foreground">{title}</DialogTitle>
+      {subtitle && <span className="mr-2 text-xs leading-none text-muted-foreground">{subtitle}</span>}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {children}
+        {onClose && (
+          <DialogAction label={t('ui.common.close')} onClick={onClose} disabled={disableClose}>
+            <X />
+          </DialogAction>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -5,9 +5,10 @@ export function formatBytes(bytes: number): string {
   return prettyBytes(bytes, { binary: true, maximumFractionDigits: 2 })
 }
 
+const units = ['B', 'KB', 'MB', 'GB', 'TB']
+
 export function formatSpeed(bytesPerSecond: number): string {
   if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return '0 B/s'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
   let value = bytesPerSecond
   let unit = 0
   while (value >= 1000 && unit < units.length - 1) {

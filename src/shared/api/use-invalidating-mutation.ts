@@ -9,13 +9,12 @@ import { toastAppError } from '@/shared/lib/errors'
 
 type InvalidateKeys<TData, TVariables> = QueryKey[] | ((context: { data: TData; variables: TVariables }) => QueryKey[])
 
-interface UseInvalidatingMutationOptions<TData, TVariables = void, TOnMutateResult = unknown> extends Omit<
-  UseMutationOptions<TData, unknown, TVariables, TOnMutateResult>,
-  'onSuccess' | 'onError'
-> {
+interface UseInvalidatingMutationOptions<
+  TData,
+  TVariables = void,
+  TOnMutateResult = unknown,
+> extends UseMutationOptions<TData, unknown, TVariables, TOnMutateResult> {
   invalidate?: InvalidateKeys<TData, TVariables>
-  onSuccess?: UseMutationOptions<TData, unknown, TVariables, TOnMutateResult>['onSuccess']
-  onError?: UseMutationOptions<TData, unknown, TVariables, TOnMutateResult>['onError']
 }
 
 export function useInvalidatingMutation<TData, TVariables = void, TOnMutateResult = unknown>(

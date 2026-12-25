@@ -1264,9 +1264,10 @@ it('keeps task summaries inline, revealing only completed local files and openin
   const { beginTask, clearFinished, discardTasks } = await import('@/features/tasks/model/tasks')
   const invoke = vi.fn().mockResolvedValue(null)
   vi.stubGlobal('__TAURI_INTERNALS__', { invoke })
-  const sync = beginTask(null, { kind: 'templates', title: 'ui.tasks.syncTemplates', name: '' })
+  const sync = beginTask({ envId: null, kind: 'templates', title: 'ui.tasks.syncTemplates', name: '' })
   sync.update({ sync: [{ source_id: 'a', source_name: 'A', phase: 'downloading', percent: 30, error: null }] })
-  const backup = beginTask(local.id, {
+  const backup = beginTask({
+    envId: local.id,
     kind: 'transfer',
     title: 'ui.tasks.backup',
     name: 'data.tar.gz',
@@ -1274,7 +1275,7 @@ it('keeps task summaries inline, revealing only completed local files and openin
     path: '/tmp/data.tar.gz',
     destination: '/tmp/data.tar.gz',
   })
-  const report = beginTask(local.id, { kind: 'report', title: 'ui.security.scan', name: 'redis:latest' })
+  const report = beginTask({ envId: local.id, kind: 'report', title: 'ui.security.scan', name: 'redis:latest' })
   await mount('/env/local/dashboard', [local])
   try {
     await click(bar, i18n.t('ui.tasks.title'))
@@ -1312,7 +1313,7 @@ it('opens historical task output in the read-only deployment dialog', async () =
   function op(output: string) {
     const deployment = new Deployment(local.id, 'web', { kind: 'up', stack_id: 'web', config: null })
     deployment.output.write(output)
-    return beginTask(local.id, { kind: 'stack', title: 'ui.stacks.up', name: 'web', deployment })
+    return beginTask({ envId: local.id, kind: 'stack', title: 'ui.stacks.up', name: 'web', deployment })
   }
   op('old output').update({ state: 'failed', error: new Error('old error') })
   op('new output').update({ state: 'completed' })

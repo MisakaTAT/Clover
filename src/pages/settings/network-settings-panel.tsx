@@ -6,7 +6,7 @@ import { useNetworkSettings } from '@/features/network-settings/api/use-network-
 import { SettingsActionRow, SettingsGroup } from '@/pages/settings/settings-panel-shell'
 import { FilterSelect, LoadingState } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Switch } from '@/shared/ui/switch'
 import { Input } from '@/shared/ui/input'
@@ -26,15 +26,7 @@ export function NetworkSettingsPanel() {
   }
   const saved = query.data
   if (!saved) {
-    if (query.isError)
-      return (
-        <div role="alert" className="flex items-center gap-3 text-sm text-destructive">
-          {getErrorMessage(query.error)}
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-            {t('ui.common.retry')}
-          </Button>
-        </div>
-      )
+    if (query.isError) return <QueryErrorAlert compact error={query.error} onRetry={() => void query.refetch()} />
     return <LoadingState />
   }
   const current = draft ?? saved

@@ -18,7 +18,7 @@ import { SshConfigImportDialog } from '@/features/environments/ui/ssh-config-imp
 import { environmentPath } from '@/shared/lib/app-router'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
-import { ConfirmDialog, PageContent, FilterSelect, SearchInput, EmptyState } from '@/shared/components'
+import { ConfirmDialog, PageContent, ToolbarFilters, FilterSelect, SearchInput, EmptyState } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
@@ -76,11 +76,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
     <>
       {environments.length > 0 && (
         <div className="motion-enter flex shrink-0 flex-wrap items-center gap-3 px-4 pt-4">
-          <div
-            role="group"
-            aria-label={t('ui.env.status')}
-            className="flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5"
-          >
+          <ToolbarFilters label={t('ui.env.status')}>
             {(
               [
                 ['all', t('ui.env.all')],
@@ -95,7 +91,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
                   size="sm"
                   variant="ghost"
                   aria-pressed={status === key}
-                  className="gap-2 rounded-md text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground"
+                  className="gap-2"
                   onClick={() => setStatus(key)}
                 >
                   {label}
@@ -103,7 +99,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
                 </Button>
               )
             )}
-          </div>
+          </ToolbarFilters>
           <div className="ml-auto">{forwardStatus}</div>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 max-[72rem]:w-full">
             <SearchInput

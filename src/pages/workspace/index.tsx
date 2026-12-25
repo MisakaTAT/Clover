@@ -43,7 +43,7 @@ const RunContainerPage = lazy(() => import('@/features/containers/ui/run-contain
 
 interface WorkspaceProps {
   environment: Environment
-  route: EnvironmentRoute | null
+  route: EnvironmentRoute
   children: ReactNode
 }
 
@@ -58,7 +58,7 @@ export default function Workspace({ environment, route, children }: WorkspacePro
   return (
     <EventStatusContext.Provider value={docker.ok ? stream.status : null}>
       {children}
-      {route && route.section !== 'terminal' && (
+      {route.section !== 'terminal' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Suspense fallback={<LoadingState />}>
             <WorkspaceContent environment={environment} route={route} docker={docker} stream={stream} />
@@ -99,9 +99,8 @@ function WorkspaceContent({
   const { t } = useTranslation()
   const [path, navigate] = useLocation()
   const [readyPath, setReadyPath] = useState(docker.ok ? path : null)
-  useEffect(() => {
-    setReadyPath((last) => (docker.ok || last === path ? path : null))
-  }, [docker.ok, path])
+  if (docker.ok && readyPath !== path) setReadyPath(path)
+  if (!docker.ok && readyPath !== null && readyPath !== path) setReadyPath(null)
   const { section, detailId } = route
   if (section === 'templates') return <AppStore environment={environment} />
   if (docker.status === 'checking') return <LoadingState />

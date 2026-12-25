@@ -1,3 +1,4 @@
+import { useIsLightMode } from '@/app/theme'
 import { LoadingState } from '@/shared/components/loading-state'
 import { lazy, Suspense, type ComponentProps } from 'react'
 
@@ -6,10 +7,22 @@ const MonacoEditor = lazy(() => import('@/shared/components/monaco-editor'))
 
 type CodeViewerProps = ComponentProps<typeof MonacoEditor>
 
-export function CodeViewer(props: CodeViewerProps) {
+export function CodeViewer({ options, ...props }: CodeViewerProps) {
+  const light = useIsLightMode()
   return (
     <Suspense fallback={<LoadingState />}>
-      <MonacoEditor loading={<LoadingState />} theme="vs-dark" {...props} />
+      <MonacoEditor
+        loading={<LoadingState />}
+        theme={light ? 'vs' : 'vs-dark'}
+        options={{
+          automaticLayout: true,
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false,
+          fontSize: 13,
+          ...options,
+        }}
+        {...props}
+      />
     </Suspense>
   )
 }

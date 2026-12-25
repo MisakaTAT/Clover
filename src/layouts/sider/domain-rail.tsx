@@ -9,7 +9,7 @@ import { navigationDomain, PLATFORM_NAV } from '@/shared/lib/navigation'
 import { APP_PATHS, environmentPath } from '@/shared/lib/app-router'
 import { REPOSITORY_URL } from '@/shared/lib/app-info'
 import { cn } from '@/shared/lib/utils'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { openExternalUrl } from '@/shared/lib/errors'
 import { CommandPaletteButton } from '@/features/command-palette/ui/command-palette-button'
 import { useUpdateBadge } from '@/app/app-updater'
 import { Button } from '@/shared/ui/button'
@@ -69,9 +69,7 @@ export function DomainRail({ onNavigate, onClose }: { onNavigate: (path: string)
   const light = useIsLightMode()
   const themeLabel = t(light ? 'ui.nav.switchToDark' : 'ui.nav.switchToLight')
   const toggleTheme = (e: MouseEvent<HTMLButtonElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-    runThemeTransition(origin, () => setTheme(light ? 'dark' : 'light'))
+    runThemeTransition(e.currentTarget, () => setTheme(light ? 'dark' : 'light'))
   }
   return (
     <div className="flex w-[52px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-rail-border bg-rail pt-3 pb-2 text-rail-foreground">
@@ -100,7 +98,7 @@ export function DomainRail({ onNavigate, onClose }: { onNavigate: (path: string)
           size="icon"
           title={t('ui.nav.github')}
           aria-label={t('ui.nav.github')}
-          onClick={() => void openUrl(REPOSITORY_URL).catch(() => {})}
+          onClick={() => void openExternalUrl(REPOSITORY_URL)}
         >
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             <path d={siGithub.path} />

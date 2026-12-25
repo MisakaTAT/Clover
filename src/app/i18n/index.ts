@@ -33,7 +33,7 @@ export function isSupportedLanguage(value: unknown): value is SupportedLanguage 
  * 把 navigator.languages 里的 BCP 47 标签映射到支持的语言。
  */
 function detectSystemLanguage(): SupportedLanguage {
-  const candidates = typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language])
+  const candidates = navigator.languages
 
   for (const raw of candidates) {
     const tag = raw?.toLowerCase()

@@ -1,10 +1,8 @@
-import { useTranslation } from 'react-i18next'
 import { AutoHeight } from '@/shared/components/expandable'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { X } from 'lucide-react'
-import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
-import { DialogAction } from '@/shared/components/dialog-action'
+import { Dialog, DialogContent } from '@/shared/ui/dialog'
+import { DialogHeaderBar } from '@/shared/components/dialog-header-bar'
 import { modalDialogContent } from '@/shared/styles/variants'
 import { cn } from '@/shared/lib/utils'
 
@@ -28,7 +26,7 @@ export function StandardDialog({
   open,
   onOpenChange,
   title,
-  icon: Icon,
+  icon,
   headerActions,
   children,
   footer,
@@ -37,7 +35,6 @@ export function StandardDialog({
   disableClose = false,
   showCloseButton = true,
 }: StandardDialogProps) {
-  const { t } = useTranslation()
   return (
     <Dialog
       open={open}
@@ -50,23 +47,14 @@ export function StandardDialog({
         className={cn(modalDialogContent, 'max-h-[80vh]', widthClassName, 'max-w-none!')}
         showCloseButton={false}
       >
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-          {Icon ? (
-            <span className="flex shrink-0 text-primary [&_svg]:size-4">
-              <Icon />
-            </span>
-          ) : null}
-          <DialogTitle className="flex-1 text-[15px] leading-none font-semibold text-foreground">{title}</DialogTitle>
-
+        <DialogHeaderBar
+          title={title}
+          icon={icon}
+          onClose={showCloseButton ? () => onOpenChange(false) : undefined}
+          disableClose={disableClose}
+        >
           {headerActions}
-
-          {showCloseButton ? (
-            <DialogAction label={t('ui.common.close')} onClick={() => onOpenChange(false)} disabled={disableClose}>
-              <X />
-            </DialogAction>
-          ) : null}
-        </div>
-
+        </DialogHeaderBar>
         {animateHeight ? (
           <AutoHeight className="flex-auto" innerClassName="p-4">
             {children}

@@ -1,5 +1,7 @@
+import { DialogPresence } from '@/shared/components/dialog-presence'
+import { copyText } from '@/shared/lib/clipboard'
 import { Expandable } from '@/shared/components/expandable'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, MoreHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import type { KnownHostEntry } from '@/types/app-bindings'
@@ -14,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
-import { LoadingState, ConfirmDialog, EmptyState, SearchInput, toast } from '@/shared/components'
+import { LoadingState, ConfirmDialog, EmptyState, SearchInput } from '@/shared/components'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -104,7 +106,7 @@ export default function HostKeysPage() {
   const [orphansOpen, setOrphansOpen] = useState<boolean>()
   const [probingAll, setProbingAll] = useState(false)
 
-  const openAdd = useCallback(() => setShowAdd(true), [])
+  const openAdd = () => setShowAdd(true)
   useCreateIntent(openAdd)
   const [search, setSearch] = usePageSearch()
 
@@ -128,33 +130,21 @@ export default function HostKeysPage() {
   const orphansExpanded = orphansOpen ?? linked.length === 0
 
   // 串行探测：每条都是一次真实 SSH 握手，并发会同时打满所有服务器
-  const probeAll = useCallback(async () => {
+  async function probeAll() {
     setProbingAll(true)
     try {
       for (const { entry } of filtered) await probe(entry)
     } finally {
       setProbingAll(false)
     }
-  }, [filtered, probe])
+  }
 
-  const handleCopy = useCallback(
-    (fingerprint: string) => {
-      void navigator.clipboard.writeText(fingerprint).then(() => {
-        toast.success(t('ui.hostKeys.copied'))
-      })
-    },
-    [t]
-  )
-
-  const handleTrust = useCallback(
-    (entry: KnownHostEntry, fingerprint: string) => {
-      trust.mutate(
-        { host: entry.host, port: entry.port, fingerprint },
-        { onSuccess: () => clearProbe(hostKeyId(entry.host, entry.port)) }
-      )
-    },
-    [trust, clearProbe]
-  )
+  function handleTrust(entry: KnownHostEntry, fingerprint: string) {
+    trust.mutate(
+      { host: entry.host, port: entry.port, fingerprint },
+      { onSuccess: () => clearProbe(hostKeyId(entry.host, entry.port)) }
+    )
+  }
 
   const renderCard = ({ entry, environments: matched }: Row) => (
     <HostKeyCard
@@ -164,7 +154,7 @@ export default function HostKeysPage() {
       state={results[hostKeyId(entry.host, entry.port)]}
       probeDisabled={probingAll}
       onProbe={() => void probe(entry)}
-      onCopy={() => handleCopy(entry.fingerprint)}
+      onCopy={() => void copyText(entry.fingerprint, t('ui.hostKeys.copied'))}
       onTrust={(fingerprint) => handleTrust(entry, fingerprint)}
       onDelete={() => setPendingDelete(entry)}
     />
@@ -257,7 +247,7 @@ export default function HostKeysPage() {
         </div>
       )}
 
-      <HostKeyAddDialog open={showAdd} onOpenChange={setShowAdd} />
+      <DialogPresence>{showAdd && <HostKeyAddDialog onOpenChange={setShowAdd} />}</DialogPresence>
 
       <ConfirmDialog
         open={pendingDelete !== null}

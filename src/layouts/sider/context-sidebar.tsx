@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +7,7 @@ import { useEnvironmentContext } from '@/features/environments/model/environment
 import { EnvironmentSwitcher } from '@/features/environments/ui/environment-switcher'
 import { ENVIRONMENT_NAV, navigationDomain, PLATFORM_NAV } from '@/shared/lib/navigation'
 import { useResourcePrefetch } from '@/layouts/sider/use-resource-prefetch'
-import { NavButton } from '@/layouts/sider/nav-button'
+import { cn } from '@/shared/lib/utils'
 import { settingsPath, useSettingsSections } from '@/shared/lib/settings-sections'
 import { APP_PATHS, environmentPath, parseEnvironmentPath } from '@/shared/lib/app-router'
 import { canOpenSection } from '@/shared/lib/workspace-nav'
@@ -38,25 +38,28 @@ export function ContextSidebar({ onNavigate, onClose }: ContextSidebarProps) {
 
   // Keep the outgoing panel in place while the sidebar slides out. Only the drawer lists global pages.
   const domain = currentDomain === 'platform' && !onClose ? lastContextDomain : currentDomain
-  useLayoutEffect(() => {
-    if (currentDomain !== 'platform') setLastContextDomain(currentDomain)
-  }, [currentDomain])
+  if (currentDomain !== 'platform' && currentDomain !== lastContextDomain) setLastContextDomain(currentDomain)
   if (!domain) return null
 
   const item = (path: string, label: string, Icon: LucideIcon, selected: boolean) => (
-    <NavButton
+    <Button
+      variant="ghost"
       key={path}
       title={label}
       aria-label={label}
       aria-current={selected ? 'page' : undefined}
-      active={selected}
-      className="h-8 justify-start gap-2.5 px-3 py-1 text-[13px] [&_svg]:size-4"
+      className={cn(
+        'h-8 w-full justify-start gap-2.5 rounded-lg px-3 py-1 text-[13px] [&_svg]:size-4',
+        selected
+          ? 'bg-primary/10 font-medium text-primary hover:bg-primary/15 hover:text-primary dark:bg-primary/15 dark:hover:bg-primary/20'
+          : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground'
+      )}
       {...prefetch(path)}
       onClick={() => onNavigate(path)}
     >
       <Icon />
       <span className="truncate">{label}</span>
-    </NavButton>
+    </Button>
   )
 
   return (

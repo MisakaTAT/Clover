@@ -1,3 +1,4 @@
+import { openUrl } from '@tauri-apps/plugin-opener'
 import i18n from '@/app/i18n'
 import { toast } from '@/shared/components/toast'
 import type { AppError } from '@/types/app-bindings'
@@ -78,7 +79,10 @@ export function getErrorMessage(error: unknown, fallback?: string) {
 }
 
 export function getErrorDescription(error: unknown, fallback?: string) {
-  const resolved = resolveAppError(error, fallback)
+  return describeError(resolveAppError(error, fallback))
+}
+
+function describeError(resolved: ResolvedAppError) {
   const action = resolved.action?.trim()
   if (action) return action
 
@@ -107,7 +111,21 @@ export function isPermissionRelatedError(error: unknown) {
 }
 
 export function toastAppError(error: unknown, fallback?: string) {
-  toast.error(getErrorMessage(error, fallback), {
-    description: getErrorDescription(error, fallback),
-  })
+  const resolved = resolveAppError(error, fallback)
+  toast.error(resolved.message, { description: describeError(resolved) })
+}
+
+export function translateErrorCode(code: string): string {
+  const key = 'backend.errors.' + code + '.message'
+  if (!i18n.exists(key)) return code
+  const message = i18n.t(key, { defaultValue: code })
+  return message.includes('{{') ? code : message
+}
+
+export function formatAppError(resolved: Pick<ResolvedAppError, 'message' | 'detail'>, detail = resolved.detail) {
+  return detail && detail !== resolved.message ? resolved.message + '\n' + detail : resolved.message
+}
+
+export function openExternalUrl(url: string) {
+  return openUrl(url).catch(toastAppError)
 }

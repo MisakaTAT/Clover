@@ -1,7 +1,7 @@
 const MODIFIER_ORDER = ['Mod', 'Shift', 'Alt'] as const
 
 function isMacPlatform() {
-  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
+  return /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 }
 
 function normalizeKeyToken(token: string): string {
@@ -15,17 +15,13 @@ function normalizeKeyToken(token: string): string {
   if (lower === 'shift') return 'Shift'
   if (lower === 'esc') return 'Escape'
   if (lower === 'space') return 'Space'
-  return trimmed.length === 1 ? trimmed.toUpperCase() : `${trimmed[0]?.toUpperCase() ?? ''}${trimmed.slice(1)}`
+  return trimmed[0].toUpperCase() + trimmed.slice(1)
 }
 
 export function normalizeHotkey(value: unknown): string | null {
-  if (value == null || value === false) return null
   if (typeof value !== 'string') return null
 
-  const tokens = value
-    .split('+')
-    .map((token) => normalizeKeyToken(token))
-    .filter(Boolean)
+  const tokens = value.split('+').map(normalizeKeyToken).filter(Boolean)
 
   if (!tokens.length) return null
 
@@ -100,15 +96,13 @@ export function matchHotkey(event: KeyboardEvent, hotkey: string | null | undefi
   if (!expectsCtrl && event.ctrlKey && !ctrlSatisfiedByMod) return false
   if (!expectsMeta && event.metaKey && !metaSatisfiedByMod) return false
 
-  if (!mainKey) return true
-
-  const eventKey = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key
-  return normalizeKeyToken(eventKey) === normalizeKeyToken(mainKey)
+  const eventKey = event.key === ' ' ? 'Space' : event.key
+  return normalizeKeyToken(eventKey) === mainKey
 }
 
 export function hotkeyFromKeyboardEvent(event: KeyboardEvent): string | null {
   const key = normalizeKeyToken(event.key === ' ' ? 'Space' : event.key)
-  if (key === 'Control' || key === 'Shift' || key === 'Alt' || key === 'Meta') return null
+  if (!key || key === 'Ctrl' || key === 'Shift' || key === 'Alt' || key === 'Meta') return null
 
   const tokens: string[] = []
   const platformIsMac = isMacPlatform()
@@ -120,5 +114,5 @@ export function hotkeyFromKeyboardEvent(event: KeyboardEvent): string | null {
   if (!platformIsMac && event.metaKey) tokens.push('Meta')
   tokens.push(key)
 
-  return normalizeHotkey(tokens.join('+'))
+  return tokens.join('+')
 }

@@ -5,7 +5,7 @@ import { openPath } from '@tauri-apps/plugin-opener'
 import { Bug, FolderOpen, Logs, Braces } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { SettingsActionRow, SettingsGroup } from '@/pages/settings/settings-panel-shell'
-import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
+import { toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
@@ -36,12 +36,10 @@ export function DebugSettingsPanel() {
     const load = (command: () => Promise<string>, apply: (level: LogLevel) => void, failedMessage: string) => {
       command()
         .then((level) => {
-          if (!cancelled && level && isLogLevel(level)) apply(level)
+          if (!cancelled && isLogLevel(level)) apply(level)
         })
         .catch((error) => {
-          toast.error(getErrorMessage(error, failedMessage), {
-            description: getErrorDescription(error, failedMessage),
-          })
+          toastAppError(error, failedMessage)
         })
     }
 
@@ -63,9 +61,7 @@ export function DebugSettingsPanel() {
       await commands.openDevtools()
       toast.success(t('ui.settings.debug.devtools.toastOpened'))
     } catch (error) {
-      toast.error(getErrorMessage(error, t('ui.settings.debug.devtools.toastFailed')), {
-        description: getErrorDescription(error, t('ui.settings.debug.devtools.toastFailed')),
-      })
+      toastAppError(error, t('ui.settings.debug.devtools.toastFailed'))
     } finally {
       setPendingAction(null)
     }
@@ -80,17 +76,15 @@ export function DebugSettingsPanel() {
         description: logDir,
       })
     } catch (error) {
-      toast.error(getErrorMessage(error, t('ui.settings.debug.logs.toastFailed')), {
-        description: getErrorDescription(error, t('ui.settings.debug.logs.toastFailed')),
-      })
+      toastAppError(error, t('ui.settings.debug.logs.toastFailed'))
     } finally {
       setPendingAction(null)
     }
   }
 
   const changeLogLevel = async (options: {
-    level: string
-    command: (level: string) => Promise<string>
+    level: LogLevel
+    command: (level: LogLevel) => Promise<string>
     action: PendingAction
     current: LogLevel
     apply: (level: LogLevel) => void
@@ -98,7 +92,7 @@ export function DebugSettingsPanel() {
     failedMessage: string
   }) => {
     const { level, command, action, current, apply, savedMessage, failedMessage } = options
-    if (!isLogLevel(level) || level === current) return
+    if (level === current) return
 
     apply(level)
     setPendingAction(action)
@@ -108,15 +102,13 @@ export function DebugSettingsPanel() {
       toast.success(savedMessage)
     } catch (error) {
       apply(current)
-      toast.error(getErrorMessage(error, failedMessage), {
-        description: getErrorDescription(error, failedMessage),
-      })
+      toastAppError(error, failedMessage)
     } finally {
       setPendingAction(null)
     }
   }
 
-  const handleLogLevelChange = (level: string) =>
+  const handleLogLevelChange = (level: LogLevel) =>
     changeLogLevel({
       level,
       command: commands.updateLogLevel,
@@ -127,7 +119,7 @@ export function DebugSettingsPanel() {
       failedMessage: t('ui.settings.debug.logLevel.toastSaveFailed'),
     })
 
-  const handleDependencyLogLevelChange = (level: string) =>
+  const handleDependencyLogLevelChange = (level: LogLevel) =>
     changeLogLevel({
       level,
       command: commands.updateDependencyLogLevel,
@@ -214,7 +206,7 @@ function LogLevelSelect({
 }: {
   label: string
   value: LogLevel
-  onChange: (level: string) => void
+  onChange: (level: LogLevel) => void
   disabled: boolean
 }) {
   return (

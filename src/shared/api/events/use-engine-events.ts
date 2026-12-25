@@ -63,7 +63,9 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
     const pending: DockerStreamEvent[] = []
 
     function stop(current: EventSubscription) {
-      void commands.stopEventStream(envId, current.subscription_id).catch(() => {})
+      void commands
+        .stopEventStream(envId, current.subscription_id)
+        .catch((error) => console.error('Failed to stop Docker event stream', error))
     }
 
     function dispose() {
@@ -133,7 +135,8 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
       pending.length = 0
     }
 
-    void start().catch(() => {
+    void start().catch((error) => {
+      console.error('Failed to start Docker event stream', error)
       if (!disposed) setStatus('disconnected')
       dispose()
     })

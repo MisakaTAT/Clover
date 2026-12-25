@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { cn } from '@/shared/lib/utils'
 
@@ -12,11 +12,10 @@ interface KeepAliveProps {
 export function KeepAlive({ show, children, className, lazy = false }: KeepAliveProps) {
   const [hasMounted, setHasMounted] = useState(() => !lazy || show)
 
-  useEffect(() => {
-    if (show) setHasMounted(true)
-  }, [show])
-
-  if (lazy && !hasMounted) return null
+  if (!hasMounted) {
+    if (lazy && !show) return null
+    setHasMounted(true)
+  }
 
   return (
     <div className={cn(className, !show && 'hidden')} aria-hidden={!show}>

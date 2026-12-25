@@ -1,9 +1,4 @@
-import { getName, getVersion } from '@tauri-apps/api/app'
-
 export const APP_NAME = 'Clover'
 export const REPOSITORY_URL = 'https://github.com/MisakaTAT/Clover'
 
-export async function getAppInfo() {
-  const [name, version] = await Promise.all([getName(), getVersion()])
-  return { name, version }
-}
+export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION

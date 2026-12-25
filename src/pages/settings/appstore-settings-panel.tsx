@@ -10,7 +10,7 @@ import {
 } from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
 import type { AppstoreSettings, AppstoreSource } from '@/types/app-bindings'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
@@ -72,15 +72,7 @@ export function AppStoreSettingsPanel() {
   }
 
   if (!query.data) {
-    if (query.error)
-      return (
-        <div role="alert" className="flex items-center gap-3 text-sm text-destructive">
-          {getErrorMessage(query.error)}
-          <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
-            {t('ui.common.retry')}
-          </Button>
-        </div>
-      )
+    if (query.error) return <QueryErrorAlert compact error={query.error} onRetry={() => void query.refetch()} />
     return <LoadingState />
   }
 

@@ -1,17 +1,10 @@
-import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { APP_NAME, REPOSITORY_URL, getAppInfo } from '@/shared/lib/app-info'
+import { APP_NAME, APP_VERSION, REPOSITORY_URL } from '@/shared/lib/app-info'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { ArrowUpRight, BookOpen, Code2, Globe, MessageSquare, Users } from 'lucide-react'
 import appIcon from '/src-tauri/icons/128x128@2x.png'
 import { Button } from '@/shared/ui/button'
-import { toast } from '@/shared/components/toast'
-import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
-
-interface AppMetadata {
-  name: string
-  version: string
-}
+import { toastAppError } from '@/shared/lib/errors'
 
 const ABOUT_ACTIONS = [
   {
@@ -48,35 +41,11 @@ export function AboutSettingsPanel() {
   const startYear = 2026
   const currentYear = new Date().getFullYear()
   const copyrightYears = currentYear > startYear ? `${startYear}-${currentYear}` : String(startYear)
-  const [appMetadata, setAppMetadata] = useState<AppMetadata | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    void getAppInfo()
-      .then((metadata) => {
-        if (cancelled) return
-        setAppMetadata(metadata)
-      })
-      .catch((error) => {
-        if (cancelled) return
-        toast.error(getErrorMessage(error, t('ui.settings.about.toastMetadataFailed')), {
-          description: getErrorDescription(error, t('ui.settings.about.toastMetadataFailed')),
-        })
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [t])
-
   const openExternal = async (href: string) => {
     try {
       await openUrl(href)
     } catch (error) {
-      toast.error(getErrorMessage(error, t('ui.settings.about.toastOpenLinkFailed')), {
-        description: getErrorDescription(error),
-      })
+      toastAppError(error, t('ui.settings.about.toastOpenLinkFailed'))
     }
   }
 
@@ -84,12 +53,10 @@ export function AboutSettingsPanel() {
     <>
       <section className="flex flex-col items-center rounded-xl border bg-card px-5 py-7 text-center">
         <img src={appIcon} alt="" className="size-20" />
-        <h2 className="mt-2 text-xl font-semibold tracking-tight">{appMetadata?.name ?? APP_NAME}</h2>
-        {appMetadata && (
-          <span className="mt-1.5 rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground select-text">
-            {appMetadata.version}
-          </span>
-        )}
+        <h2 className="mt-2 text-xl font-semibold tracking-tight">{APP_NAME}</h2>
+        <span className="mt-1.5 rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground select-text">
+          {APP_VERSION}
+        </span>
         <p className="mt-3 max-w-md text-sm leading-6 text-balance text-muted-foreground">
           {t('ui.settings.about.description')}
         </p>

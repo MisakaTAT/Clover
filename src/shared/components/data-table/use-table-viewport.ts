@@ -24,7 +24,6 @@ export function useTableViewport(data: unknown[], contentIds: string, overrides?
       setWidth(next)
     }
     read()
-    if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(read)
     observer.observe(el)
     return () => observer.disconnect()
@@ -32,7 +31,7 @@ export function useTableViewport(data: unknown[], contentIds: string, overrides?
 
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el || !contentIds || typeof ResizeObserver === 'undefined') return
+    if (!el || !contentIds) return
     const ids = new Set(contentIds.split(','))
     const heads = Array.from(el.querySelectorAll<HTMLTableCellElement>('thead th[data-column]')).filter((th) =>
       ids.has(th.dataset.column!)

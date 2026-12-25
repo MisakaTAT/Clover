@@ -4,7 +4,8 @@ import {
   APP_SETTINGS_STORAGE_KEY,
   AppSettingsContext,
   DEFAULT_SETTINGS,
-  normalizeSettings,
+  normalizeHotkeys,
+  normalizeTerminal,
   loadSettings,
   type AppSettingsContextValue,
 } from '@/app/settings-store'
@@ -42,27 +43,16 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   }
 
   const updateHotkeySettings: AppSettingsContextValue['updateHotkeySettings'] = (patch) => {
-    setSettings((current) =>
-      normalizeSettings({
-        ...current,
-        hotkeys: {
-          ...current.hotkeys,
-          ...patch,
-        },
-      })
-    )
+    setSettings((current) => ({
+      ...current,
+      hotkeys: normalizeHotkeys({ ...current.hotkeys, ...patch }),
+    }))
   }
 
   const updateTerminalSettings: AppSettingsContextValue['updateTerminalSettings'] = (patch) => {
     setSettings((current) => ({
       ...current,
-      terminal: normalizeSettings({
-        ...current,
-        terminal: {
-          ...current.terminal,
-          ...patch,
-        },
-      }).terminal,
+      terminal: normalizeTerminal({ ...current.terminal, ...patch }),
     }))
   }
 

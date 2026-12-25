@@ -1,4 +1,4 @@
-import { forwardRef, useRef, useImperativeHandle, type KeyboardEventHandler } from 'react'
+import type { Ref, KeyboardEventHandler } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 import { Input } from '@/shared/ui/input'
@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 
 interface SearchInputProps {
+  ref?: Ref<HTMLInputElement>
   value: string
   onChange: (value: string) => void
   placeholder?: string
@@ -19,26 +20,22 @@ interface SearchInputProps {
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>
 }
 
-export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
-  {
-    value,
-    onChange,
-    placeholder,
-    className,
-    inputClassName,
-    size = 'default',
-    clearable = true,
-    pageSearch,
-    autoFocus,
-    name,
-    onKeyDown,
-  },
-  forwardedRef
-) {
+export function SearchInput({
+  ref,
+  value,
+  onChange,
+  placeholder,
+  className,
+  inputClassName,
+  size = 'default',
+  clearable = true,
+  pageSearch,
+  autoFocus,
+  name,
+  onKeyDown,
+}: SearchInputProps) {
   const { t } = useTranslation()
   const compact = size === 'sm'
-  const innerRef = useRef<HTMLInputElement>(null)
-  useImperativeHandle(forwardedRef, () => innerRef.current as HTMLInputElement)
 
   return (
     <div className={cn('relative', className)}>
@@ -47,7 +44,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         aria-hidden
       />
       <Input
-        ref={innerRef}
+        ref={ref}
         name={name}
         data-page-search={pageSearch || undefined}
         autoFocus={autoFocus}
@@ -81,4 +78,4 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
       ) : null}
     </div>
   )
-})
+}

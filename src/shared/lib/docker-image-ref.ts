@@ -29,3 +29,11 @@ export function listSelectableImageRefs(images: Image[]): string[] {
   }
   return [...set].sort((a, b) => a.localeCompare(b))
 }
+
+export function shortDigest(id: string) {
+  return id.replace(/^sha256:/, '').slice(0, 12)
+}
+
+export function normalizeRegistryHost(address: string) {
+  return address.replace(/^https?:\/\//i, '').replace(/^(?:index\.|registry-1\.)?docker\.io$/i, 'docker.io')
+}

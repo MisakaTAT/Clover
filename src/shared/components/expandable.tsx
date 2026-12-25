@@ -6,7 +6,7 @@ import { prefersReducedMotion } from '@/shared/lib/motion'
 // Observe the natural content, never the animated scroll container itself.
 function resizeBody(content: HTMLDivElement | null) {
   const body = content?.parentElement
-  if (!content || !body || typeof ResizeObserver === 'undefined') return
+  if (!content || !body) return
   const measure = () => {
     body.style.height = content.offsetHeight + 'px'
   }

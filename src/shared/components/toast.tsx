@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleCheckIcon, InfoIcon, Loader2Icon, CircleAlertIcon, CircleAlert } from 'lucide-react'
+import { CircleCheckIcon, InfoIcon, Loader2Icon, CircleAlertIcon, TriangleAlertIcon } from 'lucide-react'
 import { toast as sonnerToast, type ExternalToast } from 'sonner'
 import { cn } from '@/shared/lib/utils'
 
@@ -24,7 +24,7 @@ function renderIcon(kind: ToastKind) {
     ) : kind === 'error' ? (
       <CircleAlertIcon className={iconClassName} />
     ) : kind === 'warning' ? (
-      <CircleAlert className={iconClassName} />
+      <TriangleAlertIcon className={iconClassName} />
     ) : kind === 'info' ? (
       <InfoIcon className={iconClassName} />
     ) : (

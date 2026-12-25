@@ -31,8 +31,8 @@ import {
   type ForwardDraft,
   type ForwardFilter,
   localAddress,
-  endpoint,
 } from '@/features/port-forward/model/forward-state'
+import { endpoint } from '@/shared/lib/endpoint'
 import { ForwardDialog } from '@/features/port-forward/ui/forward-dialog'
 import { ForwardGroup, BulkActions } from '@/features/port-forward/ui/forward-group'
 import { ForwardTraffic } from '@/features/port-forward/ui/forward-traffic'
@@ -281,7 +281,7 @@ export default function PortForwardPage() {
               <ForwardTraffic
                 tx={active.reduce((n, r) => n + (speeds.get(r.id)?.tx ?? 0), 0)}
                 rx={active.reduce((n, r) => n + (speeds.get(r.id)?.rx ?? 0), 0)}
-                scope={JSON.stringify([env, filter, search])}
+                key={JSON.stringify([env, filter, search])}
               />
             )}
             {groups.map((group) => (

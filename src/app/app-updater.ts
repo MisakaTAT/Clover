@@ -4,16 +4,15 @@ import { z } from 'zod'
 import { commands, type UpdateChannel, type UpdateProgress } from '@/types/app-bindings'
 import { DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
 import i18n from '@/app/i18n'
-import { APP_NAME } from '@/shared/lib/app-info'
+import { APP_NAME, APP_VERSION } from '@/shared/lib/app-info'
 import { toast } from '@/shared/components/toast'
 import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
 
-const version: string = import.meta.env.VITE_APP_VERSION
 const cacheKey = (channel: UpdateChannel) => 'clover-update-' + channel
 const CHECK_INTERVAL = 6 * 60 * 60_000
 const FIRST_RETRY = 30 * 60_000
 const cacheSchema = z.object({
-  currentVersion: z.literal(version),
+  currentVersion: z.literal(APP_VERSION),
   checkedAt: z.number().nonnegative(),
   release: z
     .object({ version: z.string().min(1), body: z.string().optional(), date: z.string().optional() })
@@ -102,7 +101,7 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     retryDelay = FIRST_RETRY
     if (!release) expireLatest(nextCheck)
     try {
-      localStorage.setItem(cacheKey(channel), JSON.stringify({ currentVersion: version, checkedAt, release }))
+      localStorage.setItem(cacheKey(channel), JSON.stringify({ currentVersion: APP_VERSION, checkedAt, release }))
     } catch {
       // Updates still work if storage is unavailable.
     }
@@ -241,12 +240,11 @@ export function useUpdateBadge() {
 }
 
 export function useAppUpdate() {
-  const { settings } = useAppSettings()
-  const updater = updaters[settings.updateChannel]
+  const updater = useChannelUpdater()
   const state = useSyncExternalStore(updater.subscribe, updater.snapshot)
   return {
     ...state,
-    currentVersion: version,
+    currentVersion: APP_VERSION,
     handleCheckUpdate: updater.check,
     handleInstallUpdate: updater.install,
     handleCancelUpdate: updater.cancel,
@@ -255,7 +253,7 @@ export function useAppUpdate() {
 
 export function useAutoUpdates() {
   const { settings } = useAppSettings()
-  const updater = updaters[settings.updateChannel]
+  const updater = useChannelUpdater()
   useEffect(() => {
     if (import.meta.env.PROD && settings.autoCheckUpdates) return updater.start(settings.autoDownloadUpdates)
   }, [settings.autoCheckUpdates, settings.autoDownloadUpdates, updater])

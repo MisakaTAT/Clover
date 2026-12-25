@@ -1,4 +1,4 @@
-import { useSearch } from 'wouter'
+import { usePageParams } from '@/shared/hooks/use-page-params'
 import { APP_PATHS } from '@/shared/lib/app-router'
 import {
   AppWindow,
@@ -37,7 +37,7 @@ export function settingsPath(key: SettingsSectionKey) {
 }
 
 export function useSettingsSections() {
-  const params = new URLSearchParams(useSearch())
+  const params = usePageParams()
   const key = params.get('tab')
   const sections = SETTINGS_SECTIONS
   return { sections, activeSection: sections.find((item) => item.key === key) ?? sections[0] }

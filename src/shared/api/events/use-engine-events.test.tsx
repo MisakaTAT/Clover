@@ -75,6 +75,7 @@ it('releases a listener registered after unmount without starting the stream', a
 })
 
 it.each(['listen', 'start'])('disconnects and cleans up once when %s fails', async (step) => {
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {})
   const node = document.createElement('div')
   const root = createRoot(node)
   const off = vi.fn()
@@ -84,6 +85,10 @@ it.each(['listen', 'start'])('disconnects and cleans up once when %s fails', asy
   await act(async () => root.render(<Probe id="env" />))
   expect(node.textContent).toBe('disconnected')
   act(() => root.unmount())
+  expect(report).toHaveBeenCalledWith(
+    'Failed to start Docker event stream',
+    expect.objectContaining({ message: 'unavailable' })
+  )
   expect(start).toHaveBeenCalledTimes(step === 'listen' ? 0 : 1)
   expect(off).toHaveBeenCalledTimes(step === 'listen' ? 0 : 1)
 })

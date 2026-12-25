@@ -13,6 +13,5 @@ export function usePageSearch() {
     const timeout = window.setTimeout(() => writeQuery(draft), 150)
     return () => window.clearTimeout(timeout)
   }, [draft, query, writeQuery])
-  const set = (value: string) => setDraft(value)
-  return [draft, set] as const
+  return [draft, setDraft] as const
 }

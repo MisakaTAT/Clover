@@ -1,7 +1,7 @@
 import { TemplateProgress } from '@/features/tasks/ui/template-progress'
 import { useTask } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStacks } from '@/features/stacks/api/use-stacks'
 import { AppGrid } from '@/features/appstore/ui/app-grid'
@@ -18,7 +18,7 @@ import { PageShell, PageToolbar, PageContent, ToolbarSearch, EmptyState, FilterS
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import { TagFilterBar } from '@/features/appstore/ui/tag-filter-bar'
 import type { AppListItem } from '@/types/app-bindings'
-import { APP_PATHS } from '@/shared/lib/app-router'
+import { settingsPath } from '@/shared/lib/settings-sections'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
 import { pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
@@ -45,7 +45,7 @@ export default function AppStorePage({ environment }: { environment: Environment
   const canInstall = environment.capabilities.host_shell
   const stacks = useStacks(environment.id, canInstall && !!apps.length)
   const [search, setSearch] = usePageSearch()
-  const [selectedTags, setSelectedTags] = useState(() => new Set(params.getAll('tag')))
+  const [requestedTags, setSelectedTags] = useState(() => new Set(params.getAll('tag')))
   const [selectedApp, setSelectedApp] = useState<{ app: AppListItem; mode: 'readme' | 'install' } | null>(null)
 
   const language = i18n.language
@@ -61,14 +61,10 @@ export default function AppStorePage({ environment }: { environment: Environment
   }, [apps, language])
 
   // A sync, a source change or a language switch can remove previously selected tags.
-  useEffect(() => {
-    if (isLoading || error) return
+  const selectedTags = useMemo(() => {
     const available = new Set(allTags.map(([tag]) => tag))
-    setSelectedTags((old) => {
-      const next = new Set([...old].filter((tag) => available.has(tag)))
-      return next.size === old.size ? old : next
-    })
-  }, [allTags, isLoading, error])
+    return new Set([...requestedTags].filter((tag) => available.has(tag)))
+  }, [allTags, requestedTags])
 
   const filtered = useMemo(() => {
     let result = apps
@@ -141,7 +137,7 @@ export default function AppStorePage({ environment }: { environment: Environment
               <Button
                 size="icon"
                 variant="outline"
-                onClick={() => navigate(`${APP_PATHS.settings}?tab=appstore`)}
+                onClick={() => navigate(settingsPath('appstore'))}
                 aria-label={t('ui.appStore.openSettings')}
                 title={t('ui.appStore.openSettings')}
               >
@@ -170,11 +166,7 @@ export default function AppStorePage({ environment }: { environment: Environment
           <EmptyState
             illustration="templates"
             title={t('ui.appStore.selectSource')}
-            action={
-              <Button onClick={() => navigate(APP_PATHS.settings + '?tab=appstore')}>
-                {t('ui.appStore.openSettings')}
-              </Button>
-            }
+            action={<Button onClick={() => navigate(settingsPath('appstore'))}>{t('ui.appStore.openSettings')}</Button>}
           />
         ) : isEmpty ? (
           <EmptyState

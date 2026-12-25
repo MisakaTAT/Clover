@@ -1,4 +1,3 @@
-import { openUrl } from '@tauri-apps/plugin-opener'
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
 import { Switch } from '@/shared/ui/switch'
 import { useTranslation } from 'react-i18next'
@@ -9,9 +8,8 @@ import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, type LanguageSetting } from '@/ap
 import { useAppSettings } from '@/app/settings-store'
 import { runThemeTransition, useTheme } from '@/app/theme'
 import { SettingsActionRow, SettingsGroup, SettingsHeading } from '@/pages/settings/settings-panel-shell'
-import { toast } from '@/shared/components/toast'
 import { formatDateTimeString } from '@/shared/lib/datetime'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { openExternalUrl } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
@@ -75,9 +73,8 @@ export function GeneralSettingsPanel() {
   const { settings, updateLanguage, setAutoCheckUpdates, setAutoDownloadUpdates, setUpdateChannel } = useAppSettings()
 
   const formatProgress = (downloadedBytes: number, totalBytes: number | null) => {
-    if (!Number.isFinite(downloadedBytes) || downloadedBytes <= 0)
-      return t('ui.settings.general.update.progressPreparing')
-    if (totalBytes && Number.isFinite(totalBytes) && totalBytes > 0) {
+    if (downloadedBytes <= 0) return t('ui.settings.general.update.progressPreparing')
+    if (totalBytes !== null && totalBytes > 0) {
       return `${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}`
     }
     return t('ui.settings.general.update.progressDownloaded', { size: formatBytes(downloadedBytes) })
@@ -104,13 +101,14 @@ export function GeneralSettingsPanel() {
       size="sm"
       variant="ghost"
       className="text-muted-foreground"
-      onClick={() => void openUrl(releaseUrl).catch((error) => toast.error(getErrorMessage(error)))}
+      onClick={() => void openExternalUrl(releaseUrl)}
     >
       {t('ui.settings.general.update.viewRelease')}
       <ArrowUpRight />
     </Button>
   )
-  const percent = totalBytes && totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : null
+  const percent =
+    totalBytes !== null && totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : null
   const updateDescription =
     updateStatus === 'installing'
       ? t('ui.settings.general.update.installing')
@@ -179,10 +177,7 @@ export function GeneralSettingsPanel() {
                   )}
                   onClick={(event) => {
                     if (active) return
-                    const rect = event.currentTarget.getBoundingClientRect()
-                    runThemeTransition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, () =>
-                      setTheme(option.value)
-                    )
+                    runThemeTransition(event.currentTarget, () => setTheme(option.value))
                   }}
                 >
                   <ThemePreview theme={option.value} />

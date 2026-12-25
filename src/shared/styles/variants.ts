@@ -58,17 +58,3 @@ export const toneDotColor = cva('', {
   },
   defaultVariants: { tone: 'muted' },
 })
-
-export const siderNavButton = cva('h-10 w-full rounded-lg p-2.5 [&_svg]:size-5', {
-  variants: {
-    active: {
-      true: 'bg-primary/10 font-medium text-primary hover:bg-primary/15 hover:text-primary dark:bg-primary/15 dark:hover:bg-primary/20',
-      false: 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
-    },
-    disabled: {
-      true: 'opacity-30',
-      false: '',
-    },
-  },
-  defaultVariants: { active: false, disabled: false },
-})

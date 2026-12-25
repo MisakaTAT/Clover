@@ -1,6 +1,6 @@
 import { LoadingState } from '@/shared/components/loading-state'
 import { useForwardEvents } from '@/features/port-forward/api/use-port-forwards'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useLocation } from 'wouter'
 import { AppRouter } from '@/shared/components/app-router'
 import { useTranslation } from 'react-i18next'
@@ -41,22 +41,6 @@ export default function Layout() {
     <AppRouter>
       <GlobalShell />
     </AppRouter>
-  )
-}
-
-function EnvironmentShell({
-  environment,
-  route,
-  children,
-}: {
-  environment: NonNullable<ReturnType<typeof useEnvironments>['data']>[number]
-  route: NonNullable<ReturnType<typeof parseEnvironmentPath>>
-  children: ReactNode
-}) {
-  return (
-    <Workspace key={environment.id + environment.connection_revision} environment={environment} route={route}>
-      {children}
-    </Workspace>
   )
 }
 
@@ -118,9 +102,9 @@ function GlobalShell() {
             )}
             {validRoute && active && route ? (
               <Suspense fallback={<LoadingState />}>
-                <EnvironmentShell environment={active} route={route}>
+                <Workspace key={active.id + active.connection_revision} environment={active} route={route}>
                   {topbar}
-                </EnvironmentShell>
+                </Workspace>
               </Suspense>
             ) : (
               topbar

@@ -8,7 +8,6 @@ export const APP_PATHS = {
   registries: '/registries',
   portForward: '/port-forward',
   settings: '/settings',
-  sshSecurity: '/settings?tab=ssh-security',
 } as const
 
 const sections = [

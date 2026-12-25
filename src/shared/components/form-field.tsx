@@ -1,6 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
-import { RequiredFieldLabel, RequiredFieldTitle } from '@/shared/components/form-label'
-import { Field, FieldContent, FieldDescription } from '@/shared/ui/field'
+import { Field, FieldContent, FieldLabel, FieldTitle } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 import { cn } from '@/shared/lib/utils'
 
@@ -18,12 +17,6 @@ interface FormFieldRowProps extends ComponentProps<typeof Field> {
   children: ReactNode
 }
 
-type FormFieldLabelProps = ComponentProps<typeof RequiredFieldLabel>
-
-export function FormFieldLabel({ className, ...props }: FormFieldLabelProps) {
-  return <RequiredFieldLabel className={cn('text-sm font-medium', className)} {...props} />
-}
-
 export function FormFieldRow({
   label,
   htmlFor,
@@ -37,33 +30,28 @@ export function FormFieldRow({
   children,
   ...props
 }: FormFieldRowProps) {
-  const renderLabel =
-    variant === 'title' ? (
-      <RequiredFieldTitle required={required} className={labelClassName}>
-        {label}
-      </RequiredFieldTitle>
-    ) : (
-      <RequiredFieldLabel htmlFor={htmlFor} required={required} className={labelClassName}>
-        {label}
-      </RequiredFieldLabel>
-    )
+  const labelContent = (
+    <>
+      {label}
+      {required && <span aria-hidden="true">*</span>}
+    </>
+  )
+  const labelStyle = cn('gap-0.5', labelClassName)
 
   return (
     <Field data-invalid={invalid} className={className} {...props}>
-      {variant === 'label' ? renderLabel : null}
+      {variant === 'label' && (
+        <FieldLabel htmlFor={htmlFor} className={labelStyle}>
+          {labelContent}
+        </FieldLabel>
+      )}
       <FieldContent className={contentClassName}>
-        {variant === 'title' ? renderLabel : null}
+        {variant === 'title' && <FieldTitle className={labelStyle}>{labelContent}</FieldTitle>}
         {children}
         {description}
       </FieldContent>
     </Field>
   )
-}
-
-type FormFieldDescriptionProps = ComponentProps<typeof FieldDescription>
-
-export function FormFieldHint({ className, ...props }: FormFieldDescriptionProps) {
-  return <FieldDescription className={cn(className)} {...props} />
 }
 
 type FormTextFieldProps = ComponentProps<typeof Input> & Pick<FormFieldRowProps, 'label' | 'invalid' | 'description'>

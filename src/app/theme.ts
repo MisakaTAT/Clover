@@ -15,15 +15,17 @@ type DocumentWithViewTransition = Document & {
   }
 }
 
-export function runThemeTransition(origin: { x: number; y: number } | null, apply: () => void) {
+export function runThemeTransition(trigger: Element, apply: () => void) {
   const doc = document as DocumentWithViewTransition
 
-  if (!doc.startViewTransition || !origin || prefersReducedMotion()) {
+  if (!doc.startViewTransition || prefersReducedMotion()) {
     apply()
     return
   }
 
-  const { x, y } = origin
+  const rect = trigger.getBoundingClientRect()
+  const x = rect.left + rect.width / 2
+  const y = rect.top + rect.height / 2
   const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
 
   const root = document.documentElement

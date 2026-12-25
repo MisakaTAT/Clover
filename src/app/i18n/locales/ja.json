@@ -2643,7 +2643,7 @@
       "interval": "実行間隔",
       "all": "すべての環境",
       "retention": "保存日数",
-      "stack": "スタック ID（空欄ですべての Git スタック）",
+      "stack": "Git スタック",
       "pruneNote": "停止済みコンテナ、未使用ネットワーク、未タグのイメージと未使用のビルドキャッシュを削除します。ボリュームは保持します。",
       "provider": "サービス",
       "endpoint": "Webhook または Apprise の URL",
@@ -2668,7 +2668,11 @@
       "image_update": "イメージの更新あり",
       "git_sync_failed": "Git 同期失敗",
       "scheduled_job_failed": "定期ジョブ失敗",
-      "safe_pull_blocked": "Safe-Pull によるブロック"
+      "safe_pull_blocked": "Safe-Pull によるブロック",
+      "allGitStacks": "すべての Git スタック",
+      "images": "対象イメージ（任意）",
+      "imagesPlaceholder": "カンマまたは改行で区切ります。空欄の場合はすべてのイメージを確認します。",
+      "stackUnavailable": "選択したスタックは利用できません。別のスタックを選択してください。"
     },
     "pageSearch": {
       "containers": "コンテナ、イメージ、ID を検索",
@@ -2717,7 +2721,6 @@
     "placeholders": {
       "accessToken": "アクセストークンまたはパスワードを入力",
       "keepCredential": "空欄で保存済みの認証情報を使用",
-      "stackId": "スタック ID を入力",
       "jobName": "例：毎日のクリーンアップ",
       "channelName": "例：本番環境のアラート",
       "templateSource": "例：社内テンプレート集"

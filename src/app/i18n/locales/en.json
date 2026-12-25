@@ -2643,7 +2643,7 @@
       "interval": "Run every",
       "all": "All environments",
       "retention": "Retention in days",
-      "stack": "Stack ID (leave blank for all Git stacks)",
+      "stack": "Git stack",
       "pruneNote": "Removes stopped containers, unused networks, dangling images and unused build cache. Volumes are kept.",
       "provider": "Provider",
       "endpoint": "Webhook or Apprise endpoint",
@@ -2668,7 +2668,11 @@
       "image_update": "Image update available",
       "git_sync_failed": "Git sync failed",
       "scheduled_job_failed": "Scheduled job failed",
-      "safe_pull_blocked": "Safe-Pull blocked"
+      "safe_pull_blocked": "Safe-Pull blocked",
+      "allGitStacks": "All Git stacks",
+      "images": "Images (optional)",
+      "imagesPlaceholder": "Separate images with commas or line breaks. Leave blank to check all images.",
+      "stackUnavailable": "The selected stack is unavailable. Choose another stack."
     },
     "pageSearch": {
       "containers": "Search containers, images or IDs",
@@ -2717,7 +2721,6 @@
     "placeholders": {
       "accessToken": "Enter an access token or password",
       "keepCredential": "Leave blank to keep the saved credentials",
-      "stackId": "Enter the stack ID",
       "jobName": "e.g. Daily cleanup",
       "channelName": "e.g. Production alerts",
       "templateSource": "e.g. Internal templates"

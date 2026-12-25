@@ -45,6 +45,19 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
   client.setQueryData(qk.channels(), [channel])
   vi.spyOn(commands, 'listScheduledJobs').mockResolvedValue([job])
   vi.spyOn(commands, 'listNotificationChannels').mockResolvedValue([channel])
+  const bindings = vi.spyOn(commands, 'listGitStackBindings').mockImplementation(async (envId) => [
+    {
+      stack_name: envId === 'prod' ? 'web' : 'api',
+      binding: {
+        stack_id: envId + '-stack',
+        branch: 'main',
+        repository_id: 'repo',
+        repository_name: 'Compose',
+        repository_url: 'https://example.org/compose.git',
+        compose_path: 'compose.yml',
+      },
+    },
+  ])
   const run = vi
     .spyOn(commands, 'runScheduledJobNow')
     .mockResolvedValue({ status: 'ok', output: 'done', last_run_at: '', next_run_at: null })
@@ -66,7 +79,13 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
       root.render(
         <QueryClientProvider client={client}>
           <EnvironmentContext.Provider
-            value={{ environments: [{ id: 'prod', name: 'Production' } as Environment], health: new Map() }}
+            value={{
+              environments: [
+                { id: 'prod', name: 'Production' } as Environment,
+                { id: 'dev', name: 'Development' } as Environment,
+              ],
+              health: new Map(),
+            }}
           >
             <AutomationPage />
           </EnvironmentContext.Provider>
@@ -104,12 +123,66 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
     await click(i18n.t('ui.common.edit'))
     await (await openFilter(i18n.t('ui.automation.type'))).choose(i18n.t('ui.automation.git_sync'))
     expect(document.querySelector('form')!.checkValidity()).toBe(false)
+    expect(bindings).not.toHaveBeenCalled()
     await (await openFilter(i18n.t('ui.nav.environments'))).choose('Production')
+    expect(bindings).toHaveBeenCalledWith('prod')
+    const stacks = await openFilter(i18n.t('ui.automation.stack'))
+    expect(stacks.options.map((item) => item.textContent)).toEqual([i18n.t('ui.automation.allGitStacks'), 'web (main)'])
+    await stacks.choose('web (main)')
+    expect(new FormData(document.querySelector('form')!).get('stack_id')).toBe('prod-stack')
+    await (await openFilter(i18n.t('ui.nav.environments'))).choose('Development')
+    expect(bindings).toHaveBeenCalledWith('dev')
+    const dev = await openFilter(i18n.t('ui.automation.stack'))
+    expect(dev.trigger.textContent).toContain(i18n.t('ui.automation.allGitStacks'))
+    expect(new FormData(document.querySelector('form')!).get('stack_id')).toBe('')
+    expect(dev.options.map((item) => item.textContent)).toEqual([i18n.t('ui.automation.allGitStacks'), 'api (main)'])
+    await dev.choose('api (main)')
     await (await openFilter(i18n.t('ui.automation.interval'))).choose('6h')
     await click(i18n.t('ui.common.save'))
     expect(update).toHaveBeenLastCalledWith(
       'job',
-      expect.objectContaining({ environment_id: 'prod', interval_secs: 21600, job_type: 'git_sync', config_json: '{}' })
+      expect.objectContaining({
+        environment_id: 'dev',
+        interval_secs: 21600,
+        job_type: 'git_sync',
+        config_json: '{"stack_id":"dev-stack"}',
+      })
+    )
+    await click(i18n.t('ui.common.edit'))
+    await (await openFilter(i18n.t('ui.automation.type'))).choose(i18n.t('ui.automation.git_sync'))
+    await (await openFilter(i18n.t('ui.nav.environments'))).choose('Production')
+    await click(i18n.t('ui.common.save'))
+    expect(update).toHaveBeenLastCalledWith('job', expect.objectContaining({ job_type: 'git_sync', config_json: '{}' }))
+
+    const imageJob = {
+      ...job,
+      job_type: 'image_update_check',
+      environment_id: 'prod',
+      config_json: '{"images":["db:1","web:2"]}',
+    }
+    vi.mocked(commands.listScheduledJobs).mockResolvedValue([imageJob])
+    await act(async () => {
+      client.setQueryData(qk.jobs(), [imageJob])
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await click(i18n.t('ui.common.edit'))
+    const images = document.querySelector<HTMLTextAreaElement>('textarea[name=images]')!
+    expect(images.value).toBe('db:1\nweb:2')
+    images.value = ' db:1, web:2, \n registry:5000/api:latest \n'
+    await click(i18n.t('ui.common.save'))
+    expect(update).toHaveBeenLastCalledWith(
+      'job',
+      expect.objectContaining({
+        job_type: 'image_update_check',
+        config_json: '{"images":["db:1","web:2","registry:5000/api:latest"]}',
+      })
+    )
+    await click(i18n.t('ui.common.edit'))
+    document.querySelector<HTMLTextAreaElement>('textarea[name=images]')!.value = ' , \n '
+    await click(i18n.t('ui.common.save'))
+    expect(update).toHaveBeenLastCalledWith(
+      'job',
+      expect.objectContaining({ job_type: 'image_update_check', config_json: '{}' })
     )
     await click(i18n.t('ui.automation.channels'))
     expect(node.querySelector('h2')?.textContent).toBe(channel.name)

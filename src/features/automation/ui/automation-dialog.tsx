@@ -2,12 +2,15 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, Clock3 } from 'lucide-react'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
+import { useGitStacks } from '@/features/gitops/api/use-git-stacks'
 import { commands, type ScheduledJob, type NotificationChannelSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { FilterSelect } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Input } from '@/shared/ui/input'
+import { Textarea } from '@/shared/ui/textarea'
+import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { events, jobTypes, intervals, providers, labels } from '@/features/automation/model/options'
 
@@ -20,12 +23,18 @@ function JobFields({ row }: { row?: ScheduledJob }) {
   const cleanup = kind === 'activity_cleanup'
   const defaultEnvironment = (isCleanup: boolean) => row?.environment_id ?? (isCleanup ? '' : (active?.id ?? ''))
   const [environment, setEnvironment] = useState(defaultEnvironment(cleanup))
+  const [config] = useState(() => JSON.parse(row?.config_json ?? '{}'))
+  const [stackId, setStackId] = useState<string>(config.stack_id ?? '')
+  const git = useGitStacks(environment, kind === 'git_sync')
+  const changeEnvironment = (next: string) => {
+    if (next !== environment) setStackId('')
+    setEnvironment(next)
+  }
   const [interval, setIntervalValue] = useState(String(row?.interval_secs ?? 3600))
   const intervalOptions = Object.entries(intervals).map(([value, label]) => ({ value, label }))
   if (row && !intervals[row.interval_secs]) {
     intervalOptions.unshift({ value: String(row.interval_secs), label: row.interval_secs + 's' })
   }
-  const config = JSON.parse(row?.config_json ?? '{}')
   return (
     <>
       <div className="grid gap-1.5">
@@ -38,7 +47,7 @@ function JobFields({ row }: { row?: ScheduledJob }) {
           value={kind}
           onValueChange={(next) => {
             const nextCleanup = next === 'activity_cleanup'
-            if (cleanup !== nextCleanup) setEnvironment(defaultEnvironment(nextCleanup))
+            if (cleanup !== nextCleanup) changeEnvironment(defaultEnvironment(nextCleanup))
             setKind(next)
           }}
           options={jobTypes.map((value) => ({ value, label: t(labels[value]) }))}
@@ -53,7 +62,7 @@ function JobFields({ row }: { row?: ScheduledJob }) {
           label={t('ui.nav.environments')}
           required={!cleanup}
           value={environment}
-          onValueChange={setEnvironment}
+          onValueChange={changeEnvironment}
           options={[
             { value: '', label: t(cleanup ? 'ui.automation.all' : 'ui.common.selectPlaceholder') },
             ...environments.map(({ id, name }) => ({ value: id, label: name })),
@@ -86,9 +95,39 @@ function JobFields({ row }: { row?: ScheduledJob }) {
         </label>
       )}
       {kind === 'git_sync' && (
-        <label>
+        <div className="grid gap-1.5">
           {t('ui.automation.stack')}
-          <Input name="stack_id" placeholder={t('ui.placeholders.stackId')} defaultValue={config.stack_id ?? ''} />
+          <FilterSelect
+            size="default"
+            className="w-full min-w-0"
+            label={t('ui.automation.stack')}
+            disabled={!environment}
+            loading={git.isLoading}
+            placeholder={t('ui.automation.stackUnavailable')}
+            value={stackId}
+            onValueChange={setStackId}
+            options={[
+              { value: '', label: t('ui.automation.allGitStacks') },
+              ...(git.data ?? []).map(({ binding, stack_name }) => ({
+                value: binding.stack_id,
+                label: `${stack_name} (${binding.branch})`,
+              })),
+            ]}
+          />
+          {/* Keep the saved scope while bindings are loading or unavailable. */}
+          <input type="hidden" name="stack_id" value={stackId} />
+          {git.error && <p role="alert">{getErrorMessage(git.error)}</p>}
+        </div>
+      )}
+      {kind === 'image_update_check' && (
+        <label>
+          {t('ui.automation.images')}
+          <Textarea
+            name="images"
+            spellCheck={false}
+            defaultValue={config.images?.join('\n') ?? ''}
+            placeholder={t('ui.automation.imagesPlaceholder')}
+          />
         </label>
       )}
       {kind === 'docker_prune' && <p className="text-amber-700 dark:text-amber-400">{t('ui.automation.pruneNote')}</p>}
@@ -149,14 +188,18 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
       const base = { name: read('name'), enabled: row?.enabled ?? true }
       if (editor.kind === 'jobs') {
         const job_type = read('job_type')
-        const config =
-          job_type === 'activity_cleanup'
-            ? { retention_days: Number(read('retention_days')) }
-            : job_type === 'git_sync'
-              ? { stack_id: read('stack_id') || undefined }
-              : job_type === editor.row?.job_type
-                ? JSON.parse(editor.row.config_json)
-                : {}
+        let config = {}
+        if (job_type === 'activity_cleanup') {
+          config = { retention_days: Number(read('retention_days')) }
+        } else if (job_type === 'git_sync') {
+          config = { stack_id: read('stack_id') || undefined }
+        } else if (job_type === 'image_update_check') {
+          const images = read('images')
+            .split(/[,\n]/)
+            .map((image) => image.trim())
+            .filter(Boolean)
+          if (images.length) config = { images }
+        }
         const input = {
           ...base,
           job_type,

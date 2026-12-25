@@ -2643,7 +2643,7 @@
       "interval": "执行间隔",
       "all": "全部环境",
       "retention": "保留天数",
-      "stack": "Stack ID（留空同步所有 Git Stack）",
+      "stack": "Git Stack",
       "pruneNote": "将删除已停止的容器、未使用的网络、悬空镜像及未使用的构建缓存。保留数据卷。",
       "provider": "渠道类型",
       "endpoint": "Webhook 或 Apprise 地址",
@@ -2668,7 +2668,11 @@
       "image_update": "发现镜像更新",
       "git_sync_failed": "Git 同步失败",
       "scheduled_job_failed": "定时任务失败",
-      "safe_pull_blocked": "Safe-Pull 拦截"
+      "safe_pull_blocked": "Safe-Pull 拦截",
+      "allGitStacks": "全部 Git Stack",
+      "images": "指定镜像（可选）",
+      "imagesPlaceholder": "用逗号或换行分隔，留空检查全部镜像",
+      "stackUnavailable": "原应用栈不可用，请重新选择"
     },
     "pageSearch": {
       "containers": "搜索容器、镜像或 ID",
@@ -2717,7 +2721,6 @@
     "placeholders": {
       "accessToken": "输入访问令牌或密码",
       "keepCredential": "留空保留原凭据",
-      "stackId": "输入应用栈 ID",
       "jobName": "例如：每日清理",
       "channelName": "例如：生产环境告警",
       "templateSource": "例如：内部模板库"

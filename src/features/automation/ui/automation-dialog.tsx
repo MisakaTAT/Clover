@@ -11,6 +11,7 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Input } from '@/shared/ui/input'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
 import { events, jobTypes, intervals, providers, labels } from '@/features/automation/model/options'
 
 export type Editor = { kind: 'jobs'; row?: ScheduledJob } | { kind: 'channels'; row?: NotificationChannelSummary }
@@ -95,7 +96,7 @@ function JobFields({
         />
       </div>
       {cleanup && (
-        <label>
+        <label className="grid gap-1.5">
           {t('ui.automation.retention')}
           <Input
             required
@@ -142,7 +143,7 @@ function JobFields({
         </div>
       )}
       {kind === 'image_update_check' && (
-        <label>
+        <label className="grid gap-1.5">
           {t('ui.automation.images')}
           <MonoTextarea
             name="images"
@@ -174,7 +175,7 @@ function ChannelFields({ row }: { row?: NotificationChannelSummary }) {
           options={Object.entries(providers).map(([value, label]) => ({ value, label }))}
         />
       </div>
-      <label>
+      <label className="grid gap-1.5">
         {t('ui.automation.endpoint')}
         <MonoInput
           type="url"
@@ -187,8 +188,8 @@ function ChannelFields({ row }: { row?: NotificationChannelSummary }) {
       <fieldset className="grid gap-2 sm:grid-cols-2">
         <legend className="mb-2">{t('ui.automation.events')}</legend>
         {events.map((key) => (
-          <label key={key} className="flex items-center gap-2">
-            <input type="checkbox" name="events" value={key} defaultChecked={row?.events.includes(key) ?? true} />
+          <label key={key} className="flex cursor-pointer items-center gap-2">
+            <Checkbox name="events" value={key} defaultChecked={row?.events.includes(key) ?? true} />
             {t(labels[key])}
           </label>
         ))}
@@ -272,14 +273,14 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
     >
       <form
         id={id}
-        className="grid gap-4 text-xs [&_label]:space-y-1.5"
+        className="grid gap-4 text-xs"
         onSubmit={(event) => {
           event.preventDefault()
           if (invalidStack) return
           save.mutate(new FormData(event.currentTarget))
         }}
       >
-        <label>
+        <label className="grid gap-1.5">
           {t('ui.common.name')}
           <Input
             name="name"

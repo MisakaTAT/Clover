@@ -86,7 +86,7 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
             const id = 'run-' + name
             const [labelKey, placeholder] = optionsByName[name]
             const options = choices[name]
-            const props = { id, placeholder, 'aria-invalid': fieldState.invalid }
+            const props = { id, 'aria-invalid': fieldState.invalid }
             return (
               <div className={name === 'healthCmd' ? 'col-span-full' : 'min-w-0'}>
                 <FormFieldRow className="min-w-0 gap-1.5" htmlFor={id} label={t(labelKey)} invalid={fieldState.invalid}>
@@ -94,6 +94,7 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
                     <Textarea
                       {...field}
                       {...props}
+                      placeholder={placeholder}
                       rows={1}
                       className="min-h-8 resize-y py-1.5"
                       title={t('ui.run.onePerLine')}
@@ -115,7 +116,7 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
                       </SelectContent>
                     </Select>
                   ) : (
-                    <Input {...field} {...props} value={field.value} autoComplete="off" />
+                    <Input {...field} {...props} placeholder={placeholder} value={field.value} autoComplete="off" />
                   )}
                 </FormFieldRow>
               </div>

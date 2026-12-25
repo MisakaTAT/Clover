@@ -42,6 +42,7 @@ export function GitSourceFields({
           {t('ui.gitops.branch')}
           <Input
             name="branch"
+            placeholder="main"
             required
             value={source.branch}
             aria-invalid={!validBranch(source.branch)}
@@ -67,6 +68,7 @@ export function GitSourceFields({
           {t('ui.gitops.composePath')}
           <Input
             name="compose_path"
+            placeholder="docker-compose.yml"
             value={source.compose_path}
             required
             aria-invalid={!validGitPath(source.compose_path)}

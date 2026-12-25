@@ -54,14 +54,23 @@ export function FormFieldRow({
   )
 }
 
-type FormTextFieldProps = ComponentProps<typeof Input> & Pick<FormFieldRowProps, 'label' | 'invalid' | 'description'>
+type FormTextFieldProps = ComponentProps<typeof Input> &
+  Pick<FormFieldRowProps, 'label' | 'invalid' | 'description'> & { placeholder: string }
 
-export function FormTextField({ label, required, invalid, description, id, ...props }: FormTextFieldProps) {
+export function FormTextField({
+  label,
+  required,
+  invalid,
+  description,
+  id,
+  placeholder,
+  ...props
+}: FormTextFieldProps) {
   const generatedId = useId()
   const inputId = id ?? generatedId
   return (
     <FormFieldRow label={label} htmlFor={inputId} required={required} invalid={invalid} description={description}>
-      <Input {...props} id={inputId} aria-invalid={invalid} />
+      <Input {...props} placeholder={placeholder} id={inputId} aria-invalid={invalid} />
     </FormFieldRow>
   )
 }

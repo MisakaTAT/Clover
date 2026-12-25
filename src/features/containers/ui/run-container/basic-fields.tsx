@@ -44,12 +44,11 @@ export function BasicFields({
                 <Autocomplete.Root items={refs} value={field.value} onValueChange={field.onChange} limit={50}>
                   <div className="relative min-w-0">
                     <Autocomplete.Input
-                      render={<Input />}
+                      render={<Input placeholder={t('ui.run.imagePlaceholder')} />}
                       id="run-image"
                       name={field.name}
                       ref={field.ref}
                       onBlur={field.onBlur}
-                      placeholder={t('ui.run.imagePlaceholder')}
                       aria-invalid={fieldState.invalid}
                       required
                       autoComplete="off"

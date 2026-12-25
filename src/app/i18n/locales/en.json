@@ -274,8 +274,14 @@
         "host_exec_unsupported": {
           "message": "This environment only supports the Docker API. Host commands and files are unavailable."
         },
-        "target_locked": {
-          "message": "The connection target is locked for this environment."
+        "kind_locked": {
+          "message": "You can’t change the connection type of an existing environment."
+        },
+        "client_key_pair_required": {
+          "message": "Provide the client certificate and its matching private key."
+        },
+        "sudo_password_required": {
+          "message": "Enter the sudo password for the new target."
         },
         "invalid_config": {
           "message": "Check the environment name, connection settings and file paths."
@@ -294,6 +300,12 @@
         }
       },
       "docker": {
+        "stdio_bridge_missing": {
+          "message": "Install Docker CLI or socat on the remote host to connect to Docker with sudo."
+        },
+        "stdio_bridge_failed": {
+          "message": "Could not connect to the remote Docker socket with sudo. Check the Docker service and socket path."
+        },
         "api_client_error": {
           "message": "Invalid Docker API request (HTTP {{status}})"
         },
@@ -305,9 +317,6 @@
         },
         "connect_failed": {
           "message": "Couldn't connect to Docker"
-        },
-        "events_start_failed": {
-          "message": "Couldn't start the Docker event stream"
         },
         "hijack_closed": {
           "message": "The Docker hijack connection closed"
@@ -541,6 +550,9 @@
         "address_invalid": {
           "message": "Invalid address or port"
         },
+        "proxy_failed": {
+          "message": "Could not connect to the SSH server through the proxy. Check the proxy address and credentials."
+        },
         "agent_unavailable": {
           "message": "Couldn't connect to the SSH agent or list its keys"
         },
@@ -626,6 +638,9 @@
         "passphrase_required": {
           "message": "Enter the passphrase for this encrypted private key"
         },
+        "password_required": {
+          "message": "Enter the SSH login password."
+        },
         "password_auth_failed": {
           "message": "Password authentication failed"
         },
@@ -667,6 +682,12 @@
         "su_password_invalid": {
           "action": "Enter the root password again",
           "message": "Wrong root password"
+        },
+        "sudo_noninteractive_required": {
+          "message": "This account requires a password for sudo. Enter it in the environment settings."
+        },
+        "sudo_command_failed": {
+          "message": "The sudo command failed. Check whether this account can run the command with sudo."
         },
         "sudo_password_invalid": {
           "action": "Enter the sudo password again",
@@ -860,7 +881,7 @@
           "message": "Enter an HTTP, HTTPS, SOCKS5 or SOCKS5H proxy URL without a username or password."
         },
         "git_proxy_unsupported": {
-          "message": "Template sync supports HTTP and HTTPS proxies. Use manual mode for authenticated proxies."
+          "message": "Git sync supports HTTP, HTTPS, SOCKS5 and SOCKS5H proxies. Use a custom proxy for HTTP or HTTPS authentication."
         },
         "username_invalid": {
           "message": "Enter a valid proxy username without colons or control characters."
@@ -872,7 +893,7 @@
           "message": "Enter the password for this proxy and username."
         },
         "test_failed": {
-          "message": "Could not reach Docker Hub through the proxy. Check the proxy address, credentials and network."
+          "message": "Could not connect to Docker Hub. Check your network and proxy settings."
         }
       }
     },
@@ -993,6 +1014,7 @@
       "notReadyBody": "No Docker socket found on the server. Make sure Docker is installed and running.",
       "notReadyTitle": "Docker isn't ready",
       "permBody": "The user {{username}} can't access the Docker socket. Add them to the docker group.",
+      "sudoHint": "If root login is disabled or you can’t add this user to the docker group, enable sudo for this SSH connection under “Manage all environments”.",
       "permTitle": "Insufficient Docker permissions",
       "sshBody": "The SSH connection isn't up. Check the host, port, credentials and network reachability first.",
       "sshTitle": "Can't reach the server"
@@ -1753,8 +1775,8 @@
       "name": "Environment name",
       "detected": "Detected sockets",
       "organization": "Group and tags",
-      "certificates": "Certificates and private key",
-      "namePlaceholder": "e.g. Development",
+      "certificates": "TLS certificates",
+      "namePlaceholder": "e.g. Production server",
       "testFailed": "Connection test failed",
       "authPassword": "Password",
       "authType": "Authentication",
@@ -1808,6 +1830,8 @@
         }
       },
       "debug": {
+        "resetDesc": "Restore default log levels for the app and its dependencies",
+        "toastReset": "Default log levels restored",
         "dependencyLogLevel": {
           "description": "Level for logs coming from third-party dependencies. Keep it at warn to hide their debug noise",
           "title": "Dependency log level",
@@ -1838,6 +1862,8 @@
         }
       },
       "general": {
+        "resetDesc": "Restore default theme, language and update settings",
+        "toastReset": "General settings restored to defaults",
         "language": {
           "description": "Choose the interface language",
           "system": "System",
@@ -1974,27 +2000,42 @@
         }
       },
       "network": {
-        "title": "Proxy mode",
-        "description": "Enabled modules use this proxy. Other modules connect directly.",
-        "system": "Use system proxy",
-        "direct": "No proxy",
-        "manual": "Manual proxy",
+        "title": "Proxy",
+        "system": "System",
+        "direct": "Direct",
+        "manual": "Custom",
         "url": "Proxy URL",
-        "bypass": "Bypass proxy for",
+        "bypass": "Bypass list",
         "bypassHint": "Separate domains, IP addresses or CIDR ranges with commas",
         "saved": "Network settings saved",
         "registries": "Image registries",
-        "registriesDesc": "Used for manual and scheduled image update checks and registry connection tests. Docker Engine handles pulls and pushes.",
+        "registriesDesc": "Check for image updates and test registry connections. Docker Engine handles image pulls and pushes.",
         "appstore": "App store",
-        "appstoreDesc": "Syncs application templates over HTTP or HTTPS proxies only.",
-        "auth": "Proxy authentication",
-        "username": "Username",
-        "password": "Password",
+        "appstoreDesc": "Sync application template repositories.",
+        "username": "Username (optional)",
+        "password": "Password (optional)",
         "keep": "Leave blank to keep the saved password",
         "show": "Show password",
         "hide": "Hide password",
-        "test": "Test connection",
-        "connected": "Connected to Docker Hub through the proxy"
+        "test": "Test",
+        "connected": "Connected to Docker Hub",
+        "off": "Off",
+        "inherit": "Inherit",
+        "systemDesc": "Use the system proxy for all modules without a separate configuration.",
+        "offDesc": "Proxy disabled. Modules without a separate configuration connect directly.",
+        "manualDesc": "Current proxy: {{url}}",
+        "appUpdate": "App updates",
+        "appUpdateDesc": "Check for new versions and download update packages.",
+        "gitops": "GitOPS",
+        "gitopsDesc": "Validate and sync HTTP/HTTPS Git repositories.",
+        "notifications": "Notifications",
+        "notificationsDesc": "Send webhook alerts and test messages.",
+        "optional": "Optional",
+        "protocols": "Supported protocols: HTTP, HTTPS, SOCKS5, SOCKS5H (examples: <example>http://127.0.0.1:7890</example>, <example>socks5://127.0.0.1:7890</example>)",
+        "resetDesc": "Restore default network settings and clear all saved proxy passwords",
+        "toast": {
+          "reset": "Network settings restored to defaults"
+        }
       }
     },
     "stats": {
@@ -2122,9 +2163,9 @@
       "ssh": "SSH",
       "tcp_tls": "TLS",
       "localDocker": "Local Docker",
-      "tcpTls": "TCP + TLS",
+      "tcpTls": "TCP / TLS",
       "group": "Group (optional)",
-      "tags": "Tags (comma-separated)",
+      "tags": "Tags",
       "socket": "Socket path",
       "detect": "Detect local Docker",
       "accessible": "Accessible",
@@ -2135,12 +2176,23 @@
       "searchConfig": "Search aliases, hosts or users",
       "noHosts": "No hosts found in ~/.ssh/config.",
       "keyFile": "Key file",
+      "networkProxy": "Network proxy",
+      "proxyDirect": "Direct",
+      "proxyAppSettings": "Follow app settings",
+      "proxyManual": "Custom",
       "agent": "SSH Agent",
       "passphrase": "Passphrase (optional)",
-      "useJump": "Use jump host",
-      "proxy": "Jump host",
+      "passphraseRequired": "Private key passphrase",
+      "keyRequired": "Client key (PEM)",
+      "elevation": "Elevate privileges with sudo",
+      "reuseLoginPassword": "Use the SSH login password",
+      "sudoOptional": "sudo password (optional)",
+      "reenterCredentials": "Re-enter the credentials required for the new target.",
+      "targetChanged": "After you save, existing stacks, GitOPS, port forwards and scheduled jobs will use the new target.",
+      "useJump": "Jump host",
+      "proxy": "Jump host address",
       "jumpExample": "user@gateway:22",
-      "override": "Docker host override (optional)",
+      "override": "Docker host override",
       "endpoint": "Endpoint",
       "verify": "Verify TLS certificates",
       "ca": "CA certificate (PEM, optional)",
@@ -2148,7 +2200,7 @@
       "key": "Client key (PEM, optional)",
       "plainTcp": "tcp:// uses an unencrypted connection. Use https:// for TLS. TLS settings do not apply to tcp://.",
       "noVerify": "The server identity will not be verified.",
-      "keep": "Leave blank to keep the saved secret",
+      "keep": "Leave blank to keep the saved private key",
       "requiredName": "Enter an environment name.",
       "invalidHost": "Enter a hostname or IP address without a port.",
       "invalidSocket": "Enter an absolute socket path or a named pipe.",
@@ -2176,7 +2228,20 @@
       "localHint": "Start the local Docker engine and check that the socket path is correct and accessible.",
       "tlsHint": "Check the endpoint, network access and, for HTTPS, the CA and client certificates.",
       "tcp": "TCP",
-      "autoSocket": "Automatically detect the socket"
+      "autoSocket": "Automatically detect the socket",
+      "sshRemote": "Remote SSH",
+      "connectionAuth": "Connection and authentication",
+      "advanced": "Advanced connection settings",
+      "customProxy": "Custom proxy",
+      "loginHint": "Enter the login password",
+      "keepPassphrase": "Leave blank to keep the saved passphrase",
+      "passphraseHint": "Leave blank for an unencrypted key",
+      "enterPassphrase": "Enter the key passphrase",
+      "sudoHint": "Leave blank for passwordless sudo",
+      "enterSudo": "Enter the sudo password",
+      "proxyPassword": "Proxy password",
+      "groupExample": "e.g. Production",
+      "tagsExample": "Separate with commas, e.g. prod, linux"
     },
     "stacks": {
       "gitSync": "Git Sync",
@@ -2513,7 +2578,7 @@
       "none": "Public",
       "https_token": "HTTPS Token",
       "ssh_key": "SSH private key",
-      "keep": "Leave blank to keep the saved credential for this URL.",
+      "keep": "Leave blank to keep the saved private key for this URL.",
       "test": "Test connection",
       "connected_one": "Connected. Found {{count}} branch.",
       "connected_other": "Connected. Found {{count}} branches.",
@@ -2622,6 +2687,14 @@
       "backup": "Back up volume",
       "checkDone": "Image check complete",
       "checkPartial": "Some image checks failed"
+    },
+    "placeholders": {
+      "accessToken": "Enter an access token or password",
+      "keepCredential": "Leave blank to keep the saved credentials",
+      "stackId": "Enter the stack ID",
+      "jobName": "e.g. Daily cleanup",
+      "channelName": "e.g. Production alerts",
+      "templateSource": "e.g. Internal templates"
     }
   }
 }

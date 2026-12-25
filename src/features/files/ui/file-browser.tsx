@@ -95,6 +95,7 @@ function FilePath({
           <Input
             autoFocus
             aria-label={t('ui.files.path')}
+            placeholder="/"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             className="h-7 font-mono text-xs"

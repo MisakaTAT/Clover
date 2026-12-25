@@ -22,6 +22,8 @@ export function RepositoryDialog({
 }) {
   const { t } = useTranslation()
   const [auth, setAuth] = useState<GitAuthType>(row?.auth_type ?? 'none')
+  const [sameUrl, setSameUrl] = useState(true)
+  const keepCredential = sameUrl && row?.auth_type === auth
   const save = useInvalidatingMutation({
     mutationFn: (input: GitRepositoryInput) =>
       row ? commands.updateGitRepository(row.id, input) : commands.createGitRepository(input),
@@ -68,13 +70,14 @@ export function RepositoryDialog({
         <fieldset disabled={save.isPending} className="grid gap-4 text-sm [&_label]:grid [&_label]:gap-1.5">
           <label>
             {t('ui.common.name')}
-            <Input name="name" defaultValue={row?.name} required />
+            <Input name="name" placeholder="prod-stacks" defaultValue={row?.name} required />
           </label>
           <label>
             {t('ui.gitops.url')}
             <Input
               name="url"
               defaultValue={row?.url}
+              onChange={(event) => setSameUrl(event.target.value.trim() === row?.url)}
               placeholder={auth === 'ssh_key' ? 'git@github.com:org/repo.git' : 'https://github.com/org/repo.git'}
               required
             />
@@ -82,7 +85,7 @@ export function RepositoryDialog({
           <div className="grid grid-cols-2 gap-3">
             <label>
               {t('ui.gitops.defaultBranch')}
-              <Input name="default_branch" defaultValue={row?.default_branch ?? 'main'} required />
+              <Input name="default_branch" placeholder="main" defaultValue={row?.default_branch ?? 'main'} required />
             </label>
             <div className="grid min-w-0 gap-1.5">
               {t('ui.gitops.auth')}
@@ -117,15 +120,21 @@ export function RepositoryDialog({
                 {auth === 'ssh_key' ? (
                   <Textarea
                     name="secret"
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
                     rows={5}
                     spellCheck={false}
                     autoComplete="off"
                     className="font-mono text-xs"
                   />
                 ) : (
-                  <Input type="password" name="secret" autoComplete="new-password" />
+                  <Input
+                    type="password"
+                    name="secret"
+                    autoComplete="new-password"
+                    placeholder={t(keepCredential ? 'ui.placeholders.keepCredential' : 'ui.placeholders.accessToken')}
+                  />
                 )}
-                {row?.auth_type === auth && (
+                {auth === 'ssh_key' && keepCredential && (
                   <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>
                 )}
               </label>

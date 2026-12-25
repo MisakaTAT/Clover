@@ -78,12 +78,12 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
         )}
         {(
           [
-            ['name', t('ui.common.name')],
-            ['server_address', t('ui.registries.address')],
-            ['username', t('ui.registries.user')],
-            ['password', t('ui.registries.password')],
+            ['name', t('ui.common.name'), 'GitHub Container Registry'],
+            ['server_address', t('ui.registries.address'), 'ghcr.io'],
+            ['username', t('ui.registries.user'), 'octocat'],
+            ['password', t('ui.registries.password'), t(row ? 'ui.registries.keep' : 'ui.placeholders.accessToken')],
           ] as const
-        ).map(([key, label]) => (
+        ).map(([key, label, placeholder]) => (
           <label className="grid gap-1.5 font-medium" key={key}>
             {label}
             <Input
@@ -92,9 +92,7 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
               type={key === 'password' ? 'password' : 'text'}
               required={key !== 'password' || !row}
               autoComplete={key === 'password' ? 'new-password' : 'off'}
-              placeholder={
-                key === 'server_address' ? 'ghcr.io' : key === 'password' && row ? t('ui.registries.keep') : undefined
-              }
+              placeholder={placeholder}
               onChange={(e) => {
                 setFields({ ...fields, [key]: e.target.value })
                 setInvalid(false)

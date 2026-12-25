@@ -350,7 +350,11 @@ function FormFieldInput({
               {...formField}
               aria-invalid={!!error}
               placeholder={
-                field.envKey === 'CONTAINER_NAME' ? t('ui.appstore.containerNamePlaceholder') : field.default || ''
+                field.envKey === 'CONTAINER_NAME'
+                  ? t('ui.appstore.containerNamePlaceholder')
+                  : field.type === 'password'
+                    ? label
+                    : field.default?.trim() || label
               }
             />
           )

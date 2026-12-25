@@ -274,8 +274,14 @@
         "host_exec_unsupported": {
           "message": "この環境では Docker API のみ利用できます。ホストのコマンドやファイルは利用できません。"
         },
-        "target_locked": {
-          "message": "この環境の接続先はロックされています。"
+        "kind_locked": {
+          "message": "既存の環境の接続方式は変更できません。"
+        },
+        "client_key_pair_required": {
+          "message": "クライアント証明書と対応する秘密鍵を両方指定してください。"
+        },
+        "sudo_password_required": {
+          "message": "新しい接続先の sudo パスワードを入力してください。"
         },
         "invalid_config": {
           "message": "環境名、接続設定、ファイルパスを確認してください。"
@@ -294,6 +300,12 @@
         }
       },
       "docker": {
+        "stdio_bridge_missing": {
+          "message": "sudo で Docker に接続するには、リモートホストに Docker CLI または socat をインストールしてください。"
+        },
+        "stdio_bridge_failed": {
+          "message": "sudo でリモートの Docker ソケットに接続できません。Docker サービスとソケットパスを確認してください。"
+        },
         "api_client_error": {
           "message": "Docker API リクエストが不正です (HTTP {{status}})"
         },
@@ -305,9 +317,6 @@
         },
         "connect_failed": {
           "message": "Docker に接続できませんでした"
-        },
-        "events_start_failed": {
-          "message": "Docker イベントストリームを開始できませんでした"
         },
         "hijack_closed": {
           "message": "Docker hijack 接続が閉じられました"
@@ -541,6 +550,9 @@
         "address_invalid": {
           "message": "アドレスまたはポートが不正です"
         },
+        "proxy_failed": {
+          "message": "プロキシ経由で SSH サーバーに接続できません。プロキシのアドレスと認証情報を確認してください。"
+        },
         "agent_unavailable": {
           "message": "SSH エージェントへの接続または鍵一覧の取得に失敗しました"
         },
@@ -626,6 +638,9 @@
         "passphrase_required": {
           "message": "暗号化された秘密鍵のパスフレーズを入力してください"
         },
+        "password_required": {
+          "message": "SSH ログインパスワードを入力してください。"
+        },
         "password_auth_failed": {
           "message": "パスワード認証に失敗しました"
         },
@@ -667,6 +682,12 @@
         "su_password_invalid": {
           "action": "root のパスワードを入力し直してください",
           "message": "root のパスワードが違います"
+        },
+        "sudo_noninteractive_required": {
+          "message": "このユーザーが sudo を使うにはパスワードが必要です。環境設定で sudo パスワードを入力してください。"
+        },
+        "sudo_command_failed": {
+          "message": "sudo コマンドに失敗しました。このユーザーにコマンドの実行権限があるか確認してください。"
         },
         "sudo_password_invalid": {
           "action": "sudo のパスワードを入力し直してください",
@@ -860,7 +881,7 @@
           "message": "ユーザー名とパスワードを含まない HTTP、HTTPS、SOCKS5、SOCKS5H のプロキシ URL を入力してください。"
         },
         "git_proxy_unsupported": {
-          "message": "テンプレートの同期には HTTP と HTTPS プロキシを使用できます。認証が必要な場合は手動で設定してください。"
+          "message": "Git 同期は HTTP、HTTPS、SOCKS5、SOCKS5H プロキシに対応しています。認証が必要な HTTP・HTTPS プロキシはカスタムで設定してください。"
         },
         "username_invalid": {
           "message": "コロンや制御文字を含まない有効なユーザー名を入力してください。"
@@ -872,7 +893,7 @@
           "message": "このプロキシとユーザー名のパスワードを入力してください。"
         },
         "test_failed": {
-          "message": "プロキシ経由で Docker Hub に接続できません。アドレス、認証情報、ネットワークを確認してください。"
+          "message": "Docker Hub に接続できません。ネットワークとプロキシの設定を確認してください。"
         }
       }
     },
@@ -993,6 +1014,7 @@
       "notReadyBody": "サーバー上に Docker ソケットが見つかりません。Docker がインストールされ稼働しているか確認してください。",
       "notReadyTitle": "Docker の準備ができていません",
       "permBody": "ユーザー {{username}} に Docker ソケットへのアクセス権がありません。docker グループに追加してください。",
+      "sudoHint": "root ログインが禁止されている場合や、このユーザーを docker グループに追加できない場合は、「すべての環境を管理」でこの SSH 接続の sudo 権限昇格を有効にできます。",
       "permTitle": "Docker の権限が不足しています",
       "sshBody": "SSH 接続が確立していません。ホスト・ポート・認証情報・ネットワークの到達性を確認してください。",
       "sshTitle": "サーバーに接続できません"
@@ -1753,8 +1775,8 @@
       "name": "環境名",
       "detected": "検出されたソケット",
       "organization": "グループとタグ",
-      "certificates": "証明書と秘密鍵",
-      "namePlaceholder": "例：開発環境",
+      "certificates": "TLS 証明書",
+      "namePlaceholder": "例：本番サーバー",
       "testFailed": "接続テストに失敗しました",
       "authPassword": "パスワード",
       "authType": "認証方式",
@@ -1808,6 +1830,8 @@
         }
       },
       "debug": {
+        "resetDesc": "アプリと依存ライブラリのログレベルを初期値に戻します",
+        "toastReset": "ログレベルを初期値に戻しました",
         "dependencyLogLevel": {
           "description": "サードパーティ依存ライブラリのログレベルを選びます。warn のままにするとデバッグノイズを抑えられます",
           "title": "依存ライブラリのログレベル",
@@ -1838,6 +1862,8 @@
         }
       },
       "general": {
+        "resetDesc": "テーマ、言語、更新設定を初期値に戻します",
+        "toastReset": "一般設定を初期値に戻しました",
         "language": {
           "description": "表示言語を選択します",
           "system": "システムに従う",
@@ -1974,27 +2000,42 @@
         }
       },
       "network": {
-        "title": "プロキシモード",
-        "description": "有効にした機能でプロキシを使います。その他の機能は直接接続します。",
-        "system": "システム設定に従う",
-        "direct": "プロキシを使わない",
-        "manual": "手動で設定",
+        "title": "プロキシ",
+        "system": "システム",
+        "direct": "直接",
+        "manual": "カスタム",
         "url": "プロキシ URL",
-        "bypass": "プロキシの除外対象",
+        "bypass": "除外リスト",
         "bypassHint": "ドメイン、IP アドレス、CIDR 範囲を半角カンマで区切ります",
         "saved": "ネットワーク設定を保存しました",
         "registries": "イメージレジストリ",
-        "registriesDesc": "手動・定期のイメージ更新確認とレジストリの接続テストに使用します。プルとプッシュは Docker エンジンが処理します。",
+        "registriesDesc": "イメージの更新確認とレジストリへの接続テストを行います。イメージのプルとプッシュは Docker エンジンが実行します。",
         "appstore": "アプリストア",
-        "appstoreDesc": "テンプレートの同期に使用します。HTTP と HTTPS プロキシのみに対応しています。",
-        "auth": "プロキシ認証",
-        "username": "ユーザー名",
-        "password": "パスワード",
+        "appstoreDesc": "アプリテンプレートのリポジトリを同期します。",
+        "username": "ユーザー名（任意）",
+        "password": "パスワード（任意）",
         "keep": "空欄で保存済みのパスワードを使用",
         "show": "パスワードを表示",
         "hide": "パスワードを隠す",
-        "test": "接続テスト",
-        "connected": "プロキシ経由で Docker Hub に接続しました"
+        "test": "テスト",
+        "connected": "Docker Hub に接続しました",
+        "off": "オフ",
+        "inherit": "継承",
+        "systemDesc": "個別に設定していないモジュールはシステムのプロキシ設定に従います。",
+        "offDesc": "プロキシはオフです。個別に設定していないモジュールは直接接続します。",
+        "manualDesc": "現在のプロキシ：{{url}}",
+        "appUpdate": "アプリの更新",
+        "appUpdateDesc": "アプリの新しいバージョンを確認し、更新パッケージをダウンロードします。",
+        "gitops": "GitOPS",
+        "gitopsDesc": "HTTP/HTTPS の Git リポジトリを検証し、同期します。",
+        "notifications": "通知",
+        "notificationsDesc": "Webhook でアラートとテストメッセージを送信します。",
+        "optional": "任意",
+        "protocols": "対応プロトコル：HTTP、HTTPS、SOCKS5、SOCKS5H（例：<example>http://127.0.0.1:7890</example>、<example>socks5://127.0.0.1:7890</example>）",
+        "resetDesc": "ネットワーク設定を初期値に戻し、保存済みのプロキシパスワードをすべて削除します",
+        "toast": {
+          "reset": "ネットワーク設定を初期値に戻しました"
+        }
       }
     },
     "stats": {
@@ -2122,9 +2163,9 @@
       "ssh": "SSH",
       "tcp_tls": "TLS",
       "localDocker": "ローカル Docker",
-      "tcpTls": "TCP + TLS",
+      "tcpTls": "TCP / TLS",
       "group": "グループ（任意）",
-      "tags": "タグ（カンマ区切り）",
+      "tags": "タグ",
       "socket": "ソケットのパス",
       "detect": "ローカル Docker を検出",
       "accessible": "アクセス可",
@@ -2135,12 +2176,23 @@
       "searchConfig": "別名、ホスト、ユーザーを検索",
       "noHosts": "~/.ssh/config にインポート可能なホストがありません。",
       "keyFile": "秘密鍵ファイル",
+      "networkProxy": "ネットワークプロキシ",
+      "proxyDirect": "直接接続",
+      "proxyAppSettings": "アプリ設定に従う",
+      "proxyManual": "カスタム",
       "agent": "SSH エージェント",
       "passphrase": "パスフレーズ（任意）",
-      "useJump": "踏み台を使用",
-      "proxy": "踏み台ホスト",
-      "jumpExample": "ユーザー@踏み台:22",
-      "override": "Docker ホストの上書き（任意）",
+      "passphraseRequired": "秘密鍵のパスフレーズ",
+      "keyRequired": "クライアント秘密鍵（PEM）",
+      "elevation": "sudo による権限昇格",
+      "reuseLoginPassword": "SSH ログインパスワードを使用",
+      "sudoOptional": "sudo パスワード（任意）",
+      "reenterCredentials": "新しい接続先に必要な認証情報を入力し直してください。",
+      "targetChanged": "保存すると、既存のスタック、GitOps、ポート転送、定期ジョブの対象が新しい接続先に変わります。",
+      "useJump": "踏み台ホスト",
+      "proxy": "踏み台ホストのアドレス",
+      "jumpExample": "user@gateway:22",
+      "override": "Docker ホストの上書き",
       "endpoint": "エンドポイント",
       "verify": "TLS 証明書を検証",
       "ca": "CA 証明書（PEM、任意）",
@@ -2148,7 +2200,7 @@
       "key": "クライアント秘密鍵（PEM、任意）",
       "plainTcp": "tcp:// は暗号化されず、TLS 設定は適用されません。TLS には https:// を使用してください。",
       "noVerify": "サーバーの身元は検証されません。",
-      "keep": "空欄の場合は保存済みの値を維持",
+      "keep": "空欄で保存済みの秘密鍵を使用",
       "requiredName": "環境名を入力してください。",
       "invalidHost": "ポートを除いたホスト名または IP アドレスを入力してください。",
       "invalidSocket": "ソケットの絶対パスまたは名前付きパイプを入力してください。",
@@ -2176,7 +2228,20 @@
       "localHint": "ローカルの Docker エンジンを起動し、ソケットのパスとアクセス権を確認してください。",
       "tlsHint": "エンドポイントとネットワーク接続を確認してください。HTTPS の場合は CA とクライアント証明書も確認してください。",
       "tcp": "TCP",
-      "autoSocket": "ソケットを自動検出"
+      "autoSocket": "ソケットを自動検出",
+      "sshRemote": "リモート SSH",
+      "connectionAuth": "接続と認証",
+      "advanced": "接続の詳細設定",
+      "customProxy": "カスタムプロキシ",
+      "loginHint": "ログインパスワードを入力",
+      "keepPassphrase": "空欄で保存済みのパスフレーズを使用",
+      "passphraseHint": "暗号化されていない秘密鍵の場合は空欄",
+      "enterPassphrase": "秘密鍵のパスフレーズを入力",
+      "sudoHint": "sudo にパスワードが不要な場合は空欄",
+      "enterSudo": "sudo パスワードを入力",
+      "proxyPassword": "プロキシのパスワード",
+      "groupExample": "例：本番環境",
+      "tagsExample": "カンマ区切り（例：prod, linux）"
     },
     "stacks": {
       "gitSync": "Git 同期",
@@ -2513,7 +2578,7 @@
       "none": "公開",
       "https_token": "HTTPS トークン",
       "ssh_key": "SSH 秘密鍵",
-      "keep": "URL が同じ場合は空欄で保存済みの認証情報を維持します。",
+      "keep": "URL が同じ場合は空欄で保存済みの秘密鍵を使用します。",
       "test": "接続テスト",
       "connected_one": "接続しました。ブランチ数は {{count}} 件です。",
       "connected_other": "接続しました。ブランチ数は {{count}} 件です。",
@@ -2622,6 +2687,14 @@
       "backup": "ボリュームのバックアップ",
       "checkDone": "イメージの確認が完了しました",
       "checkPartial": "一部のイメージの確認に失敗しました"
+    },
+    "placeholders": {
+      "accessToken": "アクセストークンまたはパスワードを入力",
+      "keepCredential": "空欄で保存済みの認証情報を使用",
+      "stackId": "スタック ID を入力",
+      "jobName": "例：毎日のクリーンアップ",
+      "channelName": "例：本番環境のアラート",
+      "templateSource": "例：社内テンプレート集"
     }
   }
 }

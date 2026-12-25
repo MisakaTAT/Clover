@@ -18,7 +18,13 @@ export function StackNameField({ value, onChange }: { value: string; onChange: (
   return (
     <label className="grid gap-1.5 text-sm">
       {t('ui.stacks.name')}
-      <Input required value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!value && invalid} />
+      <Input
+        required
+        placeholder="my-stack"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={!!value && invalid}
+      />
       {value && invalid && (
         <span className="text-xs text-destructive">{t('backend.errors.stack.name_invalid.message')}</span>
       )}
@@ -168,6 +174,7 @@ export function EnvEditor({
         <>
           <p className="text-xs text-muted-foreground">{t('ui.stacks.rawHint')}</p>
           <Textarea
+            placeholder="KEY=value"
             className={cn('font-mono', fill ? 'field-sizing-fixed min-h-0 flex-1 resize-none' : 'min-h-56')}
             spellCheck={false}
             aria-label={t('ui.stacks.raw')}

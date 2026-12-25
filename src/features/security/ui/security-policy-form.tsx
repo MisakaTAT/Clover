@@ -148,6 +148,7 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
                   max={4294967295}
                   required
                   disabled={!enabled}
+                  placeholder="0"
                   value={critical}
                   onChange={(event) => setDraft({ ...draft, critical: event.target.value })}
                 />

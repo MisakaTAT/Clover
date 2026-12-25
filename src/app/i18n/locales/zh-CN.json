@@ -274,8 +274,14 @@
         "host_exec_unsupported": {
           "message": "此环境仅支持 Docker API，无法执行宿主机命令或访问宿主机文件。"
         },
-        "target_locked": {
-          "message": "当前环境的连接目标已锁定。"
+        "kind_locked": {
+          "message": "已有环境的连接类型无法更改。"
+        },
+        "client_key_pair_required": {
+          "message": "请同时提供客户端证书和匹配的私钥。"
+        },
+        "sudo_password_required": {
+          "message": "请为新目标重新输入 sudo 密码。"
         },
         "invalid_config": {
           "message": "请检查环境名称、连接配置和文件路径。"
@@ -294,6 +300,12 @@
         }
       },
       "docker": {
+        "stdio_bridge_missing": {
+          "message": "远程主机缺少 Docker CLI 和 socat。请安装其中一个，以便通过 sudo 连接 Docker。"
+        },
+        "stdio_bridge_failed": {
+          "message": "无法通过 sudo 连接远程 Docker 套接字。请检查 Docker 服务和套接字路径。"
+        },
         "api_client_error": {
           "message": "Docker API 请求无效（HTTP {{status}}）"
         },
@@ -305,9 +317,6 @@
         },
         "connect_failed": {
           "message": "无法连接 Docker"
-        },
-        "events_start_failed": {
-          "message": "启动 Docker 事件流失败"
         },
         "hijack_closed": {
           "message": "Docker hijack 连接已关闭"
@@ -541,8 +550,11 @@
         "address_invalid": {
           "message": "地址或端口无效"
         },
+        "proxy_failed": {
+          "message": "无法通过网络代理连接 SSH 服务器，请检查代理地址和认证信息。"
+        },
         "agent_unavailable": {
-          "message": "无法连接 SSH 代理或获取密钥列表"
+          "message": "无法连接 SSH Agent 或获取密钥列表"
         },
         "auth_incomplete": {
           "action": "请检查用户名、密码或密钥配置",
@@ -626,6 +638,9 @@
         "passphrase_required": {
           "message": "请输入加密私钥的口令"
         },
+        "password_required": {
+          "message": "请输入 SSH 登录密码。"
+        },
         "password_auth_failed": {
           "message": "密码认证失败"
         },
@@ -667,6 +682,12 @@
         "su_password_invalid": {
           "action": "请重新输入 root 密码",
           "message": "root 密码错误"
+        },
+        "sudo_noninteractive_required": {
+          "message": "当前用户无法免密执行 sudo。请在环境设置中填写 sudo 密码。"
+        },
+        "sudo_command_failed": {
+          "message": "sudo 命令执行失败。请检查当前用户是否有权执行该命令。"
         },
         "sudo_password_invalid": {
           "action": "请重新输入 sudo 密码",
@@ -860,7 +881,7 @@
           "message": "请输入有效的 HTTP、HTTPS、SOCKS5 或 SOCKS5H 代理地址，地址中不能包含用户名和密码。"
         },
         "git_proxy_unsupported": {
-          "message": "应用商店同步支持 HTTP 和 HTTPS 代理。使用需要认证的代理时，请选择手动设置。"
+          "message": "Git 同步支持 HTTP、HTTPS、SOCKS5 和 SOCKS5H 代理。需要认证的 HTTP 或 HTTPS 代理请使用自定义设置。"
         },
         "username_invalid": {
           "message": "请输入有效的代理用户名，不能包含冒号或控制字符。"
@@ -872,7 +893,7 @@
           "message": "请为当前代理地址和用户名输入密码。"
         },
         "test_failed": {
-          "message": "无法通过代理连接 Docker Hub，请检查代理地址、认证信息和网络。"
+          "message": "无法连接 Docker Hub，请检查网络和代理设置。"
         }
       }
     },
@@ -993,6 +1014,7 @@
       "notReadyBody": "目标服务器上未找到 Docker socket，请确认 Docker 已安装并正在运行。",
       "notReadyTitle": "Docker 未就绪",
       "permBody": "当前用户 {{username}} 没有访问 Docker socket 的权限，请将该用户加入 docker 用户组。",
+      "sudoHint": "如果服务器禁止 root 登录，或无法将当前用户加入 docker 组，可在「管理全部环境」中为此 SSH 连接开启 sudo 权限提升。",
       "permTitle": "Docker 权限不足",
       "sshBody": "SSH 连接尚未建立，请先检查服务器地址、端口、认证信息和网络连通性。",
       "sshTitle": "无法连接服务器"
@@ -1753,8 +1775,8 @@
       "name": "环境名称",
       "detected": "已发现的 Socket",
       "organization": "分组与标签",
-      "certificates": "证书与私钥",
-      "namePlaceholder": "输入环境名称",
+      "certificates": "TLS 证书",
+      "namePlaceholder": "例如：生产服务器",
       "testFailed": "连接测试失败",
       "authPassword": "密码",
       "authType": "认证方式",
@@ -1808,6 +1830,8 @@
         }
       },
       "debug": {
+        "resetDesc": "将应用和依赖库的日志级别恢复为默认值",
+        "toastReset": "日志级别已恢复默认值",
         "dependencyLogLevel": {
           "description": "默认记录第三方依赖的警告和错误",
           "title": "依赖库日志等级",
@@ -1838,6 +1862,8 @@
         }
       },
       "general": {
+        "resetDesc": "将主题、语言和更新设置恢复为默认值",
+        "toastReset": "通用设置已恢复默认值",
         "language": {
           "description": "选择界面显示语言",
           "system": "跟随系统",
@@ -1974,27 +2000,42 @@
         }
       },
       "network": {
-        "title": "代理模式",
-        "description": "开启代理的模块使用此设置，其他模块直接连接。",
-        "system": "跟随系统代理",
-        "direct": "不使用代理",
-        "manual": "手动设置代理",
+        "title": "代理",
+        "system": "系统",
+        "direct": "直连",
+        "manual": "自定义",
         "url": "代理地址",
-        "bypass": "不使用代理的地址",
+        "bypass": "绕过列表",
         "bypassHint": "用英文逗号分隔域名、IP 地址或网段",
         "saved": "网络设置已保存",
         "registries": "镜像仓库",
-        "registriesDesc": "用于手动和定时检测镜像更新，以及仓库连接测试。拉取和推送由 Docker 引擎处理。",
+        "registriesDesc": "检查镜像更新与测试仓库连通性；镜像拉取与推送由 Docker 引擎执行。",
         "appstore": "应用商店",
-        "appstoreDesc": "用于同步应用模板，仅支持 HTTP 和 HTTPS 代理。",
-        "auth": "代理认证",
-        "username": "用户名",
-        "password": "密码",
+        "appstoreDesc": "同步应用模板仓库。",
+        "username": "用户名（可选）",
+        "password": "密码（可选）",
         "keep": "留空保留原密码",
         "show": "显示密码",
         "hide": "隐藏密码",
-        "test": "测试连接",
-        "connected": "已通过代理连接 Docker Hub"
+        "test": "测试",
+        "connected": "已连接到 Docker Hub",
+        "off": "关闭",
+        "inherit": "同上",
+        "systemDesc": "跟随系统代理，未单独配置的模块将沿用此设置。",
+        "offDesc": "已关闭，未单独配置的模块将直接连接。",
+        "manualDesc": "当前代理：{{url}}",
+        "appUpdate": "应用更新",
+        "appUpdateDesc": "检查应用新版本并下载安装包。",
+        "gitops": "GitOPS",
+        "gitopsDesc": "校验并同步 HTTP/HTTPS Git 仓库。",
+        "notifications": "通知推送",
+        "notificationsDesc": "发送 Webhook 告警与测试消息。",
+        "optional": "可选",
+        "protocols": "支持协议：HTTP、HTTPS、SOCKS5、SOCKS5H（示例：<example>http://127.0.0.1:7890</example>、<example>socks5://127.0.0.1:7890</example>）",
+        "resetDesc": "恢复默认网络设置并清除所有已保存的代理密码",
+        "toast": {
+          "reset": "网络设置已恢复默认"
+        }
       }
     },
     "stats": {
@@ -2121,10 +2162,10 @@
       "local": "LOCAL",
       "ssh": "SSH",
       "tcp_tls": "TLS",
-      "localDocker": "本机 Docker",
-      "tcpTls": "TCP + TLS",
+      "localDocker": "本地 Docker",
+      "tcpTls": "TCP / TLS",
       "group": "分组（可选）",
-      "tags": "标签（逗号分隔）",
+      "tags": "标签",
       "socket": "Socket 路径",
       "detect": "探测本机 Docker",
       "accessible": "可访问",
@@ -2135,12 +2176,23 @@
       "searchConfig": "搜索别名、主机或用户名",
       "noHosts": "在 ~/.ssh/config 中未找到可导入的主机。",
       "keyFile": "私钥文件",
-      "agent": "SSH 代理",
+      "networkProxy": "网络代理",
+      "proxyDirect": "直连",
+      "proxyAppSettings": "跟随应用设置",
+      "proxyManual": "自定义",
+      "agent": "SSH Agent",
       "passphrase": "私钥口令（可选）",
-      "useJump": "使用跳板机",
+      "passphraseRequired": "私钥口令",
+      "keyRequired": "客户端私钥（PEM）",
+      "elevation": "sudo 权限提升",
+      "reuseLoginPassword": "复用 SSH 登录密码",
+      "sudoOptional": "sudo 密码（可选）",
+      "reenterCredentials": "请重新输入新目标所需的凭据。",
+      "targetChanged": "保存后，现有 Stacks、GitOps、端口转发和定时任务将应用于新目标。",
+      "useJump": "跳板机",
       "proxy": "跳板机地址",
-      "jumpExample": "用户@跳板机:22",
-      "override": "Docker Host 覆盖地址（可选）",
+      "jumpExample": "user@gateway:22",
+      "override": "Docker Host 覆盖",
       "endpoint": "服务端点",
       "verify": "验证 TLS 证书",
       "ca": "CA 证书（PEM，可选）",
@@ -2148,7 +2200,7 @@
       "key": "客户端私钥（PEM，可选）",
       "plainTcp": "tcp:// 使用明文连接，TLS 设置不生效。要启用 TLS，请使用 https://。",
       "noVerify": "将不验证服务器身份。",
-      "keep": "留空保留原有密钥或密码",
+      "keep": "留空保留原私钥",
       "requiredName": "请输入环境名称。",
       "invalidHost": "请输入主机名或 IP 地址，不含端口。",
       "invalidSocket": "请输入 Socket 绝对路径或命名管道。",
@@ -2176,7 +2228,20 @@
       "localHint": "请启动本机 Docker 引擎，检查 Socket 路径和访问权限。",
       "tlsHint": "请检查服务端点和网络连通性。使用 HTTPS 时，请核对 CA 和客户端证书。",
       "tcp": "TCP",
-      "autoSocket": "自动探测 Socket"
+      "autoSocket": "自动探测 Socket",
+      "sshRemote": "SSH 远程",
+      "connectionAuth": "连接与认证",
+      "advanced": "高级连接",
+      "customProxy": "自定义代理",
+      "loginHint": "输入登录密码",
+      "keepPassphrase": "留空保留原口令",
+      "passphraseHint": "私钥未加密可留空",
+      "enterPassphrase": "输入私钥口令",
+      "sudoHint": "免密 sudo 可留空",
+      "enterSudo": "输入 sudo 密码",
+      "proxyPassword": "代理密码",
+      "groupExample": "例如：生产环境",
+      "tagsExample": "逗号分隔，例如：prod, linux"
     },
     "stacks": {
       "gitSync": "Git 同步",
@@ -2513,7 +2578,7 @@
       "none": "公开仓库",
       "https_token": "HTTPS 令牌",
       "ssh_key": "SSH 私钥",
-      "keep": "仓库地址不变时，留空保留原密钥。",
+      "keep": "仓库地址不变时，留空保留原私钥。",
       "test": "测试连接",
       "connected_one": "连接成功，共 {{count}} 个分支",
       "connected_other": "连接成功，共 {{count}} 个分支",
@@ -2622,6 +2687,14 @@
       "backup": "备份存储卷",
       "checkDone": "镜像检查完成",
       "checkPartial": "部分镜像检查失败"
+    },
+    "placeholders": {
+      "accessToken": "输入访问令牌或密码",
+      "keepCredential": "留空保留原凭据",
+      "stackId": "输入应用栈 ID",
+      "jobName": "例如：每日清理",
+      "channelName": "例如：生产环境告警",
+      "templateSource": "例如：内部模板库"
     }
   }
 }

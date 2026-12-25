@@ -75,13 +75,20 @@ function JobFields({ row }: { row?: ScheduledJob }) {
       {cleanup && (
         <label>
           {t('ui.automation.retention')}
-          <Input required name="retention_days" type="number" min="1" defaultValue={config.retention_days ?? 30} />
+          <Input
+            required
+            name="retention_days"
+            placeholder="30"
+            type="number"
+            min="1"
+            defaultValue={config.retention_days ?? 30}
+          />
         </label>
       )}
       {kind === 'git_sync' && (
         <label>
           {t('ui.automation.stack')}
-          <Input name="stack_id" defaultValue={config.stack_id ?? ''} />
+          <Input name="stack_id" placeholder={t('ui.placeholders.stackId')} defaultValue={config.stack_id ?? ''} />
         </label>
       )}
       {kind === 'docker_prune' && <p className="text-amber-700 dark:text-amber-400">{t('ui.automation.pruneNote')}</p>}
@@ -114,7 +121,7 @@ function ChannelFields({ row }: { row?: NotificationChannelSummary }) {
           required={!row}
           spellCheck={false}
           autoComplete="off"
-          placeholder={row ? t('ui.automation.keep') : 'https://…'}
+          placeholder={row ? t('ui.automation.keep') : 'https://example.org/webhook'}
         />
       </label>
       <fieldset className="grid gap-2 sm:grid-cols-2">
@@ -208,7 +215,13 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
       >
         <label>
           {t('ui.common.name')}
-          <Input name="name" defaultValue={row?.name} required pattern=".*\S.*" />
+          <Input
+            name="name"
+            placeholder={t(jobs ? 'ui.placeholders.jobName' : 'ui.placeholders.channelName')}
+            defaultValue={row?.name}
+            required
+            pattern=".*\S.*"
+          />
         </label>
         {editor.kind === 'jobs' ? <JobFields row={editor.row} /> : <ChannelFields row={editor.row} />}
       </form>

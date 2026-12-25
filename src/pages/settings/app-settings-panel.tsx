@@ -152,12 +152,7 @@ export function GeneralSettingsPanel() {
     ? REPOSITORY_URL + '/releases/tag/v' + encodeURIComponent(pendingUpdate.version.replace(/^v/, ''))
     : ''
   const releaseLink = pendingUpdate && (
-    <Button
-      size="sm"
-      variant="ghost"
-      className="text-muted-foreground"
-      onClick={() => void openExternalUrl(releaseUrl)}
-    >
+    <Button variant="ghost" className="text-muted-foreground" onClick={() => void openExternalUrl(releaseUrl)}>
       {t('ui.settings.general.update.viewRelease')}
       <ArrowUpRight />
     </Button>
@@ -276,7 +271,7 @@ export function GeneralSettingsPanel() {
           <SettingsActionRow
             title={t('ui.settings.general.desktop.loadFailed')}
             action={
-              <Button size="sm" variant="outline" onClick={() => void desktop.refetch()}>
+              <Button variant="outline" onClick={() => void desktop.refetch()}>
                 {t('ui.common.retry')}
               </Button>
             }

@@ -41,7 +41,7 @@
           "message": "无法确认命令是否已停止，请先检查应用栈状态。"
         },
         "already_exists": {
-          "message": "已有 Stack 使用此名称或工作目录"
+          "message": "已有应用栈使用此名称或工作目录"
         },
         "compose_cli_missing": {
           "message": "请确认目标主机已安装 Docker Compose，且应用可通过 PATH 运行 docker compose 或 docker-compose。"
@@ -71,22 +71,22 @@
           "message": "{{working_dir}} 中已有 .env，请检查该文件或选择其他目录。"
         },
         "files_exist": {
-          "message": "{{working_dir}} 中已有 Compose 文件，请接管现有 Stack 或选择其他目录。"
+          "message": "{{working_dir}} 中已有 Compose 文件，请接管现有应用栈或选择其他目录。"
         },
         "name_invalid": {
           "message": "名称须以小写字母或数字开头，只能包含小写字母、数字、- 和 _"
         },
         "not_found": {
-          "message": "当前环境中未找到该 Stack"
+          "message": "当前环境中未找到该应用栈"
         },
         "service_invalid": {
           "message": "Compose 服务名无效"
         },
         "working_dir_invalid": {
-          "message": "请为 Stack 指定安全、独立的工作目录绝对路径"
+          "message": "请为应用栈指定安全、独立的工作目录绝对路径"
         },
         "source_invalid": {
-          "message": "此 Stack 的来源不支持该操作"
+          "message": "此应用栈的来源不支持该操作"
         },
         "replicas_invalid": {
           "message": "副本数须为 0 至 50 的整数。"
@@ -176,7 +176,7 @@
           "message": "{{key}} 必须是 1 到 65535 之间的端口号"
         },
         "runtime_script_missing": {
-          "message": "缺少 run.sh。请同步对应版本的应用模板，或将原始 run.sh 放入 Stack 工作目录。"
+          "message": "缺少 run.sh。请同步对应版本的应用模板，或将原始 run.sh 放入应用栈的工作目录。"
         },
         "manifest_not_found": {
           "message": "应用 {{app}} 的 data.yml 不存在"
@@ -319,7 +319,7 @@
           "message": "远程主机缺少 Docker CLI 和 socat。请安装其中一个，以便通过 sudo 连接 Docker。"
         },
         "stdio_bridge_failed": {
-          "message": "无法通过 sudo 连接远程 Docker 套接字。请检查 Docker 服务和套接字路径。"
+          "message": "无法通过 sudo 连接远程 Docker Socket。请检查 Docker 服务和 Socket 路径。"
         },
         "api_client_error": {
           "message": "Docker API 请求无效（HTTP {{status}}）"
@@ -858,7 +858,7 @@
           "message": "请填写仓库内普通文件的相对路径，禁止上级目录和符号链接。"
         },
         "binding_missing": {
-          "message": "此 Stack 没有关联的 Git 仓库。"
+          "message": "此应用栈没有关联的 Git 仓库。"
         },
         "file_missing": {
           "message": "所选分支中找不到该文件。"
@@ -867,7 +867,7 @@
           "message": "找不到远程分支。"
         },
         "repository_in_use": {
-          "message": "此仓库仍有关联的 Stack，无法删除。"
+          "message": "此仓库仍有关联的应用栈，无法删除。"
         },
         "key_file_invalid": {
           "message": "无法读取 SSH 私钥。请选择有效的私钥文件。"
@@ -1236,7 +1236,7 @@
       "socketPath": "Socket 路径"
     },
     "docker": {
-      "selectDriver": "选择 Driver",
+      "selectDriver": "选择驱动",
       "driverOptions": "驱动选项",
       "optionKey": "选项名",
       "optionValue": "选项值",
@@ -1351,7 +1351,10 @@
       "imageRef": "镜像引用",
       "imported": "镜像已导入",
       "importTitle": "导入镜像",
-      "noLayers": "无 Layers 信息",
+      "layers": "镜像层",
+      "layerCommand": "命令",
+      "layerComment": "注释",
+      "noLayers": "暂无镜像层信息",
       "noMatch": "无匹配的镜像 \"{{query}}\"",
       "noTags": "无标签",
       "pruneCacheDesc": "删除 Docker build 过程中留下的缓存层，不影响已存在的镜像和容器，但后续构建可能变慢。",
@@ -2269,7 +2272,7 @@
       "reuseLoginPassword": "复用 SSH 登录密码",
       "sudoOptional": "sudo 密码（可选）",
       "reenterCredentials": "请重新输入新目标所需的凭据。",
-      "targetChanged": "保存后，现有 Stacks、GitOPS、端口转发和定时任务将应用于新目标。",
+      "targetChanged": "保存后，现有应用栈、GitOPS、端口转发和定时任务将应用于新目标。",
       "useJump": "跳板机",
       "proxy": "跳板机地址",
       "jumpExample": "user@gateway:22",
@@ -2323,7 +2326,7 @@
     },
     "stacks": {
       "gitSync": "Git 同步",
-      "unsupported": "管理 Stack 需要主机 Shell 权限，请切换到本机或 SSH 环境。",
+      "unsupported": "管理应用栈需要主机 Shell 权限，请切换到本机或 SSH 环境。",
       "search": "搜索名称、目录或端口",
       "allStatuses": "全部状态",
       "allSources": "全部来源",
@@ -2336,10 +2339,10 @@
       "adopted": "已接管",
       "appstore": "模板",
       "git": "Git",
-      "create": "新建 Stack",
-      "discover": "接管 Stack",
+      "create": "新建应用栈",
+      "discover": "接管应用栈",
       "none": "用 Compose 文件部署一组服务，或接管已有的 Compose 项目。",
-      "name": "Stack 名称",
+      "name": "应用栈名称",
       "directory": "工作目录",
       "file": "Compose 文件名",
       "deploy": "立即部署",
@@ -2354,12 +2357,12 @@
       "noExternal": "未发现待接管的 Compose 项目。",
       "autoFile": "自动探测",
       "servicesCount": "服务",
-      "deleteTitle": "删除 Stack「{{name}}」？",
+      "deleteTitle": "删除应用栈「{{name}}」？",
       "deleteRecordOnly": "仅删除记录",
       "cleanupHint": "如果已手动清理资源，请取消所有勾选，仅删除 Clover 中的记录。",
       "downFirst": "先执行 Compose down，移除容器和网络",
-      "volumes": "移除数据卷，卷内数据将永久丢失",
-      "files": "永久删除整个工作目录，包括其中与 Stack 无关的文件",
+      "volumes": "移除存储卷，卷内数据将永久丢失",
+      "files": "永久删除整个工作目录，包括其中与应用栈无关的文件",
       "up": "部署",
       "down": "停止并移除容器",
       "pull": "更新应用栈",
@@ -2392,7 +2395,7 @@
       "invalidLine": "请检查第 {{line}} 行是否有格式错误、重复变量名或不支持的字符。",
       "allServices": "全部服务",
       "noLogs": "暂无日志",
-      "go": "前往 Stack 详情",
+      "go": "前往应用栈详情",
       "forceUp": "强制重建",
       "build": "构建镜像",
       "noCache": "禁用构建缓存",
@@ -2633,7 +2636,6 @@
         "update_policy": "更新策略",
         "import_security_report": "导入安全报告",
         "safe_pull": "安全拉取",
-        "network.detail": "查看详情",
         "network.connect": "连接容器",
         "network.disconnect": "断开容器",
         "adopt": "接管",
@@ -2741,8 +2743,8 @@
       "interval": "执行间隔",
       "all": "全部环境",
       "retention": "保留天数",
-      "stack": "Git Stack",
-      "pruneNote": "将删除已停止的容器、未使用的网络、悬空镜像及未使用的构建缓存。保留数据卷。",
+      "stack": "Git 应用栈",
+      "pruneNote": "将删除已停止的容器、未使用的网络、悬空镜像及未使用的构建缓存。保留存储卷。",
       "provider": "渠道类型",
       "endpoint": "Webhook 或 Apprise 地址",
       "keep": "留空保留当前地址",
@@ -2759,7 +2761,7 @@
       "output": "上次输出",
       "image_update_check": "检测镜像更新",
       "docker_prune": "清理 Docker 资源",
-      "git_sync": "同步 Git Stack",
+      "git_sync": "同步 Git 应用栈",
       "activity_cleanup": "清理操作日志",
       "container_exit": "容器异常退出",
       "container_unhealthy": "容器健康检查失败",
@@ -2767,10 +2769,10 @@
       "git_sync_failed": "Git 同步失败",
       "scheduled_job_failed": "定时任务失败",
       "safe_pull_blocked": "Safe-Pull 拦截",
-      "allGitStacks": "全部 Git Stack",
+      "allGitStacks": "全部 Git 应用栈",
       "images": "指定镜像（可选）",
       "imagesPlaceholder": "用逗号或换行分隔，留空检查全部镜像",
-      "stackUnavailable": "原 Git Stack 不可用，请重新选择"
+      "stackUnavailable": "原 Git 应用栈不可用，请重新选择"
     },
     "pageSearch": {
       "containers": "搜索容器、镜像或 ID",

@@ -83,7 +83,7 @@ export function HotkeySettingsPanel() {
                   aria-label={
                     title + ' · ' + (recording ? t('ui.settings.hotkeys.recording') : formatHotkeyLabel(value))
                   }
-                  className="h-9 gap-3 aria-pressed:border-primary aria-pressed:text-primary"
+                  className="gap-3 aria-pressed:border-primary aria-pressed:text-primary"
                   onBlur={() => {
                     if (recording) setRecordingHotkey(null)
                   }}

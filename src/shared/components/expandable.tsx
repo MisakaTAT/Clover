@@ -3,7 +3,7 @@ import { useRef, type ComponentProps, type MouseEvent, type ReactNode } from 're
 import { cn } from '@/shared/lib/utils'
 import { prefersReducedMotion } from '@/shared/lib/motion'
 
-// Observe the natural content, never the animated scroll container itself.
+// Measure natural content independently of the animated height.
 function resizeBody(content: HTMLDivElement | null) {
   const body = content?.parentElement
   if (!content || !body) return
@@ -23,9 +23,12 @@ export function AutoHeight({
   ...props
 }: ComponentProps<'div'> & { innerClassName?: string }) {
   return (
-    <div className={cn('auto-height min-h-0 overflow-auto', className)} {...props}>
-      <div className={cn('flow-root', innerClassName)} ref={resizeBody}>
-        {children}
+    <div className={cn('min-h-0 overflow-auto', className)} {...props}>
+      {/* Only the animated height should count toward the outer scroll range. */}
+      <div className="auto-height overflow-y-clip">
+        <div className={cn('flow-root', innerClassName)} ref={resizeBody}>
+          {children}
+        </div>
       </div>
     </div>
   )

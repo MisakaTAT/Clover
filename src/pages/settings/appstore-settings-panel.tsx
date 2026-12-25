@@ -109,10 +109,10 @@ export function AppStoreSettingsPanel() {
         </label>
       </div>
       <div className="flex justify-end gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setEditing(undefined)}>
+        <Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(undefined)}>
           {t('ui.common.cancel')}
         </Button>
-        <Button type="submit" size="sm" disabled={saving || !editing.name.trim() || !editing.repo_url.trim()}>
+        <Button type="submit" disabled={saving || !editing.name.trim() || !editing.repo_url.trim()}>
           {t('ui.common.save')}
         </Button>
       </div>
@@ -128,7 +128,6 @@ export function AppStoreSettingsPanel() {
           description={t('ui.settings.appstore.sources.description')}
           action={
             <Button
-              size="sm"
               variant="outline"
               disabled={saving || !!editing}
               onClick={() => setEditing({ id: crypto.randomUUID(), name: '', repo_url: '', enabled: true })}
@@ -162,7 +161,7 @@ export function AppStoreSettingsPanel() {
               />
               <div className="flex items-center gap-0.5 border-l pl-2 text-muted-foreground">
                 <Button
-                  size="icon-sm"
+                  size="icon"
                   variant="ghost"
                   title={t('ui.common.edit')}
                   aria-label={t('ui.common.edit') + ' · ' + source.name}
@@ -172,7 +171,7 @@ export function AppStoreSettingsPanel() {
                   <Pencil />
                 </Button>
                 <Button
-                  size="icon-sm"
+                  size="icon"
                   variant="ghost"
                   className="hover:text-destructive"
                   title={t('ui.settings.appstore.sources.delete')}
@@ -209,7 +208,6 @@ export function AppStoreSettingsPanel() {
           action={
             <Button
               variant="outline"
-              size="sm"
               title={t('ui.settings.appstore.cache.clearDesc')}
               disabled={clear.isPending}
               onClick={() =>

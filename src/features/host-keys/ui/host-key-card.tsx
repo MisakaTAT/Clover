@@ -70,19 +70,22 @@ export function HostKeyCard({
   return (
     <article className={cn('px-4 py-3 first:rounded-t-xl last:rounded-b-xl', mismatch && 'bg-red-500/5')}>
       <div className="flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          {names && (
-            <h3 className="truncate text-sm font-medium" title={names}>
-              {names}
-            </h3>
-          )}
-          <code
-            className={cn('truncate select-text', names ? 'text-xs text-muted-foreground' : 'text-sm font-medium')}
-            title={address}
-          >
-            {address}
-          </code>
-          <StatusLabel state={state} />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {names && (
+              <h3 className="truncate text-sm font-medium" title={names}>
+                {names}
+              </h3>
+            )}
+            <code
+              className={cn('truncate select-text', names ? 'text-xs text-muted-foreground' : 'text-sm font-medium')}
+              title={address}
+            >
+              {address}
+            </code>
+            <StatusLabel state={state} />
+          </div>
+          <FingerprintLine value={entry.fingerprint} />
         </div>
         <div className="flex shrink-0 items-center">
           <Button
@@ -122,20 +125,16 @@ export function HostKeyCard({
         </div>
       </div>
 
-      <div className="mt-1">
-        <FingerprintLine value={entry.fingerprint} />
-      </div>
-
       {mismatch ? (
-        <div className="mt-2 border-t border-red-500/20 pt-2">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="mt-2 flex items-center gap-2 border-t border-red-500/20 pt-2">
+          <div className="min-w-0 flex-1 space-y-1">
             <span className="text-[12px] text-muted-foreground">{t('ui.hostKeys.currentFingerprint')}</span>
-            <Button type="button" variant="outline" size="xs" onClick={() => onTrust(state.fingerprint)}>
-              <ShieldCheck />
-              {t('ui.hostKeys.trustInstead')}
-            </Button>
+            <FingerprintLine value={state.fingerprint} tone="danger" />
           </div>
-          <FingerprintLine value={state.fingerprint} tone="danger" />
+          <Button type="button" variant="outline" size="xs" onClick={() => onTrust(state.fingerprint)}>
+            <ShieldCheck />
+            {t('ui.hostKeys.trustInstead')}
+          </Button>
         </div>
       ) : null}
     </article>

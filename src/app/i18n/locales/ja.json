@@ -53,7 +53,7 @@
           "message": "作業ディレクトリに Compose ファイルが見つかりません"
         },
         "rollback_failed": {
-          "message": "アプリスタックの一部のファイルを復元できませんでした。{{path}} を確認してから再試行してください。"
+          "message": "スタックの一部のファイルを復元できませんでした。{{path}} を確認してから再試行してください。"
         },
         "config_invalid": {
           "message": "Compose の検証に失敗しました。サービスと環境変数を確認してください。"
@@ -71,7 +71,7 @@
           "message": "{{working_dir}} に .env が存在します。内容を確認するか、別のディレクトリを選択してください。"
         },
         "files_exist": {
-          "message": "{{working_dir}} に Compose ファイルがあります。既存の Stack を取り込むか、別のディレクトリを選択してください。"
+          "message": "{{working_dir}} に Compose ファイルがあります。既存のスタックを取り込むか、別のディレクトリを選択してください。"
         },
         "name_invalid": {
           "message": "名前の先頭は英小文字または数字にし、英小文字、数字、-、_ のみを使用してください"
@@ -176,7 +176,7 @@
           "message": "{{key}} は 1～65535 のポート番号を指定してください"
         },
         "runtime_script_missing": {
-          "message": "run.sh がありません。該当バージョンのテンプレートを同期するか、元の run.sh を Stack の作業ディレクトリに配置してください。"
+          "message": "run.sh がありません。該当バージョンのテンプレートを同期するか、元の run.sh をスタックの作業ディレクトリに配置してください。"
         },
         "manifest_not_found": {
           "message": "アプリ {{app}} の data.yml が見つかりません"
@@ -572,7 +572,7 @@
           "message": "プロキシ経由で SSH サーバーに接続できません。プロキシのアドレスと認証情報を確認してください。"
         },
         "agent_unavailable": {
-          "message": "SSH エージェントへの接続または鍵一覧の取得に失敗しました"
+          "message": "SSH Agent への接続または鍵一覧の取得に失敗しました"
         },
         "auth_incomplete": {
           "action": "ユーザー名、パスワード、または鍵の設定を確認してください",
@@ -1351,7 +1351,10 @@
       "imageRef": "イメージ参照",
       "imported": "イメージを読み込みました",
       "importTitle": "イメージをインポート",
-      "noLayers": "レイヤー情報がありません",
+      "layers": "イメージレイヤー",
+      "layerCommand": "コマンド",
+      "layerComment": "コメント",
+      "noLayers": "イメージレイヤーの情報がありません",
       "noMatch": "「{{query}}」に一致するイメージはありません",
       "noTags": "タグなし",
       "pruneCacheDesc": "docker build が残したキャッシュ層を削除します。既存のイメージやコンテナには影響しませんが、次回のビルドは遅くなる場合があります。",
@@ -2323,7 +2326,7 @@
     },
     "stacks": {
       "gitSync": "Git 同期",
-      "unsupported": "Stacks の管理にはホストのシェルへのアクセスが必要です。ローカルまたは SSH 環境を選択してください。",
+      "unsupported": "スタックの管理にはホストのシェルへのアクセスが必要です。ローカルまたは SSH 環境を選択してください。",
       "search": "名前、パス、ポートを検索",
       "allStatuses": "すべての状態",
       "allSources": "すべてのソース",
@@ -2336,10 +2339,10 @@
       "adopted": "取り込み済み",
       "appstore": "テンプレート",
       "git": "Git",
-      "create": "Stack を作成",
+      "create": "スタックを作成",
       "discover": "スタックを取り込む",
       "none": "Compose ファイルから複数のサービスをデプロイするか、既存の Compose プロジェクトを取り込めます。",
-      "name": "Stack 名",
+      "name": "スタック名",
       "directory": "作業ディレクトリ",
       "file": "Compose ファイル名",
       "deploy": "今すぐデプロイ",
@@ -2354,7 +2357,7 @@
       "noExternal": "未管理の Compose プロジェクトはありません。",
       "autoFile": "自動検出",
       "servicesCount": "サービス",
-      "deleteTitle": "Stack「{{name}}」を削除しますか？",
+      "deleteTitle": "スタック「{{name}}」を削除しますか？",
       "deleteRecordOnly": "記録のみ削除",
       "cleanupHint": "リソースを手動で削除済みの場合は、すべてのチェックを外すと Clover の記録のみを削除できます。",
       "downFirst": "先に Compose down でコンテナとネットワークを削除",
@@ -2392,7 +2395,7 @@
       "invalidLine": "{{line}} 行目の構文、キーの重複、使用できない文字を確認してください。",
       "allServices": "すべてのサービス",
       "noLogs": "ログはありません",
-      "go": "Stack の詳細を開く",
+      "go": "スタックの詳細を開く",
       "forceUp": "強制再作成",
       "build": "イメージをビルド",
       "noCache": "キャッシュを使わずにビルド",
@@ -2633,7 +2636,6 @@
         "update_policy": "ポリシーを更新",
         "import_security_report": "レポートをインポート",
         "safe_pull": "安全にプル",
-        "network.detail": "詳細を表示",
         "network.connect": "コンテナを接続",
         "network.disconnect": "コンテナの接続を解除",
         "adopt": "管理対象に追加",

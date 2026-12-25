@@ -195,7 +195,7 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
   }
 
   const testButton = (
-    <Button type="button" variant="outline" size="sm" disabled={busy || !valid} onClick={testConnection}>
+    <Button type="button" variant="outline" disabled={busy || !valid} onClick={testConnection}>
       {test.isPending && test.variables.scope === scope ? <Loader2 className="animate-spin" /> : <Zap />}
       {t('ui.settings.network.test')}
     </Button>
@@ -284,7 +284,7 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 className="absolute top-1/2 right-1 -translate-y-1/2"
                 disabled={!username}
                 aria-label={t(visible ? 'ui.settings.network.hide' : 'ui.settings.network.show')}
@@ -311,11 +311,11 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
           <div className="col-span-full flex flex-wrap items-center justify-end gap-2 self-end @xl:col-span-2 @xl:col-end-5">
             {!global && testButton}
             {draft && (
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={reset}>
+              <Button type="button" variant="outline" disabled={busy} onClick={reset}>
                 {t('ui.common.cancel')}
               </Button>
             )}
-            <Button type="submit" size="sm" disabled={busy || !draft || !valid}>
+            <Button type="submit" disabled={busy || !draft || !valid}>
               {t('ui.common.save')}
             </Button>
           </div>

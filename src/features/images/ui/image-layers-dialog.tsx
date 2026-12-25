@@ -21,7 +21,13 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
   const error = imageHistoryQuery.error ? getErrorMessage(imageHistoryQuery.error) : null
 
   return (
-    <StandardDialog open onOpenChange={onOpenChange} title="Layers" icon={Layers} widthClassName="w-[920px]">
+    <StandardDialog
+      open
+      onOpenChange={onOpenChange}
+      title={t('ui.images.layers')}
+      icon={Layers}
+      widthClassName="w-[920px]"
+    >
       <div className="min-h-0 flex-1 overflow-auto">
         {error ? (
           <div className="text-sm text-red-500">{error}</div>
@@ -48,20 +54,20 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
                       </summary>
                       <div className="mt-2 grid gap-2 text-xs">
                         <div className="grid grid-cols-[6rem_1fr] gap-2">
-                          <div className="text-muted-foreground">Created</div>
+                          <div className="text-muted-foreground">{t('ui.common.created')}</div>
                           <div>{l.created_at}</div>
                         </div>
                         <div className="grid grid-cols-[6rem_1fr] gap-2">
-                          <div className="text-muted-foreground">Size</div>
+                          <div className="text-muted-foreground">{t('ui.images.colSize')}</div>
                           <div>{l.size}</div>
                         </div>
                         <div className="grid grid-cols-[6rem_1fr] gap-2">
-                          <div className="text-muted-foreground">Command</div>
+                          <div className="text-muted-foreground">{t('ui.images.layerCommand')}</div>
                           <div className="font-mono break-all">{l.command || '-'}</div>
                         </div>
                         {l.comment ? (
                           <div className="grid grid-cols-[6rem_1fr] gap-2">
-                            <div className="text-muted-foreground">Comment</div>
+                            <div className="text-muted-foreground">{t('ui.images.layerComment')}</div>
                             <div className="break-all">{l.comment}</div>
                           </div>
                         ) : null}

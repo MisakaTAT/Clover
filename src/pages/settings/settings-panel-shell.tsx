@@ -82,7 +82,7 @@ export function SettingsResetCard({
         icon={Undo2}
         title={description}
         action={
-          <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(true)} disabled={disabled}>
+          <Button type="button" variant="outline" onClick={() => setConfirming(true)} disabled={disabled}>
             {buttonLabel}
           </Button>
         }

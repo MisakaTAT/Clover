@@ -57,7 +57,7 @@ export const actionLabels = new Map<string, ParseKeys>([
   ['update_policy', 'ui.activity.actions.update_policy'],
   ['import_security_report', 'ui.activity.actions.import_security_report'],
   ['safe_pull', 'ui.activity.actions.safe_pull'],
-  ['network.detail', 'ui.activity.actions.network.detail'],
+  ['network.detail', 'ui.common.details'],
   ['network.connect', 'ui.activity.actions.network.connect'],
   ['network.disconnect', 'ui.activity.actions.network.disconnect'],
   ['adopt', 'ui.activity.actions.adopt'],

@@ -83,11 +83,11 @@ export function ImageActionsMenu({
       </DropdownMenuItem>
       <DropdownMenuItem onClick={onLayers}>
         <Layers className="size-3.5" />
-        Layers
+        {t('ui.images.layers')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={onInspect}>
         <ScanSearch className="size-3.5" />
-        Inspect
+        {t('ui.workbench.inspect')}
       </DropdownMenuItem>
       <DropdownMenuItem variant="destructive" onClick={onRemove} disabled={busy}>
         <Trash2 className="size-3.5" />

@@ -62,7 +62,6 @@ export function AboutSettingsPanel() {
         </p>
         <Button
           variant="outline"
-          size="sm"
           className="mt-4"
           title={t('ui.settings.about.websiteDesc')}
           onClick={() => void openExternal(REPOSITORY_URL)}

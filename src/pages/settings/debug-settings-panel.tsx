@@ -216,7 +216,7 @@ export function DebugSettingsPanel() {
               {title}
             </h2>
             <p className="mt-2 mb-4 flex-1 text-xs leading-5 text-muted-foreground">{description}</p>
-            <Button size="sm" variant="outline" onClick={() => void run()} disabled={pendingAction !== null}>
+            <Button variant="outline" onClick={() => void run()} disabled={pendingAction !== null}>
               {pendingAction === key ? t('ui.common.opening') : action}
             </Button>
           </section>

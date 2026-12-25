@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { it, expect, vi, beforeEach, afterEach } from 'vitest'
 import i18n from '@/app/i18n'
+import * as clipboard from '@/shared/lib/clipboard'
 import * as dialogs from '@/shared/lib/file-dialogs'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
@@ -955,7 +956,14 @@ it('only adopts conflicting template files on explicit request and uses the repo
   expect(location.pathname).toBe('/env/dev/stacks/s1')
 })
 
+function measureLogs() {
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100)
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20)
+}
+
 it('filters aggregate logs by service, highlights literal matches and exports the original text', async () => {
+  measureLogs()
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
   client.setQueryData(qk.stackDetail('dev', 's1'), detail)
   client.setQueryData(qk.composeCli('dev'), { binary: 'docker compose', version: '2.20' })
@@ -971,10 +979,14 @@ it('filters aggregate logs by service, highlights literal matches and exports th
   expect(logs).toHaveBeenLastCalledWith('dev', 's1', 100, false, 'web')
   input(document.querySelector<HTMLInputElement>('input[type=search]')!, '[ok]')
   expect(document.querySelector('mark')?.textContent).toBe('[OK]')
-  expect(document.querySelectorAll('mark')).toHaveLength(500)
-  expect(document.querySelector('pre')?.textContent).toBe(text)
+  expect(document.querySelectorAll('mark').length).toBeLessThan(510)
+  expect(document.body.textContent).toContain('1 / 510')
+  await click(i18n.t('ui.workbench.previous'))
+  expect(document.body.textContent).toContain('510 / 510')
   await click(i18n.t('ui.common.export'))
   expect(save).toHaveBeenCalledWith('website.log', text)
+  await click(i18n.t('ui.logs.clearLogs'))
+  expect(document.querySelector('[role=log]')?.textContent).toBe(i18n.t('ui.workbench.noLogs'))
 })
 
 it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack containers', async (kind) => {
@@ -1298,65 +1310,96 @@ function mockLogStream() {
   return { start, stop, off, send, flush }
 }
 
-async function toggleFollow() {
-  const follow = Array.from(document.querySelectorAll('label')).find(
-    (label) => label.textContent === i18n.t('ui.logs.startFollow')
-  )!
-  await act(async () => follow.querySelector<HTMLElement>('[role=switch]')!.click())
-}
-
 async function openStream() {
+  measureLogs()
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
   render(<StackDetailPage envId="dev" stackId="s1" />)
   await settle()
-  await toggleFollow()
-  return document.querySelector('pre')!
+  await click(i18n.t('ui.logs.follow'))
+  return document.querySelector<HTMLElement>('[role=log]')!
 }
 
 it('preserves scroll position while reading history and follows again near the bottom', async () => {
   const { send, flush } = mockLogStream()
-  const pre = await openStream()
-  Object.defineProperties(pre, { scrollHeight: { value: 500 }, clientHeight: { value: 100 } })
-  pre.scrollTop = 140
-  pre.dispatchEvent(new Event('scroll'))
+  const log = await openStream()
+  send('first', 'line\n'.repeat(25))
+  await flush()
+  const viewport = log.firstElementChild as HTMLElement
+  const sizer = viewport.firstElementChild as HTMLElement
+  Object.defineProperties(viewport, {
+    scrollHeight: { get: () => Number.parseInt(sizer.style.height) },
+    scrollTo: {
+      value: ({ top }: ScrollToOptions) => {
+        viewport.scrollTop = top!
+      },
+    },
+  })
+  const scroll = (top: number) =>
+    act(() => {
+      viewport.scrollTop = top
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+  scroll(140)
   send('first', 'first line\n')
   await flush()
-  expect(pre.textContent).toBe('first line\n')
-  expect(pre.scrollTop).toBe(140)
-  pre.scrollTop = 380
-  pre.dispatchEvent(new Event('scroll'))
+  expect(viewport.scrollHeight).toBe(520)
+  expect(viewport.scrollTop).toBe(140)
+  scroll(400)
   send('first', 'second line')
   await flush()
-  expect(pre.scrollTop).toBe(500)
+  expect(viewport.scrollTop).toBe(440)
+  scroll(viewport.scrollTop)
+  expect(log.textContent).toContain('second line')
 })
 
 it('discards buffered and pending logs on stop and shows the final frame even while paused', async () => {
   const { start, stop, send, flush } = mockLogStream()
-  const pre = await openStream()
+  const log = await openStream()
   send('first', 'old')
   await flush()
-  expect(pre.textContent).toBe('old')
+  expect(log.textContent).toBe('old')
   send('first', 'pending')
-  await toggleFollow()
+  await click(i18n.t('ui.logs.stopFollow'))
   await settle()
   expect(stop).toHaveBeenCalledWith('first')
-  expect(pre.textContent).toBe('snapshot')
+  expect(log.textContent).toBe('snapshot')
   start.mockResolvedValueOnce('second')
-  await toggleFollow()
-  expect(pre.textContent).toBe(i18n.t('ui.stacks.noLogs'))
-  await click(i18n.t('ui.stacks.pauseLogs'))
+  await click(i18n.t('ui.logs.follow'))
+  expect(log.textContent).toBe(i18n.t('ui.workbench.noLogs'))
+  await click(i18n.t('ui.logs.pauseLogs'))
   act(() => send('second', 'final', true))
-  expect(pre.textContent).toBe('final')
-  expect(document.body.textContent).toContain(i18n.t('ui.stacks.logsEnded'))
-  for (const label of [i18n.t('ui.stacks.pauseLogs'), i18n.t('ui.stacks.resumeLogs')])
+  expect(log.textContent).toBe('final')
+  expect(document.body.textContent).toContain(i18n.t('ui.logs.logsEnded'))
+  for (const label of [i18n.t('ui.logs.pauseLogs'), i18n.t('ui.logs.resumeLogs')])
     expect(document.querySelector('button[aria-label="' + label + '"]')).toBeNull()
 })
 
 it('trims a full log buffer to the next complete line', async () => {
   const { send } = mockLogStream()
-  const pre = await openStream()
+  const log = await openStream()
   act(() => send('first', 'x'.repeat(1024 * 1024) + '😀\nretained', true))
-  expect(pre.textContent).toBe('retained')
+  expect(log.textContent).toBe('retained')
+})
+
+it('copies the paused output with original line endings and clears partial lines without restarting', async () => {
+  const { send, flush, start } = mockLogStream()
+  const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true)
+  const log = await openStream()
+  send('first', 'first\r')
+  send('first', '\n\npartial')
+  await flush()
+  await click(i18n.t('ui.logs.pauseLogs'))
+  send('first', ' hidden')
+  await flush()
+  await click(i18n.t('ui.logs.copyAll'))
+  expect(copy).toHaveBeenCalledWith('first\r\n\npartial')
+  await click(i18n.t('ui.logs.clearLogs'))
+  send('first', 'new')
+  await flush()
+  expect(log.textContent).toBe(i18n.t('ui.workbench.noLogs'))
+  await click(i18n.t('ui.logs.resumeLogs'))
+  expect(log.textContent).toBe('new')
+  expect(start).toHaveBeenCalledOnce()
 })
 
 it('follows only its own log stream, freezes the view and stops on filter changes and unmount', async () => {
@@ -1372,17 +1415,17 @@ it('follows only its own log stream, freezes the view and stops on filter change
       return 'first'
     })
     .mockReturnValueOnce(pending)
-  const pre = await openStream()
+  const log = await openStream()
   await flush()
-  expect(pre.textContent).toBe('hello')
-  await click(i18n.t('ui.stacks.pauseLogs'))
+  expect(log.textContent).toBe('hello')
+  await click(i18n.t('ui.logs.pauseLogs'))
   send('first', ' world')
   await flush()
-  expect(pre.textContent).toBe('hello')
-  await click(i18n.t('ui.stacks.resumeLogs'))
-  expect(pre.textContent).toBe('hello world')
-  await click(i18n.t('ui.stacks.clearLogs'))
-  expect(pre.textContent).toBe(i18n.t('ui.stacks.noLogs'))
+  expect(log.textContent).toBe('hello')
+  await click(i18n.t('ui.logs.resumeLogs'))
+  expect(log.textContent).toBe('hello world')
+  await click(i18n.t('ui.logs.clearLogs'))
+  expect(log.textContent).toBe(i18n.t('ui.workbench.noLogs'))
   const service = await openFilter(i18n.t('ui.stacks.allServices'))
   await service.choose('web')
   await settle()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnsiUp } from 'ansi_up'
 import { commands, type LogFrame, type ContainerLogLine } from '@/types/app-bindings'
 import { Channel } from '@tauri-apps/api/core'
@@ -41,6 +41,7 @@ export function useContainerLogs({
   enabled,
 }: LogOptions) {
   const [lines, setLines] = useState<Line[]>([])
+  const clear = useRef<() => void>(undefined)
   const [status, setStatus] = useState<'loading' | 'live' | 'ended' | 'idle'>('loading')
   useEffect(() => {
     setStatus('loading')
@@ -48,13 +49,20 @@ export function useContainerLogs({
     if (!enabled) return
     const query = logQuery(tail, timestamps, stream, seconds)
     let ansi: AnsiUp | undefined
-    const assembler = logAssembler()
+    let assembler = logAssembler()
     let ended = false
     let active = true
     let id: string | undefined
     let next = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    const history = logHistory<Line>()
+    let history = logHistory<Line>()
+    clear.current = () => {
+      clearTimeout(timer)
+      history = logHistory<Line>()
+      assembler = logAssembler()
+      ansi = undefined
+      flush()
+    }
     function flush() {
       timer = undefined
       if (active) setLines(history.snapshot())
@@ -108,9 +116,10 @@ export function useContainerLogs({
     })
     return () => {
       active = false
+      clear.current = undefined
       clearTimeout(timer)
       if (id && !ended) void commands.stopLogStream(id).catch(() => {})
     }
   }, [envId, containerId, tail, timestamps, stream, seconds, follow, refresh, enabled])
-  return { lines, status }
+  return { lines, status, clear: () => clear.current?.() }
 }

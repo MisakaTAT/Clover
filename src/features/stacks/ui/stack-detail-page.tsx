@@ -373,7 +373,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
                   <EnvEditor draft={draft} onChange={setEnv} fill />
                 </fieldset>
               </TabsContent>
-              <TabsContent value="logs" className="min-h-0 overflow-auto p-4">
+              <TabsContent value="logs" className="min-h-0 overflow-hidden">
                 {!cli.isPending && !cliMissing && <StackLogs detail={detail.data} />}
               </TabsContent>
               {isGit && (

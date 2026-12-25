@@ -4,7 +4,8 @@ use crate::AppState;
 use crate::features::support::docker_client;
 use std::collections::HashMap;
 
-use bollard::models::{Volume, VolumeCreateRequest, VolumePruneResponse};
+use bollard::errors::Error as BollardError;
+use bollard::models::{Volume, VolumeCreateRequest};
 use bollard::query_parameters::{ListVolumesOptions, PruneVolumesOptions, RemoveVolumeOptions};
 use log::{debug, info};
 
@@ -101,13 +102,35 @@ pub async fn remove_volume(ctx: &AppState, env_id: &str, name: &str) -> AppResul
     .await
 }
 
+fn unsupported_all_filter(error: &BollardError) -> bool {
+    let BollardError::DockerResponseServerError {
+        status_code: 400 | 500,
+        message,
+    } = error
+    else {
+        return false;
+    };
+    let message = message.to_ascii_lowercase();
+    message.contains("filter")
+        && message
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| word == "all")
+        && ["invalid", "unsupported", "not supported", "unknown", "unrecognized"]
+            .iter()
+            .any(|word| message.contains(word))
+}
+
 pub async fn prune_unused_volumes(ctx: &AppState, env_id: &str) -> AppResult<CleanupResult> {
     super::activity::audited(ctx, Some(env_id), "volume", None, "prune", async {
         info!(target: "clover_lib::features::volumes", "pruning volumes; env_id={}", env_id);
-        let response: VolumePruneResponse = docker_client(ctx, env_id)
-            .await?
-            .prune_volumes(None::<PruneVolumesOptions>)
-            .await?;
+        let docker = docker_client(ctx, env_id).await?;
+        let options = PruneVolumesOptions {
+            filters: Some(HashMap::from([("all".into(), vec!["true".into()])])),
+        };
+        let response = match docker.prune_volumes(Some(options)).await {
+            Err(error) if unsupported_all_filter(&error) => docker.prune_volumes(None::<PruneVolumesOptions>).await?,
+            result => result?,
+        };
 
         Ok(CleanupResult {
             deleted_count: response.volumes_deleted.unwrap_or_default().len() as u32,
@@ -139,4 +162,20 @@ pub async fn create_volume(
             .await?;
         Ok(())
     }).await
+}
+
+#[test]
+fn prune_falls_back_only_for_unsupported_all_filter() {
+    let rejected = |status_code, message: &str| {
+        unsupported_all_filter(&BollardError::DockerResponseServerError {
+            status_code,
+            message: message.into(),
+        })
+    };
+    assert!(rejected(400, "Invalid filter 'all'"));
+    assert!(rejected(500, "filter all is not supported"));
+    assert!(!rejected(403, "Invalid filter 'all'"));
+    assert!(!rejected(400, "Invalid filter 'label'"));
+    assert!(!rejected(500, "failed to remove all volumes"));
+    assert!(!unsupported_all_filter(&BollardError::RequestTimeoutError));
 }

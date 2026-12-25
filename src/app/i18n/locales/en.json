@@ -1184,7 +1184,11 @@
       "socketPath": "Socket path"
     },
     "docker": {
-      "selectDriver": "Select a driver"
+      "selectDriver": "Select a driver",
+      "driverOptions": "Driver options",
+      "optionKey": "Option name",
+      "optionValue": "Option value",
+      "incompleteOption": "Enter both the option name and value."
     },
     "dockerAccess": {
       "denied": "Permission denied — add the user to the docker group",
@@ -1433,7 +1437,8 @@
       "builtIn": "Built-in networks cannot be deleted",
       "reserved": "This name is reserved for a built-in Docker network",
       "subnetRequired": "Specify a subnet when setting a gateway",
-      "invalidSubnet": "Enter the subnet in CIDR notation"
+      "invalidSubnet": "Enter the subnet in CIDR notation",
+      "enableIpv6": "Enable IPv6"
     },
     "overview": {
       "containers": "Containers",

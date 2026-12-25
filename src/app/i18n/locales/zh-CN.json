@@ -1184,7 +1184,11 @@
       "socketPath": "Socket 路径"
     },
     "docker": {
-      "selectDriver": "选择 Driver"
+      "selectDriver": "选择 Driver",
+      "driverOptions": "驱动选项",
+      "optionKey": "选项名",
+      "optionValue": "选项值",
+      "incompleteOption": "请同时填写选项名和选项值"
     },
     "dockerAccess": {
       "denied": "权限不足，请将用户加入 docker 组",
@@ -1433,7 +1437,8 @@
       "builtIn": "无法删除内置网络",
       "reserved": "此名称已由 Docker 内置网络使用",
       "subnetRequired": "指定网关时需要填写子网",
-      "invalidSubnet": "请使用 CIDR 格式填写子网"
+      "invalidSubnet": "请使用 CIDR 格式填写子网",
+      "enableIpv6": "启用 IPv6"
     },
     "overview": {
       "containers": "容器",

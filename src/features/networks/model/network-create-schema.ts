@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { trimmedRequiredString } from '@/shared/lib/form-zod'
+import { driverOptionsSchema, trimmedRequiredString } from '@/shared/lib/form-zod'
 
 export const networkDrivers = ['bridge', 'overlay', 'macvlan', 'ipvlan'] as const
 
@@ -15,6 +15,8 @@ export const networkCreateFormSchema = z
     gateway: z.string().trim(),
     internal: z.boolean(),
     attachable: z.boolean(),
+    enableIpv6: z.boolean(),
+    options: driverOptionsSchema,
   })
   .superRefine(({ name, subnet, gateway }, ctx) => {
     if (isBuiltInNetwork(name)) ctx.addIssue({ code: 'custom', path: ['name'], message: 'ui.networks.reserved' })
@@ -40,4 +42,6 @@ export const networkCreateDefaultValues = (): NetworkCreateFormValues => ({
   gateway: '',
   internal: false,
   attachable: false,
+  enableIpv6: false,
+  options: [],
 })

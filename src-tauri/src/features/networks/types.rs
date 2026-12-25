@@ -24,6 +24,10 @@ pub struct NetworkCreate {
     pub gateway: Option<String>,
     pub internal: bool,
     pub attachable: bool,
+    #[serde(default)]
+    pub enable_ipv6: bool,
+    #[serde(default)]
+    pub options: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Type)]

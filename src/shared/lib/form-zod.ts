@@ -16,6 +16,25 @@ export function trimmedRequiredString(message: string) {
   return z.string().trim().min(1, message)
 }
 
+export const driverOptionsSchema = z
+  .array(z.object({ key: z.string().trim(), value: z.string().trim() }))
+  .superRefine((rows, ctx) => {
+    const keys = new Set<string>()
+    rows.forEach(({ key, value }, index) => {
+      if (!key && !value) return
+      if (!key || !value) {
+        ctx.addIssue({ code: 'custom', path: [index, key ? 'value' : 'key'], message: 'ui.docker.incompleteOption' })
+      } else if (keys.has(key)) {
+        ctx.addIssue({ code: 'custom', path: [index, 'key'], message: 'ui.run.duplicateKey' })
+      }
+      if (key) keys.add(key)
+    })
+  })
+
+export function driverOptionsMap(rows: z.infer<typeof driverOptionsSchema>) {
+  return Object.fromEntries(rows.filter(({ key }) => key).map(({ key, value }) => [key, value]))
+}
+
 export function safeFileNameSchema(requiredMessage: string, invalidMessage: string) {
   return trimmedRequiredString(requiredMessage).refine(
     (value) => value !== '.' && value !== '..' && !hasInvalidFileNameChars(value),

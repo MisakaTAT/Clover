@@ -87,36 +87,49 @@ pub async fn prune_unused_networks(ctx: &AppState, env_id: &str) -> AppResult<Cl
     .await
 }
 
+fn create_request(params: NetworkCreate) -> NetworkCreateRequest {
+    let name = params.name.trim().to_string();
+    let driver = params
+        .driver
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("bridge");
+    let options: std::collections::HashMap<_, _> = params
+        .options
+        .into_iter()
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .collect();
+
+    let sub = params.subnet.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let gw = params.gateway.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let ipam = sub.map(|s| Ipam {
+        driver: Some("default".to_string()),
+        config: Some(vec![IpamConfig {
+            subnet: Some(s.to_string()),
+            gateway: gw.map(|g| g.to_string()),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    });
+
+    NetworkCreateRequest {
+        name,
+        driver: Some(driver.into()),
+        internal: params.internal.then_some(true),
+        attachable: params.attachable.then_some(true),
+        enable_ipv6: (params.enable_ipv6 || sub.is_some_and(|s| s.contains(':'))).then_some(true),
+        options: (!options.is_empty()).then_some(options),
+        ipam,
+        ..Default::default()
+    }
+}
+
 pub async fn create_network(ctx: &AppState, env_id: &str, params: NetworkCreate) -> AppResult<()> {
-    super::activity::audited(ctx, Some(env_id), "network", Some(&params.name), "create", async {
-        let name = params.name.trim().to_string();
-        let driver = params.driver.unwrap_or_default().trim().to_string();
-        let driver = if driver.is_empty() {
-            "bridge".to_string()
-        } else {
-            driver
-        };
-
-        let sub = params.subnet.as_deref().map(str::trim).filter(|s| !s.is_empty());
-        let gw = params.gateway.as_deref().map(str::trim).filter(|s| !s.is_empty());
-        let ipam = sub.map(|s| Ipam {
-            driver: Some("default".to_string()),
-            config: Some(vec![IpamConfig {
-                subnet: Some(s.to_string()),
-                gateway: gw.map(|g| g.to_string()),
-                ..Default::default()
-            }]),
-            ..Default::default()
-        });
-
-        let body = NetworkCreateRequest {
-            name,
-            driver: Some(driver),
-            internal: params.internal.then_some(true),
-            attachable: params.attachable.then_some(true),
-            ipam,
-            ..Default::default()
-        };
+    let body = create_request(params);
+    let name = body.name.clone();
+    super::activity::audited(ctx, Some(env_id), "network", Some(&name), "create", async {
         info!(target: "clover_lib::features::networks", "creating network; env_id={} name={} driver={}", env_id, body.name, body.driver.as_deref().unwrap_or_default());
         docker_client(ctx, env_id).await?
             .create_network(body)
@@ -235,4 +248,27 @@ pub async fn disconnect_container_from_network(
         Ok(())
     })
     .await
+}
+
+#[test]
+fn network_request_infers_ipv6_and_forwards_driver_options() {
+    let mut params = serde_json::json!({"name":"demo", "internal":false, "attachable":false});
+    let request = |params| create_request(serde_json::from_value(params).unwrap());
+    let default = request(params.clone());
+    assert_eq!(default.driver.as_deref(), Some("bridge"));
+    assert_eq!(default.enable_ipv6, None);
+    assert_eq!(default.options, None);
+    params["enable_ipv6"] = true.into();
+    assert_eq!(request(params.clone()).enable_ipv6, Some(true));
+    params["enable_ipv6"] = false.into();
+    params["subnet"] = "fd00::/64".into();
+    params["driver"] = "macvlan".into();
+    params["options"] = serde_json::json!({" parent ":" eth0 ", " ":"unused", "unused":" "});
+    let body = request(params);
+    assert_eq!(body.driver.as_deref(), Some("macvlan"));
+    assert_eq!(body.enable_ipv6, Some(true));
+    assert_eq!(
+        body.options.unwrap(),
+        std::collections::HashMap::from([("parent".into(), "eth0".into())])
+    );
 }

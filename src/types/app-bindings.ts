@@ -1079,6 +1079,8 @@ export type NetworkCreate = {
 	gateway?: string | null,
 	internal: boolean,
 	attachable: boolean,
+	enable_ipv6?: boolean,
+	options?: { [key in string]: string },
 };
 
 export type NetworkDetail = {

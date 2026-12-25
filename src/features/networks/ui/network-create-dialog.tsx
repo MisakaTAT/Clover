@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useId } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
   networkCreateDefaultValues,
@@ -11,6 +11,8 @@ import {
 import type { NetworkCreate } from '@/types/app-bindings'
 import { Loader2, Plus } from 'lucide-react'
 import { NetworkIcon } from '@/shared/lib/resource-icons'
+import { DriverOptions } from '@/shared/components/driver-options'
+import { driverOptionsMap } from '@/shared/lib/form-zod'
 import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
@@ -38,6 +40,8 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
     mode: 'onSubmit',
   })
 
+  const [driver, subnet] = useWatch({ control: form.control, name: ['driver', 'subnet'] })
+  const ipv6Subnet = subnet.includes(':')
   const onSubmit = createToastFormSubmit(form, (values) => {
     if (existing.some((item) => item.name === values.name)) {
       toast.warning(t('ui.validation.resourceExists', { name: values.name }))
@@ -51,6 +55,8 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
       gateway: values.gateway || null,
       internal: values.internal,
       attachable: values.attachable,
+      enable_ipv6: values.enableIpv6 || values.subnet.includes(':'),
+      options: driverOptionsMap(values.options),
     }
     createNetwork.mutate(req, {
       onSuccess: () => {
@@ -141,6 +147,22 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
           <FieldDescription>{t('ui.networks.subnetHint')}</FieldDescription>
           <Controller
             control={form.control}
+            name="enableIpv6"
+            render={({ field }) => (
+              <Field orientation="horizontal">
+                <FieldLabel className="flex cursor-pointer items-center gap-2 font-normal text-foreground">
+                  <Checkbox
+                    checked={ipv6Subnet || field.value}
+                    disabled={submitting || ipv6Subnet}
+                    onCheckedChange={field.onChange}
+                  />
+                  {t('ui.networks.enableIpv6')}
+                </FieldLabel>
+              </Field>
+            )}
+          />
+          <Controller
+            control={form.control}
             name="internal"
             render={({ field }) => (
               <Field orientation="horizontal">
@@ -163,6 +185,9 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
               </Field>
             )}
           />
+          <FormProvider {...form}>
+            <DriverOptions disabled={submitting} suggestParent={driver === 'macvlan' || driver === 'ipvlan'} />
+          </FormProvider>
         </FieldGroup>
       </form>
     </StandardDialog>

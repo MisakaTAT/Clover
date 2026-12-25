@@ -1184,7 +1184,11 @@
       "socketPath": "ソケットパス"
     },
     "docker": {
-      "selectDriver": "ドライバーを選択"
+      "selectDriver": "ドライバーを選択",
+      "driverOptions": "ドライバーオプション",
+      "optionKey": "オプション名",
+      "optionValue": "オプション値",
+      "incompleteOption": "オプション名と値の両方を入力してください。"
     },
     "dockerAccess": {
       "denied": "権限が不足しています。ユーザーを docker グループに追加してください",
@@ -1433,7 +1437,8 @@
       "builtIn": "組み込みネットワークは削除できません",
       "reserved": "Docker の組み込みネットワークで使用されている名前です",
       "subnetRequired": "ゲートウェイを指定する場合はサブネットを入力してください",
-      "invalidSubnet": "サブネットを CIDR 形式で入力してください"
+      "invalidSubnet": "サブネットを CIDR 形式で入力してください",
+      "enableIpv6": "IPv6 を有効にする"
     },
     "overview": {
       "containers": "コンテナ",

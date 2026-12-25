@@ -243,13 +243,7 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
             </div>
           )}
           {(exporting || preview) && (
-            <div
-              className={
-                preview
-                  ? 'divide-y rounded-lg border px-3'
-                  : 'grid gap-x-3 gap-y-3 rounded-lg border p-3 sm:grid-cols-2'
-              }
-            >
+            <div className={preview ? 'divide-y' : 'grid gap-3 sm:grid-cols-2'}>
               {allCategories.map((category) => {
                 const row = preview?.categories.find((entry) => entry.category === category)
                 if (preview && !row) return null

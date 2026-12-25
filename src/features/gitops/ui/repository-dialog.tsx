@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff, FileKey, GitBranch } from 'lucide-react'
 import { toastAppError } from '@/shared/lib/errors'
@@ -8,6 +8,7 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { FilterSelect } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
 import { authLabels } from '@/features/gitops/model/repository-form'
@@ -24,13 +25,18 @@ export function RepositoryDialog({
   const { t } = useTranslation()
   const [auth, setAuth] = useState<GitAuthType>(row?.auth_type ?? 'none')
   const [sameUrl, setSameUrl] = useState(true)
-  const keyInput = useRef<HTMLTextAreaElement>(null)
+  const [privateKey, setPrivateKey] = useState('')
+  const [clearPassphrase, setClearPassphrase] = useState(false)
+  function changeKey(key: string) {
+    setPrivateKey(key)
+    setClearPassphrase(false)
+  }
   const [picking, setPicking] = useState(false)
   async function pickKey() {
     setPicking(true)
     try {
       const key = await commands.pickGitPrivateKey()
-      if (key && keyInput.current) keyInput.current.value = key
+      if (key) changeKey(key)
     } catch (error) {
       toastAppError(error)
     } finally {
@@ -38,6 +44,8 @@ export function RepositoryDialog({
     }
   }
   const keepCredential = sameUrl && row?.auth_type === auth
+  const keepKey = keepCredential && auth === 'ssh_key' && !privateKey.trim()
+  const canClear = keepKey && row.has_passphrase
   const save = useInvalidatingMutation({
     mutationFn: (input: GitRepositoryInput) =>
       row ? commands.updateGitRepository(row.id, input) : commands.createGitRepository(input),
@@ -79,6 +87,7 @@ export function RepositoryDialog({
             username: field('username') || null,
             secret: field('secret') || null,
             passphrase: String(fields.get('passphrase') ?? '') || null,
+            clear_passphrase: canClear && clearPassphrase,
           }
           save.mutate(input)
         }}
@@ -93,7 +102,10 @@ export function RepositoryDialog({
             <Input
               name="url"
               defaultValue={row?.url}
-              onChange={(event) => setSameUrl(event.target.value.trim() === row?.url)}
+              onChange={(event) => {
+                setSameUrl(event.target.value.trim() === row?.url)
+                setClearPassphrase(false)
+              }}
               placeholder={auth === 'ssh_key' ? 'git@github.com:org/repo.git' : 'https://github.com/org/repo.git'}
               required
             />
@@ -115,6 +127,7 @@ export function RepositoryDialog({
                 value={auth}
                 onValueChange={(next) => {
                   setAuth(next as GitAuthType)
+                  changeKey('')
                 }}
                 options={(['none', 'https_token', 'ssh_key'] as const).map((value) => ({
                   value,
@@ -145,7 +158,8 @@ export function RepositoryDialog({
                       </Button>
                     </div>
                     <Textarea
-                      ref={keyInput}
+                      value={privateKey}
+                      onChange={(event) => changeKey(event.target.value)}
                       id="git-private-key"
                       name="secret"
                       placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
@@ -154,15 +168,21 @@ export function RepositoryDialog({
                       autoComplete="off"
                       className="font-mono text-xs"
                     />
-                    {keepCredential && <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>}
+                    {keepKey && <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>}
                   </div>
-                  <CredentialInput
-                    name="passphrase"
-                    label={t('ui.gitops.passphrase')}
-                    placeholder={t(
-                      keepCredential && row.has_passphrase ? 'ui.env.keepPassphrase' : 'ui.env.passphraseHint'
-                    )}
-                  />
+                  {!(canClear && clearPassphrase) && (
+                    <CredentialInput
+                      name="passphrase"
+                      label={t('ui.gitops.passphrase')}
+                      placeholder={t(canClear ? 'ui.env.keepPassphrase' : 'ui.env.passphraseHint')}
+                    />
+                  )}
+                  {canClear && (
+                    <label className="grid-cols-[auto_1fr] items-center">
+                      <Checkbox checked={clearPassphrase} onCheckedChange={setClearPassphrase} disabled={busy} />
+                      {t('ui.gitops.clearPassphrase')}
+                    </label>
+                  )}
                 </>
               ) : (
                 <CredentialInput

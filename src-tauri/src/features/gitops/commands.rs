@@ -107,8 +107,9 @@ pub async fn rollback_git_stack(
     env_id: String,
     stack_id: String,
     commit_sha: String,
+    pause_auto_sync: Option<bool>,
 ) -> AppResult<GitSyncResult> {
-    gitops::rollback_git_stack(&ctx, &env_id, &stack_id, &commit_sha).await
+    gitops::rollback_git_stack(&ctx, &env_id, &stack_id, &commit_sha, pause_auto_sync).await
 }
 
 #[tauri::command]

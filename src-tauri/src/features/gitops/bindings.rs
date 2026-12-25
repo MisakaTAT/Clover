@@ -77,13 +77,16 @@ pub(super) async fn record_sync(
     sha: Option<&str>,
     status: &str,
     error: Option<&AppError>,
+    pause_auto_sync: bool,
 ) -> AppResult<String> {
     let now = db::now();
     sqlx::query(
         "UPDATE git_stack_bindings SET last_commit_sha=COALESCE(?,last_commit_sha),
+         auto_sync_interval_secs=CASE WHEN ? THEN NULL ELSE auto_sync_interval_secs END,
          last_sync_at=?,last_sync_status=?,last_sync_error=?,updated_at=? WHERE stack_id=?",
     )
     .bind(sha)
+    .bind(pause_auto_sync)
     .bind(&now)
     .bind(status)
     .bind(error.map(|e| &e.code))

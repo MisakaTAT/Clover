@@ -103,7 +103,7 @@ pub(crate) fn decode(ctx: &AppState, encrypted: Option<&str>) -> AppResult<Vec<S
     Ok(serde_json::from_str(&json)?)
 }
 
-pub(super) fn env_file(vars: &[StackEnvVar]) -> String {
+pub(crate) fn env_file(vars: &[StackEnvVar]) -> String {
     let mut lines: Vec<_> = vars
         .iter()
         .map(|var| format!("{}={}", var.key, quote_env_value(&var.value)))

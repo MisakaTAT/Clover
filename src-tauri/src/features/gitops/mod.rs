@@ -154,7 +154,7 @@ async fn create(ctx: &AppState, env_id: &str, input: CreateGitStackInput) -> App
         let deploy = compose::run(ctx, &env, &row, compose::Action::Up).await;
         let status = if deploy.is_ok() { "deployed" } else { "deploy_failed" };
         let baseline = deploy.is_ok().then_some(snapshot.commit.sha.as_str());
-        bindings::record_sync(&ctx.db, &row.id, baseline, status, deploy.as_ref().err()).await?;
+        bindings::record_sync(&ctx.db, &row.id, baseline, status, deploy.as_ref().err(), false).await?;
         deploy?;
     }
     stacks::current_summary(ctx, &row).await
@@ -166,13 +166,18 @@ pub async fn sync_git_stack(
     stack_id: &str,
     force_redeploy: bool,
 ) -> AppResult<GitSyncResult> {
+    let _guard = ctx.runtime.deployments.acquire(env_id).await;
+    sync_head(ctx, env_id, stack_id, force_redeploy).await
+}
+
+async fn sync_head(ctx: &AppState, env_id: &str, stack_id: &str, force_redeploy: bool) -> AppResult<GitSyncResult> {
     let result = activity::audited(
         ctx,
         Some(env_id),
         "stack",
         Some(stack_id),
         if force_redeploy { "git_redeploy" } else { "git_sync" },
-        sync(ctx, env_id, stack_id, force_redeploy, None),
+        sync_locked(ctx, env_id, stack_id, force_redeploy, None, false),
     )
     .await;
     if let Err(e) = &result {
@@ -214,7 +219,7 @@ pub async fn list_git_stack_commits(
     limit: Option<u32>,
 ) -> AppResult<Vec<GitCommitSummary>> {
     let binding = binding_in_environment(ctx, env_id, stack_id).await?;
-    repositories::history(ctx, binding, limit).await
+    repositories::history(ctx, binding, limit.unwrap_or(30).clamp(1, 100)).await
 }
 
 pub async fn rollback_git_stack(
@@ -222,13 +227,15 @@ pub async fn rollback_git_stack(
     env_id: &str,
     stack_id: &str,
     commit_sha: &str,
+    pause_auto_sync: Option<bool>,
 ) -> AppResult<GitSyncResult> {
     activity::audited(ctx, Some(env_id), "stack", Some(stack_id), "git_rollback", async {
         if commit_sha.len() != 40 || !commit_sha.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(invalid_commit());
         }
         let oid = git2::Oid::from_str(commit_sha).map_err(|_| invalid_commit())?;
-        sync(ctx, env_id, stack_id, true, Some(oid)).await
+        let _guard = ctx.runtime.deployments.acquire(env_id).await;
+        sync_locked(ctx, env_id, stack_id, true, Some(oid), pause_auto_sync.unwrap_or(true)).await
     })
     .await
 }
@@ -239,6 +246,12 @@ struct SyncPlan {
     meta: String,
     changed: bool,
     env_changed: bool,
+}
+
+fn normalized_yaml(yaml: &str) -> String {
+    let mut normalized = yaml.replace("\r\n", "\n");
+    normalized.truncate(normalized.trim_end_matches('\n').len());
+    normalized
 }
 
 async fn plan(
@@ -263,9 +276,9 @@ async fn plan(
         .unwrap_or_default();
     let overrides = current.iter().filter(|v| !keys.contains(&v.key)).cloned().collect();
     let (vars, meta) = merge_env(snapshot.env.as_deref(), overrides)?;
-    let env_changed = vars != current;
+    let env_changed = config::env_file(&vars) != config::env_file(&current);
     let changed = binding.last_commit_sha.as_deref() != Some(&snapshot.commit.sha)
-        || row.compose_yaml != snapshot.yaml
+        || normalized_yaml(&row.compose_yaml) != normalized_yaml(&snapshot.yaml)
         || env_changed;
     Ok(SyncPlan {
         snapshot,
@@ -277,7 +290,6 @@ async fn plan(
 }
 
 pub async fn preview_git_stack_sync(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<GitSyncPreview> {
-    let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let row = stacks::load(ctx, env_id, stack_id).await?;
     let binding = get_git_stack_binding(ctx, stack_id).await?;
     let SyncPlan {
@@ -293,67 +305,112 @@ pub async fn preview_git_stack_sync(ctx: &AppState, env_id: &str, stack_id: &str
         commit_author: snapshot.commit.author,
         commit_time: snapshot.commit.committed_at,
         has_changes: changed,
-        local_compose_yaml: row.compose_yaml,
-        remote_compose_yaml: snapshot.yaml,
+        local_compose_yaml: normalized_yaml(&row.compose_yaml),
+        remote_compose_yaml: normalized_yaml(&snapshot.yaml),
         env_changed,
     })
 }
 
-async fn sync(
+async fn sync_locked(
     ctx: &AppState,
     env_id: &str,
     id: &str,
     force: bool,
     target: Option<git2::Oid>,
+    pause_auto_sync: bool,
 ) -> AppResult<GitSyncResult> {
-    let _guard = ctx.runtime.deployments.acquire(env_id).await;
-    let mut row = stacks::load(ctx, env_id, id).await?;
+    let row = stacks::load(ctx, env_id, id).await?;
     let binding = get_git_stack_binding(ctx, id).await?;
-    let mut failure = "error";
+    let plan = match plan(ctx, &row, &binding, target).await {
+        Ok(plan) => plan,
+        Err(error) => {
+            if target.is_none() {
+                bindings::record_sync(&ctx.db, id, None, "error", Some(&error), false).await?;
+            }
+            return Err(error);
+        }
+    };
+    let retry = matches!(binding.last_sync_status.as_deref(), Some("deploy_failed" | "deploying"));
+    let changed = plan.changed;
+    let current_commit = plan.snapshot.commit.sha.clone();
+    let (op_id, synced_at) = if changed || force || retry {
+        let (op, time) = apply_snapshot(ctx, &row, plan, force, pause_auto_sync).await?;
+        (Some(op), time)
+    } else {
+        let time = bindings::record_sync(&ctx.db, id, Some(&current_commit), "unchanged", None, false).await?;
+        (None, time)
+    };
+    Ok(GitSyncResult {
+        stack_id: id.to_owned(),
+        changed,
+        previous_commit: binding.last_commit_sha,
+        current_commit,
+        deployed: op_id.is_some(),
+        op_id,
+        synced_at,
+    })
+}
+
+async fn apply_snapshot(
+    ctx: &AppState,
+    original: &db::stacks::Stack,
+    plan: SyncPlan,
+    force: bool,
+    pause_auto_sync: bool,
+) -> AppResult<(String, String)> {
+    let id = &original.id;
+    let mut row = original.clone();
+    row.source_meta_json = Some(plan.meta);
+    let mut failure = "sync_failed";
     let result = async {
-        let SyncPlan {
-            snapshot,
-            vars,
-            meta,
-            changed,
-            ..
-        } = plan(ctx, &row, &binding, target).await?;
-        let retry = matches!(binding.last_sync_status.as_deref(), Some("deploy_failed" | "deploying"));
-        let op_id = if changed || force || retry {
-            let env = ctx.environment_context(env_id).await?;
-            row.source_meta_json = Some(meta);
+        let env = ctx.environment_context(&row.environment_id).await?;
+        let backup = stacks::save_config(ctx, &env, &mut row, plan.snapshot.yaml, &plan.vars, true).await?;
+        let deploy = async {
+            bindings::record_sync(&ctx.db, id, None, "deploying", None, false).await?;
             failure = "deploy_failed";
-            stacks::save_config(ctx, &env, &mut row, snapshot.yaml, &vars, true).await?;
-            bindings::record_sync(&ctx.db, id, None, "deploying", None).await?;
-            Some(compose::deploy_checked_config(ctx, &env, &row, force).await?)
-        } else {
-            None
-        };
-        let status = if op_id.is_some() { "deployed" } else { "unchanged" };
-        let synced_at = bindings::record_sync(&ctx.db, id, Some(&snapshot.commit.sha), status, None).await?;
-        Ok(GitSyncResult {
-            stack_id: id.to_owned(),
-            changed,
-            previous_commit: binding.last_commit_sha,
-            current_commit: snapshot.commit.sha,
-            deployed: op_id.is_some(),
-            op_id,
-            synced_at,
-        })
+            let op = compose::deploy_checked_config(ctx, &env, &row, force).await?;
+            failure = "sync_failed";
+            let synced_at = bindings::record_sync(
+                &ctx.db,
+                id,
+                Some(&plan.snapshot.commit.sha),
+                "deployed",
+                None,
+                pause_auto_sync,
+            )
+            .await?;
+            Ok((op, synced_at))
+        }
+        .await;
+        if let Err(error) = deploy {
+            let error = backup.rollback(env.executor.as_ref(), error).await;
+            if !db::stacks::update(&ctx.db, original).await? {
+                return Err(AppError::not_found("stack.not_found"));
+            }
+            return Err(error);
+        }
+        deploy
     }
     .await;
-    if let Err(e) = &result
-        && (target.is_none() || failure == "deploy_failed")
-    {
-        bindings::record_sync(&ctx.db, id, None, failure, Some(e)).await?;
+    if let Err(error) = &result {
+        bindings::record_sync(&ctx.db, id, None, failure, Some(error), false).await?;
     }
     result
+}
+
+async fn poll_stack(ctx: &AppState, env_id: &str, id: &str) -> AppResult<()> {
+    let _guard = ctx.runtime.deployments.acquire(env_id).await;
+    // A queued poll may have been selected before a rollback paused this binding.
+    if get_git_stack_binding(ctx, id).await?.auto_sync_interval_secs.is_some() {
+        sync_head(ctx, env_id, id, false).await?;
+    }
+    Ok(())
 }
 
 pub(super) async fn poll(ctx: &AppState) -> AppResult<()> {
     let due = bindings::due(&ctx.db).await?;
     for (env, id) in due {
-        let _ = activity::with_actor("gitops".into(), sync_git_stack(ctx, &env, &id, false)).await;
+        let _ = activity::with_actor("gitops".into(), poll_stack(ctx, &env, &id)).await;
     }
     Ok(())
 }
@@ -368,10 +425,29 @@ pub(crate) async fn verify_history(ctx: &AppState, env_id: &str, id: &str, secon
     assert_eq!(history[1].short_sha, &second[..8]);
     assert_eq!(history[1].author, "test");
     assert_eq!(history[1].message, "two");
-    assert!(!preview_git_stack_sync(ctx, env_id, id).await?.has_changes);
+    assert_eq!(list_git_stack_commits(ctx, env_id, id, Some(0)).await?.len(), 1);
+    let original = stacks::load(ctx, env_id, id).await?;
+    let mut changed = original.clone();
+    changed.compose_yaml = format!("{}\r\n", original.compose_yaml.replace('\n', "\r\n"));
+    db::stacks::update(&ctx.db, &changed).await?;
+    {
+        let _guard = ctx.runtime.deployments.acquire(env_id).await;
+        let preview = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            preview_git_stack_sync(ctx, env_id, id),
+        )
+        .await
+        .expect("preview should not acquire a deployment lock")?;
+        assert!(!preview.has_changes);
+        assert_eq!(preview.local_compose_yaml, preview.remote_compose_yaml);
+    }
+    db::stacks::update(&ctx.db, &original).await?;
     for invalid in [&second[..8], &"z".repeat(40), &"0".repeat(40)] {
         assert_eq!(
-            rollback_git_stack(ctx, env_id, id, invalid).await.unwrap_err().code,
+            rollback_git_stack(ctx, env_id, id, invalid, None)
+                .await
+                .unwrap_err()
+                .code,
             "gitops.commit_invalid"
         );
     }
@@ -384,7 +460,7 @@ pub(crate) async fn verify_history(ctx: &AppState, env_id: &str, id: &str, secon
         tree.get_name(&source.compose_path).unwrap().id().to_string()
     };
     assert_eq!(
-        rollback_git_stack(ctx, env_id, id, &blob).await.unwrap_err().code,
+        rollback_git_stack(ctx, env_id, id, &blob, None).await.unwrap_err().code,
         "gitops.commit_invalid"
     );
     assert_eq!(source, get_git_stack_binding(ctx, id).await?);
@@ -400,13 +476,38 @@ pub(crate) async fn verify_history(ctx: &AppState, env_id: &str, id: &str, secon
         },
     )
     .await?;
-    let rolled = rollback_git_stack(ctx, env_id, id, second).await?;
+    let dir = std::path::Path::new(&original.working_dir);
+    let host_env = "# local comment\nPORT=443";
+    tokio::fs::write(dir.join(".env"), host_env).await?;
+    for (name, failure) in [("unset", "sync_failed"), ("fails-up", "deploy_failed")] {
+        let mut before = original.clone();
+        before.name = name.into();
+        db::stacks::update(&ctx.db, &before).await?;
+        assert!(rollback_git_stack(ctx, env_id, id, second, None).await.is_err());
+        let binding = get_git_stack_binding(ctx, id).await?;
+        assert_eq!(binding.last_sync_status.as_deref(), Some(failure));
+        assert_eq!(binding.last_commit_sha.as_deref(), Some(third));
+        assert_eq!(binding.auto_sync_interval_secs, Some(60));
+        assert_eq!(before, stacks::load(ctx, env_id, id).await?);
+        assert_eq!(tokio::fs::read_to_string(dir.join(".env")).await?, host_env);
+        assert_eq!(
+            tokio::fs::read_to_string(dir.join(&before.compose_file)).await?,
+            before.compose_yaml
+        );
+    }
+    db::stacks::update(&ctx.db, &original).await?;
+    rollback_git_stack(ctx, env_id, id, second, Some(false)).await?;
+    assert_eq!(get_git_stack_binding(ctx, id).await?.auto_sync_interval_secs, Some(60));
+    sync_git_stack(ctx, env_id, id, false).await?;
+    let rolled = rollback_git_stack(ctx, env_id, id, second, None).await?;
     assert!(rolled.changed && rolled.deployed);
     assert_eq!(rolled.current_commit, second);
     let row = stacks::load(ctx, env_id, id).await?;
     let dir = std::path::Path::new(&row.working_dir);
     let source = get_git_stack_binding(ctx, id).await?;
     assert_eq!(source.last_commit_sha.as_deref(), Some(second));
+    assert_eq!(source.auto_sync_interval_secs, None);
+    poll_stack(ctx, env_id, id).await?;
     let preview = preview_git_stack_sync(ctx, env_id, id).await?;
     assert!(preview.has_changes && preview.env_changed);
     assert_eq!(preview.current_commit.as_deref(), Some(second));

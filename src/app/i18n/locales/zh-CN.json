@@ -2714,7 +2714,10 @@
       "rollbackConfirm": "确定将配置回滚到提交 {{sha}} 并重新部署吗？",
       "rollbackAutoSync": "下次自动同步时将再次部署分支的最新提交。",
       "detach": "解除 Git 绑定",
-      "detachConfirm": "确定解除与 {{repo}} 的绑定并转为手动管理吗？现有容器将继续运行，宿主机文件将保留。"
+      "detachConfirm": "确定解除与 {{repo}} 的绑定并转为手动管理吗？现有容器将继续运行，宿主机文件将保留。",
+      "clearPassphrase": "清除已保存的私钥密码",
+      "pauseAutoSync": "回滚后暂停自动同步",
+      "noCommits": "暂无提交记录"
     },
     "automation": {
       "jobs": "定时任务",

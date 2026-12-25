@@ -110,8 +110,8 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
             binding={binding}
             disabled={disabled || sync.busy}
             onClose={close}
-            onApply={(rollbackSha) => {
-              sync.run({ stackId, target: repository_name, rollbackSha })
+            onApply={(rollbackSha, pauseAutoSync) => {
+              sync.run({ stackId, target: repository_name, rollbackSha, pauseAutoSync })
               close()
             }}
           />

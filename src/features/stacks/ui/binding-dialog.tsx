@@ -33,11 +33,10 @@ export function BindingDialog({ envId, binding, target, onClose }: DialogProps) 
     mutationFn: () => commands.detachGitStackBinding(envId, stack_id),
     onSuccess: async () => {
       onClose()
+      await qc.invalidateQueries({ queryKey: qk.stackDetail(envId, stack_id), exact: true })
       qc.removeQueries({ queryKey: qk.gitBinding(envId, stack_id) })
       await Promise.all(
-        [qk.stacks(envId), qk.stackDetail(envId, stack_id), qk.gitBindings(envId)].map((queryKey) =>
-          qc.invalidateQueries({ queryKey, exact: true })
-        )
+        [qk.stacks(envId), qk.gitBindings(envId)].map((queryKey) => qc.invalidateQueries({ queryKey, exact: true }))
       )
     },
   })

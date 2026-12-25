@@ -64,7 +64,7 @@ export const commands = {
 	syncGitStack: (envId: string, stackId: string, forceRedeploy: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncResult>("sync_git_stack", { envId, stackId, forceRedeploy }, options),
 	previewGitStackSync: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncPreview>("preview_git_stack_sync", { envId, stackId }, options),
 	listGitStackCommits: (envId: string, stackId: string, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GitCommitSummary[]>("list_git_stack_commits", { envId, stackId, limit }, options),
-	rollbackGitStack: (envId: string, stackId: string, commitSha: string, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncResult>("rollback_git_stack", { envId, stackId, commitSha }, options),
+	rollbackGitStack: (envId: string, stackId: string, commitSha: string, pauseAutoSync: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<GitSyncResult>("rollback_git_stack", { envId, stackId, commitSha, pauseAutoSync }, options),
 	detachGitStackBinding: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("detach_git_stack_binding", { envId, stackId }, options),
 	getNetworkSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NetworkSettings>("get_network_settings", undefined, options),
 	updateNetworkSettings: (settings: NetworkSettings, passwords: ProxyPasswords, options?: InvokeOptions) => __TAURI_INVOKE<NetworkSettings>("update_network_settings", { settings, passwords }, options),
@@ -903,6 +903,7 @@ export type GitRepositoryInput = {
 	username?: string | null,
 	secret?: string | null,
 	passphrase?: string | null,
+	clear_passphrase?: boolean,
 };
 
 export type GitRepositorySummary = {
@@ -1758,7 +1759,7 @@ export type MockCommandHandlers = {
     syncGitStack: (args: { envId: string; stackId: string; forceRedeploy: boolean }) => GitSyncResult | Promise<GitSyncResult>,
     previewGitStackSync: (args: { envId: string; stackId: string }) => GitSyncPreview | Promise<GitSyncPreview>,
     listGitStackCommits: (args: { envId: string; stackId: string; limit: number | null }) => GitCommitSummary[] | Promise<GitCommitSummary[]>,
-    rollbackGitStack: (args: { envId: string; stackId: string; commitSha: string }) => GitSyncResult | Promise<GitSyncResult>,
+    rollbackGitStack: (args: { envId: string; stackId: string; commitSha: string; pauseAutoSync: boolean | null }) => GitSyncResult | Promise<GitSyncResult>,
     detachGitStackBinding: (args: { envId: string; stackId: string }) => null | Promise<null>,
     getNetworkSettings: () => NetworkSettings | Promise<NetworkSettings>,
     updateNetworkSettings: (args: { settings: NetworkSettings; passwords: ProxyPasswords }) => NetworkSettings | Promise<NetworkSettings>,

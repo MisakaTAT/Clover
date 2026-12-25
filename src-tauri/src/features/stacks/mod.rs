@@ -228,7 +228,7 @@ pub(crate) async fn save_config(
     yaml: String,
     vars: &[StackEnvVar],
     deploy: bool,
-) -> AppResult<()> {
+) -> AppResult<ConfigBackup> {
     let host = env.executor.as_ref();
     config::validate_file(&row.compose_file)?;
     config::services(&yaml)?;
@@ -240,12 +240,9 @@ pub(crate) async fn save_config(
         return Err(backup.rollback(host, error).await);
     }
     match stacks::update(&ctx.db, row).await {
-        Ok(true) => {}
-        result => {
-            return Err(backup.rollback(host, result.err().unwrap_or_else(missing)).await);
-        }
+        Ok(true) => Ok(backup),
+        result => Err(backup.rollback(host, result.err().unwrap_or_else(missing)).await),
     }
-    Ok(())
 }
 
 pub async fn delete_stack(ctx: &AppState, env_id: &str, stack_id: &str, opts: DeleteStackOptions) -> AppResult<()> {

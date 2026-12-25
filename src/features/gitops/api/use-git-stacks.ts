@@ -6,7 +6,7 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
 import { commands } from '@/types/app-bindings'
 
-type SyncRequest = { stackId: string; force?: boolean; target?: string; rollbackSha?: string }
+type SyncRequest = { stackId: string; force?: boolean; target?: string; rollbackSha?: string; pauseAutoSync?: boolean }
 
 export function useGitStacks(envId: string, enabled = true) {
   return useQuery({
@@ -28,7 +28,7 @@ export function useGitStackSync(envId: string) {
   })
   const sync = useInvalidatingMutation({
     mutationKey,
-    mutationFn: ({ stackId, force = false, target, rollbackSha }: SyncRequest) =>
+    mutationFn: ({ stackId, force = false, target, rollbackSha, pauseAutoSync }: SyncRequest) =>
       trackTask(
         envId,
         {
@@ -39,7 +39,7 @@ export function useGitStackSync(envId: string) {
         },
         async (update) => {
           const result = rollbackSha
-            ? await commands.rollbackGitStack(envId, stackId, rollbackSha)
+            ? await commands.rollbackGitStack(envId, stackId, rollbackSha, pauseAutoSync ?? null)
             : await commands.syncGitStack(envId, stackId, force)
           update({ result })
           return result

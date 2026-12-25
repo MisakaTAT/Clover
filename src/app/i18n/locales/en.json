@@ -2714,7 +2714,10 @@
       "rollbackConfirm": "Restore the configuration from commit {{sha}} and redeploy?",
       "rollbackAutoSync": "The next automatic sync will deploy the latest commit on this branch again.",
       "detach": "Detach from Git",
-      "detachConfirm": "Detach from {{repo}} and manage this stack manually? Containers will keep running and host files will be preserved."
+      "detachConfirm": "Detach from {{repo}} and manage this stack manually? Containers will keep running and host files will be preserved.",
+      "clearPassphrase": "Clear saved key passphrase",
+      "pauseAutoSync": "Pause automatic sync after rollback",
+      "noCommits": "No commits found"
     },
     "automation": {
       "jobs": "Scheduled Jobs",

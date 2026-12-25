@@ -2,7 +2,7 @@ import { translateErrorCode } from '@/shared/lib/errors'
 import { useTranslation } from 'react-i18next'
 import { Ellipsis, GitBranch, CircleHelp, RefreshCw, RotateCcw, Rocket, Settings2 } from 'lucide-react'
 import { Link } from 'wouter'
-import { statusLabels } from '@/features/gitops/model/sync-status'
+import { statusLabels, syncFailed } from '@/features/gitops/model/sync-status'
 import { ToneBadge } from '@/shared/components'
 import { environmentPath } from '@/shared/lib/app-router'
 import { formatDateTimeString, formatRelativeTime } from '@/shared/lib/datetime'
@@ -74,7 +74,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
     last_sync_error,
     auto_sync_interval_secs: interval,
   } = binding
-  const failed = status === 'deploy_failed' || status === 'error'
+  const failed = syncFailed(status)
   const timestamp = Date.parse(last_sync_at ?? '')
   const action = t(syncing ? 'ui.gitops.syncing' : failed ? 'ui.gitops.retrySync' : 'ui.gitops.sync')
   const SyncIcon = failed && !syncing ? RotateCcw : RefreshCw

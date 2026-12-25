@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { statusLabels } from '@/features/gitops/model/sync-status'
+import { statusLabels, syncFailed } from '@/features/gitops/model/sync-status'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import type { GitStackBinding } from '@/types/app-bindings'
 
 export function GitStackStatus({ binding }: { binding: GitStackBinding }) {
   const { t } = useTranslation()
   const status = binding.last_sync_status
-  const failed = status === 'deploy_failed' || status === 'error'
+  const failed = syncFailed(status)
   const pending = status === 'deploying'
   const label = status && statusLabels[status]
   return (

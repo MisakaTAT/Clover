@@ -35,6 +35,8 @@ pub struct GitRepositoryInput {
     pub secret: Option<String>,
     #[serde(default)]
     pub passphrase: Option<String>,
+    #[serde(default)]
+    pub clear_passphrase: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Type)]

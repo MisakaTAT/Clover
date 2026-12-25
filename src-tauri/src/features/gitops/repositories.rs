@@ -88,17 +88,28 @@ async fn load(ctx: &AppState, id: &str) -> AppResult<Stored> {
 }
 
 pub async fn list_git_repositories(ctx: &AppState) -> AppResult<Vec<GitRepositorySummary>> {
-    sqlx::query_as::<_, Stored>("SELECT * FROM git_repositories ORDER BY name")
+    let repos = sqlx::query_as::<_, Stored>("SELECT * FROM git_repositories ORDER BY name")
         .fetch_all(&ctx.db)
-        .await?
+        .await?;
+    Ok(repos
         .into_iter()
         .map(|mut repo| {
             if repo.summary.auth_type == GitAuthType::SshKey {
-                repo.summary.has_passphrase = repo.credential(ctx)?.is_some_and(|value| value.passphrase.is_some());
+                repo.summary.has_passphrase = match repo.credential(ctx) {
+                    Ok(value) => value.is_some_and(|c| c.passphrase.is_some()),
+                    Err(error) => {
+                        log::warn!(
+                            "Git repository {} credential unavailable: {}",
+                            repo.summary.id,
+                            error.code
+                        );
+                        false
+                    }
+                };
             }
-            Ok(repo.summary)
+            repo.summary
         })
-        .collect()
+        .collect())
 }
 
 pub async fn create_git_repository(ctx: &AppState, input: GitRepositoryInput) -> AppResult<GitRepositorySummary> {
@@ -204,19 +215,29 @@ async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -
     let (encrypted, has_passphrase) = if input.auth_type == GitAuthType::None {
         (None, false)
     } else {
-        let saved = same.as_ref().map(|repo| repo.credential(ctx)).transpose()?.flatten();
         let secret = input.secret.filter(|s| !s.trim().is_empty());
+        // Replacing a key must also work when the saved credential cannot be decrypted.
+        let saved = if secret.is_none() {
+            same.as_ref().map(|repo| repo.credential(ctx)).transpose()?.flatten()
+        } else {
+            None
+        };
         let passphrase = input
             .passphrase
             .filter(|s| input.auth_type == GitAuthType::SshKey && !s.is_empty());
-        let reuse = secret.is_none() && passphrase.is_none();
+        let clear = input.auth_type == GitAuthType::SshKey && secret.is_none() && input.clear_passphrase;
+        let reuse = secret.is_none() && passphrase.is_none() && !clear;
         let secret = secret
             .as_deref()
             .or_else(|| saved.as_ref().map(|c| c.secret.as_str()))
             .ok_or_else(|| AppError::validation("gitops.secret_required"))?;
-        let passphrase = passphrase
-            .as_deref()
-            .or_else(|| saved.as_ref().and_then(|c| c.passphrase.as_deref()));
+        let passphrase = if clear {
+            None
+        } else {
+            passphrase
+                .as_deref()
+                .or_else(|| saved.as_ref().and_then(|c| c.passphrase.as_deref()))
+        };
         if secret.contains('\0') || passphrase.is_some_and(|s| s.contains('\0')) {
             return Err(invalid());
         }
@@ -484,17 +505,13 @@ async fn with_branch<T: Send + 'static>(
     .await
 }
 
-pub(super) async fn history(
-    ctx: &AppState,
-    binding: GitStackBinding,
-    limit: Option<u32>,
-) -> AppResult<Vec<GitCommitSummary>> {
+pub(super) async fn history(ctx: &AppState, binding: GitStackBinding, limit: u32) -> AppResult<Vec<GitCommitSummary>> {
     with_branch(ctx, &binding.repository_id, binding.branch, move |repo, head| {
         let mut walk = repo.revwalk().map_err(git_error)?;
         walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
             .map_err(git_error)?;
         walk.push(head).map_err(git_error)?;
-        walk.take(limit.unwrap_or(30) as usize)
+        walk.take(limit as usize)
             .map(|oid| {
                 let commit = repo.find_commit(oid.map_err(git_error)?).map_err(git_error)?;
                 describe(&commit)
@@ -574,6 +591,7 @@ mod tests {
             username: None,
             secret: Some("fixture-key".into()),
             passphrase: None,
+            clear_passphrase: false,
         };
         let repo = create_git_repository(&ctx, input.clone()).await?;
         assert!(!repo.has_passphrase);
@@ -608,6 +626,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn clears_passphrases_and_replaces_keys_even_when_an_old_credential_is_corrupt() -> AppResult<()> {
+        let root = tempfile::tempdir()?;
+        let ctx = AppState::for_test(root.path(), [19; 32]).await?;
+        let mut input = GitRepositoryInput {
+            name: "first".into(),
+            url: "git@example.org:a.git".into(),
+            default_branch: "main".into(),
+            auth_type: GitAuthType::SshKey,
+            username: None,
+            secret: Some("old-key".into()),
+            passphrase: Some("saved phrase".into()),
+            clear_passphrase: false,
+        };
+        let repo = create_git_repository(&ctx, input.clone()).await?;
+        input.name = "second".into();
+        input.url = "git@example.org:b.git".into();
+        let second = create_git_repository(&ctx, input.clone()).await?;
+        sqlx::query("UPDATE git_repositories SET secret_enc='invalid' WHERE id=?")
+            .bind(&repo.id)
+            .execute(&ctx.db)
+            .await?;
+        let list = list_git_repositories(&ctx).await?;
+        assert_eq!(list.len(), 2);
+        assert!(!list[0].has_passphrase && list[1].has_passphrase);
+
+        input.secret = Some("replacement-key".into());
+        input.passphrase = None;
+        assert!(
+            !update_git_repository(&ctx, &second.id, input.clone())
+                .await?
+                .has_passphrase
+        );
+        let credential = load(&ctx, &second.id).await?.credential(&ctx)?.unwrap();
+        assert_eq!(credential.secret, "replacement-key");
+        assert_eq!(credential.passphrase, None);
+
+        input.name = "first".into();
+        input.url = "git@example.org:a.git".into();
+        input.passphrase = Some("new phrase".into());
+        assert!(
+            update_git_repository(&ctx, &repo.id, input.clone())
+                .await?
+                .has_passphrase
+        );
+        input.secret = None;
+        input.passphrase = None;
+        input.clear_passphrase = true;
+        assert!(!update_git_repository(&ctx, &repo.id, input).await?.has_passphrase);
+        let credential = load(&ctx, &repo.id).await?.credential(&ctx)?.unwrap();
+        assert_eq!(credential.secret, "replacement-key");
+        assert_eq!(credential.passphrase, None);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn connection_test_and_fetch_use_the_gitops_bridge_and_redact_failures() -> AppResult<()> {
         use network_settings::{ModuleProxyMode, ModuleProxySettings, NetworkSettings, ProxyMode};
         use tokio::{
@@ -638,6 +711,7 @@ mod tests {
                     username: None,
                     secret: None,
                     passphrase: None,
+                    clear_passphrase: false,
                     default_branch: "main".into(),
                 },
             )
@@ -700,6 +774,7 @@ mod tests {
                 username: None,
                 secret: Some(secret.into()),
                 passphrase: None,
+                clear_passphrase: false,
             };
             let repo = create_git_repository(&ctx, input).await?;
             let before = load(&ctx, &repo.id).await?.secret_enc.unwrap();
@@ -713,6 +788,7 @@ mod tests {
                 username: None,
                 secret: None,
                 passphrase: None,
+                clear_passphrase: false,
             };
             update_git_repository(&ctx, &repo.id, edit).await?;
             assert_eq!(load(&ctx, &repo.id).await?.secret_enc, Some(before));

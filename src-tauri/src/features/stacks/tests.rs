@@ -286,6 +286,7 @@ impl HostExecutor for RecordingHost {
             });
         }
         let failed = cmd.contains("'inspect'")
+            || (cmd.contains("'fails-up'") && cmd.contains("'up'"))
             || (cmd.contains("'broken'") && !self.allow_broken.load(std::sync::atomic::Ordering::Relaxed))
             || (cmd.contains("'pull'") && !self.allow_pull.load(std::sync::atomic::Ordering::Relaxed));
         Ok(ExecOutput {
@@ -829,6 +830,7 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
             username: None,
             secret: None,
             passphrase: None,
+            clear_passphrase: false,
         },
     )
     .await?;

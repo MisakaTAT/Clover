@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useId } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
   volumeCreateDefaultValues,
@@ -10,6 +10,7 @@ import {
 } from '@/features/volumes/model/volume-create-schema'
 import { Loader2, Plus } from 'lucide-react'
 import { VolumeIcon } from '@/shared/lib/resource-icons'
+import { DriverOptions } from '@/shared/components/driver-options'
 import { FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
@@ -37,6 +38,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
   })
 
   const enableNfs = form.watch('enableNfs')
+  const driver = form.watch('driver').trim() || 'local'
 
   const onSubmit = createToastFormSubmit(form, (values) => {
     if (existing.some((item) => item.name === values.name)) {
@@ -47,7 +49,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
     createVolume.mutate(
       {
         name: values.name,
-        driver: 'local',
+        driver: values.driver || 'local',
         driverOpts: volumeDriverOptions(values),
       },
       {
@@ -91,21 +93,33 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
     >
       <form id={`${formId}-vol-create`} onSubmit={onSubmit} className="contents">
         <FieldGroup className="gap-4">
-          <FormTextField
-            label={t('ui.common.name')}
-            {...form.register('name')}
-            invalid={!!form.formState.errors.name}
-            placeholder="my-volume"
-            disabled={submitting}
-            required
-          />
+          <div className="grid grid-cols-[3fr_2fr] gap-3">
+            <FormTextField
+              label={t('ui.common.name')}
+              {...form.register('name')}
+              invalid={!!form.formState.errors.name}
+              placeholder="my-volume"
+              disabled={submitting}
+              required
+            />
+            <FormTextField
+              label={t('ui.table.driver')}
+              {...form.register('driver')}
+              placeholder="local"
+              disabled={submitting || enableNfs}
+            />
+          </div>
           <Controller
             control={form.control}
             name="enableNfs"
             render={({ field }) => (
               <Field orientation="horizontal">
                 <FieldLabel className="flex cursor-pointer items-center gap-2 font-normal text-foreground">
-                  <Checkbox checked={field.value} disabled={submitting} onCheckedChange={field.onChange} />
+                  <Checkbox
+                    checked={field.value}
+                    disabled={submitting || driver !== 'local'}
+                    onCheckedChange={field.onChange}
+                  />
                   {t('ui.volumes.enableNfs')}
                 </FieldLabel>
               </Field>
@@ -148,6 +162,9 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
               />
             </>
           ) : null}
+          <FormProvider {...form}>
+            <DriverOptions disabled={submitting} />
+          </FormProvider>
         </FieldGroup>
       </form>
     </StandardDialog>

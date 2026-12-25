@@ -18,4 +18,10 @@ it('validates NFS paths and skips hidden options on local volumes', () => {
   expect(volumeDriverOptions(nfs)).toEqual({ type: 'nfs', o: 'addr=nas.local,nfsvers=4.1,rw,tcp', device: ':/data' })
   expect(volumeCreateFormSchema.safeParse({ ...nfs, nfsMount: 'relative' }).success).toBe(false)
   expect(volumeDriverOptions({ ...nfs, enableNfs: false })).toBeNull()
+  expect(volumeCreateFormSchema.safeParse({ ...nfs, options: [{ key: 'device', value: '/tmp' }] }).success).toBe(false)
+  expect(volumeDriverOptions({ ...nfs, options: [{ key: 'custom', value: '1' }] })).toMatchObject({
+    type: 'nfs',
+    custom: '1',
+    device: ':/data',
+  })
 })

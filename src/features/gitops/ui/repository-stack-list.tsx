@@ -140,8 +140,8 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
           <span className="truncate">{branch}</span>
         </div>
       </TableCell>
-      <TableCell className="font-mono select-text" title={last_commit_sha ?? undefined}>
-        {last_commit_sha?.slice(0, 8) ?? '—'}
+      <TableCell title={last_commit_sha ?? undefined}>
+        {last_commit_sha ? <span className="font-mono select-text">{last_commit_sha.slice(0, 8)}</span> : '—'}
       </TableCell>
       <TableCell className="max-w-0">
         <code className="block truncate text-muted-foreground select-text" title={compose_path}>

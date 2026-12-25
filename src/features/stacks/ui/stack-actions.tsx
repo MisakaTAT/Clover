@@ -175,7 +175,9 @@ export function StackActions({
           disabled={updateDisabled}
           onClick={confirmUpdate}
         >
-          <span className="text-xs text-muted-foreground">{t('ui.stacks.imageCount', { total: count })}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {t('ui.stacks.imageCount', { total: count })}
+          </span>
         </ToolbarButton>
       ) : (
         needsCheck && (

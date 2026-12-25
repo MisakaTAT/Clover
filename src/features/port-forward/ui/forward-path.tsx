@@ -1,20 +1,23 @@
+import type { ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 interface ForwardPathProps {
-  local: string
+  local: ReactNode
+  localTitle?: string
   name: string
   port: number
   onOpen?: () => void
 }
 
-export function ForwardPath({ local, name, port, onOpen }: ForwardPathProps) {
+export function ForwardPath({ local, localTitle, name, port, onOpen }: ForwardPathProps) {
   const { t } = useTranslation()
   const host = name.includes(':') && !name.startsWith('[') ? '[' + name + ']' : name
+  const titleLocal = localTitle ?? (typeof local === 'string' ? local : '')
   return (
     <span
       className="flex min-w-0 items-center gap-2 font-mono text-xs text-foreground"
-      title={local + ' → ' + host + ':' + port}
+      title={titleLocal + ' → ' + host + ':' + port}
     >
       {onOpen ? (
         <button

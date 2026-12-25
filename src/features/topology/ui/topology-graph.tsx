@@ -83,7 +83,9 @@ const GraphNode = memo(function GraphNode({
         <div className="flex h-full flex-col justify-center gap-0.5">
           <div className="truncate text-xs font-semibold text-foreground">{name}</div>
           <div className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
-            <span className="truncate">{node.subtitle || node.status || t(title)}</span>
+            <span className={node.kind === 'container' && node.subtitle ? 'truncate font-mono' : 'truncate'}>
+              {node.subtitle || node.status || t(title)}
+            </span>
             {node.subtitle && node.status && (
               <span className="max-w-1/2 shrink-0 truncate text-foreground/80">{node.status}</span>
             )}

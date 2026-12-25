@@ -107,7 +107,7 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
   const { t } = useTranslation()
 
   const details = [
-    { icon: GitBranch, label: t('ui.gitops.defaultBranch'), value: repo.default_branch },
+    { icon: GitBranch, label: t('ui.gitops.defaultBranch'), value: repo.default_branch, mono: true },
     { icon: KeyRound, label: t('ui.gitops.auth'), value: t(authLabels[repo.auth_type]), username: repo.username },
     { icon: CalendarClock, label: t('ui.gitops.updated'), value: formatDateTimeString(repo.updated_at) },
   ]
@@ -132,7 +132,7 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
         {copyButton}
       </div>
       <dl className="hidden shrink-0 items-center gap-5 border-l pl-5 @5xl:flex">
-        {details.map(({ icon: Icon, label, value, username }) => (
+        {details.map(({ icon: Icon, label, value, username, mono }) => (
           <div
             key={label}
             className="group flex items-center gap-1.5"
@@ -143,7 +143,7 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
               <span className="sr-only @7xl:group-last:not-sr-only">{label}</span>
             </dt>
             <dd className="flex max-w-32 items-baseline gap-2 tabular-nums select-text @6xl:max-w-44">
-              <span className="truncate">{value}</span>
+              <span className={mono ? 'truncate font-mono' : 'truncate'}>{value}</span>
               {username && <code className="truncate text-foreground">{username}</code>}
             </dd>
           </div>
@@ -164,11 +164,11 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
             {copyButton}
           </div>
           <dl className="space-y-2 border-t pt-3 text-xs">
-            {details.map(({ label, value, username }) => (
+            {details.map(({ label, value, username, mono }) => (
               <div key={label} className="flex justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">{label}</dt>
-                <dd className="text-right wrap-anywhere select-text">
-                  {value}
+                <dd className="text-right wrap-anywhere tabular-nums select-text">
+                  {mono ? <span className="font-mono">{value}</span> : value}
                   {username && <code className="block text-muted-foreground">{username}</code>}
                 </dd>
               </div>

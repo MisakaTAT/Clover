@@ -20,8 +20,16 @@ export function TaskErrorDialog({
       <div className="space-y-2 text-sm wrap-anywhere select-text">
         {(environment || task.name || target) && (
           <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {task.name && <span className="font-medium text-foreground">{task.name}</span>}
-            {target && <code>{target}</code>}
+            {task.name && (
+              <span
+                className={
+                  task.kind === 'report' ? 'font-mono font-medium text-foreground' : 'font-medium text-foreground'
+                }
+              >
+                {task.name}
+              </span>
+            )}
+            {target && <span>{target}</span>}
             {environment && <span className="ml-auto">{environment}</span>}
           </p>
         )}

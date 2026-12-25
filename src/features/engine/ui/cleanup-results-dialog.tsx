@@ -48,7 +48,7 @@ function CleanupResults({ steps }: { steps: CleanupStep[] }) {
         <li key={step.key} className="flex items-center justify-between gap-4 py-3">
           <span className="shrink-0 font-medium">{t(diskCategories.find((c) => c.key === step.key)!.label)}</span>
           {step.status === 'success' ? (
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-2 tabular-nums">
               <CircleCheck className="size-4 text-emerald-600" />
               {t('ui.images.pruned', { count: String(step.result.deleted_count), size: step.result.reclaimed })}
             </span>

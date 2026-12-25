@@ -69,7 +69,11 @@ export function DiskItems({
           return (
             <button
               title={item.name === item.id ? item.id : item.name + ' · ' + item.id}
-              className="block max-w-full truncate text-left hover:underline"
+              className={
+                category === 'images' || item.name === item.id
+                  ? 'block max-w-full truncate text-left font-mono text-xs hover:underline'
+                  : 'block max-w-full truncate text-left hover:underline'
+              }
               onClick={() => navigate(path)}
             >
               {item.name}

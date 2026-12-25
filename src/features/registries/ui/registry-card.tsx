@@ -93,7 +93,7 @@ export function RegistryCard({ row, busy, testing, onDefault, onTest, onEdit, on
         <div className="mr-auto flex min-w-0 items-center gap-1.5 pr-2 text-xs text-muted-foreground">
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span className="sr-only">{t('ui.registries.user')}</span>
-          <span className="truncate select-text" title={row.username}>
+          <span className={row.username ? 'truncate font-mono select-text' : 'truncate'} title={row.username}>
             {row.username || '—'}
           </span>
         </div>

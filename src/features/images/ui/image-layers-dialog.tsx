@@ -41,7 +41,7 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
                   return (
                     <Details key={`${l.id}-${idx}`} className="rounded-lg border bg-background/50 px-3 py-2">
                       <summary className="cursor-pointer list-none">
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center justify-between gap-3 tabular-nums">
                           <div className="flex items-center gap-3">
                             <span className="font-medium">#{n}</span>
                             <span className="font-mono text-xs text-muted-foreground">{shortId}</span>
@@ -55,11 +55,11 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
                       <div className="mt-2 grid gap-2 text-xs">
                         <div className="grid grid-cols-[6rem_1fr] gap-2">
                           <div className="text-muted-foreground">{t('ui.common.created')}</div>
-                          <div>{l.created_at}</div>
+                          <div className="tabular-nums">{l.created_at}</div>
                         </div>
                         <div className="grid grid-cols-[6rem_1fr] gap-2">
                           <div className="text-muted-foreground">{t('ui.images.colSize')}</div>
-                          <div>{l.size}</div>
+                          <div className="tabular-nums">{l.size}</div>
                         </div>
                         <div className="grid grid-cols-[6rem_1fr] gap-2">
                           <div className="text-muted-foreground">{t('ui.images.layerCommand')}</div>

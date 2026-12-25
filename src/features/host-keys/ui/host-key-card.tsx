@@ -35,19 +35,17 @@ function StatusLabel({ state }: { state?: ProbeState }) {
   if (!state || state.status === 'probing') return null
 
   if (state.status === 'match') {
-    return (
-      <span className="shrink-0 text-[12px] text-emerald-600 dark:text-emerald-400">{t('ui.hostKeys.matches')}</span>
-    )
+    return <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">{t('ui.hostKeys.matches')}</span>
   }
   if (state.status === 'failed') {
     return (
-      <span className="shrink-0 cursor-help text-[12px] text-muted-foreground" title={state.message}>
+      <span className="shrink-0 cursor-help text-xs text-muted-foreground" title={state.message}>
         {t('ui.hostKeys.checkFailed')}
       </span>
     )
   }
   return (
-    <span className="shrink-0 text-[12px] font-medium text-red-600 dark:text-red-400">{t('ui.hostKeys.mismatch')}</span>
+    <span className="shrink-0 text-xs font-medium text-red-600 dark:text-red-400">{t('ui.hostKeys.mismatch')}</span>
   )
 }
 
@@ -128,7 +126,7 @@ export function HostKeyCard({
       {mismatch ? (
         <div className="mt-2 flex items-center gap-2 border-t border-red-500/20 pt-2">
           <div className="min-w-0 flex-1 space-y-1">
-            <span className="text-[12px] text-muted-foreground">{t('ui.hostKeys.currentFingerprint')}</span>
+            <span className="text-xs text-muted-foreground">{t('ui.hostKeys.currentFingerprint')}</span>
             <FingerprintLine value={state.fingerprint} tone="danger" />
           </div>
           <Button type="button" variant="outline" size="xs" onClick={() => onTrust(state.fingerprint)}>

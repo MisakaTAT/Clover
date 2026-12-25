@@ -392,22 +392,22 @@ function EngineInfo({
 function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapacity: boolean }) {
   const { t } = useTranslation()
   const cgroup = [info.cgroup_driver, info.cgroup_version && 'v' + info.cgroup_version].filter(Boolean).join(' ')
-  const specs = [
-    [t('ui.dashboard.version'), info.server_version],
-    [t('ui.dashboard.apiVersion'), info.api_version],
-    [t('ui.overview.kernel'), info.kernel_version],
-    [t('ui.overview.defaultRuntime'), info.default_runtime],
-    [t('ui.overview.storageDriver'), info.storage_driver],
-    [t('ui.run.logDriver'), info.logging_driver],
-    [t('ui.overview.cgroupDriver'), cgroup],
+  const specs: Array<[string, string | undefined, boolean?]> = [
+    [t('ui.dashboard.version'), info.server_version, true],
+    [t('ui.dashboard.apiVersion'), info.api_version, true],
+    [t('ui.overview.kernel'), info.kernel_version, true],
+    [t('ui.overview.defaultRuntime'), info.default_runtime, true],
+    [t('ui.overview.storageDriver'), info.storage_driver, true],
+    [t('ui.run.logDriver'), info.logging_driver, true],
+    [t('ui.overview.cgroupDriver'), cgroup, true],
   ]
   if (showCapacity) specs.push(['CPU', info.ncpu], [t('ui.overview.memory'), info.mem_total])
   return (
     <dl className="mt-2 grid grow auto-rows-fr divide-y divide-border text-xs tabular-nums *:flex *:min-w-0 *:items-center *:justify-between *:gap-4 *:py-0.5">
-      {specs.map(([label, value]) => (
+      {specs.map(([label, value, mono]) => (
         <div key={label}>
           <dt className="shrink-0 text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 truncate text-right select-text" title={value}>
+          <dd className={cn('min-w-0 truncate text-right select-text', mono && value && 'font-mono')} title={value}>
             {value || '—'}
           </dd>
         </div>

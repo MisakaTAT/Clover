@@ -164,7 +164,7 @@ function CommandList({ commands, onClose }: { commands: Command[]; onClose: () =
           <CornerDownLeft />
         </Kbd>
         {t('ui.palette.hintOpen')}
-        <Kbd className="ml-auto">Esc</Kbd>
+        <Kbd className="ml-auto font-hotkey">Esc</Kbd>
         {t('ui.palette.hintClose')}
       </div>
     </DialogContent>

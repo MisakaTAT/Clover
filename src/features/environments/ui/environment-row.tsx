@@ -32,7 +32,8 @@ export function EnvironmentRow({
   const { t } = useTranslation()
   const test = useTestEnvironmentConnection()
   const { active, health } = useEnvironmentContext()
-  const address = environmentAddress(env) || t('ui.env.autoSocket')
+  const rawAddress = environmentAddress(env)
+  const address = rawAddress || t('ui.env.autoSocket')
   const current = active?.id === env.id
   const status = health.get(env.id)
   const hostOs = status?.hostOs ?? env.host_os
@@ -74,7 +75,10 @@ export function EnvironmentRow({
               </span>
             )}
           </div>
-          <p className="truncate font-mono text-xs text-muted-foreground select-text" title={address}>
+          <p
+            className={cn('truncate text-xs text-muted-foreground select-text', rawAddress && 'font-mono')}
+            title={address}
+          >
             {address}
           </p>
         </div>
@@ -88,7 +92,9 @@ export function EnvironmentRow({
             {tag}
           </span>
         ))}
-        {env.tags.length > 3 && <span className="shrink-0 text-xs text-muted-foreground">+{env.tags.length - 3}</span>}
+        {env.tags.length > 3 && (
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">+{env.tags.length - 3}</span>
+        )}
       </div>
       <div
         className="col-start-1 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums @4xl:col-auto"

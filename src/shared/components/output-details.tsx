@@ -22,7 +22,10 @@ export function OutputDetails({ label, output, failed, time, action }: OutputDet
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2.5 py-1.5 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <Terminal aria-hidden className="size-3.5 shrink-0" />
         <span className="shrink-0 font-medium">{label}</span>
-        <span aria-hidden className="truncate border-l border-current/25 pl-2.5 font-mono group-open:hidden">
+        <span
+          aria-hidden
+          className={cn('truncate border-l border-current/25 pl-2.5 group-open:hidden', !failed && 'font-mono')}
+        >
           {output}
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -33,8 +36,8 @@ export function OutputDetails({ label, output, failed, time, action }: OutputDet
       <div className="flex items-start gap-2 border-t border-current/10 px-2.5 py-2">
         <pre
           className={cn(
-            'max-h-40 min-w-0 flex-1 overflow-auto font-mono leading-5 wrap-anywhere whitespace-pre-wrap select-text',
-            !failed && 'text-foreground'
+            'max-h-40 min-w-0 flex-1 overflow-auto leading-5 wrap-anywhere whitespace-pre-wrap select-text',
+            failed ? 'font-sans' : 'font-mono text-foreground'
           )}
         >
           {output}

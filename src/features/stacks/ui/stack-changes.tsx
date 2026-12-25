@@ -49,6 +49,7 @@ export function StackChanges({
               <Button
                 key={key}
                 size="sm"
+                className="font-mono"
                 variant={file === key ? 'secondary' : 'outline'}
                 aria-pressed={file === key}
                 onClick={() => setFile(key)}

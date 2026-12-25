@@ -368,7 +368,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         onOpenChange={() => setConfirmedImage(undefined)}
         title={label + ' · ' + d.name}
         description={t(localId ? 'ui.containers.applyConfirm' : 'ui.containers.updateConfirm', { image: d.image })}
-        extra={<p className="text-sm font-medium">{t('ui.containers.updateStorage')}</p>}
+        extra={<p className="text-sm font-semibold">{t('ui.containers.updateStorage')}</p>}
         confirmText={label}
         onConfirm={() => {
           if (project || updateDisabled || !availableUpdate || confirmedImage !== localId) return

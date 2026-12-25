@@ -20,13 +20,13 @@ type LogRowProps = {
 
 function describeDetail(detail: ActivityLogEntry['detail'], translateError?: (code: string) => string) {
   if (!detail) return null
-  if (!detail.startsWith('{')) return translateError ? translateError(detail) : detail
+  if (!detail.startsWith('{')) return { text: translateError ? translateError(detail) : detail, json: false }
   try {
     const parsed = JSON.parse(detail)
     if (translateError && typeof parsed.error === 'string') parsed.error = translateError(parsed.error)
-    return JSON.stringify(parsed, null, 2)
+    return { text: JSON.stringify(parsed, null, 2), json: true }
   } catch {
-    return detail
+    return { text: detail, json: false }
   }
 }
 
@@ -125,11 +125,12 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
         {detail && (
           <pre
             className={cn(
-              'mt-3 max-h-52 overflow-auto rounded-lg border bg-card p-3 wrap-anywhere whitespace-pre-wrap',
+              'mt-3 max-h-52 overflow-auto rounded-lg border bg-card p-3 leading-5 wrap-anywhere whitespace-pre-wrap',
+              detail.json ? 'font-mono' : 'font-sans',
               !success && 'text-destructive'
             )}
           >
-            {detail}
+            {detail.text}
           </pre>
         )}
       </div>

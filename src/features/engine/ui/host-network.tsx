@@ -44,7 +44,7 @@ export function HostNetwork({ envId, interfaces, awaitingDelta }: HostNetworkPro
         <div className="flex h-6 min-w-0 items-center gap-2">
           <h3 className="text-sm font-semibold">{t('ui.stats.traffic')}</h3>
           {interfaces.length === 1 ? (
-            <span className="truncate text-xs text-muted-foreground" title={active?.address ?? undefined}>
+            <span className="truncate font-mono text-xs text-muted-foreground" title={active?.address ?? undefined}>
               {active?.name}
             </span>
           ) : (
@@ -53,20 +53,22 @@ export function HostNetwork({ envId, interfaces, awaitingDelta }: HostNetworkPro
                 className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                 title={t('ui.dashboard.selectInterface')}
               >
-                <span className="truncate">{active?.name ?? t('ui.dashboard.selectInterface')}</span>
+                <span className={active?.name ? 'truncate font-mono' : 'truncate'}>
+                  {active?.name ?? t('ui.dashboard.selectInterface')}
+                </span>
                 <ChevronDown aria-hidden className="size-3.5 shrink-0" />
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-max max-w-sm min-w-52">
                 <DropdownMenuRadioGroup value={manual?.name ?? ''} onValueChange={setPreferred}>
                   <DropdownMenuRadioItem value="">
                     {t('ui.dashboard.autoInterface')}
-                    <span className="ml-auto text-xs text-muted-foreground">{automatic?.name}</span>
+                    <span className="ml-auto font-mono text-xs text-muted-foreground">{automatic?.name}</span>
                   </DropdownMenuRadioItem>
                   <DropdownMenuSeparator />
                   {interfaces.map(({ name, address }) => (
                     <DropdownMenuRadioItem key={name} value={name}>
-                      <span className="truncate">{name}</span>
-                      <span className="ml-auto text-xs text-muted-foreground tabular-nums">{address}</span>
+                      <span className="truncate font-mono">{name}</span>
+                      <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">{address}</span>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>

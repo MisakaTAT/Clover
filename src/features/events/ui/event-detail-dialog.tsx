@@ -15,12 +15,14 @@ export function EventDetailDialog({ event, onClose, onOpenResource }: Props) {
   const { t } = useTranslation()
   const { icon: Icon, section, target } = eventResource(event)
   const resourceName = event.actor_name || event.actor_image || event.actor_id
+  const timeLabel = t('ui.events.colTime')
+  const imageLabel = t('ui.events.colImage')
   const fields = [
     [t('ui.events.colType'), event.event_type_label || event.event_type],
     [t('ui.events.colAction'), event.action],
-    [t('ui.events.colTime'), event.time],
+    [timeLabel, event.time],
     [t('ui.common.name'), event.actor_name],
-    [t('ui.events.colImage'), event.actor_image],
+    [imageLabel, event.actor_image],
     ['ID', event.actor_id],
     [t('ui.events.scope'), event.scope],
     [t('ui.events.colDetail'), event.detail],
@@ -57,9 +59,11 @@ export function EventDetailDialog({ event, onClose, onOpenResource }: Props) {
             <dt className="text-muted-foreground">{label}</dt>
             <dd
               className={
-                label === 'ID'
+                label === 'ID' || label === imageLabel
                   ? 'font-mono text-xs wrap-anywhere select-text'
-                  : 'wrap-anywhere whitespace-pre-wrap select-text'
+                  : label === timeLabel
+                    ? 'wrap-anywhere tabular-nums select-text'
+                    : 'wrap-anywhere whitespace-pre-wrap select-text'
               }
             >
               {value}

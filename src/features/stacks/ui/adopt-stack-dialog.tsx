@@ -137,7 +137,14 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
                         <span className="truncate font-medium" title={project_name}>
                           {project_name}
                         </span>
-                        <span className="truncate text-xs text-muted-foreground" title={working_dir ?? undefined}>
+                        <span
+                          className={
+                            working_dir
+                              ? 'truncate font-mono text-xs text-muted-foreground'
+                              : 'truncate text-xs text-muted-foreground'
+                          }
+                          title={working_dir ?? undefined}
+                        >
                           {working_dir || t('ui.stacks.missingDirectory')}
                         </span>
                       </span>
@@ -160,7 +167,7 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
               />
               {project.services.length > 0 && (
                 <div className="space-y-2">
-                  <h4 className="flex items-baseline gap-2">
+                  <h4 className="flex items-baseline gap-2 text-sm font-semibold">
                     {t('ui.stacks.servicesCount')}
                     <span className="text-xs text-muted-foreground tabular-nums">{project.services.length}</span>
                   </h4>

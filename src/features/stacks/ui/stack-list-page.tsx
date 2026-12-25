@@ -88,7 +88,9 @@ export function StackListPage({ environment }: { environment: Environment }) {
         label={t('ui.stacks.discover')}
         onClick={() => setDialog('adopt')}
       >
-        {!!external.data?.length && <span className="text-muted-foreground">({external.data.length})</span>}
+        {!!external.data?.length && (
+          <span className="text-muted-foreground tabular-nums">({external.data.length})</span>
+        )}
       </ToolbarButton>
       <ToolbarButton
         {...secondaryProps}

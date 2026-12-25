@@ -75,7 +75,7 @@ export function CreateStackDialog({
       <fieldset disabled={create.isPending} className="space-y-4">
         <StackNameField value={name} onChange={setName} />
         <StackPaths {...{ directory, file, setDirectory, setFile }} />
-        <h3 className="mb-2 text-sm font-medium">{t('ui.stacks.compose')}</h3>
+        <h3 className="mb-2 text-sm font-semibold">{t('ui.stacks.compose')}</h3>
         <ComposeEditor
           compact
           value={yaml}
@@ -83,7 +83,7 @@ export function CreateStackDialog({
           onChange={setYaml}
           readOnly={create.isPending}
         />
-        <h3 className="mb-2 text-sm font-medium">{t('ui.stacks.env')}</h3>
+        <h3 className="mb-2 text-sm font-semibold">{t('ui.stacks.env')}</h3>
         <EnvEditor draft={draft} onChange={setDraft} />
       </fieldset>
     </StandardDialog>

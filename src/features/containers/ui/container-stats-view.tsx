@@ -77,7 +77,7 @@ export default function ContainerStatsView({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{title}</h3>
                 {'limit' in chart && chart.limit && (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     {t('ui.workbench.limit', { value: chart.limit })}
                   </span>
                 )}

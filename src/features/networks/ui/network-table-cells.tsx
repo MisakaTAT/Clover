@@ -32,7 +32,7 @@ export function NetworkSubnets({ network }: { network: Network }) {
         <Popover>
           <PopoverTrigger
             aria-label={`${label} +${subnets.length - 1}`}
-            className="cursor-pointer rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium hover:text-foreground"
+            className="cursor-pointer rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums hover:text-foreground"
           >
             +{subnets.length - 1}
           </PopoverTrigger>

@@ -54,7 +54,7 @@ function TaskRow({ task, select, view }: { task: Task; select: SelectTask; view:
         {(summary || failure) && (
           <span className="flex max-w-full items-baseline gap-2 text-muted-foreground tabular-nums">
             {summary && (
-              <span className="truncate" title={summary}>
+              <span className={task.kind === 'git' ? 'truncate font-mono' : 'truncate'} title={summary}>
                 {summary}
               </span>
             )}

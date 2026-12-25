@@ -196,7 +196,7 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
                 <FolderOpen />
                 {t('ui.backup.pick')}
               </Button>
-              <span title={filePath} className="truncate text-xs text-muted-foreground">
+              <span title={filePath} className="truncate font-mono text-xs text-muted-foreground">
                 {filePath.split(/[\\/]/).pop()}
               </span>
             </div>

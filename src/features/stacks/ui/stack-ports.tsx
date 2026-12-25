@@ -65,7 +65,7 @@ export function StackPorts({ ports, environment }: { ports: string[]; environmen
       {ports.slice(0, 2).map(renderPort)}
       {hidden.length > 0 && (
         <Popover>
-          <PopoverTrigger className="rounded-md bg-muted px-1.5 py-0.5 hover:text-foreground">
+          <PopoverTrigger className="rounded-md bg-muted px-1.5 py-0.5 font-sans tabular-nums hover:text-foreground">
             +{hidden.length}
           </PopoverTrigger>
           <PopoverContent

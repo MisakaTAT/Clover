@@ -158,7 +158,9 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
             <Search />
             {t('ui.common.search')}
             {hotkeys.openTerminalSearch && (
-              <DropdownMenuShortcut>{formatHotkeyLabel(hotkeys.openTerminalSearch)}</DropdownMenuShortcut>
+              <DropdownMenuShortcut className="font-hotkey">
+                {formatHotkeyLabel(hotkeys.openTerminalSearch)}
+              </DropdownMenuShortcut>
             )}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={clearScreen}>
@@ -323,7 +325,7 @@ function ErrorDetails({ detail }: { detail: string }) {
         <ChevronDown className={cn('transition-transform duration-200', expanded && 'rotate-180')} />
       </button>
       <Expandable open={expanded} className="w-full">
-        <p className="mt-3 max-h-36 w-full overflow-y-auto text-center text-[12px] leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
+        <p className="mt-3 max-h-36 w-full overflow-y-auto text-center text-xs leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
           {detail}
         </p>
       </Expandable>

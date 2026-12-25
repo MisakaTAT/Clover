@@ -109,7 +109,7 @@ export function useImageTable(envId: string) {
           return (
             <button
               type="button"
-              className="block max-w-full cursor-pointer truncate"
+              className="block max-w-full cursor-pointer truncate tabular-nums"
               title={label}
               onClick={() => {
                 navigate(containerSearchPath(envId, query))

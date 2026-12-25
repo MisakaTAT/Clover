@@ -84,10 +84,10 @@ export function GitReviewDialog({ mode, envId, binding, disabled, onClose, onApp
         <>
           <div className="mb-2 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
             <span className="break-all">
-              {binding.repository_name} / {branch}
+              {binding.repository_name} / <code className="text-foreground">{branch}</code>
             </span>
             <span>
-              {t('ui.gitops.current')} <code>{last_commit_sha?.slice(0, 8) ?? '—'}</code>
+              {t('ui.gitops.current')} {last_commit_sha ? <code>{last_commit_sha.slice(0, 8)}</code> : '—'}
             </span>
           </div>
           {data.length === 0 ? (
@@ -186,7 +186,11 @@ function SyncPreview({ preview }: { preview: GitSyncPreview }) {
       <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
         <span>
           {t('ui.gitops.current')}{' '}
-          <code title={preview.current_commit ?? ''}>{preview.current_commit?.slice(0, 8) ?? '—'}</code>
+          {preview.current_commit ? (
+            <code title={preview.current_commit}>{preview.current_commit.slice(0, 8)}</code>
+          ) : (
+            '—'
+          )}
         </span>
         {preview.env_changed && <span className="font-medium text-primary">{t('ui.gitops.envChanged')}</span>}
         <span>

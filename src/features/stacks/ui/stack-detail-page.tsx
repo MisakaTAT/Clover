@@ -43,14 +43,14 @@ function AppOrigin({ meta }: { meta: unknown }) {
   const source = [source_id, app_key].filter((value) => typeof value === 'string' && value).join('/')
   const release = typeof version === 'string' ? version : ''
   return source || release ? (
-    <span className="flex min-w-0 items-baseline gap-1.5">
+    <span className="flex min-w-0 items-baseline gap-1.5 font-mono">
       {source && (
         <span className="truncate" title={source}>
           {source}
         </span>
       )}
       {release && (
-        <span className="max-w-28 truncate text-foreground" title={release}>
+        <span className="max-w-28 truncate text-foreground tabular-nums" title={release}>
           {release}
         </span>
       )}
@@ -282,7 +282,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
             <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
             <div className="min-w-0 flex-1 text-xs leading-5">
               <p className="wrap-anywhere text-muted-foreground">
-                <strong className="font-medium text-foreground">
+                <strong className="font-semibold text-foreground">
                   {t(cliMissing ? 'ui.stacks.composeMissing' : 'ui.stacks.composeCheckFailed')}
                 </strong>{' '}
                 {getErrorMessage(cli.error)}
@@ -330,7 +330,9 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
         {editing && missing.length > 0 && vars && (
           <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
             <div>
-              <p className="font-medium">{t('ui.stacks.missingRuntimeVars', { count: missing.length })}</p>
+              <p className="font-semibold tabular-nums">
+                {t('ui.stacks.missingRuntimeVars', { count: missing.length })}
+              </p>
               <p className="text-xs text-muted-foreground">{t('ui.stacks.runtimeHint')}</p>
             </div>
             <Button

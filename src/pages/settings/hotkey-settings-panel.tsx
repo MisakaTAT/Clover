@@ -95,7 +95,7 @@ export function HotkeySettingsPanel() {
                   {recording ? (
                     <>
                       {t('ui.settings.hotkeys.recording')}
-                      <Kbd>Esc</Kbd>
+                      <Kbd className="font-hotkey">Esc</Kbd>
                     </>
                   ) : (
                     <>

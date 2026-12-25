@@ -31,7 +31,7 @@ export function ResourceSummary({
           </span>
         )}
         {attributes}
-        <span title={t('ui.common.created')} className="ml-auto text-muted-foreground">
+        <span title={t('ui.common.created')} className="ml-auto text-muted-foreground tabular-nums">
           {resource.created_at}
         </span>
       </div>
@@ -47,7 +47,11 @@ export function ContainerLink({ envId, id, name }: { envId: string; id: string; 
   return (
     <button
       type="button"
-      className="block w-full cursor-pointer truncate text-left font-medium text-blue-600 hover:underline dark:text-blue-400"
+      className={
+        name
+          ? 'block w-full cursor-pointer truncate text-left font-medium text-blue-600 hover:underline dark:text-blue-400'
+          : 'block w-full cursor-pointer truncate text-left font-mono font-medium text-blue-600 hover:underline dark:text-blue-400'
+      }
       title={[name, id].filter(Boolean).join(' · ')}
       onClick={() => navigate(linkedDetailPath(envId, 'containers', id, location, params))}
     >
@@ -78,7 +82,7 @@ export function AttachmentTable<T>({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-sm font-medium">
+        <h3 className="mr-auto text-sm font-semibold">
           {title} <span className="ml-1 text-xs text-muted-foreground tabular-nums">{rows.length}</span>
         </h3>
         {(rows.length > 6 || search) && <SearchInput className="w-44" value={search} onChange={setSearch} />}

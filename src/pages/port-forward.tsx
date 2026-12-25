@@ -216,7 +216,7 @@ export default function PortForwardPage() {
           </div>
           <Expandable open={selected.length > 0}>
             <div className="mt-3 flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 px-2 py-1">
-              <span className="mr-auto pl-1 text-xs font-medium">
+              <span className="mr-auto pl-1 text-xs font-medium tabular-nums">
                 {t('ui.portForward.selected', { count: selected.length })}
               </span>
               <BulkActions busy={busy} rules={selected} run={run} />

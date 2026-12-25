@@ -65,7 +65,7 @@ function OrphanGroup({
           <ChevronRight
             className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
           />
-          <span className="text-[13px] text-muted-foreground">
+          <span className="text-[13px] text-muted-foreground tabular-nums">
             {t('ui.hostKeys.orphans', { count: String(count) })}
           </span>
         </button>

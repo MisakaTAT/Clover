@@ -46,15 +46,17 @@ export function NodeDetails({ node, graph, focused, onFocus, onOpen, onSelect, o
           <h3 className="text-sm font-semibold wrap-anywhere">{node.label || node.resource_id}</h3>
           {(node.status || node.subtitle) && (
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 wrap-anywhere text-muted-foreground">
-              {node.subtitle && <span>{node.subtitle}</span>}
+              {node.subtitle && (
+                <span className={node.kind === 'container' ? 'font-mono' : undefined}>{node.subtitle}</span>
+              )}
               {node.status && <span className="font-medium text-foreground">{node.status}</span>}
             </div>
           )}
           {node.resource_id !== node.label && (
-            <p className="font-mono text-[11px] wrap-anywhere text-muted-foreground">{node.resource_id}</p>
+            <p className="font-mono text-xs wrap-anywhere text-muted-foreground">{node.resource_id}</p>
           )}
         </div>
-        <h4 className="px-4 pt-4 pb-2 font-medium">
+        <h4 className="px-4 pt-4 pb-2 font-semibold">
           {t('ui.topology.connections')}{' '}
           <span className="ml-1 text-muted-foreground tabular-nums">{connected.length}</span>
         </h4>

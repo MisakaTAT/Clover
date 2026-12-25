@@ -42,7 +42,7 @@ export function SecurityImagePicker({ images, value, onSelect, loading }: Props)
         title={value || undefined}
       >
         <ImageIcon aria-hidden className="text-muted-foreground" />
-        <span className="flex-1 truncate text-left">
+        <span className={value ? 'flex-1 truncate text-left font-mono text-xs' : 'flex-1 truncate text-left'}>
           {value || t(loading ? 'ui.security.image' : 'ui.images.empty')}
         </span>
       </ComboboxTrigger>
@@ -56,7 +56,7 @@ export function SecurityImagePicker({ images, value, onSelect, loading }: Props)
         <ComboboxList aria-label={t('ui.security.image')}>
           {(ref: string) => (
             <ComboboxItem key={ref} value={ref} title={ref} className="gap-3 py-2 pl-2.5">
-              <span className="min-w-0 flex-1 truncate">{ref}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs">{ref}</span>
               <span className="shrink-0 font-mono text-xs text-muted-foreground">{shortDigest(images.get(ref)!)}</span>
             </ComboboxItem>
           )}

@@ -174,7 +174,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
                 <Button
                   key={v}
                   size="sm"
-                  className="rounded-full"
+                  className="rounded-full tabular-nums"
                   aria-pressed={level === v}
                   variant={level === v ? 'default' : 'outline'}
                   onClick={() => {

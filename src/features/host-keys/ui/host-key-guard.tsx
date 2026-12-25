@@ -14,7 +14,7 @@ function Fingerprint({ label, value, tone }: { label: string; value: string; ton
     <div className="space-y-1">
       <div className="text-xs text-muted-foreground">{label}</div>
       <code
-        className={`block rounded bg-muted px-2 py-1 font-mono text-[12px] break-all ${
+        className={`block rounded bg-muted px-2 py-1 font-mono text-xs break-all ${
           tone === 'danger' ? 'text-red-700 dark:text-red-400' : 'text-foreground'
         }`}
       >

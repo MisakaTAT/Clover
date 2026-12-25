@@ -182,7 +182,9 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const name = custom ? (r.remote_host ?? '') : r.container_name || r.container_id.slice(0, 12)
   const stats = speed ?? r
   const port = r.bound_port ?? r.local_port
-  const local = port ? endpoint(r.bind_address, port) : t('ui.portForward.auto')
+  const autoLabel = t('ui.portForward.auto')
+  const localTitle = port ? endpoint(r.bind_address, port) : autoLabel
+  const local = port ? localTitle : <span className="font-sans text-muted-foreground">{autoLabel}</span>
   const method = custom
     ? t('ui.portForward.custom')
     : r.target?.published
@@ -227,7 +229,13 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
                   {name}:{r.container_port}
                 </span>
               </button>
-              <ForwardPath local={local} name={name} port={r.container_port} onOpen={openInBrowser} />
+              <ForwardPath
+                local={local}
+                localTitle={localTitle}
+                name={name}
+                port={r.container_port}
+                onOpen={openInBrowser}
+              />
             </span>
             {active && (
               <div className="flex flex-wrap gap-x-4 gap-y-1 pl-5.5 text-xs text-muted-foreground tabular-nums">

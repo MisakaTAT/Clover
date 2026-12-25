@@ -60,6 +60,7 @@ it('keeps the ID below the name and previews the first published port without re
   try {
     const row = node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!
     expect(node.querySelector('th[data-column="id"]')).toBeNull()
+    expect(node.querySelector('th[data-column="created"]')?.textContent).toContain(i18n.t('ui.common.created'))
     expect(row.cells[1].querySelector('button')?.textContent).toBe('api')
     expect(row.cells[1].querySelector('[title="a"]')?.textContent).toBe('a')
     const ports = row.cells[node.querySelector<HTMLTableCellElement>('th[data-column="ports"]')!.cellIndex]

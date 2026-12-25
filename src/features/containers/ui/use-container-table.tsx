@@ -42,7 +42,7 @@ function getContainerHealth(status: string): 'healthy' | 'unhealthy' | 'unknown'
   return 'unknown'
 }
 
-const defaultVisibility = { cpu: false, ram: false, created: false }
+const defaultVisibility = { cpu: false, ram: false }
 export function useContainerTable() {
   const { t } = useTranslation()
   const columns: ColumnDef<Container>[] = useMemo(

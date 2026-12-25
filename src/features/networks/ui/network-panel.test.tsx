@@ -46,6 +46,7 @@ it('shows stack names and keeps each subnet with its own gateway when the first 
       table.tBodies[0].rows[row].cells[
         table.querySelector<HTMLTableCellElement>(`th[data-column="${column}"]`)!.cellIndex
       ]
+    expect(cell('id').textContent).toBe(network.id.slice(0, 12))
     expect(cell('stack').textContent).toBe('shop')
     expect(cell('stack', 1).textContent).toBe('proxy')
     expect(cell('gateways').textContent).toBe('—')

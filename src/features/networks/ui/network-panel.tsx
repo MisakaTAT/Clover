@@ -38,8 +38,6 @@ interface NetworkPanelProps {
   envId: string
 }
 
-const defaultVisibility = { id: false }
-
 function networkStack({ labels }: Network) {
   const label =
     labels.find((item) => item.startsWith('com.docker.compose.project=')) ??
@@ -183,7 +181,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
     [t, envId, navigate, search, offset]
   )
 
-  const controls = useResourceTable('networks', columns, defaultVisibility)
+  const controls = useResourceTable('networks', columns)
   const filtering = Boolean(search.trim())
   const showEmptyAction = !filtering && !networks.length && !isPending && !error
   const createButton = (

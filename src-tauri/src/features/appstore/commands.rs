@@ -2,7 +2,15 @@ use crate::{AppResult, AppState, events::AppstoreSyncProgress};
 use std::sync::Arc;
 use tauri::{State, ipc::Channel};
 
-use super::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings};
+use super::types::{AppDetail, AppListItem, AppstoreCacheInfo, AppstoreSettings, InstalledAppUpdate};
+
+#[tauri::command]
+pub async fn list_appstore_updates(
+    env_id: String,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<Vec<InstalledAppUpdate>> {
+    super::list_appstore_updates(ctx.inner(), &env_id).await
+}
 
 #[tauri::command]
 pub async fn sync_appstore(

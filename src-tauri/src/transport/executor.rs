@@ -107,7 +107,13 @@ pub trait HostExecutor: Send + Sync {
     async fn file_exists(&self, _path: &str) -> AppResult<bool> {
         Err(unsupported())
     }
-    async fn upload_file(&self, _src: &Path, _dst: &str, _progress: &mut (dyn FnMut(u64) + Send)) -> AppResult<u64> {
+    /// Seed a new file without replacing existing data, including concurrent creations.
+    async fn upload_file_if_missing(
+        &self,
+        _src: &Path,
+        _dst: &str,
+        _progress: &mut (dyn FnMut(u64) + Send),
+    ) -> AppResult<Option<u64>> {
         Err(unsupported())
     }
     async fn read_file(&self, _path: &str) -> AppResult<Vec<u8>> {
@@ -448,10 +454,26 @@ impl HostExecutor for LocalHostExecutor {
         }
     }
 
-    async fn upload_file(&self, src: &Path, dst: &str, progress: &mut (dyn FnMut(u64) + Send)) -> AppResult<u64> {
-        let size = fs::copy(src, local_path(dst)?).await?;
+    async fn upload_file_if_missing(
+        &self,
+        src: &Path,
+        dst: &str,
+        progress: &mut (dyn FnMut(u64) + Send),
+    ) -> AppResult<Option<u64>> {
+        if self.file_exists(dst).await? {
+            return Ok(None);
+        }
+        let path = local_path(dst)?;
+        let tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(invalid)?)?.into_temp_path();
+        let size = fs::copy(src, &tmp).await?;
+        if let Err(error) = tmp.persist_noclobber(path) {
+            if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+                return Ok(None);
+            }
+            return Err(error.error.into());
+        }
         progress(size);
-        Ok(size)
+        Ok(Some(size))
     }
     async fn read_file(&self, path: &str) -> AppResult<Vec<u8>> {
         Ok(fs::read(local_path(path)?).await?)

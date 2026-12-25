@@ -327,7 +327,7 @@ const runtimeLabels: Record<string, ParseKeys> = {
   CUSTOM_SCRIPT: 'ui.appstore.runtimeCustomScript',
 }
 
-function FormFieldInput({
+export function FormFieldInput({
   field,
   control,
   defaultValue,
@@ -346,7 +346,8 @@ function FormFieldInput({
   const [initialValue] = useState(() => defaultValue || (field.random ? randomFieldValue() : ''))
   const [revealed, setRevealed] = useState(false)
   const isPassword = field.type === 'password'
-  const options = field.random || isPassword ? [] : (field.values ?? []).filter(({ value }) => value.trim() !== '')
+  const canGenerate = isPassword || field.random
+  const options = canGenerate ? [] : (field.values ?? []).filter(({ value }) => value.trim() !== '')
   const wide = label.length > 30 || ['CODE_DIR', 'EXEC_SCRIPT', 'CUSTOM_SCRIPT'].includes(field.envKey)
   const id = `template-field-${field.envKey}`
   return (
@@ -380,7 +381,7 @@ function FormFieldInput({
                 type={isPassword && !revealed ? 'password' : 'text'}
                 {...formField}
                 aria-invalid={!!error}
-                className={cn(isPassword && field.random ? 'pr-15' : (isPassword || field.random) && 'pr-8')}
+                className={cn(isPassword ? 'pr-15' : canGenerate && 'pr-8')}
                 placeholder={
                   field.envKey === 'CONTAINER_NAME'
                     ? t('ui.appstore.containerNamePlaceholder')
@@ -389,7 +390,7 @@ function FormFieldInput({
                       : field.default?.trim() || label
                 }
               />
-              {(isPassword || field.random) && (
+              {canGenerate && (
                 <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5">
                   {isPassword && (
                     <Button
@@ -405,19 +406,17 @@ function FormFieldInput({
                       {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                     </Button>
                   )}
-                  {field.random && (
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      className="text-muted-foreground hover:text-foreground"
-                      title={t('ui.appstore.regenerate')}
-                      aria-label={t('ui.appstore.regenerate')}
-                      onClick={() => formField.onChange(randomFieldValue())}
-                    >
-                      <RefreshCw className="size-3.5" />
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-foreground"
+                    title={t('ui.appstore.regenerate')}
+                    aria-label={t('ui.appstore.regenerate')}
+                    onClick={() => formField.onChange(randomFieldValue())}
+                  >
+                    <RefreshCw className="size-3.5" />
+                  </Button>
                 </div>
               )}
             </div>

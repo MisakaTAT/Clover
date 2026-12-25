@@ -46,6 +46,22 @@ pub(crate) async fn interruptible<T>(work: impl Future<Output = AppResult<T>>) -
     };
     tokio::select! { biased; _=rx.wait_for(|stop| *stop)=>Err(cancelled()), result=work=>result }
 }
+
+// Upgrades keep the backup until both Compose and the database update succeed.
+pub(crate) async fn stage_upgrade(
+    ctx: &AppState,
+    host: &dyn crate::transport::HostExecutor,
+    row: &mut crate::db::stacks::Stack,
+    vars: &[super::types::StackEnvVar],
+) -> AppResult<super::ConfigBackup> {
+    super::config::validate_name(&row.name)?;
+    super::config::validate_file(&row.compose_file)?;
+    super::config::services(&row.compose_yaml)?;
+    row.env_enc = Some(super::config::encode(ctx, vars)?);
+    check()?;
+    super::write_config(host, row, vars, false).await
+}
+
 pub(super) fn start(ctx: &AppState, env: String, request: DeploymentRequest, channel: Channel<Frame>) -> String {
     let id = uuid::Uuid::new_v4().to_string();
     let (tx, stop) = watch::channel(false);
@@ -80,6 +96,7 @@ async fn run(ctx: &AppState, env: &str, request: DeploymentRequest) -> AppResult
     step("prepare");
     let (id, action, config, service) = match request {
         Install { input } => return appstore::install_app(ctx, env, &input).await.map(|_| ()),
+        UpgradeApp { input } => return appstore::upgrade_app(ctx, env, &input).await,
         Create { input } => {
             step("create");
             let result = super::create_locked(ctx, env, input).await;

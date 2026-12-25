@@ -1,17 +1,22 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { PackagePlus, Stone, Loader2 } from 'lucide-react'
+import { ArrowUpCircle, PackagePlus, Stone, Loader2 } from 'lucide-react'
 import { useAppIcon } from '@/features/appstore/api/use-appstore'
 import { pickAppShortDesc } from '@/features/appstore/model/app-locale'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
-import type { AppListItem, StackSummary } from '@/types/app-bindings'
+import { Button } from '@/shared/ui/button'
+import { Badge } from '@/shared/ui/badge'
+import { toneBadge } from '@/shared/styles/variants'
+import type { AppListItem, InstalledAppUpdate, StackSummary } from '@/types/app-bindings'
 
 interface Props {
   installing?: string
   apps: AppListItem[]
   stacks?: StackSummary[]
+  updates?: Map<string, InstalledAppUpdate[]>
+  onUpgrade: (updates: InstalledAppUpdate[]) => void
   onOpen: (app: AppListItem, mode: 'readme' | 'install') => void
   onStack: (id: string, offset: number) => void
 }
@@ -20,7 +25,7 @@ const rowHeight = 76
 const gap = 12
 const minimumWidth = 240
 
-export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
+export function AppGrid({ apps, installing, stacks, updates, onUpgrade, onOpen, onStack }: Props) {
   const viewport = useRef<HTMLDivElement>(null)
   const [columns, setColumns] = useState(1)
   const params = usePageParams()
@@ -88,6 +93,8 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
                 installing={installing === app.key}
                 onOpen={onOpen}
                 installed={installed.get(app.key)}
+                updates={updates?.get(app.key)}
+                onUpgrade={onUpgrade}
                 onStack={(id) => onStack(id, viewport.current?.scrollTop ?? 0)}
               />
             ))}
@@ -102,12 +109,15 @@ function AppCard({
   app,
   onOpen,
   installed,
+  updates,
+  onUpgrade,
   installing,
   onStack,
-}: Pick<Props, 'onOpen'> & {
+}: Pick<Props, 'onOpen' | 'onUpgrade'> & {
   app: AppListItem
   installing: boolean
   installed?: StackSummary[]
+  updates?: InstalledAppUpdate[]
   onStack: (id: string) => void
 }) {
   const { t, i18n } = useTranslation()
@@ -152,6 +162,30 @@ function AppCard({
           </p>
         </div>
       </div>
+      {updates && (
+        <div className="mt-2.5 flex items-center justify-between gap-1 border-t pt-2">
+          <Badge
+            variant="outline"
+            className={toneBadge({ tone: 'info' })}
+            title={updates.map((u) => [u.stack_name, u.installed_version, '→', u.latest_version].join(' ')).join('\n')}
+          >
+            {t('ui.appstore.updateAvailable')}
+          </Badge>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="text-primary"
+            onClick={(event) => {
+              event.stopPropagation()
+              onUpgrade(updates)
+            }}
+          >
+            <ArrowUpCircle />
+            {t('ui.appstore.upgrade')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

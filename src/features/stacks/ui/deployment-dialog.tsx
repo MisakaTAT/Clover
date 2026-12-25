@@ -76,6 +76,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
   const text = d.output.text
   const detail = composeDetail(error?.detail)
   const install = d.kind === 'install'
+  const upgrade = d.kind === 'upgrade_app'
   const status =
     active && task.state === 'cancelling'
       ? t(taskStateLabels.cancelling)
@@ -83,15 +84,18 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
         ? t(taskStateLabels.cancelled)
         : install
           ? t(success ? 'ui.appstore.installed' : failed ? 'ui.appstore.failed' : 'ui.appstore.installing')
-          : t(success ? 'ui.stacks.success' : failed ? 'ui.stacks.failed' : 'ui.stacks.inProgress')
+          : upgrade
+            ? t(success ? 'ui.appstore.upgraded' : failed ? 'ui.appstore.upgradeFailed' : 'ui.appstore.upgrading')
+            : t(success ? 'ui.stacks.success' : failed ? 'ui.stacks.failed' : 'ui.stacks.inProgress')
   const steps: [string, string][] = []
-  if (install)
+  if (install || upgrade) {
     steps.push(
       ['prepare', t('ui.appstore.stepPrepare')],
       ['deploy', t('ui.appstore.stepDeploy')],
       ['network', t('ui.appstore.stepNetwork')]
     )
-  else if (['up', 'create', 'pull', 'force_up', 'scale'].includes(d.kind)) {
+    if (upgrade) steps.push(['pull', t('ui.tasks.pullImages')])
+  } else if (['up', 'create', 'pull', 'force_up', 'scale'].includes(d.kind)) {
     steps.push(['prepare', t('ui.tasks.checkConfig')])
     if (d.saving) steps.push(['save', t('ui.tasks.saveConfig')])
     if (d.kind === 'create') steps.push(['create', t('ui.tasks.createStack')])
@@ -109,7 +113,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
     error?.code !== 'stack.cancel_unconfirmed' &&
     error?.code !== 'stack.already_exists' &&
     current?.id === task.id
-  const canRun = retryable && d.stackId && (!d.saving || d.saved) && select
+  const canRun = retryable && !upgrade && d.stackId && (!d.saving || d.saved) && select
   const again = () => {
     if (retry) {
       retry()
@@ -120,10 +124,11 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
     if (next) select(next.id)
   }
   const target = d.stackId && location !== environmentPath(d.envId, 'stacks', d.stackId) ? d.stackId : undefined
+  const canEdit = edit && (!d.stackId || (upgrade && !success))
   const footer =
-    !active && ((edit && !d.stackId) || target || conflict) ? (
+    !active && (canEdit || target || conflict) ? (
       <div className="flex justify-end gap-2">
-        {edit && !d.stackId && (
+        {canEdit && (
           <Button variant="outline" onClick={edit} disabled={adopt.isPending}>
             {t('ui.appstore.editConfig')}
           </Button>

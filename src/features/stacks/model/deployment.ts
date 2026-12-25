@@ -22,6 +22,7 @@ const titles = {
   build: 'ui.stacks.build',
   scale: 'ui.stacks.scale',
   install: 'ui.common.install',
+  upgrade_app: 'ui.appstore.upgrade',
   create: 'ui.stacks.deploy',
 } as const
 export class Deployment {
@@ -46,6 +47,7 @@ export class Deployment {
   ) {
     this.kind = request.kind
     this.saving = request.kind === 'up' && !!request.config
+    if (request.kind === 'upgrade_app') this.stackId = request.input.stack_id
     if ('stack_id' in request) {
       this.stackId = request.stack_id
       // Keep the service and flags for retry without retaining the editor's secrets.
@@ -103,6 +105,8 @@ export class Deployment {
       const state = !error ? 'completed' : getErrorCode(error) === 'stack.cancelled' ? 'cancelled' : 'failed'
       task.update({ state, error })
       this.publish()
+      if (this.kind === 'install' || this.kind === 'upgrade_app')
+        void qc.invalidateQueries({ queryKey: qk.appstoreUpdates(env) })
       for (const key of [
         qk.stacks,
         qk.externalStacks,

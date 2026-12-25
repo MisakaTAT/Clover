@@ -2,6 +2,7 @@ use crate::{AppState, db::kv};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use log::debug;
 use sha2::{Digest, Sha256};
+use std::cmp::Ordering;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tokio::fs;
@@ -69,7 +70,9 @@ impl AppstoreRepo {
         version: &str,
     ) -> AppResult<(String, PathBuf)> {
         Self::ensure_safe_component("appstore.app_key_invalid", app_key)?;
-        Self::ensure_safe_component("appstore.version_invalid", version)?;
+        if !is_version_name(version) {
+            return Err(AppError::validation("appstore.version_invalid").param("value", version));
+        }
         let source = self.source(source_id).await?;
         let cache = self.cache_dir_for_source(&source);
         let app = self.app_dir(&cache, app_key);
@@ -281,15 +284,50 @@ impl AppstoreRepo {
         }
     }
 
-    async fn read_version_infos(&self, app_dir: &Path) -> AppResult<Vec<AppVersionInfo>> {
-        let mut version_infos = Vec::new();
+    // Only inspect filenames for update checks. Loading every preview, icon and README
+    // would make the cost depend on the size of all installed templates.
+    pub(super) async fn versions(
+        &self,
+        source: &AppstoreSource,
+        app_key: &str,
+    ) -> AppResult<Option<(String, Vec<String>)>> {
+        let cache = self.cache_dir_for_source(source);
+        let app = self.app_dir(&cache, app_key);
+        if !is_safe_path_component(app_key)
+            || !is_directory(&cache).await?
+            || !is_directory(&self.apps_dir(&cache)).await?
+            || !is_directory(&app).await?
+        {
+            return Ok(None);
+        }
+        let Some(manifest) = self.read_manifest(&app).await? else {
+            return Ok(None);
+        };
+        Ok(Some((manifest.additional.name, Self::version_names(&app).await?)))
+    }
+
+    async fn version_names(app_dir: &Path) -> AppResult<Vec<String>> {
+        let mut names = Vec::new();
         let mut entries = fs::read_dir(app_dir).await?;
         while let Some(entry) = entries.next_entry().await? {
-            if !entry.file_type().await?.is_dir() {
-                continue;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_version_name(&name)
+                && entry.file_type().await?.is_dir()
+                && fs::symlink_metadata(entry.path().join("docker-compose.yml"))
+                    .await
+                    .is_ok_and(|m| m.is_file())
+            {
+                names.push(name);
             }
-            let ver_dir = entry.path();
-            let ver_name = entry.file_name().to_string_lossy().into_owned();
+        }
+        names.sort_by(|a, b| compare_versions(b, a).then_with(|| b.cmp(a)));
+        Ok(names)
+    }
+
+    async fn read_version_infos(&self, app_dir: &Path) -> AppResult<Vec<AppVersionInfo>> {
+        let mut version_infos = Vec::new();
+        for ver_name in Self::version_names(app_dir).await? {
+            let ver_dir = app_dir.join(&ver_name);
             let Some(compose_preview) = read_optional(&ver_dir.join("docker-compose.yml")).await else {
                 continue;
             };
@@ -317,6 +355,83 @@ impl AppstoreRepo {
     }
 }
 
+// Compare digit runs by magnitude without overflowing on timestamps or build IDs.
+fn number_cmp(a: &str, b: &str) -> Ordering {
+    let a = a.trim_start_matches('0');
+    let b = b.trim_start_matches('0');
+    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+}
+
+fn natural_cmp(mut a: &str, mut b: &str) -> Ordering {
+    while !a.is_empty() && !b.is_empty() {
+        let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+        let (n, m) = (digits(a), digits(b));
+        let order = if n > 0 && m > 0 {
+            let order = number_cmp(&a[..n], &b[..m]);
+            a = &a[n..];
+            b = &b[m..];
+            order
+        } else {
+            let mut left = a.chars();
+            let mut right = b.chars();
+            let order = left.next().cmp(&right.next());
+            a = left.as_str();
+            b = right.as_str();
+            order
+        };
+        if !order.is_eq() {
+            return order;
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+fn version_parts(version: &str) -> (&str, Option<&str>) {
+    let version = version
+        .strip_prefix(['v', 'V'])
+        .filter(|s| s.starts_with(|c: char| c.is_ascii_digit()))
+        .unwrap_or(version);
+    let base = version.split_once('+').map_or(version, |(base, _)| base);
+    let (core, pre) = base.split_once('-').unwrap_or((base, ""));
+    if core
+        .split('.')
+        .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        (core, (!pre.is_empty()).then_some(pre))
+    } else {
+        (version, None)
+    }
+}
+
+fn compare_versions(a: &str, b: &str) -> Ordering {
+    let (a, pre_a) = version_parts(a);
+    let (b, pre_b) = version_parts(b);
+    natural_cmp(a, b).then_with(|| match (pre_a, pre_b) {
+        // SemVer releases outrank prereleases. Numeric identifiers sort below text.
+        (Some(left), Some(right)) if a.split('.').count() != 3 => natural_cmp(left, right),
+        (Some(a), Some(b)) => {
+            fn identifier(s: &str) -> (bool, usize, &str) {
+                if s.bytes().all(|c| c.is_ascii_digit()) {
+                    (false, s.len(), s)
+                } else {
+                    (true, 0, s)
+                }
+            }
+            a.split('.').map(identifier).cmp(b.split('.').map(identifier))
+        }
+        _ => pre_a.is_none().cmp(&pre_b.is_none()),
+    })
+}
+
+pub(super) fn is_upgrade(candidate: &str, installed: &str) -> bool {
+    // Moving aliases like "latest" and unrelated tag families have no version ordering.
+    fn prefix(tag: &str) -> Option<&str> {
+        let (core, _) = version_parts(tag);
+        core.find(|c: char| c.is_ascii_digit()).map(|index| &core[..index])
+    }
+    prefix(installed).is_some_and(|p| Some(p) == prefix(candidate)) && compare_versions(candidate, installed).is_gt()
+}
+
 async fn read_optional(path: &Path) -> Option<String> {
     match fs::read_to_string(path).await {
         Ok(text) => Some(text),
@@ -328,13 +443,13 @@ async fn read_optional(path: &Path) -> Option<String> {
     }
 }
 
-pub(super) fn default_appstore_settings() -> AppstoreSettings {
+pub(crate) fn default_appstore_settings() -> AppstoreSettings {
     AppstoreSettings {
         sources: default_appstore_sources(),
     }
 }
 
-fn validate_sources(settings: &AppstoreSettings) -> AppResult<()> {
+pub(crate) fn validate_sources(settings: &AppstoreSettings) -> AppResult<()> {
     let mut ids = std::collections::HashSet::new();
     for source in &settings.sources {
         if !is_safe_path_component(&source.id) || !ids.insert(&source.id) {
@@ -374,6 +489,14 @@ fn is_safe_path_component(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
+fn is_version_name(version: &str) -> bool {
+    // SemVer build metadata is allowed in a version directory but not in an app or source ID.
+    match version.split_once('+') {
+        Some((base, build)) => is_safe_path_component(base) && is_safe_path_component(build),
+        None => is_safe_path_component(version),
+    }
+}
+
 pub(super) async fn is_directory(path: &Path) -> AppResult<bool> {
     match fs::symlink_metadata(path).await {
         Ok(meta) => Ok(meta.is_dir()),
@@ -385,6 +508,103 @@ pub(super) async fn is_directory(path: &Path) -> AppResult<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrades_compare_release_prerelease_and_natural_versions() {
+        for (new, old) in [
+            ("1.10.0", "1.2.0"),
+            ("v2.0.0", "v2.0.0-rc.1"),
+            ("v2.0.0-rc.10", "2.0.0-rc.2"),
+            ("2.0.0-beta", "2.0.0-10"),
+            ("release-2026.10", "release-2026.9"),
+            ("build12a", "build9a"),
+            ("2026.12-build10", "2026.12-build9"),
+        ] {
+            assert!(is_upgrade(new, old), "{new} > {old}");
+            assert!(!is_upgrade(old, new));
+            assert!(!is_upgrade(new, new));
+        }
+        assert!(!is_upgrade("2.0.0+build2", "v2.0.0+build1"));
+        assert!(is_version_name("1.0.0+build.123"));
+        assert!(!is_version_name("1.0.0+../outside"));
+        assert!(!is_upgrade("latest", "v2.0.0"));
+        assert!(!is_upgrade("release-2", "10.0.0"));
+    }
+
+    #[tokio::test]
+    async fn updates_only_include_newer_versions_from_the_installed_source() -> AppResult<()> {
+        use crate::db;
+        use crate::features::{
+            appstore::{list_appstore_updates, template_cache},
+            environments::{
+                create_environment,
+                types::{EnvironmentConnection, EnvironmentInput},
+            },
+        };
+        let root = tempfile::tempdir()?;
+        let ctx = AppState::for_test(root.path(), [7; 32]).await?;
+        let env = create_environment(
+            &ctx,
+            EnvironmentInput {
+                name: "dev".into(),
+                group_name: None,
+                tags: vec![],
+                connection: EnvironmentConnection::Local {
+                    socket_path: Some(root.path().join("offline.sock").display().to_string()),
+                },
+            },
+        )
+        .await?;
+        let app = template_cache(&ctx, "1panel").await?.join("demo");
+        for version in ["1.0.0", "1.2.0", "1.10.0", "latest"] {
+            fs::create_dir_all(app.join(version)).await?;
+            fs::write(
+                app.join(version).join("docker-compose.yml"),
+                "services: {web: {image: demo}}",
+            )
+            .await?;
+        }
+        fs::create_dir_all(app.join("9.9.9")).await?;
+        fs::write(app.join("data.yml"), "tags: []\nadditionalProperties: {name: Demo, tags: [], shortDescZh: demo, shortDescEn: demo, type: tool, description: {}}\n").await?;
+        for (name, source_type, source_id, version) in [
+            ("first", "appstore", "1panel", "1.0.0"),
+            ("second", "appstore", "1panel", "1.2.0"),
+            ("absent", "appstore", "removed", "1.0.0"),
+            ("different", "appstore", "okxlin", "1.0.0"),
+            ("manual", "manual", "1panel", "1.0.0"),
+            ("newer", "appstore", "1panel", "2.0.0"),
+            ("current", "appstore", "1panel", "1.10.0"),
+        ] {
+            let meta = serde_json::json!({"source_id": source_id, "app_key":"demo", "version":version});
+            db::stacks::insert(
+                &ctx.db,
+                &db::stacks::Stack {
+                    id: name.into(),
+                    environment_id: env.id.clone(),
+                    name: name.into(),
+                    source_type: source_type.into(),
+                    working_dir: root.path().join(name).display().to_string(),
+                    compose_file: "docker-compose.yml".into(),
+                    compose_yaml: String::new(),
+                    env_enc: None,
+                    source_meta_json: Some(meta.to_string()),
+                    status: "unknown".into(),
+                    created_at: db::now(),
+                    updated_at: db::now(),
+                },
+            )
+            .await?;
+        }
+        let updates = list_appstore_updates(&ctx, &env.id).await?;
+        assert_eq!(updates.len(), 2);
+        assert_eq!(updates[0].stack_name, "first");
+        assert_eq!(updates[0].app_name, "Demo");
+        assert_eq!(updates[0].latest_version, "1.10.0");
+        assert_eq!(updates[0].available_versions, ["1.10.0", "1.2.0"]);
+        assert_eq!(updates[1].available_versions, ["1.10.0"]);
+        assert!(list_appstore_updates(&ctx, "other").await?.is_empty());
+        Ok(())
+    }
 
     #[test]
     fn rejects_path_traversal_components() {

@@ -1,10 +1,10 @@
 use super::*;
 use crate::events::DeploymentFrame;
 use crate::{
-    features::appstore::types::InstallApp,
+    features::appstore::types::{InstallApp, UpgradeApp},
     features::environments::types::{Environment, EnvironmentConnection, EnvironmentInput, SshAuthMethod},
     features::{
-        appstore::{install_app, template_cache},
+        appstore::{install_app, template_cache, upgrade_app},
         environments::create_environment,
     },
     transport::{
@@ -249,6 +249,7 @@ struct RecordingHost {
     calls: Mutex<Vec<String>>,
     remove_error: Mutex<Option<AppError>>,
     allow_broken: std::sync::atomic::AtomicBool,
+    allow_pull: std::sync::atomic::AtomicBool,
 }
 #[async_trait::async_trait]
 impl HostExecutor for RecordingHost {
@@ -286,7 +287,7 @@ impl HostExecutor for RecordingHost {
         }
         let failed = cmd.contains("'inspect'")
             || (cmd.contains("'broken'") && !self.allow_broken.load(std::sync::atomic::Ordering::Relaxed))
-            || cmd.contains("'pull'");
+            || (cmd.contains("'pull'") && !self.allow_pull.load(std::sync::atomic::Ordering::Relaxed));
         Ok(ExecOutput {
             stdout: "chunk".into(),
             stderr: String::new(),
@@ -308,8 +309,13 @@ impl HostExecutor for RecordingHost {
     async fn write_file(&self, path: &str, data: &[u8]) -> AppResult<()> {
         LocalHostExecutor.write_file(path, data).await
     }
-    async fn upload_file(&self, src: &Path, dst: &str, cb: &mut (dyn FnMut(u64) + Send)) -> AppResult<u64> {
-        LocalHostExecutor.upload_file(src, dst, cb).await
+    async fn upload_file_if_missing(
+        &self,
+        src: &Path,
+        dst: &str,
+        cb: &mut (dyn FnMut(u64) + Send),
+    ) -> AppResult<Option<u64>> {
+        LocalHostExecutor.upload_file_if_missing(src, dst, cb).await
     }
     async fn mkdir_all(&self, path: &str) -> AppResult<()> {
         LocalHostExecutor.mkdir_all(path).await
@@ -361,6 +367,7 @@ async fn recording(root: &Path, version: u8) -> AppResult<(AppState, String, Arc
         calls: Default::default(),
         remove_error: Default::default(),
         allow_broken: Default::default(),
+        allow_pull: Default::default(),
     });
     ctx.transports = Arc::new(TransportRegistry::new(Factory(host.clone())));
     Ok((ctx, id, host))
@@ -709,6 +716,67 @@ async fn failed_template_registration_rolls_back_config_before_start() -> AppRes
 }
 
 #[tokio::test]
+async fn upgrade_preserves_custom_data_and_rolls_back_failed_pull_before_retry() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, env, host) = recording(temp.path(), 2).await?;
+    let app = template_cache(&ctx, "okxlin").await?.join("demo");
+    let next = YAML.replace("nginx", "nginx:alpine");
+    fs::create_dir_all(app.join("1/data")).await?;
+    fs::create_dir_all(app.join("2/data")).await?;
+    fs::write(app.join("1").join(DEFAULT_FILE), YAML).await?;
+    fs::write(app.join("2").join(DEFAULT_FILE), &next).await?;
+    fs::write(app.join("1/data/settings"), "default").await?;
+    fs::write(app.join("2/data/settings"), "changed default").await?;
+    fs::write(app.join("2/data/new"), "seed").await?;
+    let install = serde_json::from_value(json!({
+        "source_id":"okxlin", "app_key":"demo", "version":"1", "env_values":{"A":"old","B":"keep"}
+    }))?;
+    let stack_id = install_app(&ctx, &env, &install).await?;
+    let dir = temp.path().join("clover/stacks/demo");
+    fs::write(dir.join("data/settings"), "custom").await?;
+    fs::write(dir.join(".env"), "# custom\nA=old\nB=keep\n").await?;
+    let request = UpgradeApp {
+        stack_id,
+        version: "2".into(),
+        env_values: [("A".into(), "updated".into())].into(),
+    };
+    assert!(upgrade_app(&ctx, &env, &request).await.is_err());
+    assert_eq!(fs::read_to_string(dir.join(DEFAULT_FILE)).await?, YAML);
+    assert_eq!(fs::read_to_string(dir.join(".env")).await?, "# custom\nA=old\nB=keep\n");
+    assert_eq!(fs::read_to_string(dir.join("data/settings")).await?, "custom");
+    assert!(!dir.join("data/new").exists());
+    let before = get_stack_detail(&ctx, &env, &request.stack_id).await?;
+    assert_eq!(before.summary.source_meta.unwrap()["version"], "1");
+    assert_eq!(before.compose_yaml, YAML);
+
+    host.allow_pull.store(true, std::sync::atomic::Ordering::Relaxed);
+    host.calls.lock().unwrap().clear();
+    let (result, frames) = deployment::capture(upgrade_app(&ctx, &env, &request)).await;
+    result?;
+    assert!(matches!(frames.last(), Some(DeploymentFrame::Saved)));
+    let calls = host.calls.lock().unwrap().clone();
+    let pull = calls.iter().position(|s| s.contains("'pull'")).unwrap();
+    let up = calls
+        .iter()
+        .position(|s| s.contains("'up' '-d' '--remove-orphans'"))
+        .unwrap();
+    assert!(pull < up);
+    assert_eq!(fs::read_to_string(dir.join("data/settings")).await?, "custom");
+    assert_eq!(fs::read_to_string(dir.join("data/new")).await?, "seed");
+    assert_eq!(fs::read_to_string(dir.join(DEFAULT_FILE)).await?, next);
+    let after = get_stack_detail(&ctx, &env, &request.stack_id).await?;
+    assert_eq!(after.summary.source_meta.unwrap()["version"], "2");
+    assert_eq!(after.compose_yaml, next);
+    assert!(after.env_vars.iter().any(|v| v.key == "A" && v.value == "updated"));
+    assert!(after.env_vars.iter().any(|v| v.key == "B" && v.value == "keep"));
+    assert_eq!(
+        upgrade_app(&ctx, &env, &request).await.unwrap_err().code,
+        "appstore.upgrade_version_invalid"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
     use crate::{features::gitops::types::*, features::gitops::*};
     let temp = tempfile::tempdir()?;
@@ -760,6 +828,7 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
             auth_type: GitAuthType::None,
             username: None,
             secret: None,
+            passphrase: None,
         },
     )
     .await?;
@@ -910,6 +979,7 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
         Some("deployed")
     );
     delete_stack(&ctx, &env, &deployed.id, DeleteStackOptions::default()).await?;
+    crate::features::gitops::verify_history(&ctx, &env, id, &second, &third).await?;
     delete_stack(&ctx, &env, id, DeleteStackOptions::default()).await?;
     delete_git_repository(&ctx, &repo.id).await?;
     Ok(())

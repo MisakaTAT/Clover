@@ -25,7 +25,9 @@ export function useAppStoreSync() {
       }),
     invalidate: ({ data }) => {
       const changed = data.filter((s) => s.phase === 'updated')
-      return changed.length ? [qk.appstoreCacheInfo(), qk.apps(null), ...changed.map((s) => qk.apps(s.source_id))] : []
+      return changed.length
+        ? [qk.appstoreCacheInfo(), qk.appstoreUpdates(), qk.apps(null), ...changed.map((s) => qk.apps(s.source_id))]
+        : []
     },
     onSuccess: (data) => {
       const failed = data.filter((s) => s.phase === 'failed')
@@ -48,6 +50,13 @@ export function useApps(sourceId: string | null) {
     enabled: !!sourceId,
     staleTime: 60_000,
     gcTime: 10 * 60_000,
+  })
+}
+
+export function useAppStoreUpdates(envId: string) {
+  return useQuery({
+    queryKey: qk.appstoreUpdates(envId),
+    queryFn: () => commands.listAppstoreUpdates(envId),
   })
 }
 
@@ -78,6 +87,7 @@ export function useUpdateAppStoreSettings() {
   const qc = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: (settings: AppstoreSettings | null) => commands.updateAppstoreSettings(settings),
+    invalidate: [qk.appstoreUpdates()],
     onSuccess: (saved) => {
       const previous = qc.getQueryData<AppstoreSettings>(qk.appstoreSettings())
       for (const source of previous?.sources ?? []) {

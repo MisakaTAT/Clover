@@ -210,6 +210,12 @@
         },
         "repo_url_required": {
           "message": "アプリストアのリポジトリ URL を入力してください。"
+        },
+        "invalid_installation": {
+          "message": "このスタックには有効なアプリストアのインストール情報がありません"
+        },
+        "upgrade_version_invalid": {
+          "message": "現在より新しいテンプレートのバージョンを選択してください"
         }
       },
       "config": {
@@ -1086,7 +1092,16 @@
       "syncDone": "同期が完了しました",
       "website": "公式サイト",
       "document": "ドキュメント",
-      "regenerate": "再生成"
+      "regenerate": "再生成",
+      "upgrade": "アップグレード",
+      "updateAvailable": "更新あり",
+      "updatesFilter": "更新あり（{{count}}）",
+      "compareCompose": "Compose 設定を比較",
+      "targetVersion": "アップグレード先のバージョン",
+      "installationChanged": "このインスタンスは変更されました。アップグレード画面を開き直してください。",
+      "upgrading": "アップグレード中",
+      "upgraded": "アップグレード完了",
+      "upgradeFailed": "アップグレードに失敗しました"
     },
     "appStore": {
       "installed": "インストール済み",

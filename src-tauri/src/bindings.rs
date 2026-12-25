@@ -161,6 +161,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::stacks::commands::check_stack_drift,
             features::stacks::commands::reload_stack_from_disk,
             features::appstore::commands::sync_appstore,
+            features::appstore::commands::list_appstore_updates,
             features::appstore::commands::list_apps,
             features::appstore::commands::get_appstore_settings,
             features::appstore::commands::update_appstore_settings,

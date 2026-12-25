@@ -116,7 +116,7 @@ export function useDeleteStack(envId: string, stackId: string) {
   const qc = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: (opts: DeleteStackOptions) => commands.deleteStack(envId, stackId, opts),
-    invalidate: [qk.externalStacks(envId), qk.containers(envId), qk.dashboard(envId)],
+    invalidate: [qk.externalStacks(envId), qk.containers(envId), qk.dashboard(envId), qk.appstoreUpdates(envId)],
     // Avoid a detail request for a deleted stack while the dialog is closing.
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
   })

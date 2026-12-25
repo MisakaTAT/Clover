@@ -210,6 +210,12 @@
         },
         "repo_url_required": {
           "message": "Enter the app store repository URL."
+        },
+        "invalid_installation": {
+          "message": "This stack lacks valid app store installation details"
+        },
+        "upgrade_version_invalid": {
+          "message": "Choose a newer template version"
         }
       },
       "config": {
@@ -1086,7 +1092,16 @@
       "syncDone": "Sync complete",
       "website": "Website",
       "document": "Documentation",
-      "regenerate": "Regenerate"
+      "regenerate": "Regenerate",
+      "upgrade": "Upgrade",
+      "updateAvailable": "Update available",
+      "updatesFilter": "Updates ({{count}})",
+      "compareCompose": "Compare Compose files",
+      "targetVersion": "Target version",
+      "installationChanged": "This installation has changed. Reopen the upgrade dialog.",
+      "upgrading": "Upgrading",
+      "upgraded": "Upgraded",
+      "upgradeFailed": "Upgrade failed"
     },
     "appStore": {
       "installed": "Installed",

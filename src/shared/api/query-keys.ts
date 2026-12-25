@@ -67,6 +67,8 @@ export const qk = {
   localAddresses: () => ['local-addresses'] as const,
 
   appstoreSettings: () => ['appstore', 'settings'] as const,
+  appstoreUpdates: (envId?: string) =>
+    envId ? (['appstore', 'updates', envId] as const) : (['appstore', 'updates'] as const),
   appstoreCacheInfo: () => ['appstore', 'cache-info'] as const,
   apps: (sourceId: string | null) => ['appstore', sourceId, 'apps'] as const,
   appDetail: (sourceId: string | null, appKey: string | null) =>

@@ -159,6 +159,7 @@ export const commands = {
 	checkStackDrift: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDriftInfo>("check_stack_drift", { envId, stackId }, options),
 	reloadStackFromDisk: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("reload_stack_from_disk", { envId, stackId }, options),
 	syncAppstore: (progress: Channel<AppstoreSyncProgress>, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSyncProgress[]>("sync_appstore", { progress }, options),
+	listAppstoreUpdates: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<InstalledAppUpdate[]>("list_appstore_updates", { envId }, options),
 	listApps: (sourceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AppListItem[]>("list_apps", { sourceId }, options),
 	getAppstoreSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("get_appstore_settings", undefined, options),
 	updateAppstoreSettings: (settings: AppstoreSettings | null, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("update_appstore_settings", { settings }, options),
@@ -586,7 +587,7 @@ export type DeleteStackOptions = {
 
 export type DeploymentFrame = { type: "step"; payload: DeploymentStep } | { type: "registered"; payload: string } | { type: "saved" } | { type: "output"; payload: string } | { type: "done"; payload?: AppError | null };
 
-export type DeploymentRequest = { kind: "install"; input: InstallApp } | { kind: "create"; input: CreateStackInput } | { kind: "up"; stack_id: string; config?: UpdateStackInput | null; service?: string | null; build?: boolean } | { kind: "force_up"; stack_id: string; service?: string | null } | { kind: "down"; stack_id: string; remove_volumes: boolean } | { kind: "restart"; stack_id: string; service?: string | null } | { kind: "pull"; stack_id: string; service?: string | null } | { kind: "build"; stack_id: string; service?: string | null; no_cache?: boolean } | { kind: "scale"; stack_id: string; service: string; replicas: number };
+export type DeploymentRequest = { kind: "install"; input: InstallApp } | { kind: "upgrade_app"; input: UpgradeApp } | { kind: "create"; input: CreateStackInput } | { kind: "up"; stack_id: string; config?: UpdateStackInput | null; service?: string | null; build?: boolean } | { kind: "force_up"; stack_id: string; service?: string | null } | { kind: "down"; stack_id: string; remove_volumes: boolean } | { kind: "restart"; stack_id: string; service?: string | null } | { kind: "pull"; stack_id: string; service?: string | null } | { kind: "build"; stack_id: string; service?: string | null; no_cache?: boolean } | { kind: "scale"; stack_id: string; service: string; replicas: number };
 
 export type DeploymentStep = {
 	step: string,
@@ -1097,6 +1098,17 @@ export type InstallApp = {
 
 export type InstallOutcome = { status: "installed" } | { status: "cancelled" } | { status: "changed"; release?: AppUpdate | null };
 
+export type InstalledAppUpdate = {
+	stack_id: string,
+	stack_name: string,
+	source_id: string,
+	app_key: string,
+	app_name: string,
+	installed_version: string,
+	latest_version: string,
+	available_versions: string[],
+};
+
 export type KnownHostEntry = {
 	host: string,
 	port: number,
@@ -1576,6 +1588,12 @@ export type UpdateStackInput = {
 	env_vars: StackEnvVar[],
 };
 
+export type UpgradeApp = {
+	stack_id: string,
+	version: string,
+	env_values: { [key in string]: string },
+};
+
 export type Volume = {
 	name: string,
 	driver: string,
@@ -1833,6 +1851,7 @@ export type MockCommandHandlers = {
     checkStackDrift: (args: { envId: string; stackId: string }) => StackDriftInfo | Promise<StackDriftInfo>,
     reloadStackFromDisk: (args: { envId: string; stackId: string }) => StackDetail | Promise<StackDetail>,
     syncAppstore: (args: { progress: Channel<AppstoreSyncProgress> }) => AppstoreSyncProgress[] | Promise<AppstoreSyncProgress[]>,
+    listAppstoreUpdates: (args: { envId: string }) => InstalledAppUpdate[] | Promise<InstalledAppUpdate[]>,
     listApps: (args: { sourceId: string | null }) => AppListItem[] | Promise<AppListItem[]>,
     getAppstoreSettings: () => AppstoreSettings | Promise<AppstoreSettings>,
     updateAppstoreSettings: (args: { settings: AppstoreSettings | null }) => AppstoreSettings | Promise<AppstoreSettings>,
@@ -2086,6 +2105,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "check_stack_drift": calls.push({ command: "checkStackDrift", args }); return mockCommandHandler(mockHandlers.checkStackDrift, "check_stack_drift", args);
             case "reload_stack_from_disk": calls.push({ command: "reloadStackFromDisk", args }); return mockCommandHandler(mockHandlers.reloadStackFromDisk, "reload_stack_from_disk", args);
             case "sync_appstore": calls.push({ command: "syncAppstore", args }); return mockCommandHandler(mockHandlers.syncAppstore, "sync_appstore", args);
+            case "list_appstore_updates": calls.push({ command: "listAppstoreUpdates", args }); return mockCommandHandler(mockHandlers.listAppstoreUpdates, "list_appstore_updates", args);
             case "list_apps": calls.push({ command: "listApps", args }); return mockCommandHandler(mockHandlers.listApps, "list_apps", args);
             case "get_appstore_settings": calls.push({ command: "getAppstoreSettings", args }); return mockCommandHandler(mockHandlers.getAppstoreSettings, "get_appstore_settings", args);
             case "update_appstore_settings": calls.push({ command: "updateAppstoreSettings", args }); return mockCommandHandler(mockHandlers.updateAppstoreSettings, "update_appstore_settings", args);

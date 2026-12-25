@@ -210,6 +210,12 @@
         },
         "repo_url_required": {
           "message": "请填写应用商店仓库地址"
+        },
+        "invalid_installation": {
+          "message": "此 Stack 缺少有效的应用商店安装信息"
+        },
+        "upgrade_version_invalid": {
+          "message": "请选择比当前版本更新的模板"
         }
       },
       "config": {
@@ -1086,7 +1092,16 @@
       "syncDone": "同步完成",
       "website": "官网",
       "document": "文档",
-      "regenerate": "重新生成"
+      "regenerate": "重新生成",
+      "upgrade": "升级",
+      "updateAvailable": "可更新",
+      "updatesFilter": "可更新（{{count}}）",
+      "compareCompose": "对比 Compose 配置",
+      "targetVersion": "目标版本",
+      "installationChanged": "此实例已变更，请重新打开升级窗口。",
+      "upgrading": "正在升级",
+      "upgraded": "升级成功",
+      "upgradeFailed": "升级失败"
     },
     "appStore": {
       "installed": "已安装",

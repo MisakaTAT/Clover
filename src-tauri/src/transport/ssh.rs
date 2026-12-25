@@ -135,16 +135,16 @@ impl HostExecutor for SshHostExecutor {
         crate::ssh::exec::collect(channel, &prefix, on_chunk, stop).await
     }
 
-    async fn upload_file(
+    async fn upload_file_if_missing(
         &self,
         src: &std::path::Path,
         dst: &str,
         progress: &mut (dyn FnMut(u64) + Send),
-    ) -> AppResult<u64> {
+    ) -> AppResult<Option<u64>> {
         self.pool
             .open_sftp(&self.env)
             .await?
-            .upload_file(src, dst, progress)
+            .upload_file_if_missing(src, dst, progress)
             .await
     }
     async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {

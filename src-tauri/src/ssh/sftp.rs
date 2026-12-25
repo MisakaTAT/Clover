@@ -186,47 +186,61 @@ impl SshSftpSession {
         result
     }
 
-    pub async fn upload_file(
+    pub async fn upload_file_if_missing(
         &self,
         local_path: &std::path::Path,
         remote_path: &str,
         on_progress: &mut (dyn FnMut(u64) + Send),
-    ) -> AppResult<u64> {
+    ) -> AppResult<Option<u64>> {
+        use russh_sftp::protocol::OpenFlags;
         use tokio::{fs, io::AsyncReadExt};
         let resolved = resolve(&self.home, remote_path)?;
         let remote_path = resolved.as_str();
         let mut local_file = fs::File::open(local_path)
             .await
             .map_err(|e| AppError::internal("sftp.local_file_open_failed").with_source(e))?;
-        let mut remote_file = self
+        let mut remote_file = match self
             .session
-            .create(remote_path)
+            .open_with_flags(remote_path, OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE)
             .await
-            .map_err(map_sftp_error_at("sftp.create_file_failed", remote_path))?;
+        {
+            Ok(file) => file,
+            // SFTP v3 reports a generic failure for an existing file.
+            Err(_) if self.file_exists(remote_path).await? => return Ok(None),
+            Err(error) => return Err(map_sftp_error_at("sftp.create_file_failed", remote_path)(error)),
+        };
 
-        let mut buffer = vec![0u8; 64 * 1024];
-        let mut transferred = 0u64;
-        loop {
-            let read = local_file
-                .read(&mut buffer)
-                .await
-                .map_err(|e| AppError::internal("sftp.local_file_read_failed").with_source(e))?;
-            if read == 0 {
-                break;
+        let result = async {
+            let mut buffer = vec![0u8; 64 * 1024];
+            let mut transferred = 0u64;
+            loop {
+                let read = local_file
+                    .read(&mut buffer)
+                    .await
+                    .map_err(|e| AppError::internal("sftp.local_file_read_failed").with_source(e))?;
+                if read == 0 {
+                    break;
+                }
+                remote_file
+                    .write_all(&buffer[..read])
+                    .await
+                    .map_err(|e| AppError::internal("sftp.write_failed").with_source(e))?;
+                transferred = transferred.saturating_add(read as u64);
+                on_progress(transferred);
             }
-            remote_file
-                .write_all(&buffer[..read])
-                .await
-                .map_err(|e| AppError::internal("sftp.write_failed").with_source(e))?;
-            transferred = transferred.saturating_add(read as u64);
-            on_progress(transferred);
-        }
 
-        remote_file
-            .shutdown()
-            .await
-            .map_err(|e| AppError::internal("sftp.shutdown_failed").with_source(e))?;
-        Ok(transferred)
+            remote_file
+                .shutdown()
+                .await
+                .map_err(|e| AppError::internal("sftp.shutdown_failed").with_source(e))?;
+            Ok(Some(transferred))
+        }
+        .await;
+        if result.is_err() {
+            drop(remote_file);
+            let _ = self.session.remove_file(remote_path).await;
+        }
+        result
     }
 
     pub async fn mkdir_all(&self, path: &str) -> AppResult<()> {
@@ -396,9 +410,32 @@ mod tests {
         assert!(denied.write_file("dir/sub/data", b"replacement").await.is_err());
         assert_eq!(session.read_file("dir/sub/data").await?, b"long string");
         assert_eq!(std::fs::read_dir(dir.path().join("dir/sub"))?.count(), 1);
-        blocked.kill().await?;
         session.write_file("dir/sub/data", b"x\0y").await?;
         assert_eq!(session.read_file("~/dir/sub/data").await?, b"x\0y");
+        let seed = dir.path().join("seed");
+        std::fs::write(&seed, b"default")?;
+        assert_eq!(
+            session
+                .upload_file_if_missing(&seed, "dir/sub/data", &mut |_| {})
+                .await?,
+            None
+        );
+        assert_eq!(session.read_file("dir/sub/data").await?, b"x\0y");
+        assert_eq!(
+            session
+                .upload_file_if_missing(&seed, "dir/sub/new", &mut |_| {})
+                .await?,
+            Some(7)
+        );
+        assert_eq!(session.read_file("dir/sub/new").await?, b"default");
+        assert!(
+            denied
+                .upload_file_if_missing(&seed, "dir/sub/blocked", &mut |_| {})
+                .await
+                .is_err()
+        );
+        assert!(!session.file_exists("dir/sub/blocked").await?);
+        blocked.kill().await?;
         session.write_file("dir/sub/second", b"2").await?;
         assert_eq!(
             session.first_file("dir/sub", &["second", "data"]).await?.as_deref(),

@@ -25,6 +25,7 @@ import { StackListPage } from '@/features/stacks/ui/stack-list-page'
 import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
 import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
+import { AppUpgradeDialog } from '@/features/appstore/ui/app-upgrade-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }))
@@ -577,6 +578,67 @@ it('generates empty random fields, preserves defaults and submits regenerated va
     }),
     expect.anything()
   )
+})
+
+it('previews an upgrade, preserves current values and retries the same version after a failed pull', async () => {
+  const { deploy, emit } = stream()
+  const source = { source_id: 'custom', app_key: 'app', version: '1' }
+  const instance = {
+    ...source,
+    stack_id: stack.id,
+    stack_name: stack.name,
+    app_name: 'App',
+    installed_version: '1',
+    latest_version: '2',
+    available_versions: ['2'],
+  }
+  const current: StackDetail = {
+    ...detail,
+    summary: { ...stack, source_type: 'appstore', source_meta: source },
+  }
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(current)
+  client.setQueryData(qk.stackDetail(env.id, stack.id), current)
+  const field = { type: 'password', label: {}, required: true }
+  client.setQueryData(qk.appDetail(source.source_id, source.app_key), {
+    versions: [
+      {
+        version: '2',
+        compose_preview: 'services: {web: {image: nginx}}',
+        form_fields: [
+          { ...field, envKey: 'TOKEN', default: 'replace' },
+          { ...field, envKey: 'NEW_VALUE', random: true },
+        ],
+      },
+    ],
+  })
+  render(<AppUpgradeDialog environment={env} updates={[instance]} onClose={vi.fn()} />)
+  const added = document.querySelector<HTMLInputElement>('input[name="NEW_VALUE"]')!.value
+  expect(added).toMatch(/^[a-zA-Z0-9]{16}$/)
+  expect(document.querySelector<HTMLInputElement>('input[name="TOKEN"]')!.value).toBe('abc')
+  await click(i18n.t('ui.appstore.compareCompose'))
+  await settle()
+  expect(document.querySelector('[data-testid="diff"]')?.textContent).toContain(
+    'services: {} → services: {web: {image: nginx}}'
+  )
+  await click(i18n.t('ui.appstore.upgrade'))
+  act(() => emit({ type: 'step', payload: { step: 'pull', status: 'running', message_code: '', params: {} } }))
+  expect(document.querySelector('[aria-current="step"]')?.textContent).toBe(i18n.t('ui.tasks.pullImages'))
+  await act(async () => emit({ type: 'done', payload: failure }))
+  await settle()
+  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.appstore.upgradeFailed'))
+  await click(i18n.t('ui.common.retry'))
+  expect(deploy).toHaveBeenCalledTimes(2)
+  expect(deploy).toHaveBeenLastCalledWith(
+    env.id,
+    {
+      kind: 'upgrade_app',
+      input: { stack_id: stack.id, version: '2', env_values: { TOKEN: 'abc', NEW_VALUE: added } },
+    },
+    expect.anything()
+  )
+  await act(async () => emit({ type: 'done', payload: null }))
+  await settle()
+  expect(document.querySelector('[role=status]')?.textContent).toBe(i18n.t('ui.appstore.upgraded'))
 })
 
 it('renders short Compose chunks during installation and retains the last one in StrictMode', async () => {

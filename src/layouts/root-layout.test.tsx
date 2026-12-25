@@ -1577,6 +1577,7 @@ it('shares template sync progress across page changes without opening another po
       sources: [{ id: '1panel', name: '1Panel', repo_url: 'https://example.org/templates.git', enabled: true }],
     }),
     listApps: () => [],
+    listAppstoreUpdates: () => [],
     syncAppstore: ({ progress }) =>
       new Promise((resolve) => {
         report = (percent) => progress.onmessage({ ...source, phase: 'downloading', percent })

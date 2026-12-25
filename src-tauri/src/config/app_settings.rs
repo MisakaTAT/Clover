@@ -16,6 +16,7 @@ use tokio::sync::watch;
 use crate::config::logging::{
     self, DEFAULT_DEPENDENCY_LOG_LEVEL, DEFAULT_LOG_LEVEL, log_level_name, resolve_level_filter,
 };
+use crate::features::notifications::EVENTS;
 use crate::{AppError, AppResult};
 
 const APP_SETTINGS_FILE: &str = "app-settings.json";
@@ -30,46 +31,78 @@ static DESKTOP: LazyLock<watch::Sender<DesktopSettings>> =
 struct AppSettings {
     #[serde(flatten)]
     logging: logging::AppSettings,
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "StoredDesktopSettings::deserialize")]
     desktop: DesktopSettings,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
-#[serde(default)]
+// Only files and backups can omit fields added in later versions.
+#[derive(Deserialize)]
+#[serde(remote = "DesktopSettings", default = "DesktopSettings::default")]
+struct StoredDesktopSettings {
+    close_to_tray: bool,
+    desktop_notifications: bool,
+    desktop_notification_events: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct DesktopSettings {
     pub close_to_tray: bool,
     pub desktop_notifications: bool,
+    pub desktop_notification_events: Vec<String>,
 }
 
 impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
             close_to_tray: true,
-            desktop_notifications: true,
+            desktop_notifications: false,
+            desktop_notification_events: EVENTS.iter().map(|&event| event.to_owned()).collect(),
         }
     }
 }
 
+impl DesktopSettings {
+    fn normalize_events(&mut self) -> AppResult<()> {
+        let events = &mut self.desktop_notification_events;
+        if events.iter().any(|event| !EVENTS.contains(&event.as_str())) {
+            return Err(AppError::validation("settings.invalid_notification_event"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        events.retain(|event| seen.insert(event.clone()));
+        Ok(())
+    }
+}
+
 pub fn desktop_settings() -> DesktopSettings {
-    *DESKTOP.borrow()
+    DESKTOP.borrow().clone()
 }
 
 pub fn watch_desktop_settings() -> watch::Receiver<DesktopSettings> {
     DESKTOP.subscribe()
 }
 
-pub fn update_desktop_settings(app: &AppHandle, desktop: DesktopSettings) -> AppResult<DesktopSettings> {
+pub fn update_desktop_settings(app: &AppHandle, mut desktop: DesktopSettings) -> AppResult<DesktopSettings> {
+    desktop.normalize_events()?;
     let dir = settings_dir(app)?;
     let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut settings = load_settings(&dir, false)?;
     settings.desktop = desktop;
     write_settings(&dir, &settings)?;
-    DESKTOP.send_replace(desktop);
-    Ok(desktop)
+    DESKTOP.send_replace(settings.desktop.clone());
+    Ok(settings.desktop)
+}
+
+pub fn preload_log_levels(dir: &Path) {
+    if let Ok(raw) = std::fs::read(dir.join(APP_SETTINGS_FILE))
+        && let Ok(mut logging) = serde_json::from_slice::<logging::AppSettings>(&raw)
+    {
+        apply_log_levels(&mut logging);
+    }
 }
 
 /// Only the primary instance migrates the file, before the settings commands run.
 pub fn init(dir: &Path) {
+    let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     match load_settings(dir, true) {
         Ok(settings) => apply(settings),
         Err(error) => log::warn!("Could not load app settings: {error}"),
@@ -81,8 +114,7 @@ pub(crate) fn snapshot(dir: &Path) -> AppResult<serde_json::Value> {
 }
 
 pub(crate) fn restore(dir: &Path, prefs: serde_json::Value) -> AppResult<()> {
-    let settings = serde_json::from_value(prefs)
-        .map_err(|error| AppError::internal("settings.parse_failed").with_source(error))?;
+    let settings = parse_settings(&prefs)?;
     let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     write_settings(dir, &settings)?;
     apply(settings);
@@ -91,8 +123,12 @@ pub(crate) fn restore(dir: &Path, prefs: serde_json::Value) -> AppResult<()> {
 
 fn apply(mut settings: AppSettings) {
     DESKTOP.send_replace(settings.desktop);
+    apply_log_levels(&mut settings.logging);
+}
+
+fn apply_log_levels(logging: &mut logging::AppSettings) {
     for target in [LogTarget::App, LogTarget::Dependency] {
-        let (level, default, slot) = target.fields(&mut settings);
+        let (level, default, slot) = target.fields(logging);
         slot.store(resolve_level_filter(level.as_deref(), default) as u8, Ordering::Relaxed);
     }
 }
@@ -111,8 +147,7 @@ pub enum LogTarget {
 }
 
 impl LogTarget {
-    fn fields(self, settings: &mut AppSettings) -> (&mut Option<String>, LevelFilter, &'static AtomicU8) {
-        let settings = &mut settings.logging;
+    fn fields(self, settings: &mut logging::AppSettings) -> (&mut Option<String>, LevelFilter, &'static AtomicU8) {
         match self {
             Self::App => (&mut settings.log_level, DEFAULT_LOG_LEVEL, &APP_LOG_LEVEL),
             Self::Dependency => (
@@ -125,7 +160,7 @@ impl LogTarget {
 
     pub fn get(self, app: &AppHandle) -> AppResult<String> {
         let mut settings = load_settings(&settings_dir(app)?, false)?;
-        let (level, default, _) = self.fields(&mut settings);
+        let (level, default, _) = self.fields(&mut settings.logging);
         Ok(log_level_name(resolve_level_filter(level.as_deref(), default)).into())
     }
 
@@ -133,7 +168,7 @@ impl LogTarget {
         let dir = settings_dir(app)?;
         let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
         let mut settings = load_settings(&dir, false)?;
-        let (field, default, slot) = self.fields(&mut settings);
+        let (field, default, slot) = self.fields(&mut settings.logging);
         let filter = resolve_level_filter(Some(level), default);
         let normalized = log_level_name(filter);
         *field = Some(normalized.into());
@@ -143,6 +178,13 @@ impl LogTarget {
     }
 }
 
+fn parse_settings(stored: &serde_json::Value) -> AppResult<AppSettings> {
+    let mut settings = AppSettings::deserialize(stored)
+        .map_err(|error| AppError::internal("settings.parse_failed").with_source(error))?;
+    settings.desktop.normalize_events()?;
+    Ok(settings)
+}
+
 fn load_settings(dir: &Path, migrate: bool) -> AppResult<AppSettings> {
     let path = dir.join(APP_SETTINGS_FILE);
     let raw = match std::fs::read(&path) {
@@ -150,9 +192,9 @@ fn load_settings(dir: &Path, migrate: bool) -> AppResult<AppSettings> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(AppSettings::default()),
         Err(error) => return Err(AppError::internal("settings.read_failed").with_source(error)),
     };
-    let invalid = |error| AppError::internal("settings.parse_failed").with_source(error);
-    let stored: serde_json::Value = serde_json::from_slice(&raw).map_err(invalid)?;
-    let settings = AppSettings::deserialize(&stored).map_err(invalid)?;
+    let stored =
+        serde_json::from_slice(&raw).map_err(|error| AppError::internal("settings.parse_failed").with_source(error))?;
+    let settings = parse_settings(&stored)?;
     if migrate
         && stored != serde_json::to_value(&settings)?
         && let Err(error) = write_settings(dir, &settings)
@@ -192,6 +234,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn desktop_settings_require_all_ipc_fields_but_migrate_old_backups() {
+        let old = serde_json::json!({"close_to_tray": false, "desktop_notifications": true});
+        assert!(DesktopSettings::deserialize(&old).is_err());
+        let settings = parse_settings(&old).unwrap().desktop;
+        assert!(!settings.close_to_tray);
+        assert!(settings.desktop_notifications);
+        assert_eq!(settings.desktop_notification_events, EVENTS);
+    }
+
+    #[test]
+    fn desktop_subscriptions_are_unique_and_reject_unknown_events() {
+        let mut settings = DesktopSettings {
+            desktop_notification_events: vec!["container_exit".into(), "image_update".into(), "container_exit".into()],
+            ..Default::default()
+        };
+        settings.normalize_events().unwrap();
+        assert_eq!(settings.desktop_notification_events, ["container_exit", "image_update"]);
+        settings.desktop_notification_events.push("unknown".into());
+        assert_eq!(
+            settings.normalize_events().unwrap_err().code,
+            "settings.invalid_notification_event"
+        );
+        settings.desktop_notification_events.clear();
+        settings.normalize_events().unwrap();
+        assert!(settings.desktop_notification_events.is_empty());
+    }
+
+    #[test]
+    fn preloading_log_levels_leaves_legacy_settings_on_disk_until_init() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = br#"{"log_level":"debug","dependency_log_level":"error"}"#;
+        atomic_write(dir.path(), original).unwrap();
+        let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let app = APP_LOG_LEVEL.load(Ordering::Relaxed);
+        let dependency = DEPENDENCY_LOG_LEVEL.load(Ordering::Relaxed);
+        preload_log_levels(dir.path());
+        assert_eq!(APP_LOG_LEVEL.swap(app, Ordering::Relaxed), LevelFilter::Debug as u8);
+        assert_eq!(
+            DEPENDENCY_LOG_LEVEL.swap(dependency, Ordering::Relaxed),
+            LevelFilter::Error as u8
+        );
+        assert_eq!(std::fs::read(dir.path().join(APP_SETTINGS_FILE)).unwrap(), original);
+    }
+
+    #[test]
     fn desktop_settings_preserve_legacy_log_levels_and_default_each_missing_field() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
@@ -199,17 +286,18 @@ mod tests {
         assert!(!dir.join(APP_SETTINGS_FILE).exists());
         atomic_write(dir, br#"{"log_level":"debug","dependency_log_level":"error"}"#).unwrap();
         let mut settings = load_settings(dir, false).unwrap();
-        assert!(settings.desktop.close_to_tray && settings.desktop.desktop_notifications);
+        assert!(settings.desktop.close_to_tray && !settings.desktop.desktop_notifications);
+        assert_eq!(settings.desktop.desktop_notification_events, EVENTS);
         settings.desktop.close_to_tray = false;
         write_settings(dir, &settings).unwrap();
         let mut settings = load_settings(dir, false).unwrap();
         assert_eq!(settings.logging.log_level.as_deref(), Some("debug"));
         assert_eq!(settings.logging.dependency_log_level.as_deref(), Some("error"));
-        *LogTarget::App.fields(&mut settings).0 = Some("trace".into());
+        *LogTarget::App.fields(&mut settings.logging).0 = Some("trace".into());
         write_settings(dir, &settings).unwrap();
         let json = serde_json::to_value(load_settings(dir, false).unwrap()).unwrap();
         assert_eq!(json["close_to_tray"], false);
-        assert_eq!(json["desktop_notifications"], true);
+        assert_eq!(json["desktop_notifications"], false);
         assert_eq!(json["log_level"], "trace");
         atomic_write(dir, br#"{"desktop_notifications":false}"#).unwrap();
         let desktop = load_settings(dir, false).unwrap().desktop;
@@ -234,6 +322,7 @@ mod tests {
             serde_json::from_slice(&std::fs::read(dir.path().join(APP_SETTINGS_FILE)).unwrap()).unwrap();
         assert_eq!(migrated["close_to_tray"], true);
         assert_eq!(migrated["desktop_notifications"], false);
+        assert_eq!(migrated["desktop_notification_events"], serde_json::json!(EVENTS));
         assert!(migrated.get("removed_setting").is_none());
     }
 

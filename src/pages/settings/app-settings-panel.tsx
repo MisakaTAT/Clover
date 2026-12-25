@@ -1,8 +1,10 @@
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
+import { events, labels } from '@/features/automation/model/options'
+import { qk } from '@/shared/api/query-keys'
 import { BackupActions } from '@/features/backup/ui/backup-actions'
 import { Switch } from '@/shared/ui/switch'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { commands, type DesktopSettings } from '@/types/app-bindings'
 import { useAppUpdate } from '@/app/app-updater'
 import { REPOSITORY_URL } from '@/shared/lib/app-info'
@@ -36,8 +38,11 @@ import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import { FilterSelect, toast } from '@/shared/components'
 
-const DESKTOP_SETTINGS_KEY = ['desktop-settings'] as const
-const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = { close_to_tray: true, desktop_notifications: true }
+const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
+  close_to_tray: true,
+  desktop_notifications: false,
+  desktop_notification_events: [...events],
+}
 
 const THEME_OPTIONS = [
   { value: 'system', labelKey: 'ui.settings.general.theme.system', descKey: 'ui.settings.general.theme.systemDesc' },
@@ -104,16 +109,21 @@ export function GeneralSettingsPanel() {
   } = useAppSettings()
 
   const client = useQueryClient()
+  const savingDesktop = useIsMutating({ mutationKey: qk.desktopSettings() }) > 0
   const desktop = useQuery({
-    queryKey: DESKTOP_SETTINGS_KEY,
+    queryKey: qk.desktopSettings(),
     queryFn: () => commands.getDesktopSettings(),
+    enabled: !savingDesktop,
   })
   const saveDesktop = useMutation({
+    mutationKey: qk.desktopSettings(),
     mutationFn: (next: DesktopSettings) => commands.updateDesktopSettings(next),
-    onSuccess: (saved) => client.setQueryData(DESKTOP_SETTINGS_KEY, saved),
+    onSuccess: (saved) => client.setQueryData(qk.desktopSettings(), saved),
     onError: (error) => toastAppError(error, t('ui.settings.general.desktop.saveFailed')),
   })
-  const desktopBusy = desktop.isFetching || saveDesktop.isPending
+  const desktopBusy = desktop.isFetching || savingDesktop
+  const preferences = desktop.data ?? DEFAULT_DESKTOP_SETTINGS
+  const subscriptions = preferences.desktop_notification_events
 
   const formatProgress = (downloadedBytes: number, totalBytes: number | null) => {
     if (downloadedBytes <= 0) return t('ui.settings.general.update.progressPreparing')
@@ -286,12 +296,37 @@ export function GeneralSettingsPanel() {
               <Switch
                 aria-label={label}
                 disabled={desktopBusy || !desktop.data}
-                checked={desktop.data?.[field] ?? true}
-                onCheckedChange={(checked) => saveDesktop.mutate({ ...desktop.data!, [field]: checked })}
+                checked={preferences[field]}
+                onCheckedChange={(checked) => saveDesktop.mutate({ ...preferences, [field]: checked })}
               />
             }
           />
         ))}
+        {preferences.desktop_notifications && (
+          <fieldset
+            className="grid min-w-0 gap-x-4 gap-y-2 px-4 pb-4 text-sm @sm:grid-cols-2 @3xl:grid-cols-3"
+            disabled={desktopBusy}
+          >
+            <legend className="pt-3 pb-2 text-xs font-medium text-muted-foreground">{t('ui.automation.events')}</legend>
+            {events.map((event) => (
+              <label key={event} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="events"
+                  value={event}
+                  checked={subscriptions.includes(event)}
+                  onChange={({ currentTarget }) => {
+                    const next = currentTarget.checked
+                      ? [...subscriptions, event]
+                      : subscriptions.filter((key) => key !== event)
+                    saveDesktop.mutate({ ...preferences, desktop_notification_events: next })
+                  }}
+                />
+                {t(labels[event])}
+              </label>
+            ))}
+          </fieldset>
+        )}
       </SettingsGroup>
       <SettingsGroup>
         <SettingsActionRow
@@ -427,13 +462,14 @@ export function GeneralSettingsPanel() {
       <SettingsResetCard
         description={t('ui.settings.general.resetDesc')}
         disabled={busy || desktopBusy}
-        onReset={() => {
-          saveDesktop.mutate(DEFAULT_DESKTOP_SETTINGS, {
-            onSuccess: () => {
-              resetGeneralSettings()
-              toast.success(t('ui.settings.general.toastReset'))
-            },
-          })
+        onReset={async () => {
+          try {
+            await saveDesktop.mutateAsync(DEFAULT_DESKTOP_SETTINGS)
+          } catch {
+            return
+          }
+          resetGeneralSettings()
+          toast.success(t('ui.settings.general.toastReset'))
         }}
       />
     </>

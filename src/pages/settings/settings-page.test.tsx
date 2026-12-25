@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
 import { AppSettingsProvider } from '@/app/settings-provider'
+import { events, labels } from '@/features/automation/model/options'
 import * as theme from '@/app/theme'
 import { toast } from '@/shared/components/toast'
 import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, loadSettings, normalizeTerminal } from '@/app/settings-store'
@@ -11,7 +12,7 @@ import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { matchHotkey } from '@/shared/lib/hotkeys'
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
-import { commands, type NetworkSettings, type ProxyScope } from '@/types/app-bindings'
+import { commands, type DesktopSettings, type NetworkSettings, type ProxyScope } from '@/types/app-bindings'
 import SettingsPage from '@/pages/settings'
 
 const templateSettings = () => ({
@@ -23,6 +24,11 @@ const templateSettings = () => ({
   })),
 })
 const client = createQueryClient()
+const desktopDefaults: DesktopSettings = {
+  close_to_tray: true,
+  desktop_notifications: false,
+  desktop_notification_events: [...events],
+}
 let root: Root
 
 beforeEach(() => {
@@ -33,7 +39,8 @@ beforeEach(() => {
     setItem: (key: string, value: string) => storage.set(key, value),
   })
   vi.spyOn(commands, 'listSystemFonts').mockResolvedValue(['Menlo'])
-  vi.spyOn(commands, 'getDesktopSettings').mockResolvedValue({ close_to_tray: true, desktop_notifications: true })
+  vi.spyOn(commands, 'updateTrayLocale').mockResolvedValue(undefined)
+  vi.spyOn(commands, 'getDesktopSettings').mockResolvedValue(desktopDefaults)
   root = createRoot(document.body.appendChild(document.createElement('div')))
 })
 
@@ -445,23 +452,72 @@ it('persists desktop preferences independently and keeps the saved value after a
   const toggle = (label: string) => document.querySelector<HTMLElement>('[role=switch][aria-label="' + label + '"]')!
   const tray = toggle(i18n.t('ui.settings.general.desktop.closeToTray'))
   const notifications = toggle(i18n.t('ui.settings.general.desktop.notifications'))
+  const subscriptions = () => Array.from(document.querySelectorAll<HTMLInputElement>('input[name=events]'))
+  expect(notifications.getAttribute('aria-checked')).toBe('false')
+  expect(subscriptions()).toHaveLength(0)
   await act(async () => tray.click())
   await settle()
-  expect(update).toHaveBeenCalledWith({ close_to_tray: false, desktop_notifications: true })
+  expect(update).toHaveBeenCalledWith({ ...desktopDefaults, close_to_tray: false })
   expect(tray.getAttribute('aria-checked')).toBe('false')
   update.mockRejectedValueOnce(new Error('write failed'))
   await act(async () => notifications.click())
   await settle()
-  expect(update).toHaveBeenLastCalledWith({ close_to_tray: false, desktop_notifications: false })
-  expect(notifications.getAttribute('aria-checked')).toBe('true')
+  const enabled = { ...desktopDefaults, close_to_tray: false, desktop_notifications: true }
+  expect(update).toHaveBeenLastCalledWith(enabled)
+  expect(notifications.getAttribute('aria-checked')).toBe('false')
+  expect(subscriptions()).toHaveLength(0)
   await act(async () => notifications.click())
   await settle()
-  expect(notifications.getAttribute('aria-checked')).toBe('false')
+  expect(notifications.getAttribute('aria-checked')).toBe('true')
+  expect(subscriptions().map((box) => box.value)).toEqual(events)
+  expect(subscriptions().map((box) => box.closest('label')?.textContent)).toEqual(
+    events.map((key) => i18n.t(labels[key]))
+  )
+  expect(subscriptions().every((box) => box.checked)).toBe(true)
+  await act(async () => subscriptions()[0].click())
+  await settle()
+  const narrowed = { ...enabled, desktop_notification_events: events.slice(1) }
+  expect(update).toHaveBeenLastCalledWith(narrowed)
+  expect(client.getQueryData(qk.desktopSettings())).toEqual(narrowed)
+  expect(subscriptions()[0].checked).toBe(false)
+  await act(async () => notifications.click())
+  await settle()
+  expect(update).toHaveBeenLastCalledWith({ ...narrowed, desktop_notifications: false })
+  expect(subscriptions()).toHaveLength(0)
 })
 
-it('restores desktop, theme, language and update defaults after confirmation and keeps terminal preferences', async () => {
-  vi.mocked(commands.getDesktopSettings).mockResolvedValue({ close_to_tray: false, desktop_notifications: false })
-  const update = vi.spyOn(commands, 'updateDesktopSettings').mockImplementation(async (next) => next)
+it('keeps general settings when saving desktop defaults fails', async () => {
+  const settings = { ...DEFAULT_SETTINGS, language: 'ja', autoCheckUpdates: false }
+  localStorage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+  const setTheme = vi.fn()
+  vi.spyOn(theme, 'useTheme').mockReturnValue({ theme: 'dark', themes: ['dark', 'light', 'system'], setTheme })
+  const success = vi.spyOn(toast, 'success')
+  const error = vi.spyOn(toast, 'error')
+  const update = vi.spyOn(commands, 'updateDesktopSettings').mockRejectedValue(new Error('write failed'))
+  render('general')
+  await settle()
+  const reset = i18n.t('ui.common.restoreDefaults')
+  await act(async () => button(reset).click())
+  await act(async () => button(reset, document.querySelector('[role=alertdialog]')!).click())
+  await settle()
+  expect(update).toHaveBeenCalledWith(desktopDefaults)
+  expect(error).toHaveBeenCalled()
+  expect(loadSettings()).toEqual(settings)
+  expect(setTheme).not.toHaveBeenCalled()
+  expect(success).not.toHaveBeenCalled()
+})
+
+it('finishes restoring desktop and general preferences after switching tabs while saving', async () => {
+  vi.mocked(commands.getDesktopSettings).mockResolvedValue({
+    close_to_tray: false,
+    desktop_notifications: true,
+    desktop_notification_events: [],
+  })
+  let finish!: (saved: DesktopSettings) => void
+  const pending = new Promise<DesktopSettings>((resolve) => {
+    finish = resolve
+  })
+  const update = vi.spyOn(commands, 'updateDesktopSettings').mockReturnValue(pending)
   const setTheme = vi.fn()
   vi.spyOn(theme, 'useTheme').mockReturnValue({ theme: 'dark', themes: ['dark', 'light', 'system'], setTheme })
   const success = vi.spyOn(toast, 'success')
@@ -481,13 +537,22 @@ it('restores desktop, theme, language and update defaults after confirmation and
   await settle()
   const reset = i18n.t('ui.common.restoreDefaults')
   const message = i18n.t('ui.settings.general.toastReset')
+  expect(commands.updateTrayLocale).toHaveBeenLastCalledWith('ja')
   await act(async () => button(reset).click())
   expect(loadSettings().language).toBe('ja')
   expect(update).not.toHaveBeenCalled()
   expect(setTheme).not.toHaveBeenCalled()
   await act(async () => button(reset, document.querySelector('[role=alertdialog]')!).click())
+  expect(update).toHaveBeenCalledWith(desktopDefaults)
+  expect(setTheme).not.toHaveBeenCalled()
+  act(() => history.replaceState(null, '', '/settings?tab=hotkeys'))
+  expect(
+    document.querySelector('[role=switch][aria-label="' + i18n.t('ui.settings.general.desktop.notifications') + '"]')
+  ).toBeNull()
+  await act(async () => finish(desktopDefaults))
+  expect(client.getQueryData(qk.desktopSettings())).toEqual(desktopDefaults)
   expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, terminal })
-  expect(update).toHaveBeenCalledWith({ close_to_tray: true, desktop_notifications: true })
+  expect(commands.updateTrayLocale).toHaveBeenLastCalledWith(i18n.language)
   expect(setTheme).toHaveBeenCalledWith('system')
   expect(success).toHaveBeenCalledWith(message)
 })

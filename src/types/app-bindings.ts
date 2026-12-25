@@ -127,6 +127,7 @@ export const commands = {
 	getLogLevel: (options?: InvokeOptions) => __TAURI_INVOKE<string>("get_log_level", undefined, options),
 	getDesktopSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DesktopSettings>("get_desktop_settings", undefined, options),
 	updateDesktopSettings: (settings: DesktopSettings, options?: InvokeOptions) => __TAURI_INVOKE<DesktopSettings>("update_desktop_settings", { settings }, options),
+	updateTrayLocale: (locale: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("update_tray_locale", { locale }, options),
 	updateLogLevel: (level: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("update_log_level", { level }, options),
 	getDependencyLogLevel: (options?: InvokeOptions) => __TAURI_INVOKE<string>("get_dependency_log_level", undefined, options),
 	updateDependencyLogLevel: (level: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("update_dependency_log_level", { level }, options),
@@ -598,8 +599,9 @@ export type DeploymentStep = {
 };
 
 export type DesktopSettings = {
-	close_to_tray?: boolean,
-	desktop_notifications?: boolean,
+	close_to_tray: boolean,
+	desktop_notifications: boolean,
+	desktop_notification_events: string[],
 };
 
 export type DetectedLocalSocket = {
@@ -1819,6 +1821,7 @@ export type MockCommandHandlers = {
     getLogLevel: () => string | Promise<string>,
     getDesktopSettings: () => DesktopSettings | Promise<DesktopSettings>,
     updateDesktopSettings: (args: { settings: DesktopSettings }) => DesktopSettings | Promise<DesktopSettings>,
+    updateTrayLocale: (args: { locale: string }) => void | Promise<void>,
     updateLogLevel: (args: { level: string }) => string | Promise<string>,
     getDependencyLogLevel: () => string | Promise<string>,
     updateDependencyLogLevel: (args: { level: string }) => string | Promise<string>,
@@ -2073,6 +2076,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "get_log_level": calls.push({ command: "getLogLevel", args }); return mockCommandHandler(mockHandlers.getLogLevel, "get_log_level", args);
             case "get_desktop_settings": calls.push({ command: "getDesktopSettings", args }); return mockCommandHandler(mockHandlers.getDesktopSettings, "get_desktop_settings", args);
             case "update_desktop_settings": calls.push({ command: "updateDesktopSettings", args }); return mockCommandHandler(mockHandlers.updateDesktopSettings, "update_desktop_settings", args);
+            case "update_tray_locale": calls.push({ command: "updateTrayLocale", args }); return mockCommandHandler(mockHandlers.updateTrayLocale, "update_tray_locale", args);
             case "update_log_level": calls.push({ command: "updateLogLevel", args }); return mockCommandHandler(mockHandlers.updateLogLevel, "update_log_level", args);
             case "get_dependency_log_level": calls.push({ command: "getDependencyLogLevel", args }); return mockCommandHandler(mockHandlers.getDependencyLogLevel, "get_dependency_log_level", args);
             case "update_dependency_log_level": calls.push({ command: "updateDependencyLogLevel", args }); return mockCommandHandler(mockHandlers.updateDependencyLogLevel, "update_dependency_log_level", args);

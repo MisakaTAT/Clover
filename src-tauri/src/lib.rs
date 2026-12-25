@@ -45,6 +45,9 @@ pub fn run() {
     let invoke_handler = specta_builder.invoke_handler();
 
     let context = app_context(tauri::is_dev());
+    if let Some(dir) = dirs::data_dir().map(|d| d.join(&context.config().identifier)) {
+        config::app_settings::preload_log_levels(&dir);
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
@@ -83,7 +86,9 @@ pub fn run() {
                 AppResult::Ok(Arc::new(ctx))
             })?;
             app.manage(state.clone());
-            tray::init(app)?;
+            if let Err(error) = tray::init(app) {
+                warn!("Could not initialize the system tray: {error}");
+            }
             tauri::async_runtime::spawn(async move {
                 crate::features::notifications::spawn_alert_watcher(state.clone());
                 crate::features::scheduler::spawn_scheduler(state.clone());

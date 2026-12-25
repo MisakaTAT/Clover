@@ -5,11 +5,10 @@ use super::{
     activity, docker_events,
     network_settings::{self, ProxyScope},
 };
+use crate::config::app_settings::{self, DesktopSettings};
 #[cfg(desktop)]
 use crate::state::AppEvents;
-use crate::{
-    AppError, AppResult, AppState, config::app_settings, crypto, events::DockerEvent, features::notifications::types::*,
-};
+use crate::{AppError, AppResult, AppState, crypto, events::DockerEvent, features::notifications::types::*};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use std::{
@@ -23,7 +22,7 @@ use tokio::sync::Semaphore;
 const MAX_PENDING_DELIVERIES: usize = 64;
 static DELIVERY_SLOTS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(MAX_PENDING_DELIVERIES)));
 
-const EVENTS: &[&str] = &[
+pub(crate) const EVENTS: &[&str] = &[
     "container_exit",
     "container_unhealthy",
     "image_update",
@@ -105,6 +104,13 @@ pub async fn delete_notification_channel(ctx: &AppState, id: &str) -> AppResult<
     Ok(())
 }
 
+fn alert_heading(title: &str, env_id: Option<&str>, env_name: Option<&str>) -> String {
+    match env_name.filter(|name| !name.is_empty()).or(env_id) {
+        Some(name) => format!("[{name}] {title}"),
+        None => title.to_owned(),
+    }
+}
+
 pub fn format_payload(
     provider: &str,
     event_type: &str,
@@ -114,11 +120,7 @@ pub fn format_payload(
     env_name: Option<&str>,
     severity: &str,
 ) -> AppResult<Value> {
-    let environment = env_name.filter(|name| !name.is_empty()).or(env_id);
-    let text = match environment {
-        Some(env) => format!("[{env}] {title}\n{message}"),
-        None => format!("{title}\n{message}"),
-    };
+    let text = format!("{}\n{message}", alert_heading(title, env_id, env_name));
     Ok(match provider {
         "webhook" => {
             json!({"event_type":event_type,"title":title,"message":message,"environment_id":env_id,"severity":severity})
@@ -128,7 +130,7 @@ pub fn format_payload(
         "feishu" => json!({"msg_type":"text","content":{"text":text}}),
         "dingtalk" | "wecom" => json!({"msgtype":"text","text":{"content":text}}),
         "apprise" => {
-            json!({"title":title,"body":environment.map_or_else(||message.to_owned(),|env|format!("[{env}] {message}")),"type":severity})
+            json!({"title":title,"body":alert_heading(message, env_id, env_name),"type":severity})
         }
         _ => return Err(invalid()),
     })
@@ -218,6 +220,10 @@ pub fn dispatch_alert(
     dispatch_alert_with_key(ctx, event_type, title, message, env_id, severity, &key);
 }
 
+fn desktop_subscribed(settings: &DesktopSettings, event: &str) -> bool {
+    settings.desktop_notifications && settings.desktop_notification_events.iter().any(|e| e == event)
+}
+
 fn dispatch_alert_with_key(
     ctx: &AppState,
     event_type: &str,
@@ -245,6 +251,14 @@ fn dispatch_alert_with_key(
     );
     tokio::spawn(async move {
         let _slot = slot;
+        let targets = repository::subscribed(&ctx.db, &event).await.unwrap_or_else(|error| {
+            log::warn!("Could not read notification subscriptions: {error}");
+            Vec::new()
+        });
+        let notify_desktop = desktop_subscribed(&app_settings::desktop_settings(), &event);
+        if !notify_desktop && targets.is_empty() {
+            return;
+        }
         let env_name = match env.as_deref() {
             Some(id) => crate::db::environments::get(&ctx.db, id)
                 .await
@@ -254,26 +268,19 @@ fn dispatch_alert_with_key(
             None => None,
         };
         #[cfg(desktop)]
-        if app_settings::desktop_settings().desktop_notifications {
+        if notify_desktop {
             let app = match &ctx.events {
                 AppEvents::Tauri(app) => Some(app),
                 #[cfg(test)]
                 AppEvents::Mock(_) => None,
             };
             if let Some(app) = app {
-                let heading = match env_name.as_ref().or(env.as_ref()) {
-                    Some(name) => format!("[{name}] {title}"),
-                    None => title.clone(),
-                };
+                let heading = alert_heading(&title, env.as_deref(), env_name.as_deref());
                 if let Err(error) = app.notification().builder().title(heading).body(&msg).show() {
                     log::debug!("Could not show desktop notification: {error}");
                 }
             }
         }
-        let Ok(targets) = repository::subscribed(&ctx.db, &event).await else {
-            log::warn!("Could not read notification subscriptions");
-            return;
-        };
         stream::iter(targets)
             .for_each_concurrent(8, |target| async {
                 let target = target;
@@ -329,8 +336,8 @@ fn classify(e: &DockerEvent) -> Option<(&'static str, &'static str)> {
     }
 }
 
-async fn refresh_streams(ctx: &Arc<AppState>, desktop_notifications: bool) -> AppResult<()> {
-    let ids = if desktop_notifications {
+async fn refresh_streams(ctx: &Arc<AppState>, settings: &DesktopSettings) -> AppResult<()> {
+    let ids = if desktop_subscribed(settings, "container_exit") || desktop_subscribed(settings, "container_unhealthy") {
         crate::db::environments::list(&ctx.db)
             .await?
             .into_iter()
@@ -383,8 +390,8 @@ pub fn spawn_alert_watcher(ctx: Arc<AppState>) {
     let mut desktop = app_settings::watch_desktop_settings();
     tokio::spawn(async move {
         while !ctx.db.is_closed() {
-            let enabled = desktop.borrow_and_update().desktop_notifications;
-            if let Err(e) = refresh_streams(&ctx, enabled).await {
+            let settings = desktop.borrow_and_update().clone();
+            if let Err(e) = refresh_streams(&ctx, &settings).await {
                 log::warn!("Alert subscriptions: {}", e.code)
             }
             tokio::select! {
@@ -405,6 +412,7 @@ mod tests {
         use crate::features::environments::{
             create_environment,
             types::{EnvironmentConnection, EnvironmentInput},
+            update_environment,
         };
 
         let dir = tempfile::tempdir().unwrap();
@@ -429,10 +437,25 @@ mod tests {
                 .get(&env.id)
                 .is_some_and(|s| s.watcher)
         };
-        refresh_streams(&ctx, true).await?;
-        assert!(watching());
-        refresh_streams(&ctx, false).await?;
+        let mut settings = DesktopSettings::default();
+        refresh_streams(&ctx, &settings).await?;
         assert!(!watching());
+        settings.desktop_notifications = true;
+        settings
+            .desktop_notification_events
+            .retain(|event| !event.starts_with("container_"));
+        assert!(desktop_subscribed(&settings, "git_sync_failed"));
+        assert!(!desktop_subscribed(&settings, "container_exit"));
+        refresh_streams(&ctx, &settings).await?;
+        assert!(!watching());
+        for event in ["container_exit", "container_unhealthy"] {
+            settings.desktop_notification_events.push(event.into());
+            refresh_streams(&ctx, &settings).await?;
+            assert!(watching());
+            settings.desktop_notification_events.pop();
+            refresh_streams(&ctx, &settings).await?;
+            assert!(!watching());
+        }
 
         let channel = create_notification_channel(
             &ctx,
@@ -445,13 +468,38 @@ mod tests {
             },
         )
         .await?;
-        refresh_streams(&ctx, false).await?;
+        refresh_streams(&ctx, &settings).await?;
+        assert!(watching());
+        settings.desktop_notifications = false;
+        refresh_streams(&ctx, &settings).await?;
+        assert!(watching());
+        let edit = |connection| EnvironmentInput {
+            name: "Renamed".into(),
+            group_name: None,
+            tags: vec![],
+            connection,
+        };
+        update_environment(&ctx, &env.id, edit(env.connection.clone())).await?;
+        assert!(watching());
+        let replacement = EnvironmentConnection::Local {
+            socket_path: Some(dir.path().join("replacement.sock").display().to_string()),
+        };
+        update_environment(&ctx, &env.id, edit(replacement)).await?;
+        assert!(!watching());
+        refresh_streams(&ctx, &settings).await?;
         assert!(watching());
         delete_notification_channel(&ctx, &channel.id).await?;
-        refresh_streams(&ctx, false).await?;
+        refresh_streams(&ctx, &settings).await?;
         assert!(!watching());
         ctx.db.close().await;
         Ok(())
+    }
+
+    #[test]
+    fn desktop_heading_uses_the_environment_id_when_the_name_is_empty() {
+        assert_eq!(alert_heading("Title", Some("prod"), Some("")), "[prod] Title");
+        assert_eq!(alert_heading("Title", None, Some("")), "Title");
+        assert_eq!(alert_heading("Title", Some("prod"), Some("Web")), "[Web] Title");
     }
 
     #[test]

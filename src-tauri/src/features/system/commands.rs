@@ -106,6 +106,13 @@ pub async fn cancel_app_update(app: AppHandle, ctx: State<'_, Arc<AppState>>, ba
 }
 
 #[tauri::command]
+pub fn update_tray_locale(app: AppHandle, locale: String) {
+    if let Err(error) = crate::tray::update_tray_locale(&app, &locale) {
+        log::warn!("Could not update tray menu language: {error}");
+    }
+}
+
+#[tauri::command]
 pub fn get_desktop_settings() -> DesktopSettings {
     app_settings::desktop_settings()
 }

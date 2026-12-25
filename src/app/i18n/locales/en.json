@@ -118,6 +118,9 @@
         },
         "write_failed": {
           "message": "Couldn't write app settings"
+        },
+        "invalid_notification_event": {
+          "message": "Select a valid desktop notification event."
         }
       },
       "appstore": {

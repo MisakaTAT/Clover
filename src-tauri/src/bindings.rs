@@ -129,6 +129,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::system::commands::get_log_level,
             features::system::commands::get_desktop_settings,
             features::system::commands::update_desktop_settings,
+            features::system::commands::update_tray_locale,
             features::system::commands::update_log_level,
             features::system::commands::get_dependency_log_level,
             features::system::commands::update_dependency_log_level,

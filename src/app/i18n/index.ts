@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 import en from '@/app/i18n/locales/en.json'
 import ja from '@/app/i18n/locales/ja.json'
 import zhCN from '@/app/i18n/locales/zh-CN.json'
+import { commands } from '@/types/app-bindings'
 
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en', 'ja'] as const
 type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
@@ -63,8 +64,8 @@ void i18n.use(initReactI18next).init({
 
 export function applyLanguage(setting: LanguageSetting) {
   const language = resolveLanguage(setting)
-  if (i18n.language === language) return
-  void i18n.changeLanguage(language)
+  if (i18n.language !== language) void i18n.changeLanguage(language)
+  void commands.updateTrayLocale(language).catch(() => undefined)
 }
 
 export default i18n

@@ -14,6 +14,7 @@ export const qk = {
   jobs: () => ['scheduled-jobs'] as const,
   channels: () => ['notification-channels'] as const,
   environments: () => ['environments'] as const,
+  desktopSettings: () => ['desktop-settings'] as const,
   systemFonts: () => ['system-fonts'] as const,
   localSockets: () => ['local-sockets'] as const,
   sshConfigHosts: () => ['ssh-config-hosts'] as const,

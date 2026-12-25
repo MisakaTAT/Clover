@@ -118,6 +118,9 @@
         },
         "write_failed": {
           "message": "アプリ設定を書き込めませんでした"
+        },
+        "invalid_notification_event": {
+          "message": "有効なデスクトップ通知イベントを選択してください。"
         }
       },
       "appstore": {

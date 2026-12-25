@@ -260,6 +260,7 @@ async fn update_environment_inner(ctx: &AppState, id: &str, mut input: Environme
     ctx.runtime.connection_changed(id);
     ctx.transports.invalidate(id);
     ctx.ssh_pool.invalidate_environment(id);
+    super::docker_events::release(ctx, id, super::docker_events::Consumer::Watcher);
     super::port_forward::environment_changed(ctx, rules, row.kind == "ssh").await?;
     Ok(true)
 }

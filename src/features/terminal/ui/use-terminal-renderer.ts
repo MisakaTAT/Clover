@@ -13,10 +13,9 @@ import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useAppSettings } from '@/app/settings-store'
 import { XTERM_THEME_MAP } from '@/themes/xtermjs'
-import { BUNDLED_TERMINAL_FONT, terminalFontFamily } from '@/themes/xtermjs/fonts'
+import { BUNDLED_GEIST_MONO, BUNDLED_TERMINAL_FONT, terminalFontFamily } from '@/themes/xtermjs/fonts'
 
 const TERMINAL_SURFACE_BG = '#1e1e1e'
-const bundledFont = `14px "${BUNDLED_TERMINAL_FONT}"`
 
 export function useTerminalRenderer({
   xtermRef,
@@ -43,14 +42,33 @@ export function useTerminalRenderer({
       },
     },
   } = useAppSettings()
-  // xterm caches the width of W. Apply the font stack once the bundled face can be measured.
-  const [fontReady, setFontReady] = useState(() => !document.fonts || document.fonts.check(bundledFont, 'W'))
+  const requestedFontFamily = terminalFontFamily(primaryFont, fallbackFont)
+  const bundledFaces = [BUNDLED_GEIST_MONO, BUNDLED_TERMINAL_FONT].filter((name) =>
+    requestedFontFamily.includes(`"${name}"`)
+  )
+  const bundledFaceList = bundledFaces.join('\0')
+  const fontKey = `${fontSize}:${bundledFaceList}`
+  const [loadedFontKey, setLoadedFontKey] = useState<string | null>(null)
+  const bundledReady =
+    !document.fonts ||
+    loadedFontKey === fontKey ||
+    bundledFaces.every((name) => document.fonts.check(`${fontSize}px "${name}"`, 'W'))
+  // xterm caches the width of W. Apply the font stack once referenced bundled faces can be measured.
   useEffect(() => {
-    if (fontReady) return
-    const applyFontStack = () => setFontReady(true)
-    void document.fonts.load(bundledFont, 'W').then(applyFontStack, applyFontStack)
-  }, [fontReady])
-  const fontFamily = fontReady ? terminalFontFamily(primaryFont, fallbackFont) : 'monospace'
+    if (bundledReady || !document.fonts) return
+    let active = true
+    const loads = bundledFaceList
+      .split('\0')
+      .filter(Boolean)
+      .map((name) => document.fonts.load(`${fontSize}px "${name}"`, 'W'))
+    void Promise.allSettled(loads).then(() => {
+      if (active) setLoadedFontKey(fontKey)
+    })
+    return () => {
+      active = false
+    }
+  }, [bundledReady, bundledFaceList, fontKey, fontSize])
+  const fontFamily = bundledReady ? requestedFontFamily : 'monospace'
   const searchAddonRef = useRef<SearchAddon | null>(null)
   const serializeAddonRef = useRef<SerializeAddon | null>(null)
   useEffect(() => {

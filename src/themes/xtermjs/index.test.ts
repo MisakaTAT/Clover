@@ -12,16 +12,33 @@ it.each([
   expect(defaultTerminalFont(platform)).toBe(font)
 })
 
-it('keeps saved font preferences ahead of the bundled and generic monospace fallbacks', () => {
+it('keeps saved font preferences ahead of the bundled and generic fallbacks', () => {
   const { terminal } = normalizeSettings({ terminal: { fontFamily: 'Menlo' } })
   expect(terminal.fallbackFont).toBeNull()
   expect(terminalFontFamily(terminal.fontFamily, terminal.fallbackFont)).toBe(
-    '"Menlo", "Source Code Pro Variable", monospace'
+    '"Menlo", "Source Code Pro Variable", system-ui, sans-serif, monospace'
   )
   expect(terminalFontFamily('"JetBrains Mono", Menlo, ', 'Cascadia Mono')).toBe(
-    '"JetBrains Mono", "Menlo", "Cascadia Mono", "Source Code Pro Variable", monospace'
+    '"JetBrains Mono", "Menlo", "Cascadia Mono", "Source Code Pro Variable", system-ui, sans-serif, monospace'
   )
-  expect(terminalFontFamily('Source Code Pro', 'Source Code Pro')).toBe('"Source Code Pro Variable", monospace')
+  expect(terminalFontFamily('Source Code Pro', 'Source Code Pro')).toBe(
+    '"Source Code Pro Variable", system-ui, sans-serif, monospace'
+  )
+  expect(terminalFontFamily('Geist Mono', null)).toBe(
+    '"Geist Mono Variable", "Source Code Pro Variable", system-ui, sans-serif, monospace'
+  )
+  expect(terminalFontFamily('monospace', null)).toBe('monospace, "Source Code Pro Variable", system-ui, sans-serif')
+})
+
+it('clamps terminal fontSize and lineHeight to safe bounds', () => {
+  expect(normalizeSettings({ terminal: { fontSize: 0, lineHeight: -0.5 } }).terminal).toMatchObject({
+    fontSize: 8,
+    lineHeight: 0,
+  })
+  expect(normalizeSettings({ terminal: { fontSize: 99, lineHeight: 5 } }).terminal).toMatchObject({
+    fontSize: 50,
+    lineHeight: 2,
+  })
 })
 
 it('loads a terminal palette for every selectable theme', () => {

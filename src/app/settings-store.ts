@@ -87,13 +87,13 @@ function clampScrollback(value: unknown) {
 function clampFontSize(value: unknown) {
   const numeric = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(numeric)) return DEFAULT_SETTINGS.terminal.fontSize
-  return Math.min(50, Math.max(0, Math.round(numeric)))
+  return Math.min(50, Math.max(8, Math.round(numeric)))
 }
 
 function clampLineHeight(value: unknown) {
   const numeric = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(numeric)) return DEFAULT_SETTINGS.terminal.lineHeight
-  return Math.round(numeric * 100) / 100
+  return Math.min(2, Math.max(0, Math.round(numeric * 100) / 100))
 }
 
 function normalizeFontFamily(value: unknown) {

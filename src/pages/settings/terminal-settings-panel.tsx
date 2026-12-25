@@ -13,7 +13,7 @@ import { qk } from '@/shared/api/query-keys'
 import { commands } from '@/types/app-bindings'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { XTERM_THEME_MAP } from '@/themes/xtermjs'
-import { SOURCE_CODE_PRO, terminalFontFallback, terminalFontFamily } from '@/themes/xtermjs/fonts'
+import { GEIST_MONO, SOURCE_CODE_PRO, terminalFontFallback, terminalFontFamily } from '@/themes/xtermjs/fonts'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { Input } from '@/shared/ui/input'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -64,7 +64,7 @@ function TerminalPreview({ settings }: { settings: TerminalSettings }) {
         style={{
           fontFamily: terminalFontFamily(fontFamily, settings.fallbackFont),
           fontSize,
-          lineHeight: 1.3 + lineHeight,
+          lineHeight: 1.3 * (1 + lineHeight),
           fontVariantLigatures: ligatures ? 'normal' : 'none',
         }}
       >
@@ -216,7 +216,7 @@ export function TerminalSettingsPanel() {
   })
   const { frontend, theme, scrollback, ligatures, fontFamily, fontSize, cursorStyle, cursorBlink, lineHeight } =
     terminal
-  const fontChoices = Array.from(new Set([SOURCE_CODE_PRO, ...(fonts ?? [])]))
+  const fontChoices = Array.from(new Set([GEIST_MONO, SOURCE_CODE_PRO, ...(fonts ?? [])]))
   const fallback = useMemo(
     () => fonts && terminalFontFallback(fontFamily, terminal.fallbackFont, fonts),
     [fontFamily, terminal.fallbackFont, fonts]
@@ -295,7 +295,7 @@ export function TerminalSettingsPanel() {
               label={t('ui.settings.terminal.fontSize.title')}
               placeholder="14"
               value={fontSize}
-              min={1}
+              min={8}
               max={50}
               onChange={(fontSize) => update({ fontSize })}
             />
@@ -310,6 +310,8 @@ export function TerminalSettingsPanel() {
               placeholder="0.2"
               value={lineHeight}
               step={0.1}
+              min={0}
+              max={2}
               onChange={(lineHeight) => update({ lineHeight })}
             />
           </label>

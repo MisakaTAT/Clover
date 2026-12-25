@@ -161,7 +161,7 @@ export function ForwardDialog({
       title={t(initial.id ? 'ui.portForward.editTitle' : 'ui.portForward.createTitle')}
       icon={ArrowLeftRight}
       disableClose={busy}
-      widthClassName="w-[min(520px,94vw)]"
+      widthClassName="w-[min(620px,94vw)] min-w-0"
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={onClose}>

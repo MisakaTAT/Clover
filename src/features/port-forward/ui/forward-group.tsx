@@ -204,32 +204,46 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
     <div
       className={cn('border-t px-3 py-2 hover:bg-muted/20 motion-safe:transition-colors', checked && 'bg-primary/5')}
     >
-      <div className="relative flex min-h-8 items-center gap-3 @max-md:items-start">
+      <div className="flex min-h-8 items-center gap-3">
         <Checkbox
-          className="@max-md:mt-0.5"
           checked={checked}
           disabled={busy}
           aria-label={t('ui.portForward.selectRule', { name, port: r.container_port })}
           onCheckedChange={(v) => toggle([r], v)}
         />
         <div className="relative grid min-w-0 flex-1 items-center gap-x-3 gap-y-1 @xl:grid-cols-[minmax(0,1fr)_8rem] @4xl:grid-cols-[minmax(0,1fr)_9rem]">
-          <span className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              className="shrink-0 cursor-pointer after:absolute after:inset-0"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-            >
-              <ChevronRight
-                className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-90')}
-              />
-              <span className="sr-only">
-                {name}:{r.container_port}
-              </span>
-            </button>
-            <ForwardPath local={local} name={name} port={r.container_port} onOpen={openInBrowser} />
-          </span>
-          <span className="flex items-center gap-1.5 pl-5 text-xs whitespace-nowrap @max-md:h-7 @xl:pl-0">
+          <div className="min-w-0 space-y-1">
+            <span className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                className="shrink-0 cursor-pointer after:absolute after:inset-0"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+              >
+                <ChevronRight
+                  className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-90')}
+                />
+                <span className="sr-only">
+                  {name}:{r.container_port}
+                </span>
+              </button>
+              <ForwardPath local={local} name={name} port={r.container_port} onOpen={openInBrowser} />
+            </span>
+            {active && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 pl-5.5 text-xs text-muted-foreground tabular-nums">
+                <span>
+                  {t('ui.portForward.activeConnections')} {stats.active_connections}
+                </span>
+                <span>
+                  {t('ui.portForward.txTotal')} {formatBytes(stats.tx_total_bytes)}
+                </span>
+                <span>
+                  {t('ui.portForward.rxTotal')} {formatBytes(stats.rx_total_bytes)}
+                </span>
+              </div>
+            )}
+          </div>
+          <span className="flex items-center gap-1.5 pl-5.5 text-xs whitespace-nowrap @xl:pl-0">
             {starting ? (
               <Loader2 className="size-3 animate-spin" />
             ) : (
@@ -239,7 +253,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
           </span>
         </div>
         <div className="hidden w-46 shrink-0 justify-end text-muted-foreground @4xl:flex">{active ? rates : '—'}</div>
-        <div className="flex shrink-0 gap-0.5 @max-md:absolute @max-md:right-0 @max-md:bottom-0">
+        <div className="flex shrink-0 items-center gap-0.5">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -292,19 +306,6 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
           </DropdownMenu>
         </div>
       </div>
-      {active && (
-        <div className="ml-12 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-          <span>
-            {t('ui.portForward.activeConnections')} {stats.active_connections}
-          </span>
-          <span>
-            {t('ui.portForward.txTotal')} {formatBytes(stats.tx_total_bytes)}
-          </span>
-          <span>
-            {t('ui.portForward.rxTotal')} {formatBytes(stats.rx_total_bytes)}
-          </span>
-        </div>
-      )}
       {error && (
         <OutputDetails
           label={t('ui.portForward.failureInfo')}

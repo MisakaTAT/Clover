@@ -173,11 +173,15 @@ pub async fn sync_git_stack(
     )
     .await;
     if let Err(e) = &result {
+        let message = match stacks::load(ctx, env_id, stack_id).await {
+            Ok(stack) => format!("{} · {}", stack.name, e.code),
+            Err(_) => e.code.to_string(),
+        };
         super::notifications::dispatch_alert(
             ctx,
             "git_sync_failed",
             "Git sync failed",
-            &format!("{stack_id} · {}", e.code),
+            &message,
             Some(env_id),
             "error",
         );

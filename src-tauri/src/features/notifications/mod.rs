@@ -105,9 +105,11 @@ pub fn format_payload(
     title: &str,
     message: &str,
     env_id: Option<&str>,
+    env_name: Option<&str>,
     severity: &str,
 ) -> AppResult<Value> {
-    let text = match env_id {
+    let environment = env_name.or(env_id);
+    let text = match environment {
         Some(env) => format!("[{env}] {title}\n{message}"),
         None => format!("{title}\n{message}"),
     };
@@ -120,7 +122,7 @@ pub fn format_payload(
         "feishu" => json!({"msg_type":"text","content":{"text":text}}),
         "dingtalk" | "wecom" => json!({"msgtype":"text","text":{"content":text}}),
         "apprise" => {
-            json!({"title":title,"body":env_id.map_or_else(||message.to_owned(),|env|format!("[{env}] {message}")),"type":severity})
+            json!({"title":title,"body":environment.map_or_else(||message.to_owned(),|env|format!("[{env}] {message}")),"type":severity})
         }
         _ => return Err(invalid()),
     })
@@ -168,10 +170,25 @@ async fn send(ctx: &AppState, target: &Target, payload: Value) -> AppResult<()> 
 
 pub async fn test_notification_channel(ctx: &AppState, id: &str) -> AppResult<()> {
     let target = repository::target(&ctx.db, id).await?;
-    let payload = format_payload(&target.provider, "test", "Clover", "Test notification", None, "info")?;
+    let payload = format_payload(
+        &target.provider,
+        "test",
+        "Clover",
+        "Test notification",
+        None,
+        None,
+        "info",
+    )?;
     let result = send(ctx, &target, payload).await;
     activity::audit(ctx, None, "notification_channel", Some(id), "test", &result).await;
     result
+}
+
+fn dedupe_key(event_type: &str, title: &str, message: &str, env_id: Option<&str>, severity: &str) -> String {
+    format!(
+        "{event_type}:{}:{severity}:{title}:{message}",
+        env_id.unwrap_or("global")
+    )
 }
 
 /// Enqueue delivery so provider latency and outages never delay the originating operation.
@@ -183,8 +200,8 @@ pub fn dispatch_alert(
     env_id: Option<&str>,
     severity: &str,
 ) {
-    let dedupe_key = format!("{event_type}:{}:{severity}:{title}", env_id.unwrap_or("global"));
-    if !ctx.runtime.claim_notification(&dedupe_key) {
+    let key = dedupe_key(event_type, title, message, env_id, severity);
+    if !ctx.runtime.claim_notification(&key) {
         log::debug!("Coalescing duplicate notification event={event_type}");
         return;
     }
@@ -207,11 +224,30 @@ pub fn dispatch_alert(
             log::warn!("Could not read notification subscriptions");
             return;
         };
+        if targets.is_empty() {
+            return;
+        }
+        let env_name = match env.as_deref() {
+            Some(id) => crate::db::environments::get(&ctx.db, id)
+                .await
+                .ok()
+                .flatten()
+                .map(|row| row.name),
+            None => None,
+        };
         stream::iter(targets)
             .for_each_concurrent(8, |target| async {
                 let target = target;
                 let result = async {
-                    let payload = format_payload(&target.provider, &event, &title, &msg, env.as_deref(), &severity)?;
+                    let payload = format_payload(
+                        &target.provider,
+                        &event,
+                        &title,
+                        &msg,
+                        env.as_deref(),
+                        env_name.as_deref(),
+                        &severity,
+                    )?;
                     send(&ctx, &target, payload).await
                 }
                 .await;
@@ -236,7 +272,9 @@ fn classify(e: &DockerEvent) -> Option<(&'static str, &'static str)> {
     if e.event_type != "container" {
         return None;
     }
-    if e.action == "die"
+    if e.action == "oom" {
+        Some(("container_exit", "Container OOM killed"))
+    } else if e.action == "die"
         && e.detail
             .split(',')
             .filter_map(|s| s.trim().strip_prefix("exit="))
@@ -305,12 +343,50 @@ pub fn spawn_alert_watcher(ctx: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_container_exits_only_coalesce_identical_alerts() {
+        let registry = crate::runtime::RuntimeRegistry::default();
+        let claim = |message| {
+            let key = dedupe_key("container_exit", "Container exited", message, Some("prod"), "error");
+            registry.claim_notification(&key)
+        };
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| claim("web (abc) exit=1"));
+            let second = scope.spawn(|| claim("worker (def) exit=1"));
+            assert!(first.join().unwrap());
+            assert!(second.join().unwrap());
+        });
+        assert!(!claim("web (abc) exit=1"));
+    }
+
+    #[test]
+    fn oom_uses_container_exit_subscription_without_an_exit_code() {
+        let mut event = DockerEvent {
+            event_type: "container".into(),
+            action: "oom".into(),
+            event_id: String::new(),
+            event_type_label: String::new(),
+            action_tone: String::new(),
+            actor_id: String::new(),
+            actor_name: String::new(),
+            actor_image: String::new(),
+            scope: String::new(),
+            time: String::new(),
+            detail: String::new(),
+            attributes: vec![],
+        };
+        assert_eq!(classify(&event), Some(("container_exit", "Container OOM killed")));
+        event.event_type = "network".into();
+        assert_eq!(classify(&event), None);
+    }
+
     #[test]
     fn provider_payloads() {
         for (provider, expected) in [
             (
                 "webhook",
-                json!({"event_type":"image_update","title":"T","message":"M","environment_id":"E","severity":"info"}),
+                json!({"event_type":"image_update","title":"T","message":"M","environment_id":"env-id","severity":"info"}),
             ),
             ("slack", json!({"text":"[E] T\nM"})),
             ("discord", json!({"content":"[E] T\nM","allowed_mentions":{"parse":[]}})),
@@ -320,10 +396,14 @@ mod tests {
             ("apprise", json!({"title":"T","body":"[E] M","type":"info"})),
         ] {
             assert_eq!(
-                format_payload(provider, "image_update", "T", "M", Some("E"), "info").unwrap(),
+                format_payload(provider, "image_update", "T", "M", Some("env-id"), Some("E"), "info").unwrap(),
                 expected,
                 "{provider}"
             );
         }
+        assert_eq!(
+            format_payload("slack", "image_update", "T", "M", Some("env-id"), None, "info").unwrap(),
+            json!({"text":"[env-id] T\nM"})
+        );
     }
 }

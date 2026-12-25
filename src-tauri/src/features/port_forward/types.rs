@@ -24,24 +24,6 @@ impl PortForwardError {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use specta::Types;
-    use specta_typescript::Typescript;
-
-    use super::PortForwardError;
-
-    #[test]
-    fn exports_error_timestamp_as_a_typescript_number() {
-        let types = Types::default().register::<PortForwardError>();
-        let bindings = Typescript::default()
-            .export(&types, specta_serde::Format)
-            .expect("PortForwardError should export to TypeScript");
-
-        assert!(bindings.contains("at_ms: number"));
-    }
-}
-
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]
 pub struct LocalAddress {
     pub ip: String,
@@ -136,4 +118,22 @@ pub struct ForwardOutcome {
     pub id: String,
     pub skipped: bool,
     pub error: Option<AppError>,
+}
+
+#[cfg(test)]
+mod tests {
+    use specta::Types;
+    use specta_typescript::Typescript;
+
+    use super::PortForwardError;
+
+    #[test]
+    fn exports_error_timestamp_as_a_typescript_number() {
+        let types = Types::default().register::<PortForwardError>();
+        let bindings = Typescript::default()
+            .export(&types, specta_serde::Format)
+            .expect("PortForwardError should export to TypeScript");
+
+        assert!(bindings.contains("at_ms: number"));
+    }
 }

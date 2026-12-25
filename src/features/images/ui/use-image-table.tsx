@@ -79,7 +79,7 @@ export function useImageTable(envId: string) {
                   : t(badge.label) + (result.checked_at ? ' · ' + result.checked_at : '')
               }
             >
-              <ToneBadge className="max-w-full" tone={badge.tone}>
+              <ToneBadge className={'max-w-full ' + badge.badgeClass} tone={badge.tone}>
                 {t(badge.label)}
               </ToneBadge>
             </span>

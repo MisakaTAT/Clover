@@ -6,7 +6,7 @@ import { useLocation } from 'wouter'
 import { useImageCheck, useImageUpdates, useLocalImageIds } from '@/features/images/api/use-image-updates'
 import { Channel } from '@tauri-apps/api/core'
 import { useStacks } from '@/features/stacks/api/use-stacks'
-import { pendingImage, imageUpdateKey } from '@/features/images/lib/image-updates'
+import { deploymentBadges, pendingImage, imageUpdateKey } from '@/features/images/lib/image-updates'
 import { ImageTaskDialog } from '@/features/images/ui/image-task-dialog'
 import { ContainerUpdateProgress } from '@/features/containers/ui/container-update-progress'
 import { isActive, trackTask, useTasks } from '@/features/tasks/model/tasks'
@@ -235,7 +235,11 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           status={
             <>
               <ContainerStateBadge state={d.state} plain />
-              {localId && <ToneBadge tone="warning">{t('ui.images.pending')}</ToneBadge>}
+              {localId && (
+                <ToneBadge tone={deploymentBadges.pending.tone} className={deploymentBadges.pending.badgeClass}>
+                  {t(deploymentBadges.pending.label)}
+                </ToneBadge>
+              )}
               {d.health_status === 'unhealthy' && <ToneBadge tone="danger">{t('ui.containers.unhealthy')}</ToneBadge>}
             </>
           }
@@ -273,7 +277,9 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                   <ToolbarButton
                     icon={CircleArrowUp}
                     className={
-                      localId ? '[&>svg]:text-amber-600' : '[&>svg]:text-green-600 dark:[&>svg]:text-green-400'
+                      localId
+                        ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
+                        : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
                     }
                     label={label}
                     busy={activeUpdate}

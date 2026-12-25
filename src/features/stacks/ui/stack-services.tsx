@@ -12,6 +12,7 @@ import { environmentPath } from '@/shared/lib/app-router'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-updates'
+import { deploymentBadges } from '@/features/images/lib/image-updates'
 import { EmptyState, StatusLabel, ToneBadge, ToolbarSearch, ToolbarButton } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
@@ -191,7 +192,11 @@ export function StackServices({
   function serviceRow({ name, all, containers }: (typeof visible)[number]) {
     const total = all.length
     const { localOnly } = stackImages(all, updates)
-    const pending = localOnly && <ToneBadge tone="warning">{t('ui.images.pending')}</ToneBadge>
+    const pending = localOnly && (
+      <ToneBadge tone={deploymentBadges.pending.tone} className={deploymentBadges.pending.badgeClass}>
+        {t(deploymentBadges.pending.label)}
+      </ToneBadge>
+    )
     const serviceItems = detail.services.includes(name) && (
       <>
         <DropdownMenuItem disabled={composeBusy} onClick={() => onUpdate(name)}>

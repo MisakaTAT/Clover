@@ -37,11 +37,11 @@ export function ContainerUpdateProgress({ task, close }: { task: UpdateTask; clo
           return (
             <div key={step} className="flex items-center gap-2">
               {failed ? (
-                <XCircle className="size-4 text-destructive" />
+                <XCircle className="size-4 shrink-0 text-destructive" />
               ) : last && task.state === 'running' ? (
-                <Loader2 className="size-4 animate-spin text-primary" />
+                <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
               ) : (
-                <CheckCircle2 className="size-4 text-green-600" />
+                <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               )}
               {t(steps[step])}
             </div>

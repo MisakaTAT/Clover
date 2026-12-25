@@ -171,7 +171,11 @@ export function StackActions({
           icon={CircleArrowUp}
           size={compact ? 'sm' : 'default'}
           label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
-          className={localOnly ? '[&>svg]:text-amber-600' : '[&>svg]:text-green-600 dark:[&>svg]:text-green-400'}
+          className={
+            localOnly
+              ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
+              : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
+          }
           disabled={updateDisabled}
           onClick={confirmUpdate}
         >

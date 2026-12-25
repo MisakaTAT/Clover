@@ -117,7 +117,9 @@ function StackUpdateConfirm({
                       </td>
                       <td className="py-2 text-right">
                         {badge ? (
-                          <ToneBadge tone={badge.tone}>{t(badge.label)}</ToneBadge>
+                          <ToneBadge tone={badge.tone} className={badge.badgeClass}>
+                            {t(badge.label)}
+                          </ToneBadge>
                         ) : (
                           <span className="text-muted-foreground">{t('ui.stacks.unchecked')}</span>
                         )}

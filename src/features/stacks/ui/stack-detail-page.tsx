@@ -172,7 +172,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
             ) : (
               stack && (
                 <>
-                  <Folder className="mr-2.5 ml-1 size-3.5 shrink-0" />
+                  <Folder className="size-3.5 shrink-0" />
                   <span className="flex min-w-0 font-mono select-text" title={path}>
                     <span className="truncate">{directory}</span>
                     {file && <span className="max-w-full shrink-0 truncate text-foreground">/{file}</span>}

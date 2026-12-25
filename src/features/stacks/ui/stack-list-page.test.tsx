@@ -1216,11 +1216,19 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
   await click('web')
   expect(group.contains(button('blue'))).toBe(true)
   expect(group.contains(button('green'))).toBe(true)
+  const primary = group.querySelector('[title="' + ports[0] + '"]')!
+  expect(primary.textContent).not.toContain('->')
+  const morePorts = group.querySelector<HTMLButtonElement>(
+    'button[aria-label="' + i18n.t('ui.containers.colPorts') + ' (+3)"]'
+  )!
+  await act(async () => morePorts.click())
+  const popover = document.querySelector('[data-slot="popover-content"]')!
   for (const port of ports) {
-    const mapping = group.querySelector('[title="' + port + '"]')!
+    const mapping = popover.querySelector('[title="' + port + '"]')!
     expect(mapping.querySelector('span + svg + span')?.textContent).toBe(port.split('->')[1])
     expect(mapping.textContent).not.toContain('->')
   }
+  await act(async () => morePorts.click())
   const search = document.querySelector<HTMLInputElement>(
     'input[placeholder="' + i18n.t('ui.stacks.searchServices') + '"]'
   )!
@@ -1531,8 +1539,10 @@ it('discards buffered and pending logs on stop and shows the final frame even wh
   act(() => send('second', 'final', true))
   expect(log.textContent).toBe('final')
   expect(document.body.textContent).toContain(i18n.t('ui.logs.logsEnded'))
-  for (const label of [i18n.t('ui.logs.pauseLogs'), i18n.t('ui.logs.resumeLogs')])
-    expect(document.querySelector('button[aria-label="' + label + '"]')).toBeNull()
+  expect(
+    document.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.logs.pauseLogs') + '"]')?.disabled
+  ).toBe(true)
+  expect(document.querySelector('button[aria-label="' + i18n.t('ui.logs.resumeLogs') + '"]')).toBeNull()
 })
 
 it('reassembles split colors without leaking formatting to another service', async () => {

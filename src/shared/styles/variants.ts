@@ -4,7 +4,8 @@ import type { EnvironmentConnection } from '@/types/app-bindings'
 export const fullScreenDialogContent =
   'flex! fixed! inset-0! top-0! left-0! h-dvh max-h-dvh w-full max-w-full translate-x-0! translate-y-0! flex-col gap-0 overflow-hidden rounded-none border-0 p-0 shadow-none sm:max-w-full'
 
-export const modalDialogContent = 'flex! min-w-md flex-col gap-0 overflow-hidden p-0'
+export const modalDialogContent =
+  'flex! min-w-md flex-col gap-0 overflow-hidden p-0 shadow-xl dark:shadow-2xl dark:shadow-black/50'
 
 export const toneBadge = cva('', {
   variants: {

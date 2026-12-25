@@ -161,99 +161,113 @@ export function LogViewer({
             </>
           )}
         </div>
-        {filters}
-        <FilterSelect
-          label={t('ui.workbench.tail')}
-          value={String(tail)}
-          onValueChange={(v) => onOptionsChange({ ...options, tail: Number(v) })}
-          options={[50, 100, 200, 500, 1000, 5000].map((n) => ({
-            value: String(n),
-            label: t('ui.logs.tail', { count: String(n) }),
-          }))}
-        />
-        <Button
-          size="icon-sm"
-          aria-label={t('ui.logs.timestamps')}
-          variant={timestamps ? 'default' : 'outline'}
-          title={t('ui.logs.showTimestamps')}
-          aria-pressed={timestamps}
-          onClick={() => onOptionsChange({ ...options, timestamps: !timestamps })}
-        >
-          <Clock />
-        </Button>
-        <Button
-          size="sm"
-          variant={following ? 'default' : 'outline'}
-          title={followLabel}
-          aria-label={followLabel}
-          aria-pressed={following}
-          onClick={() => {
-            if (follow && status === 'ended') onRefresh()
-            else onOptionsChange({ ...options, follow: !follow })
-          }}
-        >
-          {following ? <Square /> : <Play />}
-          {following ? t('ui.logs.stopFollow') : t('ui.logs.follow')}
-        </Button>
-        {following && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {filters}
+          <FilterSelect
+            label={t('ui.workbench.tail')}
+            value={String(tail)}
+            onValueChange={(v) => onOptionsChange({ ...options, tail: Number(v) })}
+            options={[50, 100, 200, 500, 1000, 5000].map((n) => ({
+              value: String(n),
+              label: t('ui.logs.tail', { count: String(n) }),
+            }))}
+          />
+        </div>
+        <span aria-hidden className="mx-0.5 hidden h-4 w-px shrink-0 bg-border @3xl:block" />
+        <div className="flex items-center gap-1">
           <Button
             size="icon-sm"
-            variant="outline"
-            disabled={status !== 'live'}
+            aria-label={t('ui.logs.timestamps')}
+            variant={timestamps ? 'secondary' : 'ghost'}
+            className={timestamps ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}
+            title={t('ui.logs.showTimestamps')}
+            aria-pressed={timestamps}
+            onClick={() => onOptionsChange({ ...options, timestamps: !timestamps })}
+          >
+            <Clock />
+          </Button>
+          <Button
+            size="sm"
+            variant={following ? 'default' : 'outline'}
+            title={followLabel}
+            aria-label={followLabel}
+            aria-pressed={following}
+            onClick={() => {
+              if (follow && status === 'ended') onRefresh()
+              else onOptionsChange({ ...options, follow: !follow })
+            }}
+          >
+            {following ? <Square /> : <Play />}
+            {following ? t('ui.logs.stopFollow') : t('ui.logs.follow')}
+          </Button>
+          <Button
+            size="icon-sm"
+            variant={paused ? 'secondary' : 'ghost'}
+            className={paused ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}
+            disabled={!following || status !== 'live'}
             aria-label={pauseLabel}
             title={pauseLabel}
             onClick={() => setPaused(paused ? undefined : lines)}
           >
             {paused ? <Play /> : <Pause />}
           </Button>
-        )}
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          disabled={busy}
-          aria-label={t('ui.common.refresh')}
-          title={t('ui.common.refresh')}
-          onClick={() => {
-            if (follow && status === 'ended') onOptionsChange({ ...options, follow: false })
-            else onRefresh()
-          }}
-        >
-          <RefreshCw className={busy ? 'animate-spin' : ''} />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          disabled={!visible.length}
-          aria-label={t('ui.logs.clearLogs')}
-          title={t('ui.logs.clearLogs')}
-          onClick={() => {
-            onClear()
-            if (paused) setPaused([])
-          }}
-        >
-          <Eraser />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          disabled={!visible.length}
-          aria-label={t('ui.logs.copyAll')}
-          title={t('ui.logs.copyAll')}
-          onClick={() => void copyText(logText(visible))}
-        >
-          <Copy />
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={t('ui.common.export')}
-          title={t('ui.common.export')}
-          disabled={!visible.length}
-          onClick={() => void saveTextFile(name + '.log', logText(visible, 'original')).catch((e) => toastAppError(e))}
-        >
-          <Download />
-          <span className="@max-5xl:hidden">{t('ui.common.export')}</span>
-        </Button>
+        </div>
+        <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+        <div className="flex items-center gap-0.5">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
+            disabled={busy}
+            aria-label={t('ui.common.refresh')}
+            title={t('ui.common.refresh')}
+            onClick={() => {
+              if (follow && status === 'ended') onOptionsChange({ ...options, follow: false })
+              else onRefresh()
+            }}
+          >
+            <RefreshCw className={busy ? 'animate-spin' : ''} />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
+            disabled={!visible.length}
+            aria-label={t('ui.logs.clearLogs')}
+            title={t('ui.logs.clearLogs')}
+            onClick={() => {
+              onClear()
+              if (paused) setPaused([])
+            }}
+          >
+            <Eraser />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
+            disabled={!visible.length}
+            aria-label={t('ui.logs.copyAll')}
+            title={t('ui.logs.copyAll')}
+            onClick={() => void copyText(logText(visible))}
+          >
+            <Copy />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={t('ui.common.export')}
+            title={t('ui.common.export')}
+            disabled={!visible.length}
+            onClick={() =>
+              void saveTextFile(name + '.log', logText(visible, 'original')).catch((e) => toastAppError(e))
+            }
+          >
+            <Download />
+            <span className="@max-5xl:hidden">{t('ui.common.export')}</span>
+          </Button>
+        </div>
       </div>
       {error ? (
         <p role="alert" className="px-3 py-2 text-sm text-destructive">

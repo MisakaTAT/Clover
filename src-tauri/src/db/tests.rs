@@ -13,6 +13,7 @@ fn environment(id: &str) -> environments::EnvironmentRow {
         tags_json: "[]".into(),
         config_json: r#"{"kind":"local"}"#.into(),
         secrets_enc: None,
+        host_os_json: None,
         sort_order: 0,
         created_at: now(),
         updated_at: now(),

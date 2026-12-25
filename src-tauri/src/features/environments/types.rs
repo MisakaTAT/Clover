@@ -153,8 +153,17 @@ pub struct EnvironmentInput {
     pub connection: EnvironmentConnection,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct HostOsInfo {
+    /// Normalized OS identifier used by the icon registry.
+    pub id: String,
+    /// Human-readable OS name, including the version when known.
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct EnvironmentSummary {
+    pub host_os: Option<HostOsInfo>,
     pub id: String,
     pub name: String,
     pub group_name: Option<String>,

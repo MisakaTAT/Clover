@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
-import { commands, type EnvironmentConnectionTest, type EnvironmentInput } from '@/types/app-bindings'
+import { commands, type EnvironmentConnectionTest, type EnvironmentInput, type HostOsInfo } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
@@ -107,6 +107,7 @@ export function useSshConfigHosts(enabled: boolean) {
 export interface EnvironmentHealth {
   status: 'online' | 'offline' | 'checking'
   counts?: string
+  hostOs?: HostOsInfo | null
 }
 
 export function prefetchEnvironmentHealth(client: QueryClient, id: string) {
@@ -135,6 +136,7 @@ export function useEnvironmentHealth(environments: Environment[], manage = false
     const { id } = environments[index]
     health.set(id, {
       status: isPending ? 'checking' : isError ? 'offline' : 'online',
+      hostOs: data?.host_os,
       counts: isError ? '0 / 0' : data ? `${data.containers_running} / ${data.containers}` : undefined,
     })
   })

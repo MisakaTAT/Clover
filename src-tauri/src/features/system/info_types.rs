@@ -3,6 +3,7 @@ use specta::Type;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]
 pub struct DockerEngineInfo {
+    pub host_os: Option<crate::features::environments::types::HostOsInfo>,
     pub containers: String,
     pub containers_running: String,
     pub containers_paused: String,

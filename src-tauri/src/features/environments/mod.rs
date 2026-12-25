@@ -1,4 +1,5 @@
 pub(crate) mod commands;
+pub(crate) mod host_os;
 pub(crate) mod types;
 use uuid::Uuid;
 
@@ -27,10 +28,12 @@ fn capabilities(env: &Environment) -> EnvironmentCapabilities {
 pub async fn list_environments(ctx: &AppState) -> AppResult<Vec<EnvironmentSummary>> {
     let mut summaries = Vec::new();
     for row in environments::list(&ctx.db).await? {
+        let host_os = row.host_os();
         let env = row.decode(None)?;
         let capabilities = capabilities(&env);
         let connection_revision = ctx.runtime.connection_revision(&env.id);
         summaries.push(EnvironmentSummary {
+            host_os,
             id: env.id,
             name: env.name,
             group_name: env.group_name,
@@ -57,9 +60,13 @@ pub async fn get_environment(ctx: &AppState, id: &str) -> AppResult<Environment>
         .decode(Some(ctx.secrets.as_ref()))
 }
 
-fn validate(input: &mut EnvironmentInput, previous: Option<&EnvironmentConnection>) -> AppResult<()> {
+fn validate(input: &mut EnvironmentInput, previous: Option<&EnvironmentConnection>) -> AppResult<bool> {
+    let mut target_changed = false;
     if let Some(previous) = previous {
-        resolve_edit(previous, &mut input.connection)?;
+        target_changed = !same_target(previous, &input.connection)?;
+        if !target_changed {
+            input.connection.inherit_secrets(previous);
+        }
     }
     input.connection.normalize_secrets();
     let valid = match &input.connection {
@@ -144,7 +151,7 @@ fn validate(input: &mut EnvironmentInput, previous: Option<&EnvironmentConnectio
     if input.name.trim().is_empty() || !valid {
         return Err(AppError::validation("environment.invalid_config"));
     }
-    Ok(())
+    Ok(target_changed)
 }
 
 fn new_environment(mut input: EnvironmentInput, previous: Option<&EnvironmentConnection>) -> AppResult<Environment> {
@@ -218,13 +225,6 @@ fn same_target(old: &EnvironmentConnection, new: &EnvironmentConnection) -> AppR
     })
 }
 
-fn resolve_edit(previous: &EnvironmentConnection, connection: &mut EnvironmentConnection) -> AppResult<()> {
-    if same_target(previous, connection)? {
-        connection.inherit_secrets(previous);
-    }
-    Ok(())
-}
-
 async fn update_environment_inner(ctx: &AppState, id: &str, mut input: EnvironmentInput) -> AppResult<bool> {
     let _deployment = ctx.runtime.deployments.acquire(id).await;
     let _session = ctx.runtime.sessions.acquire(id).await;
@@ -232,7 +232,7 @@ async fn update_environment_inner(ctx: &AppState, id: &str, mut input: Environme
     let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
     let old = environments::get(&mut *tx, id).await?.ok_or_else(missing)?;
     let previous = old.clone().decode(Some(ctx.secrets.as_ref()))?.connection;
-    validate(&mut input, Some(&previous))?;
+    let target_changed = validate(&mut input, Some(&previous))?;
     let changed = previous != input.connection;
     let env = Environment {
         id: id.into(),
@@ -250,6 +250,9 @@ async fn update_environment_inner(ctx: &AppState, id: &str, mut input: Environme
         Vec::new()
     };
     environments::update(&mut *tx, &row).await?;
+    if target_changed {
+        environments::set_host_os(&mut *tx, id, None).await?;
+    }
     tx.commit().await?;
     if !changed {
         return Ok(false);
@@ -387,6 +390,38 @@ mod tests {
                 client_key_pem: secret,
             },
         }
+    }
+
+    #[tokio::test]
+    async fn host_os_follows_the_connection_target() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = context(&dir).await?;
+        let env = create_environment(&ctx, input(ssh(SshAuthMethod::Agent))).await?;
+        let id = &env.id;
+        let mut row = environments::get(&ctx.db, id).await?.unwrap();
+        assert_eq!(row.host_os(), None);
+        row.host_os_json = Some("invalid".into());
+        assert_eq!(row.host_os(), None);
+        let os = HostOsInfo {
+            id: "ubuntu".into(),
+            name: "Ubuntu 24.04".into(),
+        };
+        environments::set_host_os(&ctx.db, id, Some(&os)).await?;
+        assert_eq!(
+            environments::get(&ctx.db, id).await?.unwrap().host_os(),
+            Some(os.clone())
+        );
+        let mut edit = input(env.connection);
+        edit.name = "Renamed".into();
+        edit.tags = vec!["prod".into()];
+        update_environment(&ctx, id, edit.clone()).await?;
+        assert_eq!(list_environments(&ctx).await?[0].host_os, Some(os));
+        if let EnvironmentConnection::Ssh { host, .. } = &mut edit.connection {
+            *host = "new-host".into();
+        }
+        update_environment(&ctx, id, edit).await?;
+        assert_eq!(environments::get(&ctx.db, id).await?.unwrap().host_os_json, None);
+        Ok(())
     }
 
     #[tokio::test]

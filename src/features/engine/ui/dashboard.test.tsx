@@ -387,9 +387,10 @@ it('shows the dashboard grid directly below the header even when there are probl
     await act(async () => vi.dynamicImportSettled())
     const header = node.querySelector('header')!
     expect(header.querySelector('h1')?.textContent).toBe('lab-host')
-    expect([...header.querySelectorAll('p span')].map((el) => el.textContent)).toEqual([
-      'Linux arm64',
-      i18n.t('ui.overview.kernel') + ' 6.12',
+    expect([...header.querySelectorAll('p span:not([aria-hidden])')].map((el) => el.textContent)).toEqual([
+      'Linux',
+      'arm64',
+      '6.12',
     ])
     expect([...header.querySelectorAll('dt')].map((el) => el.textContent)).toEqual([
       i18n.t('ui.dashboard.uptime'),
@@ -550,7 +551,10 @@ it('balances Docker-only hosts, shows capacity, and omits unavailable actions an
   )
   try {
     const header = node.querySelector('header')!
-    expect(header.querySelector('p')?.textContent).toBe('Linux arm64')
+    expect([...header.querySelectorAll('p span:not([aria-hidden])')].map((el) => el.textContent)).toEqual([
+      'Linux',
+      'arm64',
+    ])
     expect(header.textContent).not.toContain(i18n.t('ui.dashboard.uptime'))
     expect(header.textContent).not.toContain(i18n.t('ui.dashboard.load'))
     expect(node.querySelector('[role=status]')).toBeNull()

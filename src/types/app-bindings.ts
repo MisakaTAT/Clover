@@ -608,6 +608,7 @@ export type DockerDiskUsage = {
 };
 
 export type DockerEngineInfo = {
+	host_os?: HostOsInfo | null,
 	containers: string,
 	containers_running: string,
 	containers_paused: string,
@@ -709,6 +710,7 @@ export type EnvironmentInput = {
 };
 
 export type EnvironmentSummary = {
+	host_os?: HostOsInfo | null,
 	id: string,
 	name: string,
 	group_name?: string | null,
@@ -909,6 +911,13 @@ export type HostNetworkInterface = {
 	address?: string | null,
 	is_default: boolean,
 	history: NetworkSample[],
+};
+
+export type HostOsInfo = {
+	/**  Normalized OS identifier used by the icon registry. */
+	id: string,
+	/**  Human-readable OS name, including the version when known. */
+	name: string,
 };
 
 export type Image = {

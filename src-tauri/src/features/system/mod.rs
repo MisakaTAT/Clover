@@ -160,7 +160,12 @@ async fn run_privileged_script(host: &dyn HostExecutor, action: &str, password: 
     Ok(())
 }
 
-async fn fetch_docker_engine_info(env: &EnvironmentContext) -> AppResult<DockerEngineInfo> {
+async fn fetch_docker_engine_info(
+    ctx: &AppState,
+    env_id: &str,
+    env: &EnvironmentContext,
+) -> AppResult<DockerEngineInfo> {
+    let cache = ctx.runtime.host_os_cache(env_id);
     let docker = env.docker.docker().await?;
     let client_version = docker.client_version();
     let api_version = format!("{}.{}", client_version.major_version, client_version.minor_version);
@@ -198,6 +203,16 @@ async fn fetch_docker_engine_info(env: &EnvironmentContext) -> AppResult<DockerE
         }
     };
     Ok(DockerEngineInfo {
+        host_os: crate::features::environments::host_os::resolve_and_cache(
+            ctx,
+            env_id,
+            cache,
+            env.executor.as_ref(),
+            v.operating_system.as_deref().unwrap_or_default(),
+            v.os_type.as_deref().unwrap_or_default(),
+            v.kernel_version.as_deref().unwrap_or_default(),
+        )
+        .await,
         containers: containers.to_string(),
         containers_running: containers_running.to_string(),
         containers_paused: containers_paused.to_string(),
@@ -256,7 +271,7 @@ async fn fetch_docker_engine_info(env: &EnvironmentContext) -> AppResult<DockerE
 pub async fn get_docker_info(ctx: &AppState, env_id: &str) -> AppResult<DockerEngineInfo> {
     debug!(target: "clover_lib::features::system", "fetching docker info; env_id={}", env_id);
     let env = ctx.environment_context(env_id).await?;
-    let info = fetch_docker_engine_info(&env).await?;
+    let info = fetch_docker_engine_info(ctx, env_id, &env).await?;
     info!(target: "clover_lib::features::system", "fetched docker info; env_id={} version={} containers={} images={}", env_id, info.server_version, info.containers, info.images);
     Ok(info)
 }
@@ -264,7 +279,7 @@ pub async fn get_docker_info(ctx: &AppState, env_id: &str) -> AppResult<DockerEn
 pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<DockerEngineInfo> {
     info!(target: "clover_lib::features::system", "checking docker access; env_id={}", env_id);
     let env = ctx.environment_context(env_id).await?;
-    match fetch_docker_engine_info(&env).await {
+    match fetch_docker_engine_info(ctx, env_id, &env).await {
         Ok(info) => {
             info!(target: "clover_lib::features::system", "docker access check succeeded; env_id={} api_version={}", env_id, info.api_version);
             Ok(info)

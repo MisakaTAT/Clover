@@ -2,7 +2,7 @@ use sqlx::{FromRow, SqliteExecutor};
 
 use crate::crypto::{SecretProvider, decrypt_string, encrypt_string};
 use crate::features::environments::types::{
-    Environment, EnvironmentConnection, SshAuthMethod, SshElevationMode, SshProxyMode,
+    Environment, EnvironmentConnection, HostOsInfo, SshAuthMethod, SshElevationMode, SshProxyMode,
 };
 use crate::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,7 @@ pub struct EnvironmentRow {
     pub tags_json: String,
     pub config_json: String,
     pub secrets_enc: Option<String>,
+    pub host_os_json: Option<String>,
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
@@ -89,6 +90,15 @@ pub async fn update(db: impl SqliteExecutor<'_>, row: &EnvironmentRow) -> AppRes
     .execute(db)
     .await?;
     Ok(result.rows_affected() != 0)
+}
+
+pub async fn set_host_os(db: impl SqliteExecutor<'_>, id: &str, host_os: Option<&HostOsInfo>) -> AppResult<()> {
+    sqlx::query("UPDATE environments SET host_os_json = ? WHERE id = ?")
+        .bind(host_os.map(serde_json::to_string).transpose()?)
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 pub async fn delete(db: impl SqliteExecutor<'_>, id: &str) -> AppResult<bool> {
@@ -275,6 +285,10 @@ impl EnvironmentConnection {
 }
 
 impl EnvironmentRow {
+    pub fn host_os(&self) -> Option<HostOsInfo> {
+        serde_json::from_str(self.host_os_json.as_deref()?).ok()
+    }
+
     pub(crate) fn encode(mut env: Environment, sort_order: i64, provider: &dyn SecretProvider) -> AppResult<Self> {
         let secrets = env.connection.take_secrets();
         let secrets_enc = if secrets != Secrets::default() {
@@ -293,6 +307,7 @@ impl EnvironmentRow {
             tags_json: serde_json::to_string(&env.tags)?,
             config_json: serde_json::to_string(&env.connection)?,
             secrets_enc,
+            host_os_json: None,
             sort_order,
             created_at: env.created_at,
             updated_at: env.updated_at,

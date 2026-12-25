@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use crate::events::EventStreamStatus;
 use crate::features::appstore::types::AppListItem;
+use crate::features::environments::types::HostOsInfo;
 use crate::features::port_forward::types::PortForwardError;
 
 use tokio::sync::{mpsc as tokio_mpsc, watch};
@@ -40,8 +41,21 @@ pub(crate) type ContainerSnapshot = Arc<Vec<bollard::models::ContainerSummary>>;
 type ContainerSlot = tokio::sync::OnceCell<(Instant, AppResult<ContainerSnapshot>)>;
 
 #[derive(Default)]
+pub(crate) struct HostOsCache {
+    pub(crate) probed: bool,
+    pub(crate) detected: Option<HostOsInfo>,
+    pub(crate) persisted: Option<HostOsInfo>,
+}
+
+#[derive(Default)]
+struct ConnectionState {
+    revision: u32,
+    host_os: Arc<tokio::sync::Mutex<HostOsCache>>,
+}
+
+#[derive(Default)]
 pub struct RuntimeRegistry {
-    revisions: Mutex<HashMap<String, u32>>,
+    connections: Mutex<HashMap<String, ConnectionState>>,
     pub(crate) updates: crate::features::system::app_update::Updates,
     pub(crate) image_changes: crate::features::images::ImageChanges,
     pub(crate) active_jobs: ActiveOperations<String>,
@@ -222,26 +236,44 @@ impl RuntimeRegistry {
     }
 
     pub(crate) fn connection_revision(&self, id: &str) -> u32 {
-        self.revisions
+        self.connections
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(id)
-            .copied()
+            .map(|connection| connection.revision)
             .unwrap_or_default()
     }
 
-    pub(crate) fn connection_changed(&self, id: &str) {
-        *self
-            .revisions
+    pub(crate) fn host_os_cache(&self, id: &str) -> Arc<tokio::sync::Mutex<HostOsCache>> {
+        self.connections
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .entry(id.to_owned())
-            .or_default() += 1;
+            .or_default()
+            .host_os
+            .clone()
+    }
+
+    pub(crate) fn owns_host_os_cache(&self, id: &str, cache: &Arc<tokio::sync::Mutex<HostOsCache>>) -> bool {
+        self.connections
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .is_some_and(|state| Arc::ptr_eq(&state.host_os, cache))
+    }
+
+    pub(crate) fn connection_changed(&self, id: &str) {
+        {
+            let mut connections = self.connections.lock().unwrap_or_else(|e| e.into_inner());
+            let state = connections.entry(id.to_owned()).or_default();
+            state.revision += 1;
+            state.host_os = Arc::default();
+        }
         self.close_sessions(id);
     }
 
     pub(crate) fn environment_deleted(&self, id: &str) {
-        self.revisions.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.connections.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
         self.close_sessions(id);
     }
 

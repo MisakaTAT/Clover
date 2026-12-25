@@ -27,6 +27,7 @@ function saved(connection: Environment['connection']): Environment {
     created_at: '',
     updated_at: '',
     connection_revision: 0,
+    host_os: null,
     capabilities: {
       host_shell: false,
       daemon_config: false,

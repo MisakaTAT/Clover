@@ -48,6 +48,7 @@ const env: Environment = {
   created_at: '',
   updated_at: '',
   connection_revision: 0,
+  host_os: null,
   capabilities: { host_shell: true, daemon_config: true, port_forward: false },
   connection: { kind: 'local', socket_path: null },
 }

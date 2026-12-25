@@ -13,6 +13,7 @@ import { prefetchEnvironmentHealth } from '@/features/environments/api/use-envir
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { EnvironmentStatus, EnvironmentType } from '@/features/environments/ui/environment-status'
+import { HostOsIcon } from '@/features/environments/ui/host-os-icon'
 
 interface EnvironmentSwitcherProps {
   variant?: 'sidebar' | 'topbar'
@@ -23,7 +24,7 @@ export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: Environ
   const { t } = useTranslation()
   const client = useQueryClient()
   const [location, navigate] = useLocation()
-  const { environments, active } = useEnvironmentContext()
+  const { environments, active, health } = useEnvironmentContext()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   if (!active) return null
@@ -95,7 +96,12 @@ export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: Environ
                   onClick={() => go(switchEnvironmentPath(location, env))}
                 >
                   <EnvironmentStatus environment={env} compact />
-                  <span className="flex-1 truncate text-left">{env.name}</span>
+                  <HostOsIcon
+                    os={health.get(env.id)?.hostOs ?? env.host_os}
+                    connectionKind={env.connection.kind}
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-left">{env.name}</span>
                   <EnvironmentType environment={env} />
                   <span className="size-4">{env.id === active.id && <Check className="size-4 text-primary" />}</span>
                 </button>

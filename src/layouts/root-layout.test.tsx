@@ -61,6 +61,7 @@ const local: Environment = {
   created_at: '',
   updated_at: '',
   connection_revision: 0,
+  host_os: null,
   group_name: null,
   tags: [],
   connection: { kind: 'local', socket_path: '/run/docker.sock' },

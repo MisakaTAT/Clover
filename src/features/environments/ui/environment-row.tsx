@@ -1,15 +1,14 @@
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Loader2, Monitor, Network, Pencil, Server, Star, Terminal, Trash2, Zap } from 'lucide-react'
+import { ArrowUpRight, Loader2, Pencil, Star, Terminal, Trash2, Zap } from 'lucide-react'
 import { ContainerIcon } from '@/shared/lib/resource-icons'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { useTestEnvironmentConnection } from '@/features/environments/api/use-environments'
 import { environmentAddress, type Environment } from '@/features/environments/model/environment-schema'
 import { EnvironmentStatus, EnvironmentType } from '@/features/environments/ui/environment-status'
+import { HostOsIcon } from '@/features/environments/ui/host-os-icon'
 import { canOpenSection } from '@/shared/lib/workspace-nav'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
-
-const icons = { local: Monitor, ssh: Server, tcp_tls: Network }
 
 export function EnvironmentRow({
   env,
@@ -35,8 +34,8 @@ export function EnvironmentRow({
   const { active, health } = useEnvironmentContext()
   const address = environmentAddress(env) || t('ui.env.autoSocket')
   const current = active?.id === env.id
-  const counts = health.get(env.id)?.counts
-  const Icon = icons[env.connection.kind]
+  const status = health.get(env.id)
+  const hostOs = status?.hostOs ?? env.host_os
 
   return (
     <article
@@ -55,12 +54,13 @@ export function EnvironmentRow({
     >
       <div className="flex min-w-0 items-center gap-3">
         <span
+          title={hostOs?.name}
           className={cn(
             'grid size-9 shrink-0 place-items-center rounded-lg',
             current ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
           )}
         >
-          <Icon className="size-4.5" aria-hidden />
+          <HostOsIcon os={hostOs} connectionKind={env.connection.kind} className="size-4.5" />
         </span>
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 items-center gap-2">
@@ -99,7 +99,7 @@ export function EnvironmentRow({
         <span className="hidden @sm:inline" aria-hidden>
           {t('ui.workspace.tabContainers')}
         </span>
-        <span className="font-medium text-foreground">{counts ?? '—'}</span>
+        <span className="font-medium text-foreground">{status?.counts ?? '—'}</span>
       </div>
       <div className="col-start-2 row-start-1 justify-self-end @4xl:col-auto @4xl:row-auto @4xl:justify-self-start">
         <EnvironmentStatus environment={env} />

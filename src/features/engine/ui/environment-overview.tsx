@@ -1,8 +1,10 @@
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { copyText } from '@/shared/lib/clipboard'
-import { lazy, memo, Suspense, useState } from 'react'
+import { Fragment, lazy, memo, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDashboard } from '@/features/engine/api/use-dashboard'
+import { useEnvironmentContext } from '@/features/environments/model/environment-context'
+import { HostOsIcon } from '@/features/environments/ui/host-os-icon'
 import { ArrowUpRight, ChevronRight, Copy } from 'lucide-react'
 import { ImageIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 import { useLocation } from 'wouter'
@@ -48,7 +50,18 @@ export default function EnvironmentOverview({
     refreshing,
   } = useDashboard(envId, canMonitorHost)
   const info = data?.info ?? engine
-  const hostPlatform = [info?.os, info?.architecture].filter(Boolean).join(' ')
+  const { active } = useEnvironmentContext()
+  const hostOs = info?.host_os ?? active?.host_os
+  const hostOsName = hostOs?.name || info?.os
+  const hostMeta = [
+    hostOsName && { key: 'os', text: hostOsName, title: hostOsName },
+    info?.architecture && { key: 'arch', text: info.architecture, title: info.architecture },
+    info?.kernel_version && {
+      key: 'kernel',
+      text: info.kernel_version,
+      title: info.kernel_version,
+    },
+  ].filter((item): item is { key: string; text: string; title: string } => Boolean(item))
   const uptime = metrics?.uptime_secs
   const hostLoader = (
     <section className="flex min-h-72 min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
@@ -59,25 +72,35 @@ export default function EnvironmentOverview({
     <PageShell>
       <PageContent innerClassName="flex min-h-full flex-col gap-4 text-sm">
         <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
-              {info?.name || t('ui.nav.dashboard')}
-            </h1>
-            {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-[1.25em] text-xs" />}
-            {(hostPlatform || info?.kernel_version) && (
-              <p className="mt-0.5 flex gap-3 text-xs leading-tight text-muted-foreground">
-                {hostPlatform && (
-                  <span className="truncate" title={hostPlatform}>
-                    {hostPlatform}
-                  </span>
-                )}
-                {info?.kernel_version && (
-                  <span className="truncate" title={info.kernel_version}>
-                    {t('ui.overview.kernel')} {info.kernel_version}
-                  </span>
-                )}
-              </p>
-            )}
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span
+              className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
+              title={hostOs?.name}
+            >
+              <HostOsIcon os={hostOs} connectionKind={active?.connection.kind ?? 'local'} className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
+                {info?.name || t('ui.nav.dashboard')}
+              </h1>
+              {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-[1.25em] text-xs" />}
+              {hostMeta.length > 0 && (
+                <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted-foreground tabular-nums">
+                  {hostMeta.map((item, idx) => (
+                    <Fragment key={item.key}>
+                      {idx > 0 && (
+                        <span aria-hidden className="shrink-0 text-muted-foreground/45">
+                          ·
+                        </span>
+                      )}
+                      <span className={item.key === 'arch' ? 'shrink-0' : 'truncate'} title={item.title}>
+                        {item.text}
+                      </span>
+                    </Fragment>
+                  ))}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">

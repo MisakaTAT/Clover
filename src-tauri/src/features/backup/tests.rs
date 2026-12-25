@@ -55,6 +55,25 @@ async fn rejects_invalid_records_before_import_or_preview() -> AppResult<()> {
             "environments": [{"id":"id","name":name,"connection":connection,"tags":[],"created_at":"","updated_at":"","sort_order":0}]
         })
     };
+    let git_repository = |name: &str, url: &str, branch: &str, auth_type: &str, secret: Option<&str>| {
+        json!({
+            "git_repositories": [{
+                "name": name,
+                "url": url,
+                "default_branch": branch,
+                "auth_type": auth_type,
+                "username": "git-user",
+                "secret": secret
+            }]
+        })
+    };
+    let mut invalid_global_proxy = serde_json::to_value(crate::features::network_settings::NetworkSettings::default())?;
+    invalid_global_proxy["mode"] = json!("manual");
+    invalid_global_proxy["url"] = json!("ftp://proxy.example:7890");
+    let mut invalid_module_proxy = serde_json::to_value(crate::features::network_settings::NetworkSettings::default())?;
+    invalid_module_proxy["registries"]["mode"] = json!("manual");
+    invalid_module_proxy["registries"]["url"] = json!("socks5://127.0.0.1:7890");
+    invalid_module_proxy["registries"]["username"] = json!("proxy-user");
     for invalid_row in [
         job(" ", "activity_cleanup", 60, "{}"),
         job("test", "activity_cleanup", 0, "{}"),
@@ -74,6 +93,19 @@ async fn rejects_invalid_records_before_import_or_preview() -> AppResult<()> {
             json!({"kind":"tcp_tls","endpoint":"tcp://host:2376","tls_verify":true,"client_cert_pem":"cert"}),
         ),
         json!({"registries":[{"name":"invalid","server_address":"ftp://example.test","username":"user","password":"pass","is_default":false}]}),
+        git_repository(" ", "https://example.org/repo.git", "main", "none", None),
+        git_repository("repo", "ftp://example.org/repo.git", "main", "none", None),
+        git_repository("repo", "https://example.org/repo.git", "bad branch", "none", None),
+        git_repository("repo", "https://example.org/repo.git", "main", "https_token", None),
+        git_repository(
+            "repo",
+            "https://example.org/repo.git",
+            "main",
+            "https_token",
+            Some("token\u{0}"),
+        ),
+        json!({"network_settings": invalid_global_proxy}),
+        json!({"network_settings": invalid_module_proxy}),
     ] {
         for strategy in [None, Some(BackupConflictStrategy::Overwrite)] {
             let payload = serde_json::from_value(invalid_row.clone())?;

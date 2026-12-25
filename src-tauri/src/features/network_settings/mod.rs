@@ -143,6 +143,36 @@ impl Default for NetworkSettings {
     }
 }
 
+pub(super) fn validate_backup_settings(settings: &NetworkSettings, passwords: &ProxyPasswords) -> AppResult<()> {
+    let validate_endpoint = |manual: bool, url: &str, username: Option<&str>, password: Option<&str>| {
+        if !manual {
+            return Ok(());
+        }
+        prepare(url, username, password.map(str::to_owned), &StoredEndpoint::default()).map(|_| ())
+    };
+    validate_endpoint(
+        settings.mode == ProxyMode::Manual,
+        &settings.url,
+        settings.username.as_deref(),
+        passwords.global.as_deref(),
+    )?;
+    for (module, password) in [
+        (&settings.registries, passwords.registries.as_deref()),
+        (&settings.appstore, passwords.appstore.as_deref()),
+        (&settings.app_update, passwords.app_update.as_deref()),
+        (&settings.gitops, passwords.gitops.as_deref()),
+        (&settings.notifications, passwords.notifications.as_deref()),
+    ] {
+        validate_endpoint(
+            module.mode == ModuleProxyMode::Manual,
+            &module.url,
+            module.username.as_deref(),
+            password,
+        )?;
+    }
+    Ok(())
+}
+
 impl StoredSettings {
     fn module(&self, scope: ProxyScope) -> Option<&StoredModule> {
         match scope {

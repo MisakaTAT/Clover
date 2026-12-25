@@ -2,8 +2,8 @@ pub(crate) mod commands;
 pub(crate) mod types;
 
 use super::{
-    activity, appstore, appstore::types::AppstoreSettings, docker_events, environments, notifications, port_forward,
-    registries, scheduler,
+    activity, appstore, appstore::types::AppstoreSettings, docker_events, environments, network_settings,
+    notifications, port_forward, registries, scheduler,
 };
 use crate::{
     AppError, AppResult, AppState,
@@ -34,6 +34,38 @@ const STORE: &str = "appstore_settings";
 
 fn invalid() -> AppError {
     AppError::validation("backup.invalid_file")
+}
+
+fn network_parts(saved: &SavedNetwork) -> (network_settings::NetworkSettings, network_settings::ProxyPasswords) {
+    use network_settings::{ModuleProxySettings, NetworkSettings, ProxyPasswords};
+    let module = |proxy: &Proxy<network_settings::ModuleProxyMode>| ModuleProxySettings {
+        mode: proxy.mode,
+        url: proxy.url.clone(),
+        username: proxy.username.clone(),
+        has_password: proxy.password.is_some(),
+    };
+    (
+        NetworkSettings {
+            mode: saved.global.mode,
+            url: saved.global.url.clone(),
+            no_proxy: saved.no_proxy.clone(),
+            username: saved.global.username.clone(),
+            has_password: saved.global.password.is_some(),
+            registries: module(&saved.registries),
+            appstore: module(&saved.appstore),
+            app_update: module(&saved.app_update),
+            gitops: module(&saved.gitops),
+            notifications: module(&saved.notifications),
+        },
+        ProxyPasswords {
+            global: saved.global.password.clone(),
+            registries: saved.registries.password.clone(),
+            appstore: saved.appstore.password.clone(),
+            app_update: saved.app_update.password.clone(),
+            gitops: saved.gitops.password.clone(),
+            notifications: saved.notifications.password.clone(),
+        },
+    )
 }
 
 fn write_backup(input: ExportBackupInput, data: Payload) -> AppResult<ExportBackupResult> {
@@ -480,8 +512,17 @@ impl Restore {
         }
         if selected(Category::GitRepositories) {
             for repo in data.git_repositories.unwrap_or_default() {
+                let (name, url, username) = super::gitops::validate_backup_repository(
+                    &repo.name,
+                    &repo.url,
+                    &repo.default_branch,
+                    &repo.auth_type,
+                    repo.username.as_deref(),
+                    repo.secret.as_deref(),
+                )
+                .map_err(|_| invalid())?;
                 let exists = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM git_repositories WHERE name=?)")
-                    .bind(&repo.name)
+                    .bind(&name)
                     .fetch_one(&mut *conn)
                     .await?;
                 if !self.accepts(Category::GitRepositories, exists) {
@@ -498,11 +539,11 @@ impl Restore {
                     username=excluded.username,secret_enc=excluded.secret_enc,updated_at=excluded.updated_at",
                 )
                 .bind(Uuid::new_v4().to_string())
-                .bind(repo.name)
-                .bind(repo.url)
+                .bind(name)
+                .bind(url)
                 .bind(repo.default_branch)
                 .bind(repo.auth_type)
-                .bind(repo.username)
+                .bind(username)
                 .bind(secret)
                 .bind(&now)
                 .execute(&mut *conn)
@@ -541,14 +582,17 @@ impl Restore {
         let mut reconnect = false;
         if selected(Category::NetworkSettings)
             && let Some(mut network) = data.network_settings
-            && self.accepts(
+        {
+            let (settings, passwords) = network_parts(&network);
+            network_settings::validate_backup_settings(&settings, &passwords).map_err(|_| invalid())?;
+            if self.accepts(
                 Category::NetworkSettings,
                 db::kv::get(&mut *conn, NETWORK).await?.is_some(),
-            )
-        {
-            network.convert(&ctx.secrets.master_key()?, false)?;
-            db::kv::set(&mut *conn, NETWORK, &serde_json::to_value(network)?).await?;
-            reconnect = true;
+            ) {
+                network.convert(&ctx.secrets.master_key()?, false)?;
+                db::kv::set(&mut *conn, NETWORK, &serde_json::to_value(network)?).await?;
+                reconnect = true;
+            }
         }
         if selected(Category::KnownHosts) {
             for host in data.known_hosts.unwrap_or_default() {

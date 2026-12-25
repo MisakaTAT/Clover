@@ -196,6 +196,53 @@ fn valid_url(url: &str, auth: GitAuthType) -> bool {
     }
 }
 
+pub(crate) fn validate_backup_repository(
+    name: &str,
+    url: &str,
+    default_branch: &str,
+    auth_type: &str,
+    username: Option<&str>,
+    secret: Option<&str>,
+) -> AppResult<(String, String, Option<String>)> {
+    let auth = match auth_type {
+        "none" => GitAuthType::None,
+        "https_token" => GitAuthType::HttpsToken,
+        "ssh_key" => GitAuthType::SshKey,
+        _ => return Err(invalid()),
+    };
+    let name = name.trim();
+    let url = url.trim();
+    let username = username.map(str::trim).filter(|value| !value.is_empty());
+    if name.is_empty() || !valid_url(url, auth) || username.is_some_and(|value| value.chars().any(char::is_control)) {
+        return Err(invalid());
+    }
+    validate_branch(default_branch).map_err(|_| invalid())?;
+    let username = username.map(str::to_owned);
+    match auth {
+        GitAuthType::None if secret.is_some() => return Err(invalid()),
+        GitAuthType::None => {}
+        GitAuthType::HttpsToken | GitAuthType::SshKey => {
+            let Some(secret) = secret.filter(|value| !value.trim().is_empty()) else {
+                return Err(invalid());
+            };
+            if secret.contains('\0') {
+                return Err(invalid());
+            }
+            let credential = Credential::decode(auth, secret.to_owned());
+            if credential.secret.trim().is_empty()
+                || credential.secret.contains('\0')
+                || credential
+                    .passphrase
+                    .as_deref()
+                    .is_some_and(|value| value.contains('\0'))
+            {
+                return Err(invalid());
+            }
+        }
+    }
+    Ok((name.to_owned(), url.to_owned(), username))
+}
+
 async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -> AppResult<GitRepositorySummary> {
     let name = input.name.trim();
     let url = input.url.trim();

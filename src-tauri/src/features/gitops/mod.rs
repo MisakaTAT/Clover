@@ -2,6 +2,7 @@ mod bindings;
 pub(crate) mod commands;
 mod repositories;
 pub(crate) mod types;
+pub(super) use repositories::validate_backup_repository;
 pub use repositories::{
     create_git_repository, delete_git_repository, list_git_repositories, test_git_repository, update_git_repository,
 };

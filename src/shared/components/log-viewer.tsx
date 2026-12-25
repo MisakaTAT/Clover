@@ -1,5 +1,6 @@
 import { LoadingState, FilterSelect } from '@/shared/components'
 import {
+  memo,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -19,6 +20,10 @@ import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { sanitizeHtml } from '@/shared/lib/sanitize-html'
 import { saveTextFile } from '@/shared/lib/file-dialogs'
 import { createLogSearch, logText, type defaultLogOptions, type LogLine } from '@/shared/lib/log-view'
+
+const ColoredLogText = memo(function ColoredLogText({ html }: { html: string }) {
+  return <span className="break-all whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />
+})
 
 interface LogViewerProps {
   name: string
@@ -244,7 +249,7 @@ export function LogViewer({
           aria-label={t('ui.common.export')}
           title={t('ui.common.export')}
           disabled={!visible.length}
-          onClick={() => void saveTextFile(name + '.log', logText(visible)).catch((e) => toastAppError(e))}
+          onClick={() => void saveTextFile(name + '.log', logText(visible, 'original')).catch((e) => toastAppError(e))}
         >
           <Download />
           <span className="@max-5xl:hidden">{t('ui.common.export')}</span>
@@ -310,10 +315,7 @@ export function LogViewer({
                     ) : !line.html ? (
                       <span className="break-all whitespace-pre-wrap">{line.line}</span>
                     ) : (
-                      <span
-                        className="break-all whitespace-pre-wrap"
-                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(line.html) }}
-                      />
+                      <ColoredLogText html={line.html} />
                     )}
                   </div>
                 )

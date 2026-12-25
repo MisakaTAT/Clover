@@ -1,3 +1,5 @@
+import { AnsiUp } from 'ansi_up'
+
 export const defaultLogOptions = { tail: 100, timestamps: false, follow: false }
 
 export interface LogLine {
@@ -5,12 +7,34 @@ export interface LogLine {
   line: string
   stream?: string
   html?: string
+  raw?: string
   // Compose preserves its original separators, including an unterminated final line.
   eol?: string
 }
 
-export function logText(lines: LogLine[]) {
-  return lines.map(({ line, eol }, i) => line + (eol ?? (i === lines.length - 1 ? '' : '\n'))).join('')
+const escape = String.fromCharCode(27)
+const ansiControl = new RegExp(escape + String.raw`\[[0-9;?]*[ -/]*[@-~]`, 'g')
+const incompleteControl = new RegExp(escape + '(?:\\[[0-9;?]*[ -/]*)?$')
+
+export function createLogFormatter(scope: 'stream' | 'line') {
+  let ansi: AnsiUp | undefined
+  return (raw: string) => {
+    if (!raw.includes(escape) && (!ansi || scope === 'line')) return { line: raw }
+    ansi ??= new AnsiUp()
+    // Compose interleaves services. Reset each row and withhold a split CSI until the next frame.
+    const text = scope === 'line' ? raw.replace(incompleteControl, '') : raw
+    const html = ansi.ansi_to_html(scope === 'line' ? escape + '[0m' + text : text)
+    return { line: text.replace(ansiControl, ''), html }
+  }
+}
+
+export function logText(lines: LogLine[], format: 'plain' | 'original' = 'plain') {
+  return lines
+    .map(({ line, raw, eol }, i) => {
+      const text = format === 'original' ? (raw ?? line) : line
+      return text + (eol ?? (i === lines.length - 1 ? '' : '\n'))
+    })
+    .join('')
 }
 
 type LogPart = { value: string; selected?: boolean }

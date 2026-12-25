@@ -1,5 +1,17 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createLogSearch } from '@/shared/lib/log-view'
+import { createLogFormatter, createLogSearch } from '@/shared/lib/log-view'
+
+it('retains ANSI state between container lines and resets it between independent lines', () => {
+  const stream = createLogFormatter('stream')
+  const row = createLogFormatter('line')
+  for (const format of [stream, row]) {
+    const { line, html } = format('\x1b[38;2;12;34;56mstart')
+    expect(line).toBe('start')
+    expect(html).toContain('color:rgb(12,34,56)')
+  }
+  expect(stream('next').html).toContain('color:rgb(12,34,56)')
+  expect(row('next\x1b[0m').html).toBe('next')
+})
 
 describe('log search', () => {
   const lines = [

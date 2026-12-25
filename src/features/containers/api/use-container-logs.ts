@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnsiUp } from 'ansi_up'
+import { createLogFormatter } from '@/shared/lib/log-view'
 import { commands, type LogFrame, type ContainerLogLine } from '@/types/app-bindings'
 import { Channel } from '@tauri-apps/api/core'
 import { toastAppError } from '@/shared/lib/errors'
@@ -12,9 +12,6 @@ import {
   type StreamFilter,
 } from '@/features/containers/lib/log-view'
 
-// Docker TTY output uses ESC [ for ANSI control sequences.
-const escape = String.fromCharCode(27)
-const ansiControl = new RegExp(escape + String.raw`\[[0-9;?]*[ -/]*[@-~]`, 'g')
 type Line = ContainerLogLine & { id: number; html?: string }
 
 interface LogOptions {
@@ -48,7 +45,7 @@ export function useContainerLogs({
     setLines([])
     if (!enabled) return
     const query = logQuery(tail, timestamps, stream, seconds)
-    let ansi: AnsiUp | undefined
+    let format = createLogFormatter('stream')
     let assembler = logAssembler()
     let ended = false
     let active = true
@@ -60,7 +57,7 @@ export function useContainerLogs({
       clearTimeout(timer)
       history = logHistory<Line>()
       assembler = logAssembler()
-      ansi = undefined
+      format = createLogFormatter('stream')
       flush()
     }
     function flush() {
@@ -68,17 +65,8 @@ export function useContainerLogs({
       if (active) setLines(history.snapshot())
     }
     function append(items: ContainerLogLine[]) {
-      for (const item of items) {
-        const { stream } = item
-        const line = limitLogLine(item.line)
-        // ANSI styling may carry over to later lines. Plain streams need no HTML.
-        if (!ansi && !line.includes(escape)) {
-          history.append({ stream, id: next++, line })
-          continue
-        }
-        ansi ??= new AnsiUp()
-        const html = ansi.ansi_to_html(line)
-        history.append({ stream, id: next++, html, line: line.replace(ansiControl, '') })
+      for (const { stream, line } of items) {
+        history.append({ stream, id: next++, ...format(limitLogLine(line)) })
       }
       if (follow && items.length && timer === undefined) timer = setTimeout(flush, 50)
     }

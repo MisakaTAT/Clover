@@ -989,6 +989,33 @@ it('filters aggregate logs by service, highlights literal matches and exports th
   expect(document.querySelector('[role=log]')?.textContent).toBe(i18n.t('ui.workbench.noLogs'))
 })
 
+it('renders ANSI 256 colors in Compose snapshots, searches and copies text, and exports the original bytes', async () => {
+  measureLogs()
+  editStack()
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
+  const color = (code: number, value: string) => '\x1b[38;5;' + code + 'm' + value + '\x1b[0m'
+  const fields = [color(117, '04-08 09:16:42'), color(129, '[cache_refresh]'), color(129, '缓存刷新完成')]
+  const raw = 'demo-worker-1   | ' + fields.join(' ') + '\n'
+  const plain = 'demo-worker-1   | 04-08 09:16:42 [cache_refresh] 缓存刷新完成\n'
+  vi.spyOn(commands, 'getStackLogs').mockResolvedValue(raw)
+  const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true)
+  const save = vi.spyOn(dialogs, 'saveTextFile').mockResolvedValue(true)
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  const log = document.querySelector('[role=log]')!
+  expect(log.textContent).toBe(plain.trimEnd())
+  const colors = log.querySelectorAll<HTMLElement>('span[style]')
+  expect(colors[0].style.color).toBe('rgb(135, 215, 255)')
+  expect(colors[1].style.color).toBe('rgb(175, 0, 255)')
+  expect(colors[2].style.color).toBe('rgb(175, 0, 255)')
+  input(document.querySelector<HTMLInputElement>('input[type=search]')!, '42 [cache_refresh] 缓存')
+  expect(log.querySelector('mark')?.textContent).toBe('42 [cache_refresh] 缓存')
+  await click(i18n.t('ui.logs.copyAll'))
+  expect(copy).toHaveBeenCalledWith(plain)
+  await click(i18n.t('ui.common.export'))
+  expect(save).toHaveBeenCalledWith('website.log', raw)
+})
+
 it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack containers', async (kind) => {
   const partial = { ...stack, status: 'partial' as const, running_containers: 1 }
   const container = {
@@ -1372,6 +1399,22 @@ it('discards buffered and pending logs on stop and shows the final frame even wh
   expect(document.body.textContent).toContain(i18n.t('ui.logs.logsEnded'))
   for (const label of [i18n.t('ui.logs.pauseLogs'), i18n.t('ui.logs.resumeLogs')])
     expect(document.querySelector('button[aria-label="' + label + '"]')).toBeNull()
+})
+
+it('reassembles split colors without leaking formatting to another service', async () => {
+  const { send, flush } = mockLogStream()
+  const log = await openStream()
+  send('first', 'demo-worker-1 | \x1b[38;5;')
+  await flush()
+  expect(log.textContent).toBe('demo-worker-1 | ')
+  send('first', '117mready')
+  await flush()
+  expect(log.querySelector<HTMLElement>('span[style]')?.style.color).toBe('rgb(135, 215, 255)')
+  send('first', ' <ok>\nweb | plain\n')
+  await flush()
+  expect(log.querySelector('span[style]')?.textContent).toBe('ready <ok>')
+  expect(log.querySelector('[data-index="1"]')?.textContent).toBe('web | plain')
+  expect(log.querySelectorAll('span[style]')).toHaveLength(1)
 })
 
 it('trims a full log buffer to the next complete line', async () => {

@@ -10,6 +10,35 @@ import config from '../src-tauri/tauri.conf.json' with { type: 'json' }
 
 const [directFeed] = config.plugins.updater.endpoints
 const directBase = new URL('../', directFeed).href
+const defaultRepoBase = new URL('../../', directBase).href
+
+function currentRepoBase() {
+  if (!process.env.GITHUB_REPOSITORY) return defaultRepoBase
+  const server = (process.env.GITHUB_SERVER_URL || 'https://github.com').replace(/\/+$/, '')
+  return `${server}/${process.env.GITHUB_REPOSITORY}/`
+}
+
+export function previousReleaseTag(releases, tag) {
+  return releases
+    .filter(
+      (r) =>
+        !r.draft &&
+        r.tag_name.startsWith('v') &&
+        isValidVersion(r.tag_name.slice(1)) &&
+        semver.lt(r.tag_name, tag)
+    )
+    .sort((a, b) => semver.rcompare(a.tag_name, b.tag_name))[0]?.tag_name
+}
+
+export function appendFullChangelog(body, previousTag, tag, repoBase = currentRepoBase()) {
+  const current = body ?? ''
+  if (!previousTag) return current
+  const compareUrl = new URL(`compare/${previousTag}...${tag}`, repoBase).href
+  if (/\*\*Full Changelog\*\*:/i.test(current) || current.includes(compareUrl)) return current
+  const line = `**Full Changelog**: ${compareUrl}`
+  const trimmed = current.trimEnd()
+  return trimmed ? `${trimmed}\n\n${line}` : line
+}
 
 const bundles = [
   ['darwin', 'app', '.app.tar.gz'],
@@ -115,7 +144,9 @@ function missingPackages(release, names, digest) {
 
 export function publishVersion(tag, dir = 'release-assets') {
   if (tag !== 'v' + config.version || !isValidVersion(config.version)) throw new Error('Unexpected release tag')
-  let release = listReleases().find((item) => item.tag_name === tag)
+  const releases = listReleases()
+  const previousTag = previousReleaseTag(releases, tag)
+  let release = releases.find((item) => item.tag_name === tag)
   if (!release) {
     gh(
       'release',
@@ -126,6 +157,7 @@ export function publishVersion(tag, dir = 'release-assets') {
       '--title',
       'Clover ' + tag,
       '--generate-notes',
+      ...(previousTag ? ['--notes-start-tag', previousTag] : []),
       ...(semver.prerelease(tag) ? ['--prerelease'] : [])
     )
     release = listReleases().find((item) => item.tag_name === tag)
@@ -171,6 +203,11 @@ export function publishVersion(tag, dir = 'release-assets') {
     gh('release', 'upload', tag, ...missing.map((name) => join(dir, name)), ...flags)
     const incomplete = missingPackages(refresh(), names, digest)
     if (incomplete.length) throw new Error('Incomplete upload: ' + incomplete.join(', '))
+  }
+  const notes = appendFullChangelog(release.body, previousTag, tag)
+  if (notes !== (release.body ?? '')) {
+    gh('release', 'edit', tag, '--notes', notes)
+    manifest.notes = notes
   }
   // The channel selector treats latest.json as the completion marker.
   const body = JSON.stringify(manifest, null, 2)

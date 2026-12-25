@@ -158,15 +158,37 @@ fn credentials(ctx: &AppState, row: &Registry, host: &str) -> AppResult<DockerCr
 pub(super) async fn build_credentials(ctx: &AppState) -> AppResult<HashMap<String, DockerCredentials>> {
     let mut auth = HashMap::new();
     for row in registries::list(&ctx.db).await? {
-        let host = Address::parse(&row.server_address)?.host;
-        let credentials = credentials(ctx, &row, &host)?;
+        let host = match Address::parse(&row.server_address) {
+            Ok(addr) => addr.host,
+            Err(err) => {
+                log::warn!(
+                    "skipping invalid registry address for build auth; id={} code={}",
+                    row.id,
+                    err.code
+                );
+                continue;
+            }
+        };
+        let mut creds = match credentials(ctx, &row, &host) {
+            Ok(creds) => creds,
+            Err(err) => {
+                log::warn!(
+                    "skipping undecryptable registry credentials for build auth; id={} code={}",
+                    row.id,
+                    err.code
+                );
+                continue;
+            }
+        };
         // Docker's build API indexes Hub credentials by its legacy registry URL.
         let key = if host == reference::HUB {
-            "https://index.docker.io/v1/".into()
+            let hub_url = "https://index.docker.io/v1/".to_string();
+            creds.serveraddress = Some(hub_url.clone());
+            hub_url
         } else {
             host
         };
-        auth.insert(key, credentials);
+        auth.insert(key, creds);
     }
     Ok(auth)
 }

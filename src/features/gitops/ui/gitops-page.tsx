@@ -100,7 +100,9 @@ export function GitOPSPage() {
         {dialog?.kind === 'remove' && (
           <ConfirmDialog
             open
-            onOpenChange={close}
+            onOpenChange={(open) => {
+              if (!open) close()
+            }}
             title={t('ui.gitops.remove', { name: dialog.repo.name })}
             destructive
             confirmText={t('ui.common.delete')}

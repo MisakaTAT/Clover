@@ -57,7 +57,9 @@ export function RepositoryDialog({
   return (
     <StandardDialog
       open
-      onOpenChange={onClose}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
       disableClose={busy}
       icon={GitBranch}
       title={t(row ? 'ui.gitops.edit' : 'ui.gitops.add')}

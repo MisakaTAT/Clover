@@ -52,7 +52,9 @@ export function GitReviewDialog({ mode, envId, binding, disabled, onClose, onApp
   return (
     <StandardDialog
       open
-      onOpenChange={onClose}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
       title={t(preview ? 'ui.gitops.check' : 'ui.gitops.history')}
       icon={preview ? FileDiff : History}
       widthClassName={preview ? 'w-[min(1140px,94vw)]' : 'w-[min(720px,94vw)]'}

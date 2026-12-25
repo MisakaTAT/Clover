@@ -56,7 +56,9 @@ function StackUpdateConfirm({
   return (
     <StandardDialog
       open
-      onOpenChange={close}
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
       icon={CircleArrowUp}
       title={label + ' · ' + stack.name + (service ? ' / ' + service : '')}
       widthClassName="w-[min(570px,94vw)]"

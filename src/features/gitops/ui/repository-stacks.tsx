@@ -140,7 +140,9 @@ export function RepositoryStacks({
         {env && supported && dialog?.kind === 'force' && (
           <ConfirmDialog
             open
-            onOpenChange={close}
+            onOpenChange={(open) => {
+              if (!open) close()
+            }}
             destructive
             title={t('ui.gitops.force')}
             description={t('ui.gitops.confirmForce', {

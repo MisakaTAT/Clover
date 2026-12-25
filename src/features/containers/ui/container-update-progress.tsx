@@ -20,7 +20,14 @@ export function ContainerUpdateProgress({ task, close }: { task: UpdateTask; clo
   const error = task.error ? resolveAppError(task.error) : null
   const rollback = error?.params.rollback
   return (
-    <StandardDialog open onOpenChange={close} title={t(task.title) + ' · ' + task.name} icon={CircleArrowUp}>
+    <StandardDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+      title={t(task.title) + ' · ' + task.name}
+      icon={CircleArrowUp}
+    >
       <div className="space-y-3 text-sm" role="status">
         <p className="font-mono text-xs wrap-anywhere text-muted-foreground">{task.image}</p>
         {!task.stages.length && !error && <p>{t('ui.common.preparing')}</p>}

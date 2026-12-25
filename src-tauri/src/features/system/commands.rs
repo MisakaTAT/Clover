@@ -72,6 +72,7 @@ pub fn open_devtools(app: AppHandle) -> AppResult<()> {
 
 #[tauri::command]
 pub fn restart_app(app: AppHandle) -> AppResult<()> {
+    crate::tray::prepare_exit();
     app.request_restart();
     Ok(())
 }

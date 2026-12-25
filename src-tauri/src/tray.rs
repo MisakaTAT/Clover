@@ -11,6 +11,10 @@ use crate::config::app_settings::desktop_settings;
 static QUITTING: AtomicBool = AtomicBool::new(false);
 static TRAY_AVAILABLE: AtomicBool = AtomicBool::new(false);
 
+pub fn prepare_exit() {
+    QUITTING.store(true, Ordering::Relaxed);
+}
+
 struct TrayItems {
     show: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
@@ -60,7 +64,7 @@ pub fn init(app: &App) -> tauri::Result<()> {
     tray.on_menu_event(|app, event| match event.id().as_ref() {
         "show" => show(app),
         "quit" => {
-            QUITTING.store(true, Ordering::Relaxed);
+            prepare_exit();
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.close();
             }

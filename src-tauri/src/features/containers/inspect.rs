@@ -152,6 +152,14 @@ fn format_health_duration(value: Option<i64>) -> String {
     }
 }
 
+fn is_ip_derived_mac(mac: &str, ipv4: &str) -> bool {
+    let Ok(ip) = ipv4.parse::<std::net::Ipv4Addr>() else {
+        return false;
+    };
+    let [a, b, c, d] = ip.octets();
+    mac.eq_ignore_ascii_case(&format!("02:42:{a:02x}:{b:02x}:{c:02x}:{d:02x}"))
+}
+
 fn spec(raw: &ContainerInspectResponse, config_mac: Option<String>) -> RunContainer {
     let config = raw.config.clone().unwrap_or_default();
     let host = raw.host_config.clone().unwrap_or_default();
@@ -184,18 +192,26 @@ fn spec(raw: &ContainerInspectResponse, config_mac: Option<String>) -> RunContai
         .filter(|s| !s.is_empty())
         .or_else(|| networks.first().map(|n| n.name.clone()))
         .unwrap_or_else(|| "bridge".into());
+    let raw_networks = raw.network_settings.as_ref().and_then(|s| s.networks.as_ref());
     let primary = networks
         .iter()
-        .position(|n| n.name == network || network == "default" && n.name == "bridge")
+        .position(|n| {
+            n.name == network
+                || (network == "default" && n.name == "bridge")
+                || raw_networks
+                    .and_then(|endpoints| endpoints.get(&n.name))
+                    .and_then(|endpoint| endpoint.network_id.as_deref())
+                    .is_some_and(|id| id == network)
+        })
         .map(|i| networks.remove(i));
-    let mac_address = raw
-        .network_settings
-        .as_ref()
-        .and_then(|settings| settings.networks.as_ref())
+    let mac_address = raw_networks
         .and_then(|endpoints| endpoints.get(&primary.as_ref()?.name))
-        .and_then(|endpoint| endpoint.mac_address.clone())
-        .filter(|address| !address.is_empty())
-        .or(config_mac)
+        .and_then(|endpoint| {
+            let mac = endpoint.mac_address.as_deref().filter(|s| !s.is_empty())?;
+            let ip = endpoint.ip_address.as_deref().unwrap_or_default();
+            (!is_ip_derived_mac(mac, ip)).then(|| mac.to_owned())
+        })
+        .or(config_mac.filter(|s| !s.is_empty()))
         .unwrap_or_default();
     let quota = host.nano_cpus.unwrap_or_default().max(0) as f64 / 1e9;
     let hostname = config
@@ -499,5 +515,9 @@ fn recreate_preserves_primary_mac_then_falls_back_to_config() {
     raw["NetworkSettings"]["Networks"]["bridge"]["MacAddress"] = "".into();
     assert_eq!(recreate_spec(raw.clone()).unwrap().mac_address, "02:00:00:00:00:01");
     raw["Config"]["MacAddress"] = serde_json::Value::Null;
+    assert!(recreate_spec(raw.clone()).unwrap().mac_address.is_empty());
+    // Docker's auto-generated IP-derived runtime MAC on bridge must not be pinned as a static MAC.
+    raw["NetworkSettings"]["Networks"]["bridge"]["IPAddress"] = "172.17.0.2".into();
+    raw["NetworkSettings"]["Networks"]["bridge"]["MacAddress"] = "02:42:ac:11:00:02".into();
     assert!(recreate_spec(raw).unwrap().mac_address.is_empty());
 }

@@ -185,7 +185,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                     onClick={() => action.mutate({ containerId, action: 'pause' })}
                   />
                 )}
-                {canStop && (
+                {(canStop || d.state === 'paused') && (
                   <ToolbarButton
                     icon={RotateCw}
                     label={t('ui.containers.restart')}

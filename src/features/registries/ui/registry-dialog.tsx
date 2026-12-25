@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { commands, type CreateRegistryInput, type RegistrySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { qk } from '@/shared/api/query-keys'
 import { StandardDialog } from '@/shared/components/standard-dialog'
+import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
@@ -12,6 +13,7 @@ import { applyPreset, presets, registryFields, registrySchema } from '@/features
 
 export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: () => void }) {
   const { t } = useTranslation()
+  const id = useId()
   const [fields, setFields] = useState(() => registryFields(row))
   const [invalid, setInvalid] = useState(false)
   const save = useInvalidatingMutation({
@@ -83,23 +85,26 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
             ['username', t('ui.registries.user'), 'octocat'],
             ['password', t('ui.registries.password'), t(row ? 'ui.registries.keep' : 'ui.placeholders.accessToken')],
           ] as const
-        ).map(([key, label, placeholder]) => (
-          <label className="grid gap-1.5 font-medium" key={key}>
-            {label}
-            <Input
-              name={key}
-              value={fields[key]}
-              type={key === 'password' ? 'password' : 'text'}
-              required={key !== 'password' || !row}
-              autoComplete={key === 'password' ? 'new-password' : 'off'}
-              placeholder={placeholder}
-              onChange={(e) => {
-                setFields({ ...fields, [key]: e.target.value })
-                setInvalid(false)
-              }}
-            />
-          </label>
-        ))}
+        ).map(([key, label, placeholder]) => {
+          const FieldInput = key === 'password' ? PasswordInput : Input
+          return (
+            <div className="grid gap-1.5 font-medium" key={key}>
+              <label htmlFor={id + key}>{label}</label>
+              <FieldInput
+                id={id + key}
+                name={key}
+                value={fields[key]}
+                required={key !== 'password' || !row}
+                autoComplete={key === 'password' ? 'new-password' : 'off'}
+                placeholder={placeholder}
+                onChange={(e) => {
+                  setFields({ ...fields, [key]: e.target.value })
+                  setInvalid(false)
+                }}
+              />
+            </div>
+          )
+        })}
         <label className="flex items-center gap-2">
           <Checkbox
             checked={fields.is_default}

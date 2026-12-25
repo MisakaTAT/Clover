@@ -1,8 +1,8 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { save } from '@tauri-apps/plugin-dialog'
-import { Archive, Download, Eye, EyeOff, FolderOpen, Loader2, Upload } from 'lucide-react'
+import { Archive, Download, FolderOpen, Loader2, Upload } from 'lucide-react'
 import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
 import { useTheme } from '@/app/theme'
 import { qk } from '@/shared/api/query-keys'
@@ -14,7 +14,7 @@ import { toastAppError } from '@/shared/lib/errors'
 import { pickFile } from '@/shared/lib/file-dialogs'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
-import { Input } from '@/shared/ui/input'
+import { PasswordInput } from '@/shared/components/password-input'
 import { commands, type BackupCategory, type BackupConflictStrategy, type BackupPreview } from '@/types/app-bindings'
 
 const categoryKeys = {
@@ -55,47 +55,6 @@ export function BackupActions({ disabled }: { disabled: boolean }) {
         {mode && <BackupDialog key={instance} mode={mode} close={() => setDialog({ instance })} />}
       </DialogPresence>
     </>
-  )
-}
-
-function PassphraseInput({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: string
-  onChange: (next: string) => void
-}) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [visible, setVisible] = useState(false)
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id}>{label}</label>
-      <div className="relative">
-        <Input
-          id={id}
-          placeholder={label}
-          type={visible ? 'text' : 'password'}
-          autoComplete="new-password"
-          className="pr-9"
-          spellCheck={false}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="absolute top-1/2 right-1 -translate-y-1/2"
-          aria-label={t(visible ? 'ui.settings.network.hide' : 'ui.settings.network.show')}
-          onClick={() => setVisible(!visible)}
-        >
-          {visible ? <EyeOff /> : <Eye />}
-        </Button>
-      </div>
-    </div>
   )
 }
 
@@ -295,10 +254,20 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
             </>
           ) : (
             <>
-              <PassphraseInput label={t('ui.backup.passphrase')} value={passphrase} onChange={setPassphrase} />
+              <PasswordInput
+                label={t('ui.backup.passphrase')}
+                placeholder={t('ui.backup.passphrase')}
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+              />
               {exporting && (
                 <>
-                  <PassphraseInput label={t('ui.backup.confirm')} value={confirmation} onChange={setConfirmation} />
+                  <PasswordInput
+                    label={t('ui.backup.confirm')}
+                    placeholder={t('ui.backup.confirm')}
+                    value={confirmation}
+                    onChange={(e) => setConfirmation(e.target.value)}
+                  />
                   {mismatch && confirmation ? (
                     <p role="alert" className="text-xs text-destructive">
                       {t('ui.backup.mismatch')}

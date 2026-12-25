@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import { PasswordInput } from '@/shared/components/password-input'
 import { Field, FieldContent, FieldLabel, FieldTitle } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 import { cn } from '@/shared/lib/utils'
@@ -63,14 +64,16 @@ export function FormTextField({
   invalid,
   description,
   id,
+  type,
   placeholder,
   ...props
 }: FormTextFieldProps) {
   const generatedId = useId()
   const inputId = id ?? generatedId
+  const inputProps = { ...props, placeholder, id: inputId, 'aria-invalid': invalid }
   return (
     <FormFieldRow label={label} htmlFor={inputId} required={required} invalid={invalid} description={description}>
-      <Input {...props} placeholder={placeholder} id={inputId} aria-invalid={invalid} />
+      {type === 'password' ? <PasswordInput {...inputProps} /> : <Input {...inputProps} type={type} />}
     </FormFieldRow>
   )
 }

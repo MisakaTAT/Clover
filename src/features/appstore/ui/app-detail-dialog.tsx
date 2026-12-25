@@ -8,7 +8,7 @@ import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Controller, useForm } from 'react-hook-form'
-import { BookOpen, ChevronDown, Eye, EyeOff, FileCode2, Globe, RefreshCw, Stone } from 'lucide-react'
+import { BookOpen, ChevronDown, FileCode2, Globe, RefreshCw, Stone } from 'lucide-react'
 import { useAppDetail } from '@/features/appstore/api/use-appstore'
 import { AppTags } from '@/features/appstore/ui/app-tags'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
@@ -19,6 +19,7 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { Button } from '@/shared/ui/button'
+import { InputActions, PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import type { FormField } from '@/types/app-bindings'
 import type { ParseKeys } from 'i18next'
@@ -344,7 +345,6 @@ function FormFieldInput({
       ? t(runtimeLabels[field.envKey] ?? 'ui.appstore.runtimeVersion')
       : pickFieldLabel(field, i18n.language)
   const [initialValue] = useState(() => defaultValue || (field.random ? randomFieldValue() : ''))
-  const [revealed, setRevealed] = useState(false)
   const isPassword = field.type === 'password'
   const canGenerate = isPassword || field.random
   const options = canGenerate ? [] : (field.values ?? []).filter(({ value }) => value.trim() !== '')
@@ -363,65 +363,52 @@ function FormFieldInput({
         name={field.envKey}
         defaultValue={initialValue}
         rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
-        render={({ field: formField }) =>
-          options.length > 0 ? (
-            <FilterSelect
-              id={id}
-              size="default"
-              className="w-full min-w-0"
-              label={label}
-              value={formField.value || ''}
-              onValueChange={formField.onChange}
-              options={[{ value: '', label: t('ui.common.selectPlaceholder') }, ...options]}
-            />
-          ) : (
+        render={({ field: formField }) => {
+          if (options.length > 0) {
+            return (
+              <FilterSelect
+                id={id}
+                size="default"
+                className="w-full min-w-0"
+                label={label}
+                value={formField.value || ''}
+                onValueChange={formField.onChange}
+                options={[{ value: '', label: t('ui.common.selectPlaceholder') }, ...options]}
+              />
+            )
+          }
+          const regenerate = canGenerate && (
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              className="text-muted-foreground hover:text-foreground"
+              title={t('ui.appstore.regenerate')}
+              aria-label={t('ui.appstore.regenerate')}
+              onClick={() => formField.onChange(randomFieldValue())}
+            >
+              <RefreshCw className="size-3.5" />
+            </Button>
+          )
+          const inputProps = { ...formField, id, 'aria-invalid': !!error }
+          if (isPassword) {
+            return <PasswordInput {...inputProps} revealLabel="value" placeholder={label} endAction={regenerate} />
+          }
+          return (
             <div className="relative min-w-0">
               <Input
-                id={id}
-                type={isPassword && !revealed ? 'password' : 'text'}
-                {...formField}
-                aria-invalid={!!error}
-                className={cn(isPassword ? 'pr-15' : canGenerate && 'pr-8')}
+                {...inputProps}
+                className={canGenerate ? 'pr-8' : undefined}
                 placeholder={
                   field.envKey === 'CONTAINER_NAME'
                     ? t('ui.appstore.containerNamePlaceholder')
-                    : isPassword
-                      ? label
-                      : field.default?.trim() || label
+                    : field.default?.trim() || label
                 }
               />
-              {canGenerate && (
-                <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5">
-                  {isPassword && (
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      className="text-muted-foreground hover:text-foreground"
-                      title={t(revealed ? 'ui.stacks.hide' : 'ui.stacks.show')}
-                      aria-label={t(revealed ? 'ui.stacks.hide' : 'ui.stacks.show')}
-                      aria-pressed={revealed}
-                      onClick={() => setRevealed((v) => !v)}
-                    >
-                      {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-foreground"
-                    title={t('ui.appstore.regenerate')}
-                    aria-label={t('ui.appstore.regenerate')}
-                    onClick={() => formField.onChange(randomFieldValue())}
-                  >
-                    <RefreshCw className="size-3.5" />
-                  </Button>
-                </div>
-              )}
+              {regenerate && <InputActions>{regenerate}</InputActions>}
             </div>
           )
-        }
+        }}
       />
     </FormFieldRow>
   )

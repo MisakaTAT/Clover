@@ -91,7 +91,7 @@ function GlobalShell() {
   return (
     <EnvironmentContext.Provider value={{ active, environments, health }}>
       <CommandPaletteHost>
-        <div className="flex h-screen overflow-hidden bg-background text-foreground select-none">
+        <div className="flex h-screen overflow-hidden bg-background text-foreground">
           <Sider collapsed={collapsed} />
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {platform && (

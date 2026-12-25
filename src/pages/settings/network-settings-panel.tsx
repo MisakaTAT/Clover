@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Bell, Download, Eye, EyeOff, GitBranch, Globe, Loader2, Stone, Zap, type LucideIcon } from 'lucide-react'
+import { Bell, Download, GitBranch, Globe, Loader2, Stone, Zap, type LucideIcon } from 'lucide-react'
 import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { useNetworkSettings } from '@/features/network-settings/api/use-network-settings'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
@@ -9,6 +9,7 @@ import { toast } from '@/shared/components/toast'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
 import { SegmentedControl } from '@/shared/components/segmented-control'
+import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import type { NetworkSettings, ProxyScope } from '@/types/app-bindings'
 
@@ -268,31 +269,16 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
           </label>
           <div className="grid min-w-0 gap-1.5 text-xs font-medium">
             <label htmlFor={prefix + '-password'}>{t('ui.settings.network.password')}</label>
-            <div className="relative">
-              <Input
-                id={prefix + '-password'}
-                name={prefix + '-password'}
-                className="pr-9"
-                autoComplete="new-password"
-                spellCheck={false}
-                disabled={busy || !username}
-                value={current.password}
-                type={visible ? 'text' : 'password'}
-                placeholder={canReuse ? t('ui.settings.network.keep') : t('ui.settings.network.optional')}
-                onChange={(event) => setDraft({ ...current, password: event.target.value })}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="absolute top-1/2 right-1 -translate-y-1/2"
-                disabled={!username}
-                aria-label={t(visible ? 'ui.settings.network.hide' : 'ui.settings.network.show')}
-                onClick={() => setVisible(!visible)}
-              >
-                {visible ? <EyeOff /> : <Eye />}
-              </Button>
-            </div>
+            <PasswordInput
+              id={prefix + '-password'}
+              name={prefix + '-password'}
+              disabled={busy || !username}
+              value={current.password}
+              visible={visible}
+              onVisibleChange={setVisible}
+              placeholder={canReuse ? t('ui.settings.network.keep') : t('ui.settings.network.optional')}
+              onChange={(event) => setDraft({ ...current, password: event.target.value })}
+            />
           </div>
           {global && (
             <label className="col-span-full grid min-w-0 gap-1.5 text-xs font-medium @xl:col-span-2">

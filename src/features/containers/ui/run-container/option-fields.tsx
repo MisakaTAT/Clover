@@ -1,5 +1,6 @@
 import { isSensitive } from '@/features/containers/lib/container-workbench'
 import { FormFieldRow } from '@/shared/components/form-field'
+import { PasswordInput } from '@/shared/components/password-input'
 import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/shared/ui/input'
@@ -182,14 +183,18 @@ export function PairFields({
           aria-invalid={!!errors?.[index]?.key}
         />
       )}
-      renderValueInput={(index) => (
-        <Input
-          {...form.register(`${name}.${index}.value`)}
-          type={maskSensitive && rows[index] && isSensitive(rows[index].key) ? 'password' : 'text'}
-          autoComplete="off"
-          placeholder={pairs[name][2]}
-        />
-      )}
+      renderValueInput={(index) => {
+        const props = {
+          ...form.register(`${name}.${index}.value`),
+          autoComplete: 'off',
+          placeholder: pairs[name][2],
+        }
+        return maskSensitive && rows[index] && isSensitive(rows[index].key) ? (
+          <PasswordInput {...props} revealLabel="value" />
+        ) : (
+          <Input {...props} />
+        )
+      }}
     />
   )
 }

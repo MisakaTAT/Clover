@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
+import { useState, type ChangeEvent } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getErrorCode, getErrorDescription } from '@/shared/lib/errors'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
+import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
 import { Textarea } from '@/shared/ui/textarea'
@@ -185,7 +186,13 @@ export function EnvEditor({
       ) : (
         <div className={cn('space-y-3', fill && '-m-1 min-h-0 flex-1 overflow-y-auto p-1')}>
           {vars.map((entry, index) => {
-            const show = visible === index
+            const valueProps = {
+              'aria-label': t('ui.stacks.value'),
+              placeholder: t('ui.stacks.value'),
+              autoComplete: 'off',
+              value: entry.value,
+              onChange: (event: ChangeEvent<HTMLInputElement>) => update(index, { value: event.target.value }),
+            }
             return (
               <div key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto] items-center gap-2">
                 <Input
@@ -194,28 +201,16 @@ export function EnvEditor({
                   value={entry.key}
                   onChange={(e) => update(index, { key: e.target.value })}
                 />
-                <div className="relative">
-                  <Input
-                    className="pr-9"
-                    autoComplete="off"
-                    type={entry.secret && !show ? 'password' : 'text'}
-                    aria-label={t('ui.stacks.value')}
-                    placeholder={t('ui.stacks.value')}
-                    value={entry.value}
-                    onChange={(e) => update(index, { value: e.target.value })}
+                {entry.secret ? (
+                  <PasswordInput
+                    {...valueProps}
+                    revealLabel="value"
+                    visible={visible === index}
+                    onVisibleChange={(show) => setVisible(show ? index : null)}
                   />
-                  {entry.secret && (
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="absolute top-0.5 right-1"
-                      aria-label={t(show ? 'ui.stacks.hide' : 'ui.stacks.show')}
-                      onClick={() => setVisible(show ? null : index)}
-                    >
-                      {show ? <EyeOff /> : <Eye />}
-                    </Button>
-                  )}
-                </div>
+                ) : (
+                  <Input {...valueProps} />
+                )}
                 <label className="flex items-center gap-2 px-1 text-xs">
                   <Switch
                     size="sm"

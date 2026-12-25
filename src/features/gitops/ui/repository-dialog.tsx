@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eye, EyeOff, FileKey, GitBranch } from 'lucide-react'
+import { FileKey, GitBranch } from 'lucide-react'
 import { toastAppError } from '@/shared/lib/errors'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type GitRepositoryInput, type GitAuthType, type GitRepositorySummary } from '@/types/app-bindings'
@@ -9,6 +9,7 @@ import { FilterSelect } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
+import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
 import { authLabels } from '@/features/gitops/model/repository-form'
@@ -173,8 +174,10 @@ export function RepositoryDialog({
                     {keepKey && <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>}
                   </div>
                   {!(canClear && clearPassphrase) && (
-                    <CredentialInput
+                    <PasswordInput
+                      id="git-passphrase"
                       name="passphrase"
+                      revealLabel="value"
                       label={t('ui.gitops.passphrase')}
                       placeholder={t(canClear ? 'ui.env.keepPassphrase' : 'ui.env.passphraseHint')}
                     />
@@ -187,8 +190,10 @@ export function RepositoryDialog({
                   )}
                 </>
               ) : (
-                <CredentialInput
+                <PasswordInput
+                  id="git-secret"
                   name="secret"
+                  revealLabel="value"
                   label={t(authLabels[auth])}
                   placeholder={t(keepCredential ? 'ui.placeholders.keepCredential' : 'ui.placeholders.accessToken')}
                 />
@@ -198,39 +203,5 @@ export function RepositoryDialog({
         </fieldset>
       </form>
     </StandardDialog>
-  )
-}
-
-function CredentialInput({ name, label, placeholder }: { name: string; label: string; placeholder: string }) {
-  const { t } = useTranslation()
-  const [visible, setVisible] = useState(false)
-  const toggle = t(visible ? 'ui.stacks.hide' : 'ui.stacks.show')
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={'git-' + name}>{label}</label>
-      <div className="relative">
-        <Input
-          id={'git-' + name}
-          name={name}
-          type={visible ? 'text' : 'password'}
-          autoComplete="new-password"
-          spellCheck={false}
-          className="pr-8"
-          placeholder={placeholder}
-        />
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          title={toggle}
-          aria-label={toggle}
-          aria-pressed={visible}
-          onClick={() => setVisible(!visible)}
-          className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-        >
-          {visible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-        </Button>
-      </div>
-    </div>
   )
 }

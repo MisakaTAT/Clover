@@ -1,12 +1,10 @@
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/shared/lib/utils'
 import { useForm, type FieldPathValue } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useTranslation } from 'react-i18next'
 import {
-  Eye,
-  EyeOff,
   FolderOpen,
   Globe,
   KeyRound,
@@ -22,6 +20,7 @@ import {
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { SegmentedControl } from '@/shared/components/segmented-control'
+import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
 import { Switch } from '@/shared/ui/switch'
@@ -49,34 +48,6 @@ import {
 } from '@/features/environments/model/environment-schema'
 import { LocalSockets } from '@/features/environments/ui/local-sockets'
 import { SshConfigPicker } from '@/features/environments/ui/ssh-config-picker'
-
-function SecretInput({ placeholder, ...props }: ComponentProps<typeof Input> & { placeholder: string }) {
-  const { t } = useTranslation()
-  const [visible, setVisible] = useState(false)
-  return (
-    <div className="relative">
-      <Input
-        {...props}
-        placeholder={placeholder}
-        type={visible ? 'text' : 'password'}
-        className="pr-9"
-        autoComplete="new-password"
-        spellCheck={false}
-      />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="absolute top-1/2 right-1 -translate-y-1/2"
-        aria-controls={props.id}
-        aria-label={t(visible ? 'ui.settings.network.hide' : 'ui.settings.network.show')}
-        onClick={() => setVisible(!visible)}
-      >
-        {visible ? <EyeOff /> : <Eye />}
-      </Button>
-    </div>
-  )
-}
 
 const connectionTypes = [
   ['local', Monitor, 'ui.env.localDocker'],
@@ -289,7 +260,7 @@ export function EnvironmentFormDialog({ environment, initialValues, initialImpor
             spellCheck={false}
           />
         ) : secret ? (
-          <SecretInput {...props} placeholder={placeholder} />
+          <PasswordInput {...props} placeholder={placeholder} />
         ) : (
           <div className="flex min-w-0 gap-2">
             <Input

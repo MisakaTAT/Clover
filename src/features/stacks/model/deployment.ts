@@ -85,7 +85,8 @@ export class Deployment {
   }
   start(qc: QueryClient, request: DeploymentRequest) {
     const env = this.envId
-    const task = beginTask({ envId: env, kind: 'stack', title: titles[this.kind], name: this.name, deployment: this })
+    const title = request.kind === 'up' && request.build ? 'ui.stacks.buildUp' : titles[request.kind]
+    const task = beginTask({ envId: env, kind: 'stack', title, name: this.name, deployment: this })
     this.task = task
     const channel = new Channel<DeploymentFrame>()
     let accepted!: (result: { started: true } | { started: false; error: unknown }) => void

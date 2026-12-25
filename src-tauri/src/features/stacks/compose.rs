@@ -63,7 +63,8 @@ fn validate_service(yaml: &str, service: Option<&str>) -> AppResult<()> {
 impl Action {
     fn name(&self) -> &'static str {
         match self {
-            Self::Up | Self::BuildUp => "up",
+            Self::Up => "up",
+            Self::BuildUp => "build_up",
             Self::ForceUp => "force_up",
             Self::Down(_) => "down",
             Self::Restart => "restart",
@@ -416,6 +417,8 @@ mod tests {
             [["up", "-d", "--no-deps", "--force-recreate", "web"]]
         );
         assert_eq!(Action::Up.commands(web)?, [["up", "-d", "--no-deps", "web"]]);
+        assert_eq!(Action::Up.name(), "up");
+        assert_eq!(Action::BuildUp.name(), "build_up");
         assert_eq!(
             Action::BuildUp.commands(web)?,
             [["up", "-d", "--no-deps", "--build", "web"]]
@@ -472,7 +475,7 @@ mod tests {
         )
         .await?;
         let dir = root.path().join("site");
-        let yaml = "services: {web: {image: nginx}}";
+        let yaml = "services:\n  web: {image: nginx}";
         let stack = create_stack(
             &ctx,
             &env.id,
@@ -487,13 +490,30 @@ mod tests {
         .await?;
         let check = || check_stack_drift(&ctx, &env.id, &stack.id);
         fs::write(dir.join(".env"), "# keep\nB=1\nA=2").await?;
-        let same = check().await?;
-        assert!(!same.compose_drifted && !same.env_drifted);
+        fs::write(dir.join("site.yaml"), "services:\r\n  web: {image: nginx}\r\n\r\n").await?;
+        let guard = ctx.runtime.deployments.acquire(&env.id).await;
+        let same = tokio::time::timeout(std::time::Duration::from_secs(2), check())
+            .await
+            .expect("a deployment must not block drift checks")?;
+        drop(guard);
+        assert!(same.compose_exists && !same.compose_drifted && !same.env_drifted);
         let changed = "services: {db: {image: postgres}}";
         fs::write(dir.join("site.yaml"), changed).await?;
         let compose = check().await?;
-        assert!(compose.compose_drifted && !compose.env_drifted);
-        assert_eq!(compose.disk_compose_yaml.as_deref(), Some(changed));
+        assert!(compose.compose_exists && compose.compose_drifted && !compose.env_drifted);
+        for invalid in ["B=1\nB=2", "1BAD=1", "invalid", "A='unfinished"] {
+            fs::write(dir.join(".env"), invalid).await?;
+            let both = check().await?;
+            assert!(both.compose_drifted && both.env_drifted);
+            assert!(reload_stack_from_disk(&ctx, &env.id, &stack.id).await.is_err());
+            assert_eq!(load(&ctx, &env.id, &stack.id).await?.compose_yaml, yaml);
+        }
+        fs::remove_file(dir.join(".env")).await?;
+        fs::create_dir(dir.join(".env")).await?;
+        let unreadable = check().await?;
+        assert!(unreadable.compose_drifted && unreadable.env_drifted);
+        assert!(reload_stack_from_disk(&ctx, &env.id, &stack.id).await.is_err());
+        fs::remove_dir(dir.join(".env")).await?;
         fs::write(dir.join("site.yaml"), yaml).await?;
         let text = "# keep\nTOKEN=updated-secret";
         fs::write(dir.join(".env"), text).await?;
@@ -512,7 +532,7 @@ mod tests {
         assert!(check().await?.env_drifted);
         fs::remove_file(dir.join("site.yaml")).await?;
         let missing = check().await?;
-        assert!(missing.compose_drifted && missing.disk_compose_yaml.is_none());
+        assert!(missing.compose_drifted && !missing.compose_exists);
         assert_eq!(
             reload_stack_from_disk(&ctx, &env.id, &stack.id).await.unwrap_err().code,
             "stack.compose_file_missing"
@@ -524,6 +544,16 @@ mod tests {
                 .iter()
                 .all(|a| !a.detail.as_deref().unwrap_or_default().contains("updated-secret"))
         );
+        let mut row = load(&ctx, &env.id, &stack.id).await?;
+        for source in ["git", "appstore"] {
+            row.source_type = source.into();
+            assert!(crate::db::stacks::update(&ctx.db, &row).await?);
+            assert_eq!(check().await.unwrap_err().code, "stack.source_invalid");
+            assert_eq!(
+                reload_stack_from_disk(&ctx, &env.id, &stack.id).await.unwrap_err().code,
+                "stack.source_invalid"
+            );
+        }
         Ok(())
     }
 }

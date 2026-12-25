@@ -101,7 +101,10 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
     if (d.kind === 'create') steps.push(['create', t('ui.tasks.createStack')])
     if (d.kind === 'pull') steps.push(['pull', t('ui.tasks.pullImages')])
   }
-  if (steps.length) steps.push(['start', t('ui.appstore.stepStart')])
+  if (steps.length) {
+    const scaleToZero = d.retryRequest?.kind === 'scale' && d.retryRequest.replicas === 0
+    steps.push(['start', t(scaleToZero ? 'ui.tasks.scaleToZero' : 'ui.appstore.stepStart')])
+  }
   const index = steps.findIndex(([key]) => key === (step?.step ?? 'prepare'))
   const openStack = (id: string) => {
     close()

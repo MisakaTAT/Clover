@@ -82,12 +82,16 @@ pub(super) fn services(yaml: &str) -> AppResult<Vec<String>> {
         .collect()
 }
 
-pub(super) fn encode(ctx: &AppState, vars: &[StackEnvVar]) -> AppResult<String> {
+pub(super) fn validate_env(vars: &[StackEnvVar]) -> AppResult<()> {
     let mut keys = HashSet::with_capacity(vars.len());
     if vars.iter().any(|var| !keys.insert(&var.key)) {
         return Err(AppError::validation("stack.env_invalid"));
     }
-    validate_env_values(vars.iter().map(|v| (&v.key, &v.value)))?;
+    validate_env_values(vars.iter().map(|v| (&v.key, &v.value)))
+}
+
+pub(super) fn encode(ctx: &AppState, vars: &[StackEnvVar]) -> AppResult<String> {
+    validate_env(vars)?;
     crypto::encrypt_string(&ctx.secrets.master_key()?, &serde_json::to_string(vars)?)
 }
 

@@ -145,9 +145,9 @@ pub struct DiscoveredExternalStack {
 
 #[derive(Debug, Serialize, Type)]
 pub struct StackDriftInfo {
+    pub compose_exists: bool,
     pub compose_drifted: bool,
     pub env_drifted: bool,
-    pub disk_compose_yaml: Option<String>,
 }
 
 #[derive(Deserialize, Type)]

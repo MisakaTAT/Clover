@@ -364,18 +364,26 @@ async fn read_env(host: &dyn HostExecutor, dir: &str) -> AppResult<Vec<StackEnvV
     if host.file_exists(&env_path).await? {
         let text = String::from_utf8(host.read_file(&env_path).await?)
             .map_err(|_| AppError::validation("stack.env_invalid"))?;
-        config::parse_env(&text)
+        let vars = config::parse_env(&text)?;
+        config::validate_env(&vars)?;
+        Ok(vars)
     } else {
         Ok(Vec::new())
     }
 }
 
-async fn disk_snapshot(
-    ctx: &AppState,
-    env_id: &str,
-    stack_id: &str,
-) -> AppResult<(Stack, Option<String>, Vec<StackEnvVar>)> {
+struct DiskSnapshot {
+    row: Stack,
+    compose_yaml: Option<String>,
+    // A broken .env must not hide Compose changes, but must prevent a reload.
+    env_vars: AppResult<Vec<StackEnvVar>>,
+}
+
+async fn disk_snapshot(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<DiskSnapshot> {
     let row = load(ctx, env_id, stack_id).await?;
+    if !matches!(row.source_type.as_str(), "manual" | "adopted") {
+        return Err(AppError::validation("stack.source_invalid"));
+    }
     config::validate_file(&row.compose_file)?;
     let env = ctx.environment_context(env_id).await?;
     let host = env.executor.as_ref();
@@ -385,28 +393,41 @@ async fn disk_snapshot(
     } else {
         None
     };
-    let vars = read_env(host, &row.working_dir).await?;
-    Ok((row, compose_yaml, vars))
+    let env_vars = read_env(host, &row.working_dir).await;
+    Ok(DiskSnapshot {
+        row,
+        compose_yaml,
+        env_vars,
+    })
 }
 
 pub async fn check_stack_drift(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackDriftInfo> {
-    let _guard = ctx.runtime.deployments.acquire(env_id).await;
-    let (row, disk_compose_yaml, vars) = disk_snapshot(ctx, env_id, stack_id).await?;
-    let saved = config::decode(ctx, row.env_enc.as_deref())?;
+    let disk = disk_snapshot(ctx, env_id, stack_id).await?;
+    let saved = config::decode(ctx, disk.row.env_enc.as_deref())?;
     Ok(StackDriftInfo {
-        compose_drifted: disk_compose_yaml.as_ref() != Some(&row.compose_yaml),
+        compose_exists: disk.compose_yaml.is_some(),
+        compose_drifted: disk.compose_yaml.as_ref().is_none_or(|yaml| {
+            yaml.replace("\r\n", "\n").trim_end_matches('\n')
+                != disk.row.compose_yaml.replace("\r\n", "\n").trim_end_matches('\n')
+        }),
         // The host file has no secret flags or stable key order.
-        env_drifted: config::env_file(&vars) != config::env_file(&saved),
-        disk_compose_yaml,
+        env_drifted: !disk
+            .env_vars
+            .is_ok_and(|vars| config::env_file(&vars) == config::env_file(&saved)),
     })
 }
 
 pub async fn reload_stack_from_disk(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackDetail> {
     let result = async {
         let _guard = ctx.runtime.deployments.acquire(env_id).await;
-        let (mut row, yaml, mut vars) = disk_snapshot(ctx, env_id, stack_id).await?;
-        row.compose_yaml = yaml.ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?;
+        let DiskSnapshot {
+            mut row,
+            compose_yaml,
+            env_vars,
+        } = disk_snapshot(ctx, env_id, stack_id).await?;
+        row.compose_yaml = compose_yaml.ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?;
         config::services(&row.compose_yaml)?;
+        let mut vars = env_vars?;
         let saved = config::decode(ctx, row.env_enc.as_deref())?;
         for var in &mut vars {
             if let Some(previous) = saved.iter().find(|old| old.key == var.key) {

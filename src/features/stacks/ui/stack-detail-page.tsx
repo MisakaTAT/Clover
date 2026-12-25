@@ -303,11 +303,11 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           >
             <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
             <span className="min-w-0 flex-1 wrap-anywhere">
-              {drift.data?.disk_compose_yaml == null
-                ? t('backend.errors.stack.compose_file_missing.message')
-                : t('ui.stacks.drift', { files: changedFiles })}
+              {drift.data?.compose_exists
+                ? t('ui.stacks.drift', { files: changedFiles })
+                : t('backend.errors.stack.compose_file_missing.message')}
             </span>
-            {drift.data?.disk_compose_yaml != null && (
+            {drift.data?.compose_exists && (
               <Button
                 size="xs"
                 variant="outline"

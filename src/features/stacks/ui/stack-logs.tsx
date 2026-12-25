@@ -1,5 +1,5 @@
 import { LoadingState, FilterSelect } from '@/shared/components'
-import { useState, useMemo, useLayoutEffect, useRef, useEffect } from 'react'
+import { useState, useMemo, useLayoutEffect, useRef, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, RefreshCw, Pause, Play, Eraser } from 'lucide-react'
 import { useStackLogs } from '@/features/stacks/api/use-stacks'
@@ -9,6 +9,19 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
 import { commands, events, type StackLogChunk, type StackDetail } from '@/types/app-bindings'
+
+const historyLimit = 1024 * 1024
+const highlightLimit = 500
+
+function trimHistory(text: string) {
+  const start = text.length - historyLimit
+  if (start <= 0) return text
+  const newline = text.indexOf('\n', start - 1)
+  if (newline >= 0) return text.slice(newline + 1)
+  // A single oversized line has no boundary. Keep its tail starting on a full code point.
+  const code = text.charCodeAt(start)
+  return text.slice(code >= 0xdc00 && code <= 0xdfff ? start + 1 : start)
+}
 
 function useFollow(
   envId: string,
@@ -24,6 +37,10 @@ function useFollow(
   const [status, setStatus] = useState<'pending' | 'live' | 'ended'>('pending')
   const history = useRef('')
   useEffect(() => {
+    history.current = ''
+    setData('')
+    setError(undefined)
+    setStatus('pending')
     if (!enabled) return
     let disposed = false
     let id: string | undefined
@@ -31,10 +48,6 @@ function useFollow(
     let timer: ReturnType<typeof setTimeout> | undefined
     // The first events can arrive before the command returns its stream ID.
     const early: StackLogChunk[] = []
-    history.current = ''
-    setData('')
-    setError(undefined)
-    setStatus('pending')
     function flush() {
       timer = undefined
       setData(history.current)
@@ -46,7 +59,7 @@ function useFollow(
         return
       }
       if (frame.stream_id !== id) return
-      history.current = (history.current + frame.chunk).slice(-1024 * 1024)
+      history.current = trimHistory(history.current + frame.chunk)
       if (frame.done) {
         clearTimeout(timer)
         flush()
@@ -96,7 +109,16 @@ function useFollow(
 function highlight(text: string, term: string) {
   if (!term) return text
   const pattern = new RegExp('(' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi')
-  return text.split(pattern).map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
+  const output: ReactNode[] = []
+  let offset = 0
+  for (let count = 0; count < highlightLimit; count++) {
+    const match = pattern.exec(text)
+    if (!match) break
+    output.push(text.slice(offset, match.index), <mark key={match.index}>{match[0]}</mark>)
+    offset = pattern.lastIndex
+  }
+  output.push(text.slice(offset))
+  return output
 }
 
 export function StackLogs({ detail }: { detail: StackDetail }) {
@@ -111,6 +133,7 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
   const [paused, setPaused] = useState<string>()
   const [cleared, setCleared] = useState<number>()
   const viewport = useRef<HTMLPreElement>(null)
+  const atBottom = useRef(true)
   const snapshot = useStackLogs(summary.environment_id, summary.id, tail, timestamps, selected || null, !follow)
   const stream = useFollow(summary.environment_id, summary.id, tail, timestamps, selected || null, follow)
   const logs = follow ? stream : snapshot
@@ -119,10 +142,14 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
   useEffect(() => {
     setPaused(undefined)
     setCleared(undefined)
+    atBottom.current = true
   }, [summary.environment_id, summary.id, selected, tail, timestamps, follow])
+  useEffect(() => {
+    if (stream.ended) setPaused(undefined)
+  }, [stream.ended])
   useLayoutEffect(() => {
     const view = viewport.current
-    if (view && follow && paused === undefined) view.scrollTop = view.scrollHeight
+    if (view && follow && paused === undefined && atBottom.current) view.scrollTop = view.scrollHeight
   }, [text, follow, paused])
   return (
     <div className="flex h-full min-h-72 flex-col gap-3">
@@ -151,7 +178,7 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
           <Switch size="sm" checked={follow} onCheckedChange={setFollow} />
           {t('ui.logs.startFollow')}
         </label>
-        {follow && (
+        {follow && !stream.ended && (
           <Button
             variant="outline"
             size="icon-sm"
@@ -180,6 +207,7 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
           onClick={() => {
             setPaused(undefined)
             setCleared(undefined)
+            atBottom.current = true
             void logs.refetch()
           }}
         >
@@ -193,6 +221,7 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
           title={t('ui.stacks.clearLogs')}
           onClick={() => {
             if (follow) {
+              atBottom.current = true
               stream.clear()
               if (paused !== undefined) setPaused('')
             } else setCleared(snapshot.dataUpdatedAt)
@@ -220,6 +249,9 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
       )}
       <pre
         ref={viewport}
+        onScroll={({ currentTarget: view }) => {
+          atBottom.current = view.scrollHeight - view.scrollTop - view.clientHeight <= 24
+        }}
         className="flex-1 overflow-auto rounded-lg bg-zinc-950 p-4 text-xs leading-relaxed break-all whitespace-pre-wrap text-zinc-100"
       >
         {logs.isPending ? <LoadingState className="text-zinc-400" /> : text ? output : t('ui.stacks.noLogs')}

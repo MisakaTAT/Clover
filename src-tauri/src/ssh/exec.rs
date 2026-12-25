@@ -1,4 +1,6 @@
 use russh::{Channel, ChannelMsg, client};
+use std::time::Duration;
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::{
     AppError, AppResult,
@@ -48,21 +50,19 @@ pub(crate) async fn collect(
     let mut err = OutputBuffer::default();
     let mut code = None;
     let mut cancelling = false;
-    let unknown = || AppError::unavailable("stack.cancel_unconfirmed");
-    let mut deadline = tokio::time::Instant::now();
+    let mut deadline = Instant::now();
     loop {
         let msg = tokio::select! {
             biased;
             _ = crate::transport::executor::stopped(&mut stop), if !cancelling && code.is_none() => {
                 cancelling = true;
-                deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(8);
-                tokio::time::timeout_at(deadline, channel.signal(russh::Sig::TERM))
-                    .await
-                    .map_err(|_| unknown())?
-                    .map_err(|_| unknown())?;
+                deadline = Instant::now() + Duration::from_secs(2);
+                if !matches!(timeout_at(deadline, channel.signal(russh::Sig::TERM)).await, Ok(Ok(()))) {
+                    break;
+                }
                 continue;
             },
-            _ = tokio::time::sleep_until(deadline), if cancelling => return Err(unknown()),
+            _ = tokio::time::sleep_until(deadline), if cancelling => break,
             msg = channel.wait() => match msg {
                 Some(msg) => msg,
                 None => break,
@@ -76,21 +76,93 @@ pub(crate) async fn collect(
                 err.push(error_message.as_bytes(), &mut on_chunk);
                 code = Some(-1);
             }
-            ChannelMsg::Failure if cancelling => return Err(unknown()),
+            ChannelMsg::Failure if cancelling => break,
             ChannelMsg::Failure => return Err(AppError::unavailable("ssh.exec_failed")),
             ChannelMsg::Close => break,
             _ => {}
         }
     }
-    if cancelling && code.is_none() {
-        return Err(unknown());
-    }
-    if cancelling && code != Some(0) {
-        return Err(AppError::conflict("stack.cancelled"));
+    if cancelling {
+        // sudo may swallow TERM. Close the output pipe even if the remote command never replies.
+        let _ = timeout(Duration::from_millis(250), channel.close()).await;
+        match code {
+            None => return Err(AppError::unavailable("stack.cancel_unconfirmed")),
+            Some(0) => {}
+            Some(_) => return Err(AppError::conflict("stack.cancelled")),
+        }
     }
     Ok(ExecOutput {
         stdout: out.finish(&mut on_chunk)?,
         stderr: err.finish(&mut on_chunk)?,
         exit_code: code.ok_or_else(|| AppError::unavailable("ssh.disconnected"))?,
     })
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn closes_stream_channel_when_peer_ignores_term() {
+    use russh::{keys, server};
+    use tokio::sync::{oneshot, watch};
+
+    struct Peer(Option<oneshot::Sender<Channel<server::Msg>>>);
+    impl server::Handler for Peer {
+        type Error = russh::Error;
+
+        async fn auth_none(&mut self, _: &str) -> Result<server::Auth, Self::Error> {
+            Ok(server::Auth::Accept)
+        }
+
+        async fn channel_open_session(
+            &mut self,
+            channel: Channel<server::Msg>,
+            reply: server::ChannelOpenHandle,
+            _: &mut server::Session,
+        ) -> Result<(), Self::Error> {
+            reply.accept().await;
+            assert!(self.0.take().unwrap().send(channel).is_ok());
+            Ok(())
+        }
+    }
+    struct Client;
+    impl client::Handler for Client {
+        type Error = russh::Error;
+
+        async fn check_server_key(&mut self, _: &keys::PublicKeyOrCertificate) -> Result<bool, Self::Error> {
+            Ok(true)
+        }
+    }
+
+    let (socket, peer) = tokio::io::duplex(8192);
+    let (tx, rx) = oneshot::channel();
+    let mut config = server::Config::default();
+    config
+        .keys
+        .push(keys::PrivateKey::random(&mut rand::rng(), keys::Algorithm::Ed25519).unwrap());
+    tokio::spawn(async move {
+        let session = server::run_stream(config.into(), peer, Peer(Some(tx))).await.unwrap();
+        let _ = session.await;
+    });
+    let mut handle = client::connect_stream(Default::default(), socket, Client)
+        .await
+        .unwrap();
+    assert!(handle.authenticate_none("test").await.unwrap().success());
+    let channel = handle.channel_open_session().await.unwrap();
+    let mut remote = rx.await.unwrap();
+    let (_tx, stop) = watch::channel(true);
+    timeout(Duration::from_secs(4), async {
+        let error = collect(channel, &[], Some(Box::new(|_| {})), Some(stop))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "stack.cancel_unconfirmed");
+        assert!(matches!(remote.wait().await, Some(ChannelMsg::Eof)));
+        assert!(matches!(
+            remote.wait().await,
+            Some(ChannelMsg::Signal {
+                signal: russh::Sig::TERM
+            })
+        ));
+        assert!(matches!(remote.wait().await, Some(ChannelMsg::Close)));
+    })
+    .await
+    .unwrap();
 }

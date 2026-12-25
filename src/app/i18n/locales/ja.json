@@ -86,7 +86,7 @@
           "message": "スタック専用の安全なディレクトリを絶対パスで指定してください"
         },
         "source_invalid": {
-          "message": "スタックのソースの種類が不明です"
+          "message": "このスタックの作成元ではこの操作を実行できません"
         },
         "replicas_invalid": {
           "message": "レプリカ数は 0～50 の整数で指定してください。"
@@ -2809,7 +2809,8 @@
       "removed": "{{total}} 件削除",
       "backup": "ボリュームのバックアップ",
       "checkDone": "イメージの確認が完了しました",
-      "checkPartial": "一部のイメージの確認に失敗しました"
+      "checkPartial": "一部のイメージの確認に失敗しました",
+      "scaleToZero": "レプリカ数を 0 に縮小"
     },
     "placeholders": {
       "accessToken": "アクセストークンまたはパスワードを入力",

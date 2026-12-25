@@ -62,6 +62,7 @@ export const actionLabels = new Map<string, ParseKeys>([
   ['network.disconnect', 'ui.activity.actions.network.disconnect'],
   ['adopt', 'ui.activity.actions.adopt'],
   ['up', 'ui.activity.actions.up'],
+  ['build_up', 'ui.stacks.buildUp'],
   ['force_up', 'ui.stacks.forceUp'],
   ['scale', 'ui.stacks.scale'],
   ['reload_from_disk', 'ui.stacks.reloadDisk'],

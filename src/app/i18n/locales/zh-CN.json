@@ -86,7 +86,7 @@
           "message": "请为 Stack 指定安全、独立的工作目录绝对路径"
         },
         "source_invalid": {
-          "message": "无法识别此堆栈的来源类型"
+          "message": "此 Stack 的来源不支持该操作"
         },
         "replicas_invalid": {
           "message": "副本数须为 0 至 50 的整数。"
@@ -2809,7 +2809,8 @@
       "removed": "已清理 {{total}} 项",
       "backup": "备份存储卷",
       "checkDone": "镜像检查完成",
-      "checkPartial": "部分镜像检查失败"
+      "checkPartial": "部分镜像检查失败",
+      "scaleToZero": "将副本数缩减至 0"
     },
     "placeholders": {
       "accessToken": "输入访问令牌或密码",

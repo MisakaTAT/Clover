@@ -23,6 +23,7 @@ import {
 } from '@/types/app-bindings'
 import { StackListPage } from '@/features/stacks/ui/stack-list-page'
 import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
+import { actionLabels } from '@/features/activity/ui/activity-labels'
 import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import { AppUpgradeDialog } from '@/features/appstore/ui/app-upgrade-dialog'
@@ -138,7 +139,7 @@ beforeEach(() => {
   vi.spyOn(commands, 'checkStackDrift').mockResolvedValue({
     compose_drifted: false,
     env_drifted: false,
-    disk_compose_yaml: detail.compose_yaml,
+    compose_exists: true,
   })
   vi.spyOn(commands, 'cancelDeployment').mockResolvedValue(null)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -292,6 +293,20 @@ it.each([true, false])(
     expect(document.body.textContent).not.toContain('too late')
   }
 )
+
+it('labels a build and deploy consistently in the deployment dialog and activity log', async () => {
+  const { deploy } = stream()
+  render(<StackListPage environment={env} />)
+  await click(i18n.t('ui.common.moreActions'))
+  const label = i18n.t('ui.stacks.buildUp')
+  const item = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(
+    (el) => el.textContent === label
+  )!
+  await act(async () => item.click())
+  expect(deploy.mock.calls[0][1]).toMatchObject({ kind: 'up', build: true })
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain(label)
+  expect(actionLabels.get('build_up')).toBe('ui.stacks.buildUp')
+})
 
 it('keeps stack removal in the actions menu and opens the confirmation before deleting', async () => {
   const remove = vi.spyOn(commands, 'deleteStack')
@@ -888,7 +903,7 @@ it('filters aggregate logs by service, highlights literal matches and exports th
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
   client.setQueryData(qk.stackDetail('dev', 's1'), detail)
   client.setQueryData(qk.composeCli('dev'), { binary: 'docker compose', version: '2.20' })
-  const text = 'web | [OK] listening'
+  const text = 'web | [OK] listening\n'.repeat(510)
   const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue(text)
   const save = vi.spyOn(dialogs, 'saveTextFile').mockResolvedValue(true)
   render(<StackDetailPage envId="dev" stackId="s1" />)
@@ -900,6 +915,8 @@ it('filters aggregate logs by service, highlights literal matches and exports th
   expect(logs).toHaveBeenLastCalledWith('dev', 's1', 100, false, 'web')
   input(document.querySelector<HTMLInputElement>('input[type=search]')!, '[ok]')
   expect(document.querySelector('mark')?.textContent).toBe('[OK]')
+  expect(document.querySelectorAll('mark')).toHaveLength(500)
+  expect(document.querySelector('pre')?.textContent).toBe(text)
   await click(i18n.t('ui.common.export'))
   expect(save).toHaveBeenCalledWith('website.log', text)
 })
@@ -1146,13 +1163,26 @@ it('keeps the create form editable if registration fails', async () => {
   expect(document.querySelector<HTMLInputElement>('[role=dialog] input[required]')?.value).toBe('draft-name')
 })
 
+it('hides reload when the Compose file is missing', async () => {
+  editStack()
+  vi.mocked(commands.checkStackDrift).mockResolvedValue({
+    compose_exists: false,
+    compose_drifted: true,
+    env_drifted: false,
+  })
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  expect(document.body.textContent).toContain(i18n.t('backend.errors.stack.compose_file_missing.message'))
+  expect(document.body.textContent).not.toContain(i18n.t('ui.stacks.reloadDisk'))
+})
+
 it('retains unsaved edits until a disk reload is confirmed and succeeds', async () => {
   editStack()
   const disk = 'services: {db: {image: postgres}}'
   vi.mocked(commands.checkStackDrift).mockResolvedValueOnce({
     compose_drifted: true,
     env_drifted: false,
-    disk_compose_yaml: disk,
+    compose_exists: true,
   })
   const reload = vi.spyOn(commands, 'reloadStackFromDisk').mockResolvedValue({ ...detail, compose_yaml: disk })
   render(<StackDetailPage envId="dev" stackId="s1" />)
@@ -1170,7 +1200,7 @@ it('retains unsaved edits until a disk reload is confirmed and succeeds', async 
   expect(saveAll().disabled).toBe(true)
 })
 
-it('scales a declared service without containers and preserves the service on retry', async () => {
+it.each([0, 2])('scales a declared service to %i replicas and preserves the service on retry', async (count) => {
   editStack()
   const { deploy } = stream({ type: 'done', payload: failure })
   render(<StackDetailPage envId="dev" stackId="s1" />)
@@ -1179,53 +1209,115 @@ it('scales a declared service without containers and preserves the service on re
   const replicas = document.querySelector<HTMLInputElement>('input[type=number]')!
   input(replicas, '51')
   expect(button(i18n.t('ui.common.confirm')).disabled).toBe(true)
-  input(replicas, '2')
+  input(replicas, String(count))
   await click(i18n.t('ui.common.confirm'))
   await settle()
+  expect(document.querySelector('[role=dialog] ol')?.textContent).toContain(
+    i18n.t(count === 0 ? 'ui.tasks.scaleToZero' : 'ui.appstore.stepStart')
+  )
   await click(i18n.t('ui.common.retry'))
   expect(deploy).toHaveBeenCalledTimes(2)
   for (const [, request] of deploy.mock.calls)
-    expect(request).toEqual({ kind: 'scale', stack_id: 's1', service: 'web', replicas: 2 })
+    expect(request).toEqual({ kind: 'scale', stack_id: 's1', service: 'web', replicas: count })
 })
 
-it('follows only its own log stream, freezes the view and stops on filter changes and unmount', async () => {
+function mockLogStream() {
   editStack()
   vi.spyOn(commands, 'getStackLogs').mockResolvedValue('snapshot')
   const stop = vi.spyOn(commands, 'stopStackLogStream').mockResolvedValue(null)
   const off = vi.fn()
   const listen = vi.spyOn(events.stackLogChunk, 'listen').mockResolvedValue(off)
-  function send(stream_id: string, chunk: string) {
-    listen.mock.calls[0][0]({
+  function send(stream_id: string, chunk: string, done = false) {
+    listen.mock.calls[listen.mock.calls.length - 1][0]({
       event: 'stack-log-chunk',
       id: 1,
-      payload: { stream_id, chunk, done: false, error: null },
+      payload: { stream_id, chunk, done, error: null },
     })
   }
+  const start = vi.spyOn(commands, 'startStackLogStream').mockResolvedValue('first')
+  const flush = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 70))
+    })
+  return { start, stop, off, send, flush }
+}
+
+async function toggleFollow() {
+  const follow = Array.from(document.querySelectorAll('label')).find(
+    (label) => label.textContent === i18n.t('ui.logs.startFollow')
+  )!
+  await act(async () => follow.querySelector<HTMLElement>('[role=switch]')!.click())
+}
+
+async function openStream() {
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  await toggleFollow()
+  return document.querySelector('pre')!
+}
+
+it('preserves scroll position while reading history and follows again near the bottom', async () => {
+  const { send, flush } = mockLogStream()
+  const pre = await openStream()
+  Object.defineProperties(pre, { scrollHeight: { value: 500 }, clientHeight: { value: 100 } })
+  pre.scrollTop = 140
+  pre.dispatchEvent(new Event('scroll'))
+  send('first', 'first line\n')
+  await flush()
+  expect(pre.textContent).toBe('first line\n')
+  expect(pre.scrollTop).toBe(140)
+  pre.scrollTop = 380
+  pre.dispatchEvent(new Event('scroll'))
+  send('first', 'second line')
+  await flush()
+  expect(pre.scrollTop).toBe(500)
+})
+
+it('discards buffered and pending logs on stop and shows the final frame even while paused', async () => {
+  const { start, stop, send, flush } = mockLogStream()
+  const pre = await openStream()
+  send('first', 'old')
+  await flush()
+  expect(pre.textContent).toBe('old')
+  send('first', 'pending')
+  await toggleFollow()
+  await settle()
+  expect(stop).toHaveBeenCalledWith('first')
+  expect(pre.textContent).toBe('snapshot')
+  start.mockResolvedValueOnce('second')
+  await toggleFollow()
+  expect(pre.textContent).toBe(i18n.t('ui.stacks.noLogs'))
+  await click(i18n.t('ui.stacks.pauseLogs'))
+  act(() => send('second', 'final', true))
+  expect(pre.textContent).toBe('final')
+  expect(document.body.textContent).toContain(i18n.t('ui.stacks.logsEnded'))
+  for (const label of [i18n.t('ui.stacks.pauseLogs'), i18n.t('ui.stacks.resumeLogs')])
+    expect(document.querySelector('button[aria-label="' + label + '"]')).toBeNull()
+})
+
+it('trims a full log buffer to the next complete line', async () => {
+  const { send } = mockLogStream()
+  const pre = await openStream()
+  act(() => send('first', 'x'.repeat(1024 * 1024) + '😀\nretained', true))
+  expect(pre.textContent).toBe('retained')
+})
+
+it('follows only its own log stream, freezes the view and stops on filter changes and unmount', async () => {
+  const { start, stop, off, send, flush } = mockLogStream()
   let resolve!: (id: string) => void
   const pending = new Promise<string>((accept) => {
     resolve = accept
   })
-  const start = vi
-    .spyOn(commands, 'startStackLogStream')
+  start
     .mockImplementationOnce(async () => {
       send('other', 'wrong')
       send('first', 'hello')
       return 'first'
     })
     .mockReturnValueOnce(pending)
-  const flush = () =>
-    act(async () => {
-      await new Promise((r) => setTimeout(r, 70))
-    })
-  history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
-  render(<StackDetailPage envId="dev" stackId="s1" />)
-  await settle()
-  const follow = Array.from(document.querySelectorAll('label')).find(
-    (label) => label.textContent === i18n.t('ui.logs.startFollow')
-  )!
-  await act(async () => follow.querySelector<HTMLElement>('[role=switch]')!.click())
+  const pre = await openStream()
   await flush()
-  const pre = document.querySelector('pre')!
   expect(pre.textContent).toBe('hello')
   await click(i18n.t('ui.stacks.pauseLogs'))
   send('first', ' world')

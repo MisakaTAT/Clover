@@ -1473,9 +1473,9 @@ export type StackDetail = {
 };
 
 export type StackDriftInfo = {
+	compose_exists: boolean,
 	compose_drifted: boolean,
 	env_drifted: boolean,
-	disk_compose_yaml?: string | null,
 };
 
 export type StackEnvVar = {

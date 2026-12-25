@@ -86,7 +86,7 @@
           "message": "Choose a safe, dedicated absolute directory for this stack"
         },
         "source_invalid": {
-          "message": "Unknown stack source type"
+          "message": "This operation is unavailable for this stack source"
         },
         "replicas_invalid": {
           "message": "Enter a whole number of replicas from 0 to 50."
@@ -2809,7 +2809,8 @@
       "removed": "Removed {{total}}",
       "backup": "Back up volume",
       "checkDone": "Image check complete",
-      "checkPartial": "Some image checks failed"
+      "checkPartial": "Some image checks failed",
+      "scaleToZero": "Scale to zero replicas"
     },
     "placeholders": {
       "accessToken": "Enter an access token or password",

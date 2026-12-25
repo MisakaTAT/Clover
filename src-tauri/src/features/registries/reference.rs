@@ -10,6 +10,14 @@ pub(super) struct Address {
 }
 
 impl Address {
+    pub fn hub() -> Self {
+        Self {
+            host: HUB.into(),
+            display: HUB.into(),
+            origin: format!("https://{HUB}"),
+        }
+    }
+
     pub fn parse(raw: &str) -> AppResult<Self> {
         let raw = raw.trim().trim_end_matches('/').to_ascii_lowercase();
         let (scheme, authority) = raw.split_once("://").unwrap_or(("", &raw));

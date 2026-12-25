@@ -1,5 +1,5 @@
 use super::{counts, types::*};
-use crate::{AppError, AppResult, db, utils::id::generate_id};
+use crate::{AppError, AppResult, db};
 use sqlx::{FromRow, QueryBuilder, Sqlite, SqlitePool};
 pub(super) async fn ensure_environment(pool: &SqlitePool, env: &str) -> AppResult<()> {
     if !sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM environments WHERE id=?)")
@@ -13,19 +13,22 @@ pub(super) async fn ensure_environment(pool: &SqlitePool, env: &str) -> AppResul
 }
 
 pub(super) async fn failed(pool: &SqlitePool, env: &str, image_ref: &str, scanner: &str, detail: &str) {
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "INSERT INTO vulnerability_scans
                 (id,environment_id,image_ref,image_digest,scanner,status,error_detail,scanned_at)
                 VALUES(?,?,?,NULL,?,'failed',?,?)",
     )
-    .bind(generate_id())
+    .bind(uuid::Uuid::new_v4().to_string())
     .bind(env)
     .bind(image_ref)
     .bind(scanner)
     .bind(detail)
     .bind(db::now())
     .execute(pool)
-    .await;
+    .await
+    {
+        log::warn!("failed to record scan failure for environment {env}: {error}");
+    }
 }
 pub(super) async fn completed(
     pool: &SqlitePool,
@@ -41,7 +44,7 @@ pub(super) async fn completed(
             VALUES(?,?,?,?,?,'completed',?,?,?,?,?,?,?) RETURNING id,environment_id,image_ref,image_digest,scanner,status,
             critical_count,high_count,medium_count,low_count,unknown_count,error_detail,scanned_at";
     let summary = sqlx::query_as(sql)
-        .bind(generate_id())
+        .bind(uuid::Uuid::new_v4().to_string())
         .bind(env)
         .bind(image_ref)
         .bind(digest)
@@ -123,25 +126,27 @@ pub(super) async fn list(
     })
 }
 
+const LATEST_PER_IMAGE: &str = "SELECT scan_row FROM (
+    SELECT rowid AS scan_row,
+           row_number() OVER (PARTITION BY image_digest ORDER BY scanned_at DESC, rowid DESC) AS rank
+    FROM vulnerability_scans WHERE status='completed' AND image_digest IS NOT NULL AND environment_id=";
+
+fn push_latest(builder: &mut QueryBuilder<Sqlite>, env: &str) {
+    builder
+        .push("rowid IN (")
+        .push(LATEST_PER_IMAGE)
+        .push_bind(env.to_owned())
+        .push(") WHERE rank=1)");
+}
+
 pub(super) async fn overview(pool: &SqlitePool, env: &str) -> AppResult<VulnerabilityScanOverview> {
-    let row: (i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+    let mut builder = QueryBuilder::new(
         "SELECT COUNT(*), COALESCE(SUM(critical_count),0), COALESCE(SUM(high_count),0),
                 COALESCE(SUM(medium_count),0), COALESCE(SUM(low_count),0), COALESCE(SUM(unknown_count),0)
-         FROM vulnerability_scans
-         WHERE environment_id=? AND status='completed' AND image_digest IS NOT NULL
-           AND rowid IN (
-             SELECT scan_row FROM (
-               SELECT rowid AS scan_row,
-                      row_number() OVER (PARTITION BY image_digest ORDER BY scanned_at DESC, rowid DESC) AS rank
-               FROM vulnerability_scans
-               WHERE environment_id=? AND status='completed' AND image_digest IS NOT NULL
-             ) WHERE rank=1
-           )",
-    )
-    .bind(env)
-    .bind(env)
-    .fetch_one(pool)
-    .await?;
+         FROM vulnerability_scans WHERE ",
+    );
+    push_latest(&mut builder, env);
+    let row: (i64, i64, i64, i64, i64, i64) = builder.build_query_as().fetch_one(pool).await?;
     Ok(VulnerabilityScanOverview {
         image_count: row.0.max(0) as u64,
         critical_count: row.1.max(0) as u64,
@@ -153,17 +158,11 @@ pub(super) async fn overview(pool: &SqlitePool, env: &str) -> AppResult<Vulnerab
 }
 
 fn push_filters(builder: &mut QueryBuilder<Sqlite>, env: &str, query: &VulnerabilityScanQuery) {
-    builder.push(" WHERE environment_id=").push_bind(env.to_owned());
+    builder.push(" WHERE ");
     if query.latest_per_image {
-        builder.push(
-            " AND rowid IN (SELECT scan_row FROM (
-                SELECT rowid AS scan_row,
-                       row_number() OVER (PARTITION BY image_digest ORDER BY scanned_at DESC, rowid DESC) AS rank
-                FROM vulnerability_scans
-                WHERE environment_id=",
-        );
-        builder.push_bind(env.to_owned());
-        builder.push(" AND status='completed' AND image_digest IS NOT NULL) WHERE rank=1)");
+        push_latest(builder, env);
+    } else {
+        builder.push("environment_id=").push_bind(env.to_owned());
     }
     if let Some(status) = query
         .status

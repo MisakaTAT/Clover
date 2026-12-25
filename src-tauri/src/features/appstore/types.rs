@@ -10,14 +10,9 @@ enum YamlPrimitive {
     Bool(bool),
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Type)]
-pub struct AppManifest {
-    pub name: String,
+#[derive(Deserialize)]
+pub(super) struct AppManifest {
     pub tags: Vec<String>,
-    pub title: String,
-    #[serde(default)]
-    pub description: String,
-
     #[serde(rename = "additionalProperties")]
     pub additional: AppAdditional,
 }
@@ -46,9 +41,8 @@ pub struct LocalizedText {
     pub tr: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Type)]
-pub struct AppAdditional {
-    pub key: String,
+#[derive(Deserialize)]
+pub(super) struct AppAdditional {
     pub name: String,
     pub tags: Vec<String>,
 
@@ -61,25 +55,20 @@ pub struct AppAdditional {
     #[serde(rename = "type")]
     pub app_type: String,
 
-    #[serde(rename = "crossVersionUpdate")]
-    pub cross_version_update: bool,
-
-    pub limit: i32,
-    pub architectures: Option<Vec<String>>,
     pub description: LocalizedText,
     pub website: Option<String>,
     pub github: Option<String>,
     pub document: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Type)]
-pub struct VersionManifest {
+#[derive(Deserialize)]
+pub(super) struct VersionManifest {
     #[serde(rename = "additionalProperties")]
     pub additional: VersionAdditional,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Type)]
-pub struct VersionAdditional {
+#[derive(Deserialize)]
+pub(super) struct VersionAdditional {
     #[serde(rename = "formFields", default)]
     pub form_fields: Vec<FormField>,
 }

@@ -102,10 +102,10 @@ async fn execute(
         }
         "docker_prune" => {
             let id = target()?;
-            let containers = containers::prune_locked(ctx, id.into(), prune.ok_or_else(invalid)?).await?;
-            let networks = networks::prune_unused_networks(ctx, id.into()).await?;
-            let images = images::prune_dangling_images(ctx, id.into()).await?;
-            let cache = images::prune_builder_cache(ctx, id.into()).await?;
+            let containers = containers::prune_locked(ctx, id, prune.ok_or_else(invalid)?).await?;
+            let networks = networks::prune_unused_networks(ctx, id).await?;
+            let images = images::prune_dangling_images(ctx, id).await?;
+            let cache = images::prune_builder_cache(ctx, id).await?;
             Ok(format!(
                 "Containers {}, networks {}, images {}, build cache {}",
                 containers.deleted_count, networks.deleted_count, images.deleted_count, cache.reclaimed

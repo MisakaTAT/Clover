@@ -3,40 +3,40 @@ use crate::AppError;
 use bollard::query_parameters::RenameContainerOptions;
 
 pub async fn recreate_container(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    container_id: String,
+    ctx: &AppState,
+    env_id: &str,
+    container_id: &str,
     spec: RunContainer,
     pull_image: bool,
 ) -> AppResult<String> {
-    let result = recreate_container_inner(ctx, env_id.clone(), container_id.clone(), spec, pull_image).await;
+    let result = recreate_container_inner(ctx, env_id, container_id, spec, pull_image).await;
 
     crate::features::activity::record(
         ctx,
-        Some(&env_id),
+        Some(env_id),
         "container",
-        Some(result.as_deref().unwrap_or(&container_id)),
+        Some(result.as_deref().unwrap_or(container_id)),
         "recreate",
         result.is_ok(),
         Some(serde_json::json!({"previous_id":container_id,"error":result.as_ref().err().map(|e|&e.code)}).to_string()),
     )
     .await;
-    ctx.runtime.invalidate_container_summaries(&env_id);
+    ctx.runtime.invalidate_container_summaries(env_id);
     result
 }
 
 async fn recreate_container_inner(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    container_id: String,
+    ctx: &AppState,
+    env_id: &str,
+    container_id: &str,
     mut spec: RunContainer,
     pull_image: bool,
 ) -> AppResult<String> {
-    let env = ctx.environment_context(&env_id).await?;
+    let env = ctx.environment_context(env_id).await?;
     let docker = env.docker.docker().await?;
     // Keep even an already stopped rollback target alive through inspection and recovery.
-    let _protected = ctx.runtime.container_pruning.get(&env_id).read_owned().await;
-    let original = inspect::inspect(ctx, &env_id, &container_id).await?;
+    let _protected = ctx.runtime.container_pruning.get(env_id).read_owned().await;
+    let original = docker.inspect_container(container_id, None).await?;
     let name = original.name.as_deref().unwrap_or_default().trim_start_matches('/');
     let id = original.id.as_deref().unwrap_or_default();
     if name.is_empty() || id.is_empty() || spec.image.trim().is_empty() {
@@ -54,22 +54,13 @@ async fn recreate_container_inner(
     let _guard = ctx
         .runtime
         .recreating
-        .begin((env_id.clone(), id.to_owned()))
+        .begin((env_id.to_owned(), id.to_owned()))
         .ok_or_else(|| AppError::conflict("container.recreating"))?;
     let image_ref = spec.image.clone();
     if pull_image {
         let client = env.docker.docker_streaming().await?;
-        let mut stream = client.create_image(
-            Some(super::super::images::pull_options(&spec.image, &spec.platform).build()),
-            None,
-            crate::features::registries::resolve_credentials_for_image(ctx, &spec.image).await?,
-        );
-        while let Some(event) = stream.next().await {
-            if let Some(error) = event?.error_detail {
-                return Err(AppError::unavailable("image.pull_failed").with_detail(error.message.unwrap_or_default()));
-            }
-        }
-        if let Some(approved) = crate::features::security::safe_pull(ctx, &env_id, &docker, &image_ref).await? {
+        super::super::images::pull::run(ctx, &client, &spec.image, &spec.platform, None).await?;
+        if let Some(approved) = crate::features::security::safe_pull(ctx, env_id, &env, &docker, &image_ref).await? {
             let key = crate::docker::mapping::SAFE_PULL_SOURCE;
             spec.labels
                 .retain(|entry| entry.split_once('=').is_none_or(|(k, _)| k.trim() != key));
@@ -101,7 +92,7 @@ async fn recreate_container_inner(
                 renamed = false;
                 replacement = None;
             }
-            return Err(map_bollard_error(error));
+            return Err(error.into());
         }
         Ok(new_id)
     }
@@ -131,7 +122,7 @@ async fn recreate_container_inner(
             log::error!("rollback failed to restart {id}: {e}");
         }
     } else if pull_image {
-        super::super::images::forget_update(ctx, &env_id, &image_ref).await;
+        super::super::images::forget_update(ctx, env_id, &image_ref).await;
     }
     result
 }

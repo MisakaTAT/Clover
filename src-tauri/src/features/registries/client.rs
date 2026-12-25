@@ -231,7 +231,7 @@ impl RegistryClient {
         // A broken Hub login must not prevent checking public tags. Only request
         // account access for private repositories or an exhausted anonymous quota.
         let response = if image.host == HUB {
-            let addr = Address::parse(HUB)?;
+            let addr = Address::hub();
             match self.request(&addr, None, Some(image)).await {
                 Err(err)
                     if matches!(

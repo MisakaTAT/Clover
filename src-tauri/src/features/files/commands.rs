@@ -8,23 +8,17 @@ use tauri::{AppHandle, State};
 use tokio::io::AsyncWriteExt;
 
 async fn open_source(app: &AppHandle, path: String) -> AppResult<(String, FileSource)> {
-    let path = super::local_file::checked_file_path(app, &path).await?;
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| AppError::validation("files.path"))?;
-    if !tokio::fs::metadata(&path).await?.is_file() {
+    let (parent, name) = super::local_file::checked_file_path(app, &path).await?;
+    let file = tokio::fs::File::open(parent.join(name)).await?;
+    if !file.metadata().await?.is_file() {
         return Err(AppError::validation("files.not_file"));
     }
-    Ok((
-        name.into(),
-        FileSource::File(tokio::fs::File::open(&path).await?.into_std().await),
-    ))
+    Ok((name.into(), FileSource::File(file.into_std().await)))
 }
 
 async fn save(app: &AppHandle, path: String, download: FileDownload) -> AppResult<FileTransferResult> {
-    let target = super::local_file::checked_file_path(app, &path).await?;
-    let temp = tempfile::NamedTempFile::new_in(target.parent().ok_or_else(|| AppError::validation("files.path"))?)?;
+    let (parent, name) = super::local_file::checked_file_path(app, &path).await?;
+    let temp = tempfile::NamedTempFile::new_in(&parent)?;
     let mut out = tokio::fs::File::from_std(temp.reopen()?);
     let info = download.info.clone();
     let size = tokio::io::copy(&mut download.reader(), &mut out).await?;
@@ -33,7 +27,7 @@ async fn save(app: &AppHandle, path: String, download: FileDownload) -> AppResul
     if size != info.size {
         return Err(AppError::internal("files.write_failed"));
     }
-    temp.persist(target)
+    temp.persist(parent.join(name))
         .map_err(|e| AppError::internal("files.write_failed").with_source(e))?;
     Ok(info)
 }
@@ -149,8 +143,8 @@ pub async fn restore_volume_archive(
 
 #[tauri::command]
 pub async fn save_text_file(path: String, content: String, app: AppHandle) -> AppResult<()> {
-    let target = super::local_file::checked_file_path(&app, &path).await?;
-    tokio::fs::write(target, content)
+    let (parent, name) = super::local_file::checked_file_path(&app, &path).await?;
+    tokio::fs::write(parent.join(name), content)
         .await
         .map_err(|e| AppError::internal("files.write_failed").with_source(e))
 }

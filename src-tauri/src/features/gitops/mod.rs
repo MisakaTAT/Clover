@@ -64,24 +64,21 @@ pub async fn update_git_stack_binding(
     stack_id: &str,
     input: UpdateGitStackBindingInput,
 ) -> AppResult<GitStackBinding> {
-    let result = async {
-        validate(&input)?;
-        let _guard = ctx.runtime.deployments.acquire(env_id).await;
-        binding_in_environment(ctx, env_id, stack_id).await?;
-        bindings::update(&ctx.db, stack_id, input).await?;
-        get_git_stack_binding(ctx, stack_id).await
-    }
-    .await;
-    activity::audit(
+    activity::audited(
         ctx,
         Some(env_id),
         "stack",
         Some(stack_id),
         "git_binding_update",
-        &result,
+        async {
+            validate(&input)?;
+            let _guard = ctx.runtime.deployments.acquire(env_id).await;
+            binding_in_environment(ctx, env_id, stack_id).await?;
+            bindings::update(&ctx.db, stack_id, input).await?;
+            get_git_stack_binding(ctx, stack_id).await
+        },
     )
-    .await;
-    result
+    .await
 }
 
 // Only track the names of keys owned by the repository. Values (including
@@ -166,7 +163,15 @@ pub async fn sync_git_stack(
     stack_id: &str,
     force_redeploy: bool,
 ) -> AppResult<GitSyncResult> {
-    let result = sync(ctx, env_id, stack_id, force_redeploy).await;
+    let result = activity::audited(
+        ctx,
+        Some(env_id),
+        "stack",
+        Some(stack_id),
+        if force_redeploy { "git_redeploy" } else { "git_sync" },
+        sync(ctx, env_id, stack_id, force_redeploy),
+    )
+    .await;
     if let Err(e) = &result {
         super::notifications::dispatch_alert(
             ctx,
@@ -177,32 +182,16 @@ pub async fn sync_git_stack(
             "error",
         );
     }
-    activity::audit(
-        ctx,
-        Some(env_id),
-        "stack",
-        Some(stack_id),
-        if force_redeploy { "git_redeploy" } else { "git_sync" },
-        &result,
-    )
-    .await;
     result
 }
 
 async fn sync(ctx: &AppState, env_id: &str, id: &str, force: bool) -> AppResult<GitSyncResult> {
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
-    let env = match ctx.environment_context(env_id).await {
-        Ok(env) => env,
-        Err(e) => {
-            binding_in_environment(ctx, env_id, id).await?;
-            bindings::record_sync(&ctx.db, id, None, "error", Some(&e)).await?;
-            return Err(e);
-        }
-    };
     let mut row = stacks::load(ctx, env_id, id).await?;
     let binding = get_git_stack_binding(ctx, id).await?;
     let mut failure = "error";
     let result = async {
+        let env = ctx.environment_context(env_id).await?;
         let source = UpdateGitStackBindingInput {
             branch: binding.branch,
             compose_path: binding.compose_path,

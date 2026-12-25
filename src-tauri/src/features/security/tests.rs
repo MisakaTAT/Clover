@@ -24,7 +24,12 @@ fn validates_references_and_rejects_partial_reports() {
     ] {
         assert!(validate_image_ref(bad).is_err(), "{bad:?}");
     }
-    for good in ["registry.test:5000/team/api:RC-2", "alpine", &format!("web@{}", id())] {
+    for good in [
+        "[::1]:5000/team/app:1",
+        "registry.test:5000/team/api:RC-2",
+        "alpine",
+        &format!("web@{}", id()),
+    ] {
         validate_image_ref(good).unwrap();
     }
     for bad in [

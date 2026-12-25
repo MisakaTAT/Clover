@@ -1,6 +1,6 @@
 use crate::{AppError, AppResult, AppState, crypto, features::stacks::types::StackEnvVar};
 use serde_yaml::Value;
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 pub(crate) fn validate_name(name: &str) -> AppResult<()> {
     if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
@@ -83,11 +83,11 @@ pub(super) fn services(yaml: &str) -> AppResult<Vec<String>> {
 }
 
 pub(super) fn encode(ctx: &AppState, vars: &[StackEnvVar]) -> AppResult<String> {
-    let values: HashMap<_, _> = vars.iter().map(|v| (v.key.clone(), v.value.clone())).collect();
-    if values.len() != vars.len() {
+    let mut keys = HashSet::with_capacity(vars.len());
+    if vars.iter().any(|var| !keys.insert(&var.key)) {
         return Err(AppError::validation("stack.env_invalid"));
     }
-    validate_env_values(&values)?;
+    validate_env_values(vars.iter().map(|v| (&v.key, &v.value)))?;
     crypto::encrypt_string(&ctx.secrets.master_key()?, &serde_json::to_string(vars)?)
 }
 
@@ -100,7 +100,12 @@ pub(crate) fn decode(ctx: &AppState, encrypted: Option<&str>) -> AppResult<Vec<S
 }
 
 pub(super) fn env_file(vars: &[StackEnvVar]) -> String {
-    build_env_file(&vars.iter().map(|v| (v.key.clone(), v.value.clone())).collect())
+    let mut lines: Vec<_> = vars
+        .iter()
+        .map(|var| format!("{}={}", var.key, quote_env_value(&var.value)))
+        .collect();
+    lines.sort_unstable();
+    lines.join("\n")
 }
 
 // Do not expand references against the local process environment when importing a remote file.
@@ -169,7 +174,7 @@ fn is_valid_env_key(key: &str) -> bool {
 }
 
 /// 变量值会写进 .env，换行会被当成新的配置项
-pub(crate) fn validate_env_values(env_values: &HashMap<String, String>) -> AppResult<()> {
+pub(crate) fn validate_env_values<'a>(env_values: impl IntoIterator<Item = (&'a String, &'a String)>) -> AppResult<()> {
     for (key, value) in env_values {
         if !is_valid_env_key(key) {
             return Err(AppError::validation("appstore.env_key_invalid").param("key", key));
@@ -199,19 +204,10 @@ fn quote_env_value(value: &str) -> String {
     format!("\"{}\"", escaped.replace('\\', r"\\").replace('"', "\\\""))
 }
 
-/// 构建 .env 文件内容
-fn build_env_file(env_values: &HashMap<String, String>) -> String {
-    let mut lines: Vec<String> = env_values
-        .iter()
-        .map(|(key, value)| format!("{}={}", key, quote_env_value(value)))
-        .collect();
-    lines.sort();
-    lines.join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs
@@ -250,7 +246,7 @@ mod tests {
 
     #[test]
     fn builds_env_file_deterministically() {
-        let values = env(&[("B_KEY", "2"), ("A_KEY", "1")]);
-        assert_eq!(build_env_file(&values), "A_KEY=1\nB_KEY=2");
+        let values = parse_env("B_KEY=2\nA_KEY=1").unwrap();
+        assert_eq!(env_file(&values), "A_KEY=1\nB_KEY=2");
     }
 }

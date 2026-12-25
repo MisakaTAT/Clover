@@ -30,9 +30,15 @@ pub async fn list_git_repositories(ctx: &AppState) -> AppResult<Vec<GitRepositor
 
 pub async fn create_git_repository(ctx: &AppState, input: GitRepositoryInput) -> AppResult<GitRepositorySummary> {
     let id = Uuid::new_v4().to_string();
-    let result = save(ctx, &id, input, false).await;
-    activity::audit(ctx, None, "git_repository", Some(&id), "create", &result).await;
-    result
+    activity::audited(
+        ctx,
+        None,
+        "git_repository",
+        Some(&id),
+        "create",
+        save(ctx, &id, input, false),
+    )
+    .await
 }
 
 pub async fn update_git_repository(
@@ -41,9 +47,15 @@ pub async fn update_git_repository(
     input: GitRepositoryInput,
 ) -> AppResult<GitRepositorySummary> {
     let _guard = ctx.runtime.git_caches.acquire(id).await;
-    let result = save(ctx, id, input, true).await;
-    activity::audit(ctx, None, "git_repository", Some(id), "update", &result).await;
-    result
+    activity::audited(
+        ctx,
+        None,
+        "git_repository",
+        Some(id),
+        "update",
+        save(ctx, id, input, true),
+    )
+    .await
 }
 
 fn valid_url(url: &str, auth: GitAuthType) -> bool {
@@ -84,6 +96,10 @@ async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -
     }
     validate_branch(&input.default_branch)?;
     let old = if edit { Some(load(ctx, id).await?) } else { None };
+    let now = db::now();
+    let created_at = old
+        .as_ref()
+        .map_or_else(|| now.clone(), |r| r.summary.created_at.clone());
     let encrypted = if input.auth_type == GitAuthType::None {
         None
     } else if let Some(secret) = input.secret.filter(|s| !s.trim().is_empty() && !s.contains('\0')) {
@@ -96,7 +112,6 @@ async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -
                 .ok_or_else(|| AppError::validation("gitops.secret_required"))?,
         )
     };
-    let now = db::now();
     let query = if edit {
         "UPDATE git_repositories SET name=?, url=?, default_branch=?, auth_type=?,
          username=?, secret_enc=?, updated_at=? WHERE id=?"
@@ -116,13 +131,24 @@ async fn save(ctx: &AppState, id: &str, input: GitRepositoryInput, edit: bool) -
     if !edit {
         stmt = stmt.bind(&now);
     }
-    stmt.execute(&ctx.db).await?;
-    Ok(load(ctx, id).await?.summary)
+    if stmt.execute(&ctx.db).await?.rows_affected() == 0 {
+        return Err(AppError::not_found("gitops.repository_missing"));
+    }
+    Ok(GitRepositorySummary {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        url: url.to_owned(),
+        default_branch: input.default_branch,
+        auth_type: input.auth_type,
+        username: username.map(str::to_owned),
+        created_at,
+        updated_at: now,
+    })
 }
 
 pub async fn delete_git_repository(ctx: &AppState, id: &str) -> AppResult<()> {
     let _guard = ctx.runtime.git_caches.acquire(id).await;
-    let result = async {
+    activity::audited(ctx, None, "git_repository", Some(id), "delete", async {
         let repo = load(ctx, id).await?;
         let removed = sqlx::query(
             "DELETE FROM git_repositories WHERE id=?
@@ -146,14 +172,23 @@ pub async fn delete_git_repository(ctx: &AppState, id: &str) -> AppResult<()> {
             log::warn!("Git cache cleanup failed: {}", e.kind());
         }
         Ok(())
-    }
-    .await;
-    activity::audit(ctx, None, "git_repository", Some(id), "delete", &result).await;
-    result
+    })
+    .await
 }
 
-fn git_error(_: git2::Error) -> AppError {
-    AppError::unavailable("gitops.remote_failed")
+fn git_error(error: git2::Error) -> AppError {
+    let failure = AppError::unavailable("gitops.remote_failed");
+    let message = error.message();
+    let lower = message.to_ascii_lowercase();
+    if error.code() == git2::ErrorCode::Auth
+        || message.contains(['@', '?', '\n', '\r'])
+        || ["authorization", "password", "token", "private key", "credential"]
+            .iter()
+            .any(|key| lower.contains(key))
+    {
+        return failure;
+    }
+    failure.with_detail(message)
 }
 
 fn callbacks(repo: &GitRepositorySummary, secret: Option<String>) -> RemoteCallbacks<'static> {

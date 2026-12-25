@@ -37,9 +37,6 @@
         "cancel_unconfirmed": {
           "message": "无法确认命令是否已停止，请先检查应用栈状态。"
         },
-        "task_failed": {
-          "message": "部署任务启动失败"
-        },
         "already_exists": {
           "message": "已有 Stack 使用此名称或工作目录"
         },
@@ -84,6 +81,9 @@
         },
         "working_dir_invalid": {
           "message": "请为 Stack 指定安全、独立的工作目录绝对路径"
+        },
+        "source_invalid": {
+          "message": "无法识别此堆栈的来源类型"
         }
       },
       "app": {
@@ -133,27 +133,12 @@
         "cache_clear_failed": {
           "message": "清除应用商店缓存失败"
         },
-        "cache_clear_join_failed": {
-          "message": "清除应用商店缓存失败"
-        },
-        "cache_entry_failed": {
-          "message": "读取应用商店缓存目录项失败"
-        },
-        "cache_info_join_failed": {
-          "message": "读取应用商店缓存信息失败"
-        },
         "cache_parent_missing": {
           "message": "无法定位应用商店缓存目录的父目录"
-        },
-        "cache_read_failed": {
-          "message": "读取应用商店缓存目录失败"
         },
         "cache_recover_rename_failed": {
           "action": "请关闭占用该目录的程序后重试",
           "message": "清理未完成的应用商店缓存失败"
-        },
-        "cache_stat_failed": {
-          "message": "读取应用商店缓存信息失败"
         },
         "compose_template_read_failed": {
           "message": "读取部署模板失败"
@@ -213,25 +198,17 @@
         },
         "version_not_found": {
           "message": "应用 {{app}} 版本 {{version}} 的 docker-compose.yml 不存在"
-        }
-      },
-      "base64": {
-        "decode": {
-          "message": "Base64 解码失败"
+        },
+        "source_id_invalid": {
+          "message": "应用商店源 ID 无效或重复"
+        },
+        "repo_url_required": {
+          "message": "请填写应用商店仓库地址"
         }
       },
       "config": {
         "base64_decode_failed": {
           "message": "解码已保存凭据失败"
-        },
-        "cipher_decrypt_init_failed": {
-          "message": "初始化解密器失败"
-        },
-        "cipher_encrypt_init_failed": {
-          "message": "初始化加密器失败"
-        },
-        "data_dir_create_failed": {
-          "message": "创建配置目录失败"
         },
         "data_dir_unavailable": {
           "message": "无法获取应用数据目录"
@@ -244,9 +221,6 @@
         },
         "encrypted_data_invalid": {
           "message": "已保存凭据格式无效"
-        },
-        "file_replace_failed": {
-          "message": "替换配置文件失败"
         },
         "keyring_access_failed": {
           "action": "请确认系统钥匙串服务可用（Linux 需要 gnome-keyring、KWallet 等 Secret Service 实现）",
@@ -266,15 +240,6 @@
         },
         "password_utf8_invalid": {
           "message": "解密后的密码数据无效"
-        },
-        "tempfile_create_failed": {
-          "message": "创建临时配置文件失败"
-        },
-        "tempfile_sync_failed": {
-          "message": "同步临时配置文件失败"
-        },
-        "tempfile_write_failed": {
-          "message": "写入临时配置文件失败"
         }
       },
       "container": {
@@ -399,14 +364,6 @@
           "message": "Docker 未返回 API 版本信息"
         }
       },
-      "docker_events": {
-        "status_lock_failed": {
-          "message": "读取事件流状态失败"
-        },
-        "streams_lock_failed": {
-          "message": "读取事件流状态失败"
-        }
-      },
       "image": {
         "export_dir_invalid": {
           "message": "所选路径不是文件夹"
@@ -446,9 +403,6 @@
         "import_open_failed": {
           "message": "打开镜像文件失败"
         },
-        "import_stat_failed": {
-          "message": "读取镜像文件信息失败"
-        },
         "pull_failed": {
           "message": "镜像拉取失败"
         },
@@ -460,9 +414,6 @@
         },
         "task_cancelled": {
           "message": "镜像任务已取消"
-        },
-        "task_streams_lock_failed": {
-          "message": "记录镜像任务状态失败"
         },
         "invalid_build_context": {
           "message": "请检查 Dockerfile 内容或归档内的相对路径"
@@ -477,14 +428,6 @@
       "io": {
         "error": {
           "message": "本地 I/O 操作失败"
-        }
-      },
-      "log_stream": {
-        "start_lock_failed": {
-          "message": "记录日志流状态失败"
-        },
-        "stop_lock_failed": {
-          "message": "停止日志流失败"
         }
       },
       "port_forward": {
@@ -507,12 +450,6 @@
         "local_port_unavailable": {
           "message": "本地端口被占用或无法绑定"
         },
-        "local_socket_config_failed": {
-          "message": "本地 socket 设置失败"
-        },
-        "local_socket_takeover_failed": {
-          "message": "接管本地连接失败"
-        },
         "not_found": {
           "message": "端口转发不存在"
         },
@@ -521,9 +458,6 @@
         },
         "remote_unreachable": {
           "message": "目标端口不可达"
-        },
-        "runtime_lock_failed": {
-          "message": "更新端口转发运行时状态失败"
         },
         "transfer_failed": {
           "message": "转发数据失败"
@@ -765,9 +699,6 @@
         "pty_request_failed": {
           "message": "请求终端 PTY 失败"
         },
-        "sessions_lock_failed": {
-          "message": "关闭终端会话失败"
-        },
         "shell_start_failed": {
           "message": "启动远程 Shell 失败"
         },
@@ -834,9 +765,6 @@
         },
         "helper_image": {
           "message": "请先在此环境中拉取 busybox:stable 或 alpine 镜像以访问卷文件。"
-        },
-        "cleanup": {
-          "message": "无法移除临时容器 {{id}}。请检查 Docker 连接并手动移除。"
         },
         "upload": {
           "message": "请选择一个文件上传。"
@@ -956,10 +884,8 @@
     "install": {
       "compose_upload_failed": "上传 docker-compose.yml 失败",
       "data_copy_done": "数据目录复制完成，共 {{total}}",
-      "data_copy_done_unknown": "数据目录复制完成",
       "data_copy_failed": "复制数据失败",
       "data_copy_progress": "已上传 {{transferred}} / {{total}}（{{percent}}%）",
-      "data_copy_progress_unknown": "已上传 {{transferred}}",
       "data_copy_running": "正在复制数据目录…",
       "deploy_done": "文件部署完成",
       "deploy_running": "正在将文件部署到目标主机…",
@@ -1851,7 +1777,6 @@
         "releaseNotesDesc": "查看最新版本发布记录",
         "sourceCode": "源代码",
         "sourceCodeDesc": "浏览项目源码仓库",
-        "toastMetadataFailed": "读取应用信息失败",
         "toastOpenLinkFailed": "打开链接失败",
         "website": "官网",
         "websiteDesc": "前往项目主页"
@@ -2142,7 +2067,6 @@
       "restartMaxRetry": "最大重试次数须为不小于 0 的整数",
       "socketPath": "Socket 路径需以 unix:// 或 tcp:// 开头",
       "staticIpNetwork": "固定 IPv4/IPv6 仅适用于用户自定义网络，请在网络中选择自建网络（非 bridge / host / none）",
-      "sudoPassword": "请输入提权密码",
       "username": "请填写用户名",
       "volumeContainerPath": "卷挂载容器路径不能为空",
       "volumeHostPath": "卷挂载主机路径不能为空",

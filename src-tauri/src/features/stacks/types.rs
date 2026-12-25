@@ -12,6 +12,31 @@ pub enum StackSourceType {
     Git,
 }
 
+impl StackSourceType {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::Adopted => "adopted",
+            Self::Appstore => "appstore",
+            Self::Git => "git",
+        }
+    }
+}
+
+impl std::str::FromStr for StackSourceType {
+    type Err = crate::AppError;
+
+    fn from_str(value: &str) -> crate::AppResult<Self> {
+        match value {
+            "manual" => Ok(Self::Manual),
+            "adopted" => Ok(Self::Adopted),
+            "appstore" => Ok(Self::Appstore),
+            "git" => Ok(Self::Git),
+            _ => Err(crate::AppError::internal("stack.source_invalid").with_detail(value)),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum StackStatus {

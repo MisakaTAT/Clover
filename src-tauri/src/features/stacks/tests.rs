@@ -333,10 +333,9 @@ struct Factory(Arc<RecordingHost>);
 impl SshTransportFactory for Factory {
     async fn build(&self, _: &Environment) -> AppResult<EnvironmentContext> {
         Ok(EnvironmentContext::new(
-            Arc::new(LocalDockerTransport::new(Some(&format!(
-                "{}/offline.sock",
-                self.0.home
-            )))?),
+            Arc::new(LocalDockerTransport::new(crate::transport::parse_docker_host(
+                &format!("unix://{}/offline.sock", self.0.home),
+            )?)?),
             self.0.clone(),
         ))
     }

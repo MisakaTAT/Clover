@@ -8,12 +8,12 @@ use crate::features::cleanup::CleanupResult;
 
 #[tauri::command]
 pub async fn list_images(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<Image>> {
-    super::list_images(ctx.inner(), env_id).await
+    super::list_images(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
 pub async fn inspect_image(env_id: String, image_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
-    super::inspect_image(ctx.inner(), env_id, image_id).await
+    super::inspect_image(ctx.inner(), &env_id, &image_id).await
 }
 
 #[tauri::command]
@@ -22,7 +22,7 @@ pub async fn get_image_history(
     image_id: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<Vec<ImageLayer>> {
-    super::get_image_history(ctx.inner(), env_id, image_id).await
+    super::get_image_history(ctx.inner(), &env_id, &image_id).await
 }
 
 #[tauri::command]
@@ -32,22 +32,22 @@ pub async fn remove_image(
     force: bool,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    super::remove_image(ctx.inner(), env_id, image_id, force).await
+    super::remove_image(ctx.inner(), &env_id, &image_id, force).await
 }
 
 #[tauri::command]
 pub async fn prune_dangling_images(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<CleanupResult> {
-    super::prune_dangling_images(ctx.inner(), env_id).await
+    super::prune_dangling_images(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
 pub async fn prune_unused_images(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<CleanupResult> {
-    super::prune_unused_images(ctx.inner(), env_id).await
+    super::prune_unused_images(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
 pub async fn prune_builder_cache(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<CleanupResult> {
-    super::prune_builder_cache(ctx.inner(), env_id).await
+    super::prune_builder_cache(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
@@ -62,12 +62,13 @@ pub async fn start_image_task(
 
 #[tauri::command]
 pub async fn cancel_image_task(stream_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::task::cancel(ctx.inner(), &stream_id)
+    ctx.runtime.stop_stream(&stream_id);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn tag_image(env_id: String, input: ImageTagInput, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::tag_image(ctx.inner(), env_id, input).await
+    super::tag_image(ctx.inner(), &env_id, input).await
 }
 
 #[tauri::command]
@@ -75,5 +76,5 @@ pub async fn get_cached_image_updates(
     env_id: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<Vec<ImageUpdateCheckResult>> {
-    super::get_cached_image_updates(ctx.inner(), env_id).await
+    super::get_cached_image_updates(ctx.inner(), &env_id).await
 }

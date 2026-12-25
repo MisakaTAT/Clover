@@ -127,7 +127,7 @@ pub async fn check_image_updates(
     Ok(results)
 }
 
-pub async fn get_cached_image_updates(ctx: &AppState, env_id: String) -> AppResult<Vec<ImageUpdateCheckResult>> {
+pub async fn get_cached_image_updates(ctx: &AppState, env_id: &str) -> AppResult<Vec<ImageUpdateCheckResult>> {
     let data = db::kv::get(&ctx.db, &format!("image_updates:{env_id}")).await?;
     Ok(data.map(serde_json::from_value).transpose()?.unwrap_or_default())
 }

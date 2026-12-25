@@ -25,11 +25,13 @@ fn severity(value: &str) -> VulnerabilitySeverity {
 }
 
 #[derive(Deserialize)]
-struct Trivy {
+struct ScanDocument {
     #[serde(rename = "Metadata")]
-    metadata: TrivyMetadata,
+    metadata: Option<TrivyMetadata>,
     #[serde(rename = "Results")]
-    results: Vec<TrivyResult>,
+    results: Option<Vec<TrivyResult>>,
+    source: Option<Source>,
+    matches: Option<Vec<GrypeMatch>>,
 }
 #[derive(Deserialize)]
 struct TrivyMetadata {
@@ -57,16 +59,15 @@ struct TrivyFinding {
     url: Option<String>,
 }
 
-fn trivy(doc: Trivy) -> AppResult<Report> {
-    if !doc
-        .results
+fn trivy(metadata: TrivyMetadata, results: Vec<TrivyResult>) -> AppResult<Report> {
+    if !results
         .iter()
         .any(|r| matches!(r.class.as_str(), "os-pkgs" | "lang-pkgs"))
     {
         return Err(invalid());
     }
     let mut findings = Vec::new();
-    for result in doc.results {
+    for result in results {
         // Trivy omits Vulnerabilities for a clean target.
         for item in result.vulnerabilities.unwrap_or_default() {
             findings.push(VulnerabilityFinding {
@@ -83,16 +84,11 @@ fn trivy(doc: Trivy) -> AppResult<Report> {
     }
     Ok(Report {
         scanner: "trivy",
-        image_id: doc.metadata.image_id,
+        image_id: metadata.image_id,
         findings,
     })
 }
 
-#[derive(Deserialize)]
-struct Grype {
-    source: Source,
-    matches: Vec<GrypeMatch>,
-}
 #[derive(Deserialize)]
 struct Source {
     target: Target,
@@ -132,9 +128,8 @@ struct Fix {
     versions: Option<Vec<String>>,
 }
 
-fn grype(doc: Grype) -> Report {
-    let findings = doc
-        .matches
+fn grype(source: Source, matches: Vec<GrypeMatch>) -> Report {
+    let findings = matches
         .into_iter()
         .map(|item| {
             let v = item.vulnerability;
@@ -161,7 +156,7 @@ fn grype(doc: Grype) -> Report {
         .collect();
     Report {
         scanner: "grype",
-        image_id: doc.source.target.image_id,
+        image_id: source.target.image_id,
         findings,
     }
 }
@@ -170,10 +165,10 @@ pub(super) fn parse(raw: &str) -> AppResult<Report> {
     if raw.len() > 16 * 1024 * 1024 {
         return Err(invalid());
     }
-    let doc: serde_json::Value = serde_json::from_str(raw).map_err(|_| invalid())?;
-    let report = match (doc.get("Results"), doc.get("matches")) {
-        (Some(_), None) => trivy(serde_json::from_value(doc).map_err(|_| invalid())?)?,
-        (None, Some(_)) => grype(serde_json::from_value(doc).map_err(|_| invalid())?),
+    let doc: ScanDocument = serde_json::from_str(raw).map_err(|_| invalid())?;
+    let report = match (doc.results, doc.matches) {
+        (Some(results), None) => trivy(doc.metadata.ok_or_else(invalid)?, results)?,
+        (None, Some(matches)) => grype(doc.source.ok_or_else(invalid)?, matches),
         _ => return Err(invalid()),
     };
     if !report

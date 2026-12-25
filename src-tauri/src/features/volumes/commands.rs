@@ -8,22 +8,22 @@ use crate::features::cleanup::CleanupResult;
 
 #[tauri::command]
 pub async fn list_volumes(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<Volume>> {
-    super::list_volumes(ctx.inner(), env_id).await
+    super::list_volumes(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
 pub async fn inspect_volume(env_id: String, name: String, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
-    super::inspect_volume(ctx.inner(), env_id, name).await
+    super::inspect_volume(ctx.inner(), &env_id, &name).await
 }
 
 #[tauri::command]
 pub async fn remove_volume(env_id: String, name: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::remove_volume(ctx.inner(), env_id, name).await
+    super::remove_volume(ctx.inner(), &env_id, &name).await
 }
 
 #[tauri::command]
 pub async fn prune_unused_volumes(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<CleanupResult> {
-    super::prune_unused_volumes(ctx.inner(), env_id).await
+    super::prune_unused_volumes(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
@@ -34,5 +34,5 @@ pub async fn create_volume(
     driver_opts: Option<std::collections::HashMap<String, String>>,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    super::create_volume(ctx.inner(), env_id, name, driver, driver_opts).await
+    super::create_volume(ctx.inner(), &env_id, &name, driver.as_deref(), driver_opts).await
 }

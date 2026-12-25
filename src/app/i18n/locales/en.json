@@ -37,9 +37,6 @@
         "cancel_unconfirmed": {
           "message": "Could not confirm command termination. Check the stack before retrying."
         },
-        "task_failed": {
-          "message": "Could not start the deployment"
-        },
         "already_exists": {
           "message": "A stack already uses this name or working directory"
         },
@@ -84,6 +81,9 @@
         },
         "working_dir_invalid": {
           "message": "Choose a safe, dedicated absolute directory for this stack"
+        },
+        "source_invalid": {
+          "message": "Unknown stack source type"
         }
       },
       "app": {
@@ -133,27 +133,12 @@
         "cache_clear_failed": {
           "message": "Couldn't clear the app store cache"
         },
-        "cache_clear_join_failed": {
-          "message": "Couldn't clear the app store cache"
-        },
-        "cache_entry_failed": {
-          "message": "Couldn't read an entry in the app store cache directory"
-        },
-        "cache_info_join_failed": {
-          "message": "Couldn't read the app store cache info"
-        },
         "cache_parent_missing": {
           "message": "Couldn't locate the parent of the app store cache directory"
-        },
-        "cache_read_failed": {
-          "message": "Couldn't read the app store cache directory"
         },
         "cache_recover_rename_failed": {
           "action": "Close any program using that directory, then try again",
           "message": "Couldn't clean up an unfinished app store cache"
-        },
-        "cache_stat_failed": {
-          "message": "Couldn't read the app store cache info"
         },
         "compose_template_read_failed": {
           "message": "Couldn't read the deployment template"
@@ -213,25 +198,17 @@
         },
         "version_not_found": {
           "message": "No docker-compose.yml for {{app}} version {{version}}"
-        }
-      },
-      "base64": {
-        "decode": {
-          "message": "Couldn't decode Base64 data"
+        },
+        "source_id_invalid": {
+          "message": "Invalid or duplicate app store source ID"
+        },
+        "repo_url_required": {
+          "message": "Enter the app store repository URL."
         }
       },
       "config": {
         "base64_decode_failed": {
           "message": "Couldn't decode the saved credentials"
-        },
-        "cipher_decrypt_init_failed": {
-          "message": "Couldn't initialize the decrypter"
-        },
-        "cipher_encrypt_init_failed": {
-          "message": "Couldn't initialize the encrypter"
-        },
-        "data_dir_create_failed": {
-          "message": "Couldn't create the config directory"
         },
         "data_dir_unavailable": {
           "message": "Couldn't locate the app data directory"
@@ -244,9 +221,6 @@
         },
         "encrypted_data_invalid": {
           "message": "The saved credentials are malformed"
-        },
-        "file_replace_failed": {
-          "message": "Couldn't replace the config file"
         },
         "keyring_access_failed": {
           "action": "Make sure a keychain service is available. On Linux this needs a Secret Service implementation such as gnome-keyring or KWallet",
@@ -266,15 +240,6 @@
         },
         "password_utf8_invalid": {
           "message": "The decrypted password data is invalid"
-        },
-        "tempfile_create_failed": {
-          "message": "Couldn't create a temporary config file"
-        },
-        "tempfile_sync_failed": {
-          "message": "Couldn't flush the temporary config file"
-        },
-        "tempfile_write_failed": {
-          "message": "Couldn't write the temporary config file"
         }
       },
       "container": {
@@ -399,14 +364,6 @@
           "message": "Docker didn't return an API version"
         }
       },
-      "docker_events": {
-        "status_lock_failed": {
-          "message": "Couldn't read the event stream state"
-        },
-        "streams_lock_failed": {
-          "message": "Couldn't read the event stream state"
-        }
-      },
       "image": {
         "export_dir_invalid": {
           "message": "The selected path isn't a folder"
@@ -446,9 +403,6 @@
         "import_open_failed": {
           "message": "Couldn't open the image file"
         },
-        "import_stat_failed": {
-          "message": "Couldn't read the image file info"
-        },
         "pull_failed": {
           "message": "Image pull failed"
         },
@@ -460,9 +414,6 @@
         },
         "task_cancelled": {
           "message": "Image task cancelled"
-        },
-        "task_streams_lock_failed": {
-          "message": "Could not track the image task"
         },
         "invalid_build_context": {
           "message": "Check the Dockerfile contents or its relative path in the archive"
@@ -477,14 +428,6 @@
       "io": {
         "error": {
           "message": "Local file operation failed"
-        }
-      },
-      "log_stream": {
-        "start_lock_failed": {
-          "message": "Couldn't record the log stream state"
-        },
-        "stop_lock_failed": {
-          "message": "Couldn't stop the log stream"
         }
       },
       "port_forward": {
@@ -507,12 +450,6 @@
         "local_port_unavailable": {
           "message": "The local port is in use or can't be bound"
         },
-        "local_socket_config_failed": {
-          "message": "Couldn't configure the local socket"
-        },
-        "local_socket_takeover_failed": {
-          "message": "Couldn't take over the local connection"
-        },
         "not_found": {
           "message": "Port forwarding rule not found"
         },
@@ -521,9 +458,6 @@
         },
         "remote_unreachable": {
           "message": "The target port is unreachable"
-        },
-        "runtime_lock_failed": {
-          "message": "Couldn't update the port forwarding runtime state"
         },
         "transfer_failed": {
           "message": "Couldn't transfer port forwarding data"
@@ -765,9 +699,6 @@
         "pty_request_failed": {
           "message": "Couldn't request a terminal PTY"
         },
-        "sessions_lock_failed": {
-          "message": "Couldn't close the terminal session"
-        },
         "shell_start_failed": {
           "message": "Couldn't start the remote shell"
         },
@@ -834,9 +765,6 @@
         },
         "helper_image": {
           "message": "Pull busybox:stable or alpine in this environment to access volume files."
-        },
-        "cleanup": {
-          "message": "Could not remove temporary container {{id}}. Check the Docker connection and remove it manually."
         },
         "upload": {
           "message": "Choose one file to upload."
@@ -956,10 +884,8 @@
     "install": {
       "compose_upload_failed": "Couldn't upload docker-compose.yml",
       "data_copy_done": "Data directory copied, {{total}} total",
-      "data_copy_done_unknown": "Data directory copied",
       "data_copy_failed": "Couldn't copy the data",
       "data_copy_progress": "Uploaded {{transferred}} / {{total}} ({{percent}}%)",
-      "data_copy_progress_unknown": "Uploaded {{transferred}}",
       "data_copy_running": "Copying the data directory…",
       "deploy_done": "Files deployed",
       "deploy_running": "Deploying files to the host…",
@@ -1851,7 +1777,6 @@
         "releaseNotesDesc": "See the latest release history",
         "sourceCode": "Source code",
         "sourceCodeDesc": "Browse the project repository",
-        "toastMetadataFailed": "Couldn't read app information",
         "toastOpenLinkFailed": "Couldn't open the link",
         "website": "Website",
         "websiteDesc": "Go to the project home page"
@@ -2142,7 +2067,6 @@
       "restartMaxRetry": "Max retries must be an integer of 0 or more",
       "socketPath": "Socket path must start with unix:// or tcp://",
       "staticIpNetwork": "Static IPv4/IPv6 only works on user-defined networks — pick one that isn't bridge, host or none",
-      "sudoPassword": "Enter the sudo password",
       "username": "Enter a username",
       "volumeContainerPath": "Volume container path can't be empty",
       "volumeHostPath": "Volume host path can't be empty",

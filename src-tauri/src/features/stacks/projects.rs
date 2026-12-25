@@ -167,7 +167,7 @@ fn summary(row: &Stack, projects: Option<&Projects>) -> AppResult<StackSummary> 
         id: row.id.clone(),
         environment_id: row.environment_id.clone(),
         name: row.name.clone(),
-        source_type: serde_json::from_value(serde_json::Value::String(row.source_type.clone()))?,
+        source_type: row.source_type.parse()?,
         working_dir: row.working_dir.clone(),
         compose_file: row.compose_file.clone(),
         status,

@@ -13,9 +13,7 @@ use tokio_util::io::{ReaderStream, StreamReader, SyncIoBridge};
 const TEXT_LIMIT: usize = 2 << 20;
 
 pub(super) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> AppResult<T> + Send + 'static) -> AppResult<T> {
-    tokio::task::spawn_blocking(f)
-        .await
-        .map_err(|e| AppError::internal("files.archive").with_source(e))?
+    tokio::task::spawn_blocking(f).await?
 }
 
 // Measure the Docker archive stream. Downloads do not advertise a total size.
@@ -99,8 +97,8 @@ impl Session {
             .inspect_ok(move |chunk| tick(chunk.len()));
         self.docker
             .upload_to_container(&self.id, Some(options), bollard::body_try_stream(body))
-            .await
-            .map_err(map_bollard_error)
+            .await?;
+        Ok(())
     }
 }
 
@@ -135,7 +133,7 @@ pub(super) fn list(reader: &mut dyn Read, dir: &str, physical: &str) -> AppResul
         if name.contains('/') || name.is_empty() {
             continue;
         }
-        check_name(name)?;
+        check_plain_file_name(name, "files.path")?;
         let kind = match header.entry_type() {
             EntryType::Directory => FileEntryKind::Directory,
             EntryType::Regular | EntryType::Link => FileEntryKind::File,

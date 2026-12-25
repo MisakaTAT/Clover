@@ -1,32 +1,24 @@
 pub(crate) mod types;
 use crate::{
-    AppResult, AppState, db::stacks, docker::mapping::api_container_to_dto, features::networks::types::Network,
-    features::stacks::types::StackStatus, features::support::docker_client, features::topology::types::*,
+    AppResult, AppState, db::stacks, docker::mapping::api_container_to_dto, features::stacks::types::StackStatus,
+    features::support::docker_client, features::topology::types::*,
 };
-use bollard::models::{ContainerSummary, Volume};
+use bollard::models::{ContainerSummary, Network as BollardNetwork, Volume};
 use bollard::query_parameters::{ListNetworksOptions, ListVolumesOptions};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::collections::{HashMap, HashSet};
 
-pub async fn get_topology_graph(ctx: &Arc<AppState>, env_id: String) -> AppResult<TopologyGraph> {
-    let docker = docker_client(ctx, &env_id).await?;
+pub async fn get_topology_graph(ctx: &AppState, env_id: &str) -> AppResult<TopologyGraph> {
+    let docker = docker_client(ctx, env_id).await?;
     let (stacks, containers, networks, volumes) = tokio::join!(
-        stacks::identities(&ctx.db, &env_id),
-        super::containers::container_summaries(ctx, &env_id),
+        stacks::identities(&ctx.db, env_id),
+        super::containers::container_summaries(ctx, env_id),
         docker.list_networks(None::<ListNetworksOptions>),
         docker.list_volumes(None::<ListVolumesOptions>),
     );
-    let mut network_rows = networks?;
-    network_rows.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     Ok(build(
         stacks?,
         containers?.as_slice(),
-        network_rows
-            .into_iter()
-            .map(super::networks::api_network_to_dto)
-            .collect(),
+        networks?,
         volumes?.volumes.unwrap_or_default(),
     ))
 }
@@ -70,7 +62,7 @@ impl TopologyGraph {
 fn build(
     stacks: impl IntoIterator<Item = (String, String)>,
     containers: &[ContainerSummary],
-    networks: Vec<Network>,
+    networks: Vec<BollardNetwork>,
     volumes: Vec<Volume>,
 ) -> TopologyGraph {
     use TopologyNodeKind::*;
@@ -83,8 +75,15 @@ fn build(
         projects.insert(name, (id, 0, 0));
     }
     for n in networks {
-        let id = graph.node(Network, n.id, n.name.clone(), n.scope, n.driver);
-        network_names.insert(n.name, id.clone());
+        let name = n.name.unwrap_or_default();
+        let id = graph.node(
+            Network,
+            n.id.unwrap_or_default(),
+            name.clone(),
+            n.scope.unwrap_or_default(),
+            n.driver.unwrap_or_default(),
+        );
+        network_names.insert(name, id.clone());
         network_ids.insert(id);
     }
     for v in volumes {
@@ -175,18 +174,12 @@ mod tests {
             "Mounts":[{"Type":"volume","Name":"data"},{"Type":"bind","Name":"other"}]
         }))
         .unwrap();
-        let network = Network {
-            id: "lan".into(),
-            name: "bridge".into(),
-            driver: "bridge".into(),
-            scope: "local".into(),
-            created_at: String::new(),
-            created_ago: String::new(),
-            subnets: vec![],
-            gateways: vec![],
-            labels: vec![],
-            internal: false,
-            attachable: false,
+        let network = BollardNetwork {
+            id: Some("lan".into()),
+            name: Some("bridge".into()),
+            driver: Some("bridge".into()),
+            scope: Some("local".into()),
+            ..Default::default()
         };
         let g = build(
             [("s".into(), "shop".into())],

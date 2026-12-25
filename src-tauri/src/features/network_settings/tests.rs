@@ -92,3 +92,18 @@ async fn test_uses_unsaved_proxy_auth_without_persisting() -> AppResult<()> {
     assert!(db::kv::get(&ctx.db, KEY).await?.is_none());
     Ok(())
 }
+
+#[tokio::test]
+async fn socks_password_limit_uses_the_parsed_scheme() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+    let settings = NetworkSettings {
+        mode: ProxyMode::Manual,
+        url: "SOCKS5://localhost:1080".into(),
+        username: Some("user".into()),
+        ..Default::default()
+    };
+    let error = save(&ctx, settings, Some("x".repeat(256))).await.unwrap_err();
+    assert_eq!(error.code, "network_settings.password_invalid");
+    Ok(())
+}

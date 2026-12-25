@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 use std::collections::BTreeMap;
 use tauri::ipc::Channel;
 
-pub(crate) fn pull_options(image: &str, platform: &str) -> CreateImageOptionsBuilder {
+fn pull_options(image: &str, platform: &str) -> CreateImageOptionsBuilder {
     let image = image.trim();
     let mut options = CreateImageOptionsBuilder::default();
     if !platform.is_empty() {
@@ -22,24 +22,37 @@ pub(crate) fn pull_options(image: &str, platform: &str) -> CreateImageOptionsBui
     options.from_image(name).tag(tag)
 }
 
-pub(super) async fn run(
+pub(crate) async fn run(
     ctx: &AppState,
     docker: &bollard::Docker,
     image: &str,
-    platform: Option<String>,
-    output: &Channel<ImageTaskFrame>,
+    platform: &str,
+    output: Option<&Channel<ImageTaskFrame>>,
 ) -> AppResult<()> {
-    let mut tracker = PullProgressTracker::new(image.to_string());
-    tracker.emit(output);
-    let options = pull_options(image, platform.as_deref().unwrap_or_default());
+    let mut progress = output.map(|channel| {
+        let tracker = PullProgressTracker::new(image.to_string());
+        tracker.emit(channel);
+        (channel, tracker)
+    });
+    let options = pull_options(image, platform);
     let credentials = resolve_credentials_for_image(ctx, image).await?;
     let mut stream = docker.create_image(Some(options.build()), None, credentials);
     while let Some(chunk) = stream.next().await {
-        tracker.apply_event(chunk?)?;
-        tracker.emit(output);
+        let event = chunk?;
+        if let Some(detail) = event.error_detail {
+            let mut error = AppError::unavailable("image.pull_failed");
+            error.detail = detail.message;
+            return Err(error);
+        }
+        if let Some((channel, tracker)) = &mut progress {
+            tracker.apply_event(event);
+            tracker.emit(channel);
+        }
     }
-    tracker.finish_success();
-    tracker.emit(output);
+    if let Some((channel, mut tracker)) = progress {
+        tracker.finish_success();
+        tracker.emit(channel);
+    }
     Ok(())
 }
 
@@ -67,17 +80,7 @@ impl PullProgressTracker {
         }
     }
 
-    fn apply_event(&mut self, event: CreateImageInfo) -> AppResult<()> {
-        let error = event
-            .error_detail
-            .as_ref()
-            .and_then(|detail| detail.message.as_deref())
-            .filter(|message| !message.trim().is_empty())
-            .map(str::to_string);
-        if let Some(error) = error {
-            return Err(AppError::unavailable("image.pull_failed").with_detail(error));
-        }
-
+    fn apply_event(&mut self, event: CreateImageInfo) {
         let status = event
             .status
             .map(|value| value.trim().to_string())
@@ -104,8 +107,6 @@ impl PullProgressTracker {
         } else if let Some(next_status) = status.clone() {
             self.summary_status = next_status;
         }
-
-        Ok(())
     }
 
     fn finish_success(&mut self) {

@@ -91,7 +91,7 @@ fn parse(data: &[u8], dir: &str) -> AppResult<Vec<FileEntry>> {
         let size = parts.next().and_then(|x| x.parse().ok()).ok_or_else(failed)?;
         let time = parts.next().and_then(|x| x.parse().ok()).ok_or_else(failed)?;
         let name = fields.next().ok_or_else(failed)?;
-        check_name(name)?;
+        check_plain_file_name(name, "files.path")?;
         let link = fields.next().ok_or_else(failed)?;
         entries.push(FileEntry {
             name: name.into(),

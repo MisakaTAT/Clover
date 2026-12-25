@@ -46,38 +46,31 @@ pub(crate) async fn interruptible<T>(work: impl Future<Output = AppResult<T>>) -
     };
     tokio::select! { biased; _=rx.wait_for(|stop| *stop)=>Err(cancelled()), result=work=>result }
 }
-const LOCK: &str = "stack.task_failed";
-pub(super) fn cancel(ctx: &AppState, id: &str) -> AppResult<()> {
-    ctx.runtime.stop_stream(&format!("deployment:{id}"), LOCK).map(|_| ())
-}
-pub(super) fn start(
-    ctx: &AppState,
-    env: String,
-    request: DeploymentRequest,
-    channel: Channel<Frame>,
-) -> AppResult<String> {
+pub(super) fn start(ctx: &AppState, env: String, request: DeploymentRequest, channel: Channel<Frame>) -> String {
     let id = uuid::Uuid::new_v4().to_string();
     let (tx, stop) = watch::channel(false);
-    ctx.runtime
-        .register_stream(format!("deployment:{id}"), env.clone(), tx, LOCK)?;
-    let ctx = ctx.clone();
-    let task_id = id.clone();
+    let state = ctx.clone();
     let job = Job {
         stop,
         send: Box::new(move |event| {
             let _ = channel.send(event);
         }),
     };
-    tokio::spawn(activity::with_actor(
-        activity::actor(),
-        JOB.scope(job, async move {
-            let result = run(&ctx, &env, request).await;
-            ctx.runtime.invalidate_container_summaries(&env);
-            let _ = cancel(&ctx, &task_id);
-            emit(Frame::Done(result.err()));
-        }),
-    ));
-    Ok(id)
+    crate::features::support::start_managed_stream(
+        ctx,
+        env.clone(),
+        format!("deployment:{id}"),
+        tx,
+        activity::with_actor(
+            activity::actor(),
+            JOB.scope(job, async move {
+                let result = run(&state, &env, request).await;
+                state.runtime.invalidate_container_summaries(&env);
+                emit(Frame::Done(result.err()));
+            }),
+        ),
+    );
+    id
 }
 async fn run(ctx: &AppState, env: &str, request: DeploymentRequest) -> AppResult<()> {
     use DeploymentRequest::*;

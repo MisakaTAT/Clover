@@ -74,11 +74,12 @@ pub async fn start_deployment(
     request: DeploymentRequest,
     output: tauri::ipc::Channel<crate::events::DeploymentFrame>,
 ) -> AppResult<String> {
-    super::deployment::start(ctx.inner(), env_id, request, output)
+    Ok(super::deployment::start(ctx.inner(), env_id, request, output))
 }
 #[tauri::command]
 pub async fn cancel_deployment(ctx: State<'_, Arc<AppState>>, task_id: String) -> AppResult<()> {
-    super::deployment::cancel(ctx.inner(), &task_id)
+    ctx.runtime.stop_stream(&format!("deployment:{task_id}"));
+    Ok(())
 }
 
 #[tauri::command]

@@ -8,22 +8,22 @@ use crate::features::cleanup::CleanupResult;
 
 #[tauri::command]
 pub async fn list_containers(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<Container>> {
-    super::list_containers(ctx.inner(), env_id).await
+    super::list_containers(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
 pub async fn start_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::start_container(ctx.inner(), env_id, container_id).await
+    super::audited_container_action(ctx.inner(), &env_id, &container_id, BatchContainerAction::Start).await
 }
 
 #[tauri::command]
 pub async fn stop_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::stop_container(ctx.inner(), env_id, container_id).await
+    super::audited_container_action(ctx.inner(), &env_id, &container_id, BatchContainerAction::Stop).await
 }
 
 #[tauri::command]
 pub async fn restart_container(env_id: String, container_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::restart_container(ctx.inner(), env_id, container_id).await
+    super::audited_container_action(ctx.inner(), &env_id, &container_id, BatchContainerAction::Restart).await
 }
 
 #[tauri::command]
@@ -33,17 +33,23 @@ pub async fn remove_container(
     force: bool,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    super::remove_container(ctx.inner(), env_id, container_id, force).await
+    super::audited_container_action(
+        ctx.inner(),
+        &env_id,
+        &container_id,
+        BatchContainerAction::Remove { force },
+    )
+    .await
 }
 
 #[tauri::command]
 pub async fn prune_stopped_containers(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<CleanupResult> {
-    super::prune_stopped_containers(ctx.inner(), env_id).await
+    super::prune_stopped_containers(ctx.inner(), &env_id).await
 }
 
 #[tauri::command]
 pub async fn run_container(env_id: String, params: RunContainer, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
-    super::run_container(ctx.inner(), env_id, params).await
+    super::run_container(ctx.inner(), &env_id, params).await
 }
 
 #[tauri::command]
@@ -52,7 +58,7 @@ pub async fn get_container_detail(
     container_id: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<ContainerDetail> {
-    super::get_container_detail(ctx.inner(), env_id, container_id).await
+    super::get_container_detail(ctx.inner(), &env_id, &container_id).await
 }
 
 #[tauri::command]
@@ -61,7 +67,7 @@ pub async fn get_container_recreate_spec(
     container_id: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<RunContainer> {
-    super::get_container_recreate_spec(ctx.inner(), env_id, container_id).await
+    super::get_container_recreate_spec(ctx.inner(), &env_id, &container_id).await
 }
 
 #[tauri::command]
@@ -72,7 +78,7 @@ pub async fn recreate_container(
     pull_image: bool,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<String> {
-    super::recreate_container(ctx.inner(), env_id, container_id, spec, pull_image).await
+    super::recreate_container(ctx.inner(), &env_id, &container_id, spec, pull_image).await
 }
 
 #[tauri::command]
@@ -82,7 +88,7 @@ pub async fn batch_container_action(
     action: BatchContainerAction,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<BatchActionResult> {
-    super::batch_container_action(ctx.inner(), env_id, container_ids, action).await
+    super::batch_container_action(ctx.inner(), &env_id, container_ids, action).await
 }
 
 #[tauri::command]
@@ -92,7 +98,7 @@ pub async fn get_container_logs_structured(
     query: ContainerLogsQuery,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<Vec<ContainerLogLine>> {
-    super::get_container_logs_structured(ctx.inner(), env_id, container_id, query).await
+    super::get_container_logs_structured(ctx.inner(), &env_id, &container_id, query).await
 }
 
 #[tauri::command]
@@ -101,7 +107,7 @@ pub async fn get_container_stats_history(
     container_id: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<Vec<ContainerStatsPoint>> {
-    super::get_container_stats_history(ctx.inner(), env_id, container_id).await
+    super::get_container_stats_history(ctx.inner(), &env_id, &container_id).await
 }
 
 #[tauri::command]
@@ -110,5 +116,5 @@ pub async fn list_containers_inline_stats(
     container_ids: Vec<String>,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<Vec<ContainerInlineStats>> {
-    super::list_containers_inline_stats(ctx.inner(), env_id, container_ids).await
+    super::list_containers_inline_stats(ctx.inner(), &env_id, container_ids).await
 }

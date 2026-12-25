@@ -9,13 +9,11 @@ use bollard::models::{EndpointIpamConfig, EndpointSettings, NetworkConnectReques
 use bollard::models::{Ipam, IpamConfig, Network as BollardNetwork, NetworkCreateRequest};
 use bollard::query_parameters::{InspectNetworkOptions, ListNetworksOptions, PruneNetworksOptions};
 use log::{debug, info};
-use std::sync::Arc;
 
-use crate::docker::client::{map_bollard_error, pretty_json};
+use crate::docker::client::pretty_json;
 use crate::error::AppResult;
 use crate::features::cleanup::CleanupResult;
 use crate::utils::formatting::{format_bytes_u64, format_datetime_string, format_time_ago_from_datetime_string};
-use crate::utils::sort::sort_by_created_desc_then_id;
 
 fn address_pools(ipam: Option<Ipam>) -> (Vec<String>, Vec<String>) {
     ipam.and_then(|i| i.config)
@@ -25,7 +23,7 @@ fn address_pools(ipam: Option<Ipam>) -> (Vec<String>, Vec<String>) {
         .unzip()
 }
 
-pub(crate) fn api_network_to_dto(n: BollardNetwork) -> Network {
+fn api_network_to_dto(n: BollardNetwork) -> Network {
     let (subnets, gateways) = address_pools(n.ipam);
     let mut labels: Vec<String> = n
         .labels
@@ -39,15 +37,11 @@ pub(crate) fn api_network_to_dto(n: BollardNetwork) -> Network {
         name: n.name.unwrap_or_default(),
         driver: n.driver.unwrap_or_default(),
         scope: n.scope.unwrap_or_default(),
-        created_at: n
-            .created
-            .as_ref()
-            .map(|v| format_datetime_string(&v.to_string()))
-            .unwrap_or_default(),
+        created_at: n.created.as_deref().map(format_datetime_string).unwrap_or_default(),
         created_ago: n
             .created
-            .as_ref()
-            .map(|v| format_time_ago_from_datetime_string(&v.to_string()))
+            .as_deref()
+            .map(format_time_ago_from_datetime_string)
             .unwrap_or_default(),
         subnets,
         gateways,
@@ -57,38 +51,30 @@ pub(crate) fn api_network_to_dto(n: BollardNetwork) -> Network {
     }
 }
 
-pub async fn list_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Network>> {
+pub async fn list_networks(ctx: &AppState, env_id: &str) -> AppResult<Vec<Network>> {
     debug!(target: "clover_lib::features::networks", "listing networks; env_id={}", env_id);
-    let docker = docker_client(ctx, &env_id).await?;
+    let docker = docker_client(ctx, env_id).await?;
     let mut api: Vec<BollardNetwork> = docker.list_networks(None::<ListNetworksOptions>).await?;
-    sort_by_created_desc_then_id(
-        &mut api,
-        |x| x.created.as_ref().map(|v| v.to_string()).unwrap_or_default(),
-        |x| x.id.clone().unwrap_or_default(),
-    );
+    api.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| a.id.cmp(&b.id)));
     let networks = api.into_iter().map(api_network_to_dto).collect::<Vec<_>>();
     info!(target: "clover_lib::features::networks", "listed networks; env_id={} count={}", env_id, networks.len());
     Ok(networks)
 }
 
-pub async fn remove_network(ctx: &Arc<AppState>, env_id: String, network_id: String) -> AppResult<()> {
-    let result = async {
+pub async fn remove_network(ctx: &AppState, env_id: &str, network_id: &str) -> AppResult<()> {
+    super::activity::audited(ctx, Some(env_id), "network", Some(network_id), "remove", async {
         info!(target: "clover_lib::features::networks", "removing network; env_id={} network_id={}", env_id, network_id);
-        docker_client(ctx, &env_id).await?
-            .remove_network(&network_id)
-            .await
-            .map_err(map_bollard_error)
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "network", Some(&network_id), "remove", &result).await;
-    result
+        docker_client(ctx, env_id).await?
+            .remove_network(network_id)
+            .await?;
+        Ok(())
+    }).await
 }
 
-pub async fn prune_unused_networks(ctx: &Arc<AppState>, env_id: String) -> AppResult<CleanupResult> {
-    let result = async {
+pub async fn prune_unused_networks(ctx: &AppState, env_id: &str) -> AppResult<CleanupResult> {
+    super::activity::audited(ctx, Some(env_id), "network", None, "prune", async {
         info!(target: "clover_lib::features::networks", "pruning networks; env_id={}", env_id);
-        let response = docker_client(ctx, &env_id)
+        let response = docker_client(ctx, env_id)
             .await?
             .prune_networks(None::<PruneNetworksOptions>)
             .await?;
@@ -97,15 +83,12 @@ pub async fn prune_unused_networks(ctx: &Arc<AppState>, env_id: String) -> AppRe
             deleted_count: response.networks_deleted.unwrap_or_default().len() as u32,
             reclaimed: format_bytes_u64(0),
         })
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "network", None, "prune", &result).await;
-    result
+    })
+    .await
 }
 
-pub async fn create_network(ctx: &Arc<AppState>, env_id: String, params: NetworkCreate) -> AppResult<()> {
-    let result = async {
+pub async fn create_network(ctx: &AppState, env_id: &str, params: NetworkCreate) -> AppResult<()> {
+    super::activity::audited(ctx, Some(env_id), "network", Some(&params.name), "create", async {
         let name = params.name.trim().to_string();
         let driver = params.driver.unwrap_or_default().trim().to_string();
         let driver = if driver.is_empty() {
@@ -135,33 +118,28 @@ pub async fn create_network(ctx: &Arc<AppState>, env_id: String, params: Network
             ..Default::default()
         };
         info!(target: "clover_lib::features::networks", "creating network; env_id={} name={} driver={}", env_id, body.name, body.driver.as_deref().unwrap_or_default());
-        docker_client(ctx, &env_id).await?
+        docker_client(ctx, env_id).await?
             .create_network(body)
             .await?;
         Ok(())
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "network", Some(&params.name), "create", &result).await;
-    result
+    }).await
 }
 
-pub async fn get_network_detail(ctx: &Arc<AppState>, env_id: String, network_id: String) -> AppResult<NetworkDetail> {
-    let docker = docker_client(ctx, &env_id).await?;
-    let result = docker
-        .inspect_network(&network_id, None::<InspectNetworkOptions>)
-        .await
-        .map_err(map_bollard_error);
-    super::activity::audit(
+pub async fn get_network_detail(ctx: &AppState, env_id: &str, network_id: &str) -> AppResult<NetworkDetail> {
+    let docker = docker_client(ctx, env_id).await?;
+    let n = super::activity::audited(
         ctx,
-        Some(&env_id),
+        Some(env_id),
         "network",
-        Some(&network_id),
+        Some(network_id),
         "network.detail",
-        &result,
+        async {
+            Ok(docker
+                .inspect_network(network_id, None::<InspectNetworkOptions>)
+                .await?)
+        },
     )
-    .await;
-    let n = result?;
+    .await?;
     let raw_inspect_json = pretty_json(&n)?;
     let mut containers: Vec<_> = n
         .containers
@@ -178,7 +156,7 @@ pub async fn get_network_detail(ctx: &Arc<AppState>, env_id: String, network_id:
     containers.sort_by(|a, b| a.name.cmp(&b.name));
     let (subnets, gateways) = address_pools(n.ipam);
     Ok(NetworkDetail {
-        id: n.id.unwrap_or(network_id),
+        id: n.id.unwrap_or_else(|| network_id.to_owned()),
         name: n.name.unwrap_or_default(),
         driver: n.driver.unwrap_or_default(),
         scope: n.scope.unwrap_or_default(),
@@ -186,24 +164,24 @@ pub async fn get_network_detail(ctx: &Arc<AppState>, env_id: String, network_id:
         attachable: n.attachable.unwrap_or_default(),
         subnets,
         gateways,
-        created_at: n
-            .created
-            .map(|v| format_datetime_string(&v.to_string()))
-            .unwrap_or_default(),
+        created_at: n.created.as_deref().map(format_datetime_string).unwrap_or_default(),
         containers,
         raw_inspect_json,
     })
 }
 
 pub async fn connect_container_to_network(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    network_id: String,
+    ctx: &AppState,
+    env_id: &str,
+    network_id: &str,
     input: NetworkConnectInput,
 ) -> AppResult<()> {
-    let container_id = input.container_id.clone();
-    let result = async {
-        let docker = docker_client(ctx, &env_id).await?;
+    let action = super::activity::AuditAction::NetworkChange {
+        name: "network.connect",
+        container_id: &input.container_id,
+    };
+    super::activity::audited(ctx, Some(env_id), "network", Some(network_id), action, async {
+        let docker = docker_client(ctx, env_id).await?;
         let clean = |s: String| s.trim().to_owned();
         let ipv4_address = input.ipv4_address.map(clean).filter(|s| !s.is_empty());
         let ipv6_address = input.ipv6_address.map(clean).filter(|s| !s.is_empty());
@@ -219,71 +197,42 @@ pub async fn connect_container_to_network(
         };
         docker
             .connect_network(
-                &network_id,
+                network_id,
                 NetworkConnectRequest {
-                    container: input.container_id,
+                    container: input.container_id.clone(),
                     endpoint_config: Some(endpoint_config),
                 },
             )
-            .await
-            .map_err(map_bollard_error)
-    }
-    .await;
-
-    if result.is_ok() {
-        ctx.runtime.invalidate_container_summaries(&env_id);
-    }
-    super::activity::record(
-        ctx,
-        Some(&env_id),
-        "network",
-        Some(&network_id),
-        "network.connect",
-        result.is_ok(),
-        Some(
-            serde_json::json!({"container_id":container_id,"error":result.as_ref().err().map(|e|&e.code)}).to_string(),
-        ),
-    )
-    .await;
-    result
+            .await?;
+        ctx.runtime.invalidate_container_summaries(env_id);
+        Ok(())
+    })
+    .await
 }
 
 pub async fn disconnect_container_from_network(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    network_id: String,
+    ctx: &AppState,
+    env_id: &str,
+    network_id: &str,
     input: NetworkDisconnectInput,
 ) -> AppResult<()> {
-    let container_id = input.container_id.clone();
-    let result = async {
-        let docker = docker_client(ctx, &env_id).await?;
+    let action = super::activity::AuditAction::NetworkChange {
+        name: "network.disconnect",
+        container_id: &input.container_id,
+    };
+    super::activity::audited(ctx, Some(env_id), "network", Some(network_id), action, async {
+        let docker = docker_client(ctx, env_id).await?;
         docker
             .disconnect_network(
-                &network_id,
+                network_id,
                 NetworkDisconnectRequest {
-                    container: input.container_id,
+                    container: input.container_id.clone(),
                     force: Some(input.force),
                 },
             )
-            .await
-            .map_err(map_bollard_error)
-    }
-    .await;
-
-    if result.is_ok() {
-        ctx.runtime.invalidate_container_summaries(&env_id);
-    }
-    super::activity::record(
-        ctx,
-        Some(&env_id),
-        "network",
-        Some(&network_id),
-        "network.disconnect",
-        result.is_ok(),
-        Some(
-            serde_json::json!({"container_id":container_id,"error":result.as_ref().err().map(|e|&e.code)}).to_string(),
-        ),
-    )
-    .await;
-    result
+            .await?;
+        ctx.runtime.invalidate_container_summaries(env_id);
+        Ok(())
+    })
+    .await
 }

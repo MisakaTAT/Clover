@@ -3,10 +3,11 @@ pub(crate) mod commands;
 pub(crate) mod runtime;
 mod sync;
 pub(crate) mod types;
+use crate::utils::formatting::format_bytes_u64;
 use crate::{AppState, transport::HostExecutor};
 use log::{debug, info};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 use tokio::fs;
 use uuid::Uuid;
 
@@ -32,14 +33,14 @@ pub(crate) async fn template_cache(ctx: &AppState, source_id: &str) -> AppResult
     Ok(repo.cache_dir_for_source(source).join("apps"))
 }
 
-pub async fn list_apps(ctx: &AppState, source_id: Option<&str>) -> AppResult<Vec<AppListItem>> {
+pub async fn list_apps(ctx: &AppState, source_id: Option<&str>) -> AppResult<Arc<Vec<AppListItem>>> {
     let _read = ctx.runtime.appstore_files.read().await;
     let cache_key = source_id.unwrap_or("*");
     if let Some(apps) = ctx.runtime.cached_appstore_apps(cache_key) {
         return Ok(apps);
     }
     let start = std::time::Instant::now();
-    let apps = AppstoreRepo::new(ctx).list_apps(source_id).await?;
+    let apps = Arc::new(AppstoreRepo::new(ctx).list_apps(source_id).await?);
     info!(
         "templates source={} apps={} parse_ms={}",
         cache_key,
@@ -224,7 +225,7 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
     let register: AppResult<()> = async {
         deployment::check()?;
         let data = version_dir.join("data");
-        if fs::try_exists(&data).await? && fs::symlink_metadata(&data).await?.is_dir() {
+        if catalog::is_directory(&data).await? {
             emit_step("deploy", "running", "install.data_copy_running");
             copy_data_dir_to_remote(&mut backup, host, &data, &format!("{}/data", row.working_dir))
                 .await
@@ -258,21 +259,6 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
         .map_err(|error| error.param("stack_id", &row.id))?;
     emit_step("start", "done", "install.start_done");
     Ok(row.id)
-}
-
-fn format_bytes(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
-    let mut value = bytes as f64;
-    let mut unit = 0usize;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
-        value /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} {}", UNITS[unit])
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
 }
 
 async fn measure_dir_size(path: &Path) -> AppResult<u64> {
@@ -357,14 +343,10 @@ async fn copy_data_dir_to_remote(
         emit_step_with(
             "deploy",
             "running",
-            if total_bytes > 0 {
-                "install.data_copy_progress"
-            } else {
-                "install.data_copy_progress_unknown"
-            },
+            "install.data_copy_progress",
             step_params([
-                ("transferred", format_bytes(transferred)),
-                ("total", format_bytes(total_bytes)),
+                ("transferred", format_bytes_u64(transferred)),
+                ("total", format_bytes_u64(total_bytes)),
                 ("percent", format!("{percent:.0}")),
             ]),
         );
@@ -384,12 +366,8 @@ async fn copy_data_dir_to_remote(
     emit_step_with(
         "deploy",
         "running",
-        if total_bytes > 0 {
-            "install.data_copy_done"
-        } else {
-            "install.data_copy_done_unknown"
-        },
-        step_params([("total", format_bytes(total_bytes))]),
+        "install.data_copy_done",
+        step_params([("total", format_bytes_u64(total_bytes))]),
     );
     Ok(())
 }

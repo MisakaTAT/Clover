@@ -59,47 +59,74 @@ pub(super) async fn load(ctx: &AppState) -> AppResult<NetworkSettings> {
     Ok(stored(ctx).await?.settings)
 }
 
-async fn prepare(ctx: &AppState, mut settings: NetworkSettings, password: Option<String>) -> AppResult<StoredSettings> {
+enum ProxyPassword {
+    Provided(String),
+    Stored(String),
+}
+
+async fn prepare(
+    ctx: &AppState,
+    settings: &mut NetworkSettings,
+    password: Option<String>,
+) -> AppResult<(Url, Option<ProxyPassword>)> {
     settings.url = settings.url.trim().to_owned();
-    settings.no_proxy = settings.no_proxy.trim().to_owned();
-    if settings.mode == ProxyMode::Manual || settings.username.is_some() || !settings.url.is_empty() {
-        let url = manual_url(&settings.url)?;
-        if settings.appstore && settings.mode == ProxyMode::Manual && url.scheme().starts_with("socks") {
-            return Err(AppError::validation("network_settings.git_proxy_unsupported"));
-        }
+    let url = manual_url(&settings.url)?;
+    let socks = url.scheme().starts_with("socks");
+    if settings.appstore && settings.mode == ProxyMode::Manual && socks {
+        return Err(AppError::validation("network_settings.git_proxy_unsupported"));
     }
-    let password_enc = if let Some(name) = settings.username.as_mut() {
-        *name = name.trim().to_owned();
-        if name.is_empty() || name.contains(':') || name.chars().any(char::is_control) || name.len() > 255 {
-            return Err(AppError::validation("network_settings.username_invalid"));
-        }
-        let enc = if let Some(value) = password.filter(|v| !v.is_empty()) {
-            if value.chars().any(char::is_control) || (settings.url.starts_with("socks") && value.len() > 255) {
-                return Err(AppError::validation("network_settings.password_invalid"));
-            }
-            crypto::encrypt_string(&ctx.secrets.master_key()?, &value)?
-        } else {
-            let previous = stored(ctx).await?;
-            previous
-                .password_enc
-                .filter(|_| previous.settings.url == settings.url && previous.settings.username == settings.username)
-                .ok_or_else(|| AppError::validation("network_settings.password_required"))?
-        };
-        Some(enc)
-    } else {
-        None
+    let Some(name) = settings.username.as_mut() else {
+        return Ok((url, None));
     };
-    Ok(StoredSettings { settings, password_enc })
+    *name = name.trim().to_owned();
+    if name.is_empty() || name.contains(':') || name.chars().any(char::is_control) || name.len() > 255 {
+        return Err(AppError::validation("network_settings.username_invalid"));
+    }
+    let secret = if let Some(value) = password.filter(|v| !v.is_empty()) {
+        if value.chars().any(char::is_control) || (socks && value.len() > 255) {
+            return Err(AppError::validation("network_settings.password_invalid"));
+        }
+        ProxyPassword::Provided(value)
+    } else {
+        let previous = stored(ctx).await?;
+        let enc = previous
+            .password_enc
+            .filter(|_| previous.settings.url == settings.url && previous.settings.username == settings.username)
+            .ok_or_else(|| AppError::validation("network_settings.password_required"))?;
+        ProxyPassword::Stored(enc)
+    };
+    Ok((url, Some(secret)))
 }
 
 pub(super) async fn save(
     ctx: &AppState,
-    settings: NetworkSettings,
+    mut settings: NetworkSettings,
     password: Option<String>,
 ) -> AppResult<NetworkSettings> {
-    let record = prepare(ctx, settings, password).await?;
+    settings.no_proxy = settings.no_proxy.trim().to_owned();
+    let password_enc = if settings.mode != ProxyMode::Manual
+        && settings.username.is_none()
+        && settings.url.trim().is_empty()
+    {
+        settings.url.clear();
+        None
+    } else {
+        match prepare(ctx, &mut settings, password).await?.1 {
+            Some(ProxyPassword::Provided(value)) => Some(crypto::encrypt_string(&ctx.secrets.master_key()?, &value)?),
+            Some(ProxyPassword::Stored(enc)) => Some(enc),
+            None => None,
+        }
+    };
+    let record = StoredSettings { settings, password_enc };
     db::kv::set(&ctx.db, KEY, &serde_json::to_value(&record)?).await?;
     Ok(record.settings)
+}
+
+fn set_credentials(url: &mut Url, username: &str, password: &str) -> AppResult<()> {
+    // Escape literal percent signs before URL userinfo encoding.
+    let invalid = |_| AppError::validation("network_settings.proxy_invalid");
+    url.set_username(&username.replace('%', "%25")).map_err(invalid)?;
+    url.set_password(Some(&password.replace('%', "%25"))).map_err(invalid)
 }
 
 impl StoredSettings {
@@ -110,18 +137,18 @@ impl StoredSettings {
                 .password_enc
                 .as_deref()
                 .ok_or_else(|| AppError::validation("network_settings.password_required"))?;
-            let password = crypto::decrypt_string(&ctx.secrets.master_key()?, enc)?;
-            // Escape literal percent signs before URL userinfo encoding.
-            let invalid = |_| AppError::validation("network_settings.proxy_invalid");
-            url.set_username(&username.replace('%', "%25")).map_err(invalid)?;
-            url.set_password(Some(&password.replace('%', "%25"))).map_err(invalid)?;
+            set_credentials(
+                &mut url,
+                username,
+                &crypto::decrypt_string(&ctx.secrets.master_key()?, enc)?,
+            )?;
         }
         Ok(url)
     }
+}
 
-    fn proxy(&self, ctx: &AppState) -> AppResult<Proxy> {
-        Proxy::all(self.manual_proxy(ctx)?).map_err(|_| AppError::validation("network_settings.proxy_invalid"))
-    }
+fn proxy(url: Url) -> AppResult<Proxy> {
+    Proxy::all(url).map_err(|_| AppError::validation("network_settings.proxy_invalid"))
 }
 
 pub(super) async fn registry_client(ctx: &AppState, builder: ClientBuilder) -> AppResult<ClientBuilder> {
@@ -133,27 +160,25 @@ pub(super) async fn registry_client(ctx: &AppState, builder: ClientBuilder) -> A
     if settings.mode == ProxyMode::System {
         return Ok(builder);
     }
-    Ok(builder.proxy(record.proxy(ctx)?.no_proxy(NoProxy::from_string(&settings.no_proxy))))
+    Ok(builder.proxy(proxy(record.manual_proxy(ctx)?)?.no_proxy(NoProxy::from_string(&settings.no_proxy))))
 }
 
 pub(super) async fn appstore_proxy(ctx: &AppState) -> AppResult<TemplateProxy> {
     let record = stored(ctx).await?;
     let settings = &record.settings;
-    let matcher = match settings.mode {
-        _ if !settings.appstore => None,
-        ProxyMode::Direct => None,
-        ProxyMode::System => Some(Matcher::from_system()),
-        ProxyMode::Manual => Some(
-            Matcher::builder()
-                .all(settings.url.as_str())
-                .no(settings.no_proxy.as_str())
-                .build(),
+    let (matcher, manual) = match settings.mode {
+        _ if !settings.appstore => (None, None),
+        ProxyMode::Direct => (None, None),
+        ProxyMode::System => (Some(Matcher::from_system()), None),
+        ProxyMode::Manual => (
+            Some(
+                Matcher::builder()
+                    .all(settings.url.as_str())
+                    .no(settings.no_proxy.as_str())
+                    .build(),
+            ),
+            Some(record.manual_proxy(ctx)?),
         ),
-    };
-    let manual = if settings.appstore && settings.mode == ProxyMode::Manual {
-        Some(record.manual_proxy(ctx)?)
-    } else {
-        None
     };
     Ok(TemplateProxy { matcher, manual })
 }
@@ -182,17 +207,24 @@ impl TemplateProxy {
     }
 }
 
-async fn test(ctx: &AppState, settings: NetworkSettings, password: Option<String>) -> AppResult<()> {
-    let record = prepare(ctx, settings, password).await?;
-    let failed = || AppError::unavailable("network_settings.test_failed");
-    if record.settings.mode != ProxyMode::Manual {
+async fn test(ctx: &AppState, mut settings: NetworkSettings, password: Option<String>) -> AppResult<()> {
+    if settings.mode != ProxyMode::Manual {
         return Err(AppError::validation("network_settings.proxy_invalid"));
     }
+    let (mut url, secret) = prepare(ctx, &mut settings, password).await?;
+    if let (Some(name), Some(secret)) = (settings.username, secret) {
+        let value = match secret {
+            ProxyPassword::Provided(value) => value,
+            ProxyPassword::Stored(enc) => crypto::decrypt_string(&ctx.secrets.master_key()?, &enc)?,
+        };
+        set_credentials(&mut url, &name, &value)?;
+    }
+    let failed = || AppError::unavailable("network_settings.test_failed");
     // Always exercise the explicit proxy, even if the probe host is on the bypass list.
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .redirect(reqwest::redirect::Policy::none())
-        .proxy(record.proxy(ctx)?)
+        .proxy(proxy(url)?)
         .build()
         .map_err(|_| failed())?;
     let status = client

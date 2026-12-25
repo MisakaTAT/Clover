@@ -2,12 +2,8 @@ use super::*;
 use bollard::models::{ContainerInspectResponse, PortMap};
 use std::collections::BTreeMap;
 
-pub(super) async fn inspect(ctx: &AppState, env_id: &str, id: &str) -> AppResult<ContainerInspectResponse> {
-    docker_client(ctx, env_id)
-        .await?
-        .inspect_container(id, None)
-        .await
-        .map_err(map_bollard_error)
+async fn inspect(ctx: &AppState, env_id: &str, id: &str) -> AppResult<ContainerInspectResponse> {
+    Ok(docker_client(ctx, env_id).await?.inspect_container(id, None).await?)
 }
 
 pub(crate) struct ForwardContainer {
@@ -115,20 +111,28 @@ fn networks(raw: &ContainerInspectResponse, runtime: bool) -> Vec<ContainerNetwo
     items
 }
 
-fn mounts(raw: &ContainerInspectResponse) -> Vec<ContainerMount> {
-    raw.mounts
-        .iter()
-        .flatten()
-        .map(|m| ContainerMount {
-            kind: m.typ.clone().unwrap_or_default(),
-            name: m.name.clone().unwrap_or_default(),
-            source: m.source.clone().unwrap_or_default(),
-            destination: m.destination.clone().unwrap_or_default(),
-            read_only: !m
-                .rw
-                .unwrap_or_else(|| !m.mode.as_deref().unwrap_or_default().split(',').any(|v| v == "ro")),
-        })
-        .collect()
+fn mounts(raw: &ContainerInspectResponse) -> impl Iterator<Item = (ContainerMount, &str)> {
+    raw.mounts.iter().flatten().map(|m| {
+        let mode = m.mode.as_deref().unwrap_or("");
+        (
+            ContainerMount {
+                kind: m.typ.clone().unwrap_or_default(),
+                name: m.name.clone().unwrap_or_default(),
+                source: m.source.clone().unwrap_or_default(),
+                destination: m.destination.clone().unwrap_or_default(),
+                read_only: !m.rw.unwrap_or_else(|| !mode.split(',').any(|v| v == "ro")),
+            },
+            mode,
+        )
+    })
+}
+
+fn restart_policy(policy: &RestartPolicy) -> String {
+    policy
+        .name
+        .map(|n| n.to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "no".into())
 }
 
 fn format_health_duration(value: Option<i64>) -> String {
@@ -214,17 +218,10 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
             })
             .collect(),
         volumes: mounts(raw)
-            .into_iter()
-            .filter(|m| matches!(m.kind.as_str(), "bind" | "volume" | ""))
-            .map(|m| RunContainerVolumeSpec {
+            .filter(|(m, _)| matches!(m.kind.as_str(), "bind" | "volume" | ""))
+            .map(|(m, mode)| RunContainerVolumeSpec {
                 host_path: if !m.name.is_empty() { m.name } else { m.source },
-                options: raw
-                    .mounts
-                    .iter()
-                    .flatten()
-                    .find(|mount| mount.destination.as_ref() == Some(&m.destination))
-                    .and_then(|mount| mount.mode.as_deref())
-                    .unwrap_or_default()
+                options: mode
                     .split(',')
                     .filter(|option| !matches!(*option, "ro" | "rw" | ""))
                     .collect::<Vec<_>>()
@@ -233,11 +230,7 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
                 read_only: m.read_only,
             })
             .collect(),
-        restart_policy: policy
-            .name
-            .map(|n| n.to_string())
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "no".into()),
+        restart_policy: restart_policy(&policy),
         restart_max_retry: policy.maximum_retry_count.and_then(|n| n.try_into().ok()),
         publish_all_ports: host.publish_all_ports.unwrap_or_default(),
         network,
@@ -369,38 +362,40 @@ fn spec(raw: &ContainerInspectResponse) -> RunContainer {
     }
 }
 
-pub async fn get_container_recreate_spec(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    container_id: String,
-) -> AppResult<RunContainer> {
-    Ok(spec(&inspect(ctx, &env_id, &container_id).await?))
+pub async fn get_container_recreate_spec(ctx: &AppState, env_id: &str, container_id: &str) -> AppResult<RunContainer> {
+    Ok(spec(&inspect(ctx, env_id, container_id).await?))
 }
 
-pub async fn get_container_detail(
-    ctx: &Arc<AppState>,
-    env_id: String,
-    container_id: String,
-) -> AppResult<ContainerDetail> {
-    let raw = inspect(ctx, &env_id, &container_id).await?;
-    let spec = spec(&raw);
-    let state = raw.state.clone().unwrap_or_default();
+pub async fn get_container_detail(ctx: &AppState, env_id: &str, container_id: &str) -> AppResult<ContainerDetail> {
+    let raw = inspect(ctx, env_id, container_id).await?;
+    let raw_inspect_json = pretty_json(&raw)?;
+    let ports = ports(&raw, true);
+    let networks = networks(&raw, true);
+    let mounts = mounts(&raw).map(|(m, _)| m).collect();
+    let state = raw.state.unwrap_or_default();
     let status = state.status.map(|s| s.to_string()).unwrap_or_default();
-    let config = raw.config.clone().unwrap_or_default();
-    let labels: BTreeMap<_, _> = config.labels.unwrap_or_default().into_iter().collect();
-    let stack = labels
-        .get("com.docker.compose.project")
-        .or_else(|| labels.get("com.docker.stack.namespace"))
+    let host = raw.host_config.unwrap_or_default();
+    let config = raw.config.unwrap_or_default();
+    let image = crate::docker::mapping::source_image(
+        config.image.or_else(|| raw.image.clone()).unwrap_or_default(),
+        config.labels.as_ref(),
+    );
+    let stack = config
+        .labels
+        .as_ref()
+        .and_then(crate::docker::mapping::stack_label)
         .cloned()
         .unwrap_or_default();
+    let labels = config.labels.unwrap_or_default().into_iter().collect();
+    let quota = host.nano_cpus.unwrap_or_default().max(0) as f64 / 1e9;
     Ok(ContainerDetail {
-        raw_inspect_json: pretty_json(&raw)?,
-        ports: ports(&raw, true),
-        networks: networks(&raw, true),
-        mounts: mounts(&raw),
-        id: raw.id.unwrap_or(container_id),
-        name: spec.name.unwrap_or_default(),
-        image: spec.image,
+        raw_inspect_json,
+        ports,
+        networks,
+        mounts,
+        id: raw.id.unwrap_or_else(|| container_id.to_owned()),
+        name: raw.name.as_deref().unwrap_or("").trim_start_matches('/').to_owned(),
+        image,
         image_id: raw.image.unwrap_or_default(),
         state: status.clone(),
         status: state.error.filter(|s| !s.is_empty()).unwrap_or(status),
@@ -416,23 +411,23 @@ pub async fn get_container_detail(
         platform: raw.platform.unwrap_or_default(),
         stack,
         labels,
-        env: spec.env,
-        command: spec.command,
-        entrypoint: spec.entrypoint,
-        user: spec.user,
-        working_dir: spec.working_dir,
+        env: config.env.unwrap_or_default(),
+        command: config.cmd.unwrap_or_default(),
+        entrypoint: config.entrypoint.unwrap_or_default(),
+        user: config.user.unwrap_or_default(),
+        working_dir: config.working_dir.unwrap_or_default(),
         hostname: config.hostname.unwrap_or_default(),
-        restart_policy: spec.restart_policy,
-        cpu_shares: spec.cpu_shares,
-        cpu_quota_cores: match spec.cpu_quota_us {
-            Some(quota) if quota > 0 && spec.cpu_quota_cores == 0.0 => {
-                f64::from(quota) / f64::from(spec.cpu_period_us.filter(|v| *v > 0).unwrap_or(100_000))
+        restart_policy: restart_policy(&host.restart_policy.unwrap_or_default()),
+        cpu_shares: host.cpu_shares.and_then(|v| v.try_into().ok()).unwrap_or_default(),
+        cpu_quota_cores: match host.cpu_quota {
+            Some(limit) if limit > 0 && quota == 0.0 => {
+                limit as f64 / host.cpu_period.filter(|v| *v > 0).unwrap_or(100_000) as f64
             }
-            _ => spec.cpu_quota_cores,
+            _ => quota,
         },
-        memory_mb: spec.memory_mb,
-        privileged: spec.privileged,
-        tty: spec.tty,
-        open_stdin: spec.open_stdin,
+        memory_mb: (host.memory.unwrap_or_default().max(0) / 1048576) as u32,
+        privileged: host.privileged.unwrap_or_default(),
+        tty: config.tty.unwrap_or_default(),
+        open_stdin: config.open_stdin.unwrap_or_default(),
     })
 }

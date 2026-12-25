@@ -129,19 +129,14 @@ async fn save(ctx: &AppState, id: Option<String>, input: UpdateRegistryInput) ->
 }
 
 pub async fn delete_registry(ctx: &AppState, id: String) -> AppResult<()> {
-    let result = async {
-        let mut tx = ctx.db.begin().await?;
-        if !registries::delete(&mut *tx, &id).await? {
-            return Err(missing());
+    super::activity::audited(ctx, None, "registry", Some(&id), "delete", async {
+        if registries::delete(&ctx.db, &id).await? {
+            Ok(())
+        } else {
+            Err(missing())
         }
-
-        tx.commit().await?;
-        Ok(())
-    }
-    .await;
-
-    super::activity::audit(ctx, None, "registry", Some(&id), "delete", &result).await;
-    result
+    })
+    .await
 }
 
 fn credentials(ctx: &AppState, row: &Registry, host: &str) -> AppResult<DockerCredentials> {

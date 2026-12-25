@@ -4,7 +4,6 @@ use crate::features::support::docker_client;
 use crate::{AppState, runtime::ContainerSnapshot};
 use std::collections::HashMap;
 use std::str::FromStr;
-use std::sync::Arc;
 
 use bollard::models::{
     ContainerCreateBody, DeviceRequest, EndpointIpamConfig, EndpointSettings, HealthConfig, HostConfig,
@@ -18,7 +17,7 @@ use bollard::query_parameters::{
 use futures_util::StreamExt;
 use log::{debug, info};
 
-use crate::docker::client::{map_bollard_error, pretty_json};
+use crate::docker::client::pretty_json;
 use crate::docker::mapping::api_container_to_dto;
 use crate::error::AppResult;
 use crate::features::cleanup::CleanupResult;
@@ -36,9 +35,9 @@ pub use inspect::{get_container_detail, get_container_recreate_spec};
 pub use recreate::recreate_container;
 pub use stats::{get_container_stats_history, list_containers_inline_stats};
 
-pub async fn list_containers(ctx: &Arc<AppState>, env_id: String) -> AppResult<Vec<Container>> {
+pub async fn list_containers(ctx: &AppState, env_id: &str) -> AppResult<Vec<Container>> {
     debug!(target: "clover_lib::features::containers", "listing containers; env_id={}", env_id);
-    let api = container_summaries(ctx, &env_id).await?;
+    let api = container_summaries(ctx, env_id).await?;
     let containers: Vec<Container> = api.iter().map(api_container_to_dto).collect();
     info!(target: "clover_lib::features::containers", "listed containers; env_id={} count={}", env_id, containers.len());
     Ok(containers)
@@ -61,87 +60,47 @@ pub(super) async fn container_summaries(ctx: &AppState, env_id: &str) -> AppResu
         .await
 }
 
-pub async fn start_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<()> {
-    let result = async {
-        info!(target: "clover_lib::features::containers", "starting container; env_id={} container_id={}", env_id, container_id);
-        docker_client(ctx, &env_id).await?
-            .start_container(&container_id, None::<StartContainerOptions>)
-            .await
-            .map(|_| ())
-            .map_err(map_bollard_error)
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "start", &result).await;
-    ctx.runtime.invalidate_container_summaries(&env_id);
+async fn audited_container_action(
+    ctx: &AppState,
+    env_id: &str,
+    id: &str,
+    action: BatchContainerAction,
+) -> AppResult<()> {
+    use BatchContainerAction::*;
+    let name = match action {
+        Start => "start",
+        Stop => "stop",
+        Restart => "restart",
+        Remove { .. } => "remove",
+    };
+    let result = super::activity::audited(ctx, Some(env_id), "container", Some(id), name, async {
+        info!(target: "clover_lib::features::containers", "container action={action:?} env_id={env_id} container_id={id}");
+        let docker = docker_client(ctx, env_id).await?;
+        match action {
+            Start => { docker.start_container(id, None::<StartContainerOptions>).await?; },
+            Stop => { docker.stop_container(id, None::<StopContainerOptions>).await?; },
+            Restart => docker.restart_container(id, None::<RestartContainerOptions>).await?,
+            Remove { force } => docker.remove_container(id, Some(RemoveContainerOptions { force, ..Default::default() })).await?,
+        }
+        Ok(())
+    }).await;
+    ctx.runtime.invalidate_container_summaries(env_id);
     result
 }
 
-pub async fn stop_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<()> {
-    let result = async {
-        info!(target: "clover_lib::features::containers", "stopping container; env_id={} container_id={}", env_id, container_id);
-        docker_client(ctx, &env_id).await?
-            .stop_container(&container_id, None::<StopContainerOptions>)
-            .await
-            .map(|_| ())
-            .map_err(map_bollard_error)
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "stop", &result).await;
-    ctx.runtime.invalidate_container_summaries(&env_id);
-    result
-}
-
-pub async fn restart_container(ctx: &Arc<AppState>, env_id: String, container_id: String) -> AppResult<()> {
-    let result = async {
-        info!(target: "clover_lib::features::containers", "restarting container; env_id={} container_id={}", env_id, container_id);
-        docker_client(ctx, &env_id).await?
-            .restart_container(&container_id, None::<RestartContainerOptions>)
-            .await
-            .map_err(map_bollard_error)
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "restart", &result).await;
-    ctx.runtime.invalidate_container_summaries(&env_id);
-    result
-}
-
-pub async fn remove_container(ctx: &Arc<AppState>, env_id: String, container_id: String, force: bool) -> AppResult<()> {
-    let result = async {
-        info!(target: "clover_lib::features::containers", "removing container; env_id={} container_id={} force={}", env_id, container_id, force);
-        docker_client(ctx, &env_id).await?
-            .remove_container(
-                &container_id,
-                Some(RemoveContainerOptions {
-                    force,
-                    ..Default::default()
-                }),
-            )
-            .await
-            .map_err(map_bollard_error)
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(&env_id), "container", Some(&container_id), "remove", &result).await;
-    ctx.runtime.invalidate_container_summaries(&env_id);
-    result
-}
-
-pub async fn prune_stopped_containers(ctx: &Arc<AppState>, env_id: String) -> AppResult<CleanupResult> {
-    let exclusive = ctx.runtime.container_pruning.get(&env_id).write_owned().await;
+pub async fn prune_stopped_containers(ctx: &AppState, env_id: &str) -> AppResult<CleanupResult> {
+    let exclusive = ctx.runtime.container_pruning.get(env_id).write_owned().await;
     prune_locked(ctx, env_id, exclusive).await
 }
 
 pub(super) async fn prune_locked(
-    ctx: &Arc<AppState>,
-    env_id: String,
+    ctx: &AppState,
+    env_id: &str,
     _exclusive: tokio::sync::OwnedRwLockWriteGuard<()>,
 ) -> AppResult<CleanupResult> {
-    let result = async {
+    let result = super::activity::audited(ctx, Some(env_id), "container", None, "prune", async {
         info!(target: "clover_lib::features::containers", "pruning containers; env_id={}", env_id);
-        let response = docker_client(ctx, &env_id)
+        let response = docker_client(ctx, env_id)
             .await?
             .prune_containers(None::<PruneContainersOptions>)
             .await?;
@@ -150,11 +109,9 @@ pub(super) async fn prune_locked(
             deleted_count: response.containers_deleted.unwrap_or_default().len() as u32,
             reclaimed: format_bytes_u64(response.space_reclaimed.unwrap_or(0) as u64),
         })
-    }
+    })
     .await;
-
-    super::activity::audit(ctx, Some(&env_id), "container", None, "prune", &result).await;
-    ctx.runtime.invalidate_container_summaries(&env_id);
+    ctx.runtime.invalidate_container_summaries(env_id);
     result
 }
 
@@ -512,9 +469,9 @@ fn build_run_container_body(params: &RunContainer) -> ContainerCreateBody {
     }
 }
 
-pub async fn run_container(ctx: &Arc<AppState>, env_id: String, params: RunContainer) -> AppResult<String> {
+pub async fn run_container(ctx: &AppState, env_id: &str, params: RunContainer) -> AppResult<String> {
     let result = async {
-        let docker = docker_client(ctx, &env_id).await?;
+        let docker = docker_client(ctx, env_id).await?;
         let id = create(&docker, &params).await?;
         if let Err(error) = docker.start_container(&id, None::<StartContainerOptions>).await {
             // A duplicate may conflict with an occupied port. Free its name for
@@ -522,7 +479,7 @@ pub async fn run_container(ctx: &Arc<AppState>, env_id: String, params: RunConta
             if let Err(e) = docker.remove_container(&id, None).await {
                 log::warn!("failed to clean up unstarted container {id}: {e}");
             }
-            return Err(map_bollard_error(error));
+            return Err(error.into());
         }
         Ok(id)
     }
@@ -530,14 +487,14 @@ pub async fn run_container(ctx: &Arc<AppState>, env_id: String, params: RunConta
 
     super::activity::audit(
         ctx,
-        Some(&env_id),
+        Some(env_id),
         "container",
         result.as_deref().ok().or(params.name.as_deref()),
         "run",
         &result,
     )
     .await;
-    ctx.runtime.invalidate_container_summaries(&env_id);
+    ctx.runtime.invalidate_container_summaries(env_id);
     result
 }
 
@@ -557,26 +514,18 @@ async fn create(docker: &bollard::Docker, params: &RunContainer) -> AppResult<St
 }
 
 pub async fn batch_container_action(
-    ctx: &Arc<AppState>,
-    env_id: String,
+    ctx: &AppState,
+    env_id: &str,
     container_ids: Vec<String>,
     action: BatchContainerAction,
 ) -> AppResult<BatchActionResult> {
     let items: Vec<_> = futures_util::stream::iter(container_ids)
-        .map(|id| {
-            let env = env_id.clone();
-            async move {
-                let result = match action {
-                    BatchContainerAction::Start => start_container(ctx, env, id.clone()).await,
-                    BatchContainerAction::Stop => stop_container(ctx, env, id.clone()).await,
-                    BatchContainerAction::Restart => restart_container(ctx, env, id.clone()).await,
-                    BatchContainerAction::Remove { force } => remove_container(ctx, env, id.clone(), force).await,
-                };
-                BatchActionItemResult {
-                    container_id: id,
-                    success: result.is_ok(),
-                    error: result.err(),
-                }
+        .map(|id| async move {
+            let result = audited_container_action(ctx, env_id, &id, action).await;
+            BatchActionItemResult {
+                container_id: id,
+                success: result.is_ok(),
+                error: result.err(),
             }
         })
         .buffered(4)
@@ -585,7 +534,7 @@ pub async fn batch_container_action(
     let failed = items.iter().filter(|item| !item.success).count();
     super::activity::record(
         ctx,
-        Some(&env_id),
+        Some(env_id),
         "container",
         None,
         "batch",

@@ -1,9 +1,8 @@
 pub(crate) mod commands;
 pub(crate) mod types;
-use std::time::Duration;
-use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
+use crate::config::timeouts::CONNECTION_TEST_TIMEOUT;
 use crate::db::{
     self,
     environments::{self, EnvironmentRow},
@@ -130,10 +129,15 @@ pub async fn create_environment(ctx: &AppState, input: EnvironmentInput) -> AppR
 
 /// Replace public fields, retaining existing secrets when omitted or empty.
 pub async fn update_environment(ctx: &AppState, id: &str, input: EnvironmentInput) -> AppResult<bool> {
-    let result = update_environment_inner(ctx, id, input).await;
-
-    super::activity::audit(ctx, Some(id), "environment", Some(id), "update", &result).await;
-    result
+    super::activity::audited(
+        ctx,
+        Some(id),
+        "environment",
+        Some(id),
+        "update",
+        update_environment_inner(ctx, id, input),
+    )
+    .await
 }
 
 // An environment owns automation and credentials for exactly one target.
@@ -159,10 +163,7 @@ fn same_target(old: &EnvironmentConnection, new: &EnvironmentConnection) -> AppR
                 ..
             },
         ) => (host, port, username, proxy_jump, docker_host_override) == (h, p, u, j, d),
-        (TcpTls { endpoint: a, .. }, TcpTls { endpoint: b, .. }) => {
-            parse_docker_host(a)? == parse_docker_host(b)?
-                && a.trim().starts_with("https://") == b.trim().starts_with("https://")
-        }
+        (TcpTls { endpoint: a, .. }, TcpTls { endpoint: b, .. }) => parse_docker_host(a)? == parse_docker_host(b)?,
         _ => false,
     })
 }
@@ -214,7 +215,7 @@ async fn update_environment_inner(ctx: &AppState, id: &str, input: EnvironmentIn
 }
 
 pub async fn delete_environment(ctx: &AppState, id: &str) -> AppResult<()> {
-    let result = async {
+    super::activity::audited(ctx, Some(id), "environment", Some(id), "delete", async {
         let _deployment = ctx.runtime.deployments.acquire(id).await;
         let _session = ctx.runtime.sessions.acquire(id).await;
         let _guard = ctx.runtime.forward_changes.lock().await;
@@ -228,13 +229,10 @@ pub async fn delete_environment(ctx: &AppState, id: &str) -> AppResult<()> {
         ctx.transports.invalidate(id);
         ctx.ssh_pool.invalidate_environment(id);
         super::port_forward::environment_changed(ctx, rules, false).await?;
-        super::docker_events::release(ctx, id, super::docker_events::Consumer::All)?;
+        super::docker_events::release(ctx, id, super::docker_events::Consumer::All);
         Ok(())
-    }
-    .await;
-
-    super::activity::audit(ctx, Some(id), "environment", Some(id), "delete", &result).await;
-    result
+    })
+    .await
 }
 
 pub async fn ensure_default_local_environment(ctx: &AppState) -> AppResult<Option<Environment>> {
@@ -290,30 +288,12 @@ async fn environment_for_test(ctx: &AppState, input: EnvironmentConnectionTest) 
 
 /// Always test the supplied configuration, even if the ID already has a pooled client.
 pub async fn test_environment_connection(ctx: &AppState, env: &Environment) -> AppResult<Option<String>> {
-    let deadline = Instant::now() + Duration::from_secs(12);
-    let docker = timeout_at(deadline, async {
+    tokio::time::timeout(CONNECTION_TEST_TIMEOUT, async {
         let context = ctx.transports.build_for_test(env).await?;
-        let docker = context.docker.docker().await?;
-        let pong = docker.ping().await?;
-        if pong.trim() != "OK" {
-            return Err(AppError::unavailable("docker.request_failed"));
-        }
-        Ok(docker)
+        Ok(context.docker.version().await?.version)
     })
     .await
-    .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))??;
-
-    // Version lookup is best effort. Restricted daemons can allow /version but deny /info.
-    let version = timeout_at(deadline, async {
-        if let Ok(info) = docker.info().await
-            && let Some(version) = info.server_version.filter(|v| !v.is_empty())
-        {
-            return Some(version);
-        }
-        docker.version().await.ok()?.version
-    })
-    .await;
-    Ok(version.unwrap_or_default())
+    .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
 }
 
 #[cfg(test)]

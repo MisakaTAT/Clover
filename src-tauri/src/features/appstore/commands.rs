@@ -13,7 +13,7 @@ pub async fn sync_appstore(
 }
 
 #[tauri::command]
-pub async fn list_apps(source_id: Option<String>, ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<AppListItem>> {
+pub async fn list_apps(source_id: Option<String>, ctx: State<'_, Arc<AppState>>) -> AppResult<Arc<Vec<AppListItem>>> {
     super::list_apps(ctx.inner(), source_id.as_deref()).await
 }
 

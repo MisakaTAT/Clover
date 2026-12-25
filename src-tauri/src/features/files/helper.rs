@@ -6,27 +6,21 @@ use bollard::{
 use futures_util::FutureExt;
 use std::{panic::AssertUnwindSafe, time::Duration};
 
-async fn remove(docker: &Docker, id: &str) -> AppResult<()> {
+async fn remove(docker: &Docker, id: &str) {
     for attempt in 0..3 {
         let options = RemoveContainerOptions {
             force: true,
             ..Default::default()
         };
-        match docker
-            .remove_container(id, Some(options))
-            .await
-            .map_err(map_bollard_error)
-        {
-            Ok(()) => return Ok(()),
-            Err(e) if e.kind == AppErrorKind::NotFound => return Ok(()),
+        match docker.remove_container(id, Some(options)).await.map_err(AppError::from) {
+            Ok(()) => return,
+            Err(e) if e.kind == AppErrorKind::NotFound => return,
             Err(e) if attempt == 2 => {
-                log::error!("failed to remove volume helper {id}: {e}");
-                return Err(AppError::unavailable("files.cleanup").param("id", id).with_source(e));
+                log::warn!("failed to remove volume helper {id}: {e}");
             }
             Err(_) => tokio::time::sleep(Duration::from_millis(150)).await,
         }
     }
-    unreachable!()
 }
 
 async fn image(docker: &Docker) -> AppResult<String> {
@@ -85,11 +79,7 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
         let docker = session.docker.clone();
         let name = format!("clover-files-{}", uuid::Uuid::new_v4());
         let opts = CreateContainerOptionsBuilder::default().name(&name).build();
-        let id = match docker
-            .create_container(Some(opts), body)
-            .await
-            .map_err(map_bollard_error)
-        {
+        let id = match docker.create_container(Some(opts), body).await.map_err(AppError::from) {
             Ok(created) => created.id,
             Err(e) => {
                 // A lost create response may still leave an unstarted helper. It
@@ -98,7 +88,7 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
                     e.kind,
                     AppErrorKind::Timeout | AppErrorKind::Unavailable | AppErrorKind::Internal
                 ) {
-                    remove(&docker, &name).await?;
+                    remove(&docker, &name).await;
                 }
                 return Err(e);
             }
@@ -116,10 +106,8 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
             result = AssertUnwindSafe(work).catch_unwind() =>
                 result.unwrap_or_else(|_| Err(AppError::internal("files.archive"))),
         };
-        remove(&docker, &id).await?;
+        remove(&docker, &id).await;
         result
     };
-    tokio::spawn(owner)
-        .await
-        .map_err(|e| AppError::internal("docker.request_failed").with_source(e))?
+    tokio::spawn(owner).await?
 }

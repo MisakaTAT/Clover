@@ -125,13 +125,11 @@ pub(super) async fn check_config(env: &EnvironmentContext, row: &Stack) -> AppRe
     if !missing.is_empty() {
         return Err(AppError::validation("stack.unset_variables").with_detail(missing.join("\n")));
     }
-    if result.exit_code != 0 {
-        let detail = if result.stderr.trim().is_empty() {
-            result.stdout
-        } else {
-            result.stderr
-        };
-        return Err(AppError::validation("stack.config_invalid").with_detail(detail));
+    if let Err(error) = result.checked() {
+        return Err(AppError {
+            detail: error.detail,
+            ..AppError::validation("stack.config_invalid")
+        });
     }
     Ok(())
 }

@@ -37,9 +37,6 @@
         "cancel_unconfirmed": {
           "message": "コマンドの停止を確認できません。スタックの状態を確認してください。"
         },
-        "task_failed": {
-          "message": "デプロイを開始できませんでした"
-        },
         "already_exists": {
           "message": "この名前または作業ディレクトリは別のスタックが使用しています"
         },
@@ -84,6 +81,9 @@
         },
         "working_dir_invalid": {
           "message": "スタック専用の安全なディレクトリを絶対パスで指定してください"
+        },
+        "source_invalid": {
+          "message": "スタックのソースの種類が不明です"
         }
       },
       "app": {
@@ -133,27 +133,12 @@
         "cache_clear_failed": {
           "message": "アプリストアのキャッシュを削除できませんでした"
         },
-        "cache_clear_join_failed": {
-          "message": "アプリストアのキャッシュを削除できませんでした"
-        },
-        "cache_entry_failed": {
-          "message": "アプリストアのキャッシュディレクトリの項目を読み取れませんでした"
-        },
-        "cache_info_join_failed": {
-          "message": "アプリストアのキャッシュ情報を読み取れませんでした"
-        },
         "cache_parent_missing": {
           "message": "アプリストアのキャッシュディレクトリの親ディレクトリを特定できませんでした"
-        },
-        "cache_read_failed": {
-          "message": "アプリストアのキャッシュディレクトリを読み取れませんでした"
         },
         "cache_recover_rename_failed": {
           "action": "そのディレクトリを使用しているプログラムを終了してから再試行してください",
           "message": "未完了のアプリストアキャッシュを整理できませんでした"
-        },
-        "cache_stat_failed": {
-          "message": "アプリストアのキャッシュ情報を読み取れませんでした"
         },
         "compose_template_read_failed": {
           "message": "デプロイテンプレートを読み取れませんでした"
@@ -213,25 +198,17 @@
         },
         "version_not_found": {
           "message": "{{app}} バージョン {{version}} の docker-compose.yml が見つかりません"
-        }
-      },
-      "base64": {
-        "decode": {
-          "message": "Base64 のデコードに失敗しました"
+        },
+        "source_id_invalid": {
+          "message": "アプリストアのソース ID が無効か重複しています"
+        },
+        "repo_url_required": {
+          "message": "アプリストアのリポジトリ URL を入力してください。"
         }
       },
       "config": {
         "base64_decode_failed": {
           "message": "保存された認証情報をデコードできませんでした"
-        },
-        "cipher_decrypt_init_failed": {
-          "message": "復号器の初期化に失敗しました"
-        },
-        "cipher_encrypt_init_failed": {
-          "message": "暗号化器の初期化に失敗しました"
-        },
-        "data_dir_create_failed": {
-          "message": "設定ディレクトリを作成できませんでした"
         },
         "data_dir_unavailable": {
           "message": "アプリのデータディレクトリを取得できませんでした"
@@ -244,9 +221,6 @@
         },
         "encrypted_data_invalid": {
           "message": "保存された認証情報の形式が不正です"
-        },
-        "file_replace_failed": {
-          "message": "設定ファイルを置き換えられませんでした"
         },
         "keyring_access_failed": {
           "action": "キーチェーンサービスが利用可能か確認してください。Linux では gnome-keyring や KWallet などの Secret Service 実装が必要です",
@@ -266,15 +240,6 @@
         },
         "password_utf8_invalid": {
           "message": "復号したパスワードデータが不正です"
-        },
-        "tempfile_create_failed": {
-          "message": "一時設定ファイルを作成できませんでした"
-        },
-        "tempfile_sync_failed": {
-          "message": "一時設定ファイルの同期に失敗しました"
-        },
-        "tempfile_write_failed": {
-          "message": "一時設定ファイルを書き込めませんでした"
         }
       },
       "container": {
@@ -399,14 +364,6 @@
           "message": "Docker が API バージョンを返しませんでした"
         }
       },
-      "docker_events": {
-        "status_lock_failed": {
-          "message": "イベントストリームの状態を読み取れませんでした"
-        },
-        "streams_lock_failed": {
-          "message": "イベントストリームの状態を読み取れませんでした"
-        }
-      },
       "image": {
         "export_dir_invalid": {
           "message": "選択したパスはフォルダーではありません"
@@ -446,9 +403,6 @@
         "import_open_failed": {
           "message": "イメージファイルを開けませんでした"
         },
-        "import_stat_failed": {
-          "message": "イメージファイルの情報を読み取れませんでした"
-        },
         "pull_failed": {
           "message": "イメージの取得に失敗しました"
         },
@@ -460,9 +414,6 @@
         },
         "task_cancelled": {
           "message": "イメージタスクをキャンセルしました"
-        },
-        "task_streams_lock_failed": {
-          "message": "イメージタスクの状態を記録できませんでした"
         },
         "invalid_build_context": {
           "message": "Dockerfile の内容またはアーカイブ内の相対パスを確認してください"
@@ -477,14 +428,6 @@
       "io": {
         "error": {
           "message": "ローカルの I/O 操作に失敗しました"
-        }
-      },
-      "log_stream": {
-        "start_lock_failed": {
-          "message": "ログストリームの状態を記録できませんでした"
-        },
-        "stop_lock_failed": {
-          "message": "ログストリームを停止できませんでした"
         }
       },
       "port_forward": {
@@ -507,12 +450,6 @@
         "local_port_unavailable": {
           "message": "ローカルポートが使用中か、バインドできません"
         },
-        "local_socket_config_failed": {
-          "message": "ローカルソケットの設定に失敗しました"
-        },
-        "local_socket_takeover_failed": {
-          "message": "ローカル接続を引き継げませんでした"
-        },
         "not_found": {
           "message": "ポートフォワードのルールが見つかりません"
         },
@@ -521,9 +458,6 @@
         },
         "remote_unreachable": {
           "message": "転送先のポートに到達できません"
-        },
-        "runtime_lock_failed": {
-          "message": "ポートフォワードの実行状態を更新できませんでした"
         },
         "transfer_failed": {
           "message": "ポートフォワードのデータ転送に失敗しました"
@@ -765,9 +699,6 @@
         "pty_request_failed": {
           "message": "ターミナル PTY を要求できませんでした"
         },
-        "sessions_lock_failed": {
-          "message": "ターミナルセッションを閉じられませんでした"
-        },
         "shell_start_failed": {
           "message": "リモートシェルを起動できませんでした"
         },
@@ -834,9 +765,6 @@
         },
         "helper_image": {
           "message": "ボリュームにアクセスするには、この環境で busybox:stable または alpine を取得してください。"
-        },
-        "cleanup": {
-          "message": "一時コンテナ {{id}} を削除できません。Docker 接続を確認し、手動で削除してください。"
         },
         "upload": {
           "message": "アップロードするファイルを 1 つ選択してください。"
@@ -956,10 +884,8 @@
     "install": {
       "compose_upload_failed": "docker-compose.yml をアップロードできませんでした",
       "data_copy_done": "データディレクトリのコピーが完了しました（合計 {{total}}）",
-      "data_copy_done_unknown": "データディレクトリのコピーが完了しました",
       "data_copy_failed": "データをコピーできませんでした",
       "data_copy_progress": "{{transferred}} / {{total}}（{{percent}}%）をアップロード済み",
-      "data_copy_progress_unknown": "{{transferred}} をアップロード済み",
       "data_copy_running": "データディレクトリをコピーしています…",
       "deploy_done": "ファイルの配置が完了しました",
       "deploy_running": "ホストにファイルを配置しています…",
@@ -1851,7 +1777,6 @@
         "releaseNotesDesc": "最新のリリース履歴を確認します",
         "sourceCode": "ソースコード",
         "sourceCodeDesc": "プロジェクトのリポジトリを閲覧します",
-        "toastMetadataFailed": "アプリ情報を読み取れませんでした",
         "toastOpenLinkFailed": "リンクを開けませんでした",
         "website": "公式サイト",
         "websiteDesc": "プロジェクトのホームページを開きます"
@@ -2142,7 +2067,6 @@
       "restartMaxRetry": "最大再試行回数は 0 以上の整数にしてください",
       "socketPath": "ソケットパスは unix:// または tcp:// で始めてください",
       "staticIpNetwork": "固定 IPv4/IPv6 はユーザー定義ネットワークでのみ使えます。bridge / host / none 以外を選んでください",
-      "sudoPassword": "sudo パスワードを入力してください",
       "username": "ユーザー名を入力してください",
       "volumeContainerPath": "ボリュームのコンテナパスは必須です",
       "volumeHostPath": "ボリュームのホストパスは必須です",

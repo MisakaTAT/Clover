@@ -5,17 +5,15 @@ use crate::{
     features::{
         activity,
         registries::{ImageReference, resolve_credentials_for_image},
-        support::{self, start_managed_stream, stop_managed_stream},
+        support::{self, start_managed_stream},
     },
-    utils::{formatting::format_bytes_u64, id::generate_id},
+    utils::formatting::format_bytes_u64,
 };
 use bollard::{models::ProgressDetail, query_parameters::PushImageOptionsBuilder};
 use futures_util::StreamExt;
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tokio::sync::watch;
-
-const STREAM_ERROR: &str = "image.task_streams_lock_failed";
 
 pub(super) async fn start(
     ctx: &Arc<AppState>,
@@ -50,24 +48,19 @@ pub(super) async fn start(
             activity::audit(&state, Some(&env), "image", name.as_deref(), action, &result).await;
             let _ = output.send(ImageTaskFrame::Done(result.err()));
         };
-        start_managed_stream(
+        Ok(start_managed_stream(
             ctx,
             env_id.clone(),
-            generate_id(),
+            uuid::Uuid::new_v4().to_string(),
             stop,
             activity::with_actor(activity::actor(), task),
-            STREAM_ERROR,
-        )
+        ))
     }
     .await;
     if result.is_err() {
         activity::audit(ctx, Some(&env_id), "image", image.as_deref(), action, &result).await;
     }
     result
-}
-
-pub(super) fn cancel(ctx: &AppState, id: &str) -> AppResult<()> {
-    stop_managed_stream(ctx, id, STREAM_ERROR).map(|_| ())
 }
 
 async fn run(
@@ -91,7 +84,16 @@ async fn run(
             let _ = output.send(ImageTaskFrame::Checked(rows));
             error.map_or(Ok(()), Err)
         }
-        ImageOperation::Pull { image, platform } => pull::run(ctx, &docker().await?, &image, platform, output).await,
+        ImageOperation::Pull { image, platform } => {
+            pull::run(
+                ctx,
+                &docker().await?,
+                &image,
+                platform.as_deref().unwrap_or(""),
+                Some(output),
+            )
+            .await
+        }
         ImageOperation::Import { path } => transfer::import_image(&docker().await?, &path, output).await,
         ImageOperation::Export {
             image_id,

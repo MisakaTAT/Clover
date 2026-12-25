@@ -59,13 +59,7 @@ fn new_row(
         id: Uuid::new_v4().to_string(),
         environment_id: env_id.into(),
         name: input.name.clone(),
-        source_type: match source {
-            StackSourceType::Manual => "manual",
-            StackSourceType::Adopted => "adopted",
-            StackSourceType::Appstore => "appstore",
-            StackSourceType::Git => "git",
-        }
-        .into(),
+        source_type: source.as_str().into(),
         working_dir: dir,
         compose_file: file.into(),
         compose_yaml: input.compose_yaml.clone(),
@@ -334,18 +328,20 @@ async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput)
     let dir = config::working_dir(&home, Some(&input.working_dir), &input.project_name)?;
     check_available(ctx, env_id, &input.project_name, &dir).await?;
     let file = match input.compose_file {
-        Some(file) => file,
+        Some(file) => {
+            config::validate_file(&file)?;
+            if !host.file_exists(&format!("{dir}/{file}")).await? {
+                return Err(AppError::not_found("stack.compose_file_missing"));
+            }
+            file
+        }
         None => scan
             .first_file(&dir, COMPOSE_FILES)
             .await?
             .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?,
     };
     drop(scan);
-    config::validate_file(&file)?;
     let path = format!("{dir}/{file}");
-    if !host.file_exists(&path).await? {
-        return Err(AppError::not_found("stack.compose_file_missing"));
-    }
     let compose_yaml = String::from_utf8(host.read_file(&path).await?)
         .map_err(|_| AppError::validation("stack.compose_yaml_invalid"))?;
     let env_path = format!("{dir}/.env");

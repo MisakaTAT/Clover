@@ -2,8 +2,8 @@ pub(crate) mod commands;
 mod local_file;
 pub(crate) mod types;
 use crate::{
-    AppError, AppErrorKind, AppResult, AppState, docker::client::map_bollard_error, features::files::types::*,
-    transport::SharedTransport,
+    AppError, AppErrorKind, AppResult, AppState, features::files::types::*, transport::SharedTransport,
+    utils::check_plain_file_name,
 };
 use bollard::Docker;
 use std::{
@@ -29,13 +29,6 @@ pub fn normalize_posix_path(path: &str) -> AppResult<String> {
         }
     }
     Ok(format!("/{}", parts.join("/")))
-}
-
-fn check_name(name: &str) -> AppResult<()> {
-    if matches!(name, "" | "." | "..") || name.contains(['/', '\\', '\0']) {
-        return Err(AppError::validation("files.path"));
-    }
-    Ok(())
 }
 
 fn join(dir: &str, name: &str) -> String {
@@ -140,7 +133,7 @@ impl FileTarget {
         let environment = ctx.environment_context(env).await?;
         let session = Session {
             docker: environment.docker.docker_streaming().await?,
-            transport: environment.transport.clone(),
+            transport: environment.docker.transport.clone(),
             id: id.clone(),
             volume: matches!(self, Self::Volume(_)),
         };
@@ -180,7 +173,7 @@ impl FileTarget {
         progress: Option<ProgressChannel>,
     ) -> AppResult<()> {
         let (dir, name) = path.rsplit_once('/').unwrap();
-        check_name(name)?;
+        check_plain_file_name(name, "files.path")?;
         let name = name.to_owned();
         let dir = if dir.is_empty() { "/" } else { dir }.to_owned();
         let dest = path.clone();
@@ -230,7 +223,7 @@ impl FileTarget {
         progress: ProgressChannel,
     ) -> AppResult<()> {
         self.mutation(ctx, env, "upload", &join(dir, name), async {
-            check_name(name)?;
+            check_plain_file_name(name, "files.path")?;
             self.put(
                 ctx,
                 env,
@@ -346,8 +339,30 @@ mod tests {
             assert!(normalize_posix_path(path).is_err());
         }
         for name in ["", "..", ".", "a/b", "a\\b", "a\0b"] {
-            assert!(check_name(name).is_err());
+            assert!(check_plain_file_name(name, "files.path").is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn upload_rejects_paths_even_when_the_last_component_is_valid() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = AppState::for_test(dir.path(), [13; 32]).await?;
+        let target = FileTarget::Container("app".into());
+        for name in ["sub/file.txt", "../file.txt", "/file.txt"] {
+            let error = target
+                .upload(
+                    &ctx,
+                    "test",
+                    "/data",
+                    name,
+                    FileSource::Bytes(Vec::new()),
+                    ProgressChannel::new(|_| Ok(())),
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "files.path", "{name}");
+        }
+        Ok(())
     }
 
     #[test]

@@ -45,7 +45,13 @@ it('separates traffic from rule invalidation and keeps keyboard focus across sam
     refresh.mockClear()
     const button = node.querySelector('button')!
     button.focus()
-    const event = { id: 1, event: 'forward-traffic', payload: { samples: [{ id: 'rule', tx: 234, rx: 432 }] } }
+    const event = {
+      id: 1,
+      event: 'forward-traffic',
+      payload: {
+        samples: [{ id: 'rule', tx: 234, rx: 432, active_connections: 2, tx_total_bytes: 450, rx_total_bytes: 900 }],
+      },
+    }
     act(() => traffic.mock.calls[0][0](event))
     await vi.advanceTimersByTimeAsync(1000)
     expect(button.textContent).toBe('234')

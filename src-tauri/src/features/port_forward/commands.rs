@@ -1,4 +1,4 @@
-use super::{metrics, rules, targets, types::*};
+use super::{metrics, rules, runtime, targets, types::*};
 use crate::{AppResult, AppState};
 use std::sync::Arc;
 use tauri::State;
@@ -19,9 +19,8 @@ pub async fn forward_targets(
     container_id: String,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<ForwardTargets> {
-    targets::lookup(ctx.inner(), &env_id, &container_id)
-        .await
-        .map(|(_, targets)| targets)
+    runtime::ssh_environment(ctx.inner(), &env_id).await?;
+    targets::lookup(ctx.inner(), &env_id, &container_id, "", None).await
 }
 
 #[tauri::command]

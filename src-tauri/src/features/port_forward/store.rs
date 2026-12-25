@@ -65,6 +65,8 @@ mod tests {
         PortForwardRule {
             id: id.to_string(),
             environment_id: "srv".to_string(),
+            target_kind: Default::default(),
+            remote_host: None,
             container_id: "ctr".to_string(),
             container_name: "test".into(),
             auto_start: true,
@@ -142,6 +144,20 @@ mod tests {
             .await?;
         assert!(snapshot(&pool).await.is_err());
         assert_eq!(db::get(&pool, "a").await?.unwrap().rule_json, "{ not json");
+        Ok(())
+    }
+
+    #[test]
+    fn old_rules_default_to_container_targets() -> AppResult<()> {
+        let rule = decode(db::PortForwardRule {
+            id: "old".into(), environment_id: "srv".into(), auto_start: true,
+            rule_json: r#"{"container_id":"123456789abc","container_name":"db","container_port":5432,"local_port":0,"bind_address":"127.0.0.1"}"#.into(),
+            created_at: now(), updated_at: now(),
+        })?;
+        assert_eq!(rule.target_kind, super::super::types::ForwardTargetKind::Container);
+        assert!(rule.remote_host.is_none());
+        assert_eq!(rule.container_port, 5432);
+        assert!(rule.auto_start);
         Ok(())
     }
 }

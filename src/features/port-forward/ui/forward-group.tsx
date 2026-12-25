@@ -30,6 +30,7 @@ import {
 import { OutputDetails } from '@/shared/components/output-details'
 import { cn } from '@/shared/lib/utils'
 import { formatAppError, resolveAppError, openExternalUrl } from '@/shared/lib/errors'
+import { formatBytes } from '@/shared/lib/format'
 import { formatNowTime } from '@/shared/lib/datetime'
 import {
   duplicateDraft,
@@ -177,14 +178,18 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const address = localAddress(r)
   const url = webUrl(r)
   const openInBrowser = url ? () => void openExternalUrl(url) : undefined
-  const name = r.container_name || r.container_id.slice(0, 12)
+  const custom = r.target_kind === 'custom'
+  const name = custom ? (r.remote_host ?? '') : r.container_name || r.container_id.slice(0, 12)
+  const stats = speed ?? r
   const port = r.bound_port ?? r.local_port
   const local = port ? endpoint(r.bind_address, port) : t('ui.portForward.auto')
-  const method = r.target?.published
-    ? t('ui.portForward.published')
-    : r.target?.host === '127.0.0.1'
-      ? t('ui.portForward.hostNetwork')
-      : t('ui.portForward.containerIp')
+  const method = custom
+    ? t('ui.portForward.custom')
+    : r.target?.published
+      ? t('ui.portForward.published')
+      : r.target?.host === '127.0.0.1'
+        ? t('ui.portForward.hostNetwork')
+        : t('ui.portForward.containerIp')
   const active = !!r.bound_port
   const starting = r.status === 'starting'
   const retry = r.status === 'failed' || r.status === 'transfer_failed' || r.status === 'reconnecting'
@@ -287,6 +292,19 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
           </DropdownMenu>
         </div>
       </div>
+      {active && (
+        <div className="ml-12 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          <span>
+            {t('ui.portForward.activeConnections')} {stats.active_connections}
+          </span>
+          <span>
+            {t('ui.portForward.txTotal')} {formatBytes(stats.tx_total_bytes)}
+          </span>
+          <span>
+            {t('ui.portForward.rxTotal')} {formatBytes(stats.rx_total_bytes)}
+          </span>
+        </div>
+      )}
       {error && (
         <OutputDetails
           label={t('ui.portForward.failureInfo')}
@@ -314,18 +332,20 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             </div>
             <div>
               <dt>{t('ui.portForward.method')}</dt>
-              <dd>{r.target ? method : '—'}</dd>
+              <dd>{custom || r.target ? method : '—'}</dd>
             </div>
             <div>
               <dt>{t('ui.portForward.remoteAddress')}</dt>
-              <dd className="font-mono">{r.target ? endpoint(r.target.host, r.target.port) : '—'}</dd>
+              <dd className="font-mono">
+                {custom ? endpoint(name, r.container_port) : r.target ? endpoint(r.target.host, r.target.port) : '—'}
+              </dd>
             </div>
             <div>
-              <dt>{t('ui.portForward.targetContainer')}</dt>
+              <dt>{t(custom ? 'ui.portForward.remoteHost' : 'ui.portForward.targetContainer')}</dt>
               <dd className="font-mono">{name}</dd>
             </div>
             <div>
-              <dt>{t('ui.portForward.containerPort')}</dt>
+              <dt>{t(custom ? 'ui.portForward.remotePort' : 'ui.portForward.containerPort')}</dt>
               <dd className="font-mono">{r.container_port}/tcp</dd>
             </div>
             <div>
@@ -333,12 +353,16 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
               <dd>{t(r.auto_start ? 'ui.portForward.yes' : 'ui.portForward.no')}</dd>
             </div>
           </dl>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-            <span className="flex gap-2">
-              ID<code className="break-all text-foreground">{r.container_id}</code>
-            </span>
-            {active && rates}
-          </div>
+          {(!custom || active) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+              {!custom && (
+                <span className="flex gap-2">
+                  ID<code className="break-all text-foreground">{r.container_id}</code>
+                </span>
+              )}
+              {active && rates}
+            </div>
+          )}
         </div>
       </Expandable>
     </div>

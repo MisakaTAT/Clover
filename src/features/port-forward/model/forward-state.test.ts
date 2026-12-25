@@ -15,10 +15,15 @@ function rule(overrides: Partial<PortForward> = {}): PortForward {
   return {
     id: 'a',
     environment_id: 'dev',
+    target_kind: 'container',
+    remote_host: null,
     container_id: 'abcdef123456',
     container_name: 'app',
     container_port: 80,
     local_port: 0,
+    active_connections: 0,
+    tx_total_bytes: 0,
+    rx_total_bytes: 0,
     bound_port: 5001,
     bind_address: '127.0.0.1',
     status: 'listening',
@@ -53,6 +58,8 @@ it('never includes hidden selections in group actions', () => {
 it('retains the SSH target but discards the source identity, assigned port, and auto-start on duplication', () => {
   expect(duplicateDraft(rule({ local_port: 3000 }))).toEqual({
     environment_id: 'dev',
+    target_kind: 'container',
+    remote_host: null,
     container_id: 'abcdef123456',
     container_port: 80,
     bind_address: '127.0.0.1',

@@ -796,7 +796,10 @@ export type ForwardAction = "start" | "stop" | "restart" | "delete";
 
 export type ForwardInput = {
 	environment_id: string,
-	container_id: string,
+	target_kind?: ForwardTargetKind,
+	remote_host?: string | null,
+	container_id?: string,
+	/**  TCP destination port for both container and custom targets. */
 	container_port: number,
 	local_port: number,
 	bind_address: string,
@@ -813,6 +816,9 @@ export type ForwardSpeed = {
 	id: string,
 	tx: number | null,
 	rx: number | null,
+	active_connections: number,
+	tx_total_bytes: number,
+	rx_total_bytes: number,
 };
 
 export type ForwardStatus = "stopped" | "starting" | "listening" | "reconnecting" | "failed" | "transfer_failed";
@@ -823,6 +829,8 @@ export type ForwardTarget = {
 	port: number,
 	published: boolean,
 };
+
+export type ForwardTargetKind = "container" | "custom";
 
 export type ForwardTargets = {
 	container_id: string,
@@ -1146,6 +1154,8 @@ export type NotificationChannelSummary = {
 export type PortForward = {
 	id: string,
 	environment_id: string,
+	target_kind: ForwardTargetKind,
+	remote_host?: string | null,
 	container_id: string,
 	container_name: string,
 	auto_start: boolean,
@@ -1156,6 +1166,9 @@ export type PortForward = {
 	target?: ForwardTarget | null,
 	status: ForwardStatus,
 	last_error?: PortForwardError | null,
+	active_connections: number,
+	tx_total_bytes: number,
+	rx_total_bytes: number,
 };
 
 export type PortForwardError = {

@@ -1,31 +1,27 @@
 use std::io::{self, ErrorKind};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 
-use log::error;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpListener as TokioTcpListener;
 use tokio::net::TcpStream as TokioTcpStream;
-use tokio::sync::watch;
 use tokio::task::JoinSet;
 
+use super::types::ForwardTarget;
 use crate::config::timeouts::PORT_FORWARD_ACCEPT_RETRY_DELAY;
-use crate::error::AppError;
-use crate::features::port_forward::types::PortForwardError;
+use crate::error::{AppError, AppResult};
 use crate::{features::environments::types::Environment, ssh::SshPool};
 
 pub(super) struct BridgeShared {
     pub(super) pool: Arc<SshPool>,
     pub(super) environment: Arc<Environment>,
-    pub(super) remote_host: String,
-    pub(super) remote_port: u16,
-    pub(super) last_error: Arc<Mutex<Option<PortForwardError>>>,
+    pub(super) target: Arc<RwLock<ForwardTarget>>,
+    pub(super) active_connections: Arc<AtomicU32>,
     pub(super) tx_bytes: Arc<AtomicU64>,
     pub(super) rx_bytes: Arc<AtomicU64>,
-    pub(super) stop_rx: watch::Receiver<bool>,
 }
 
 struct LocalStream<'a, T> {
@@ -115,73 +111,68 @@ pub(super) fn error_message(error: &AppError) -> String {
     error.detail.clone().unwrap_or_else(|| error.code.clone())
 }
 
-async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<BridgeShared>) {
-    let mut stop_rx = shared.stop_rx.clone();
+struct ActiveConnection<'a>(&'a AtomicU32);
+
+impl Drop for ActiveConnection<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl BridgeShared {
+    pub(super) async fn open(&self, target: &ForwardTarget) -> AppResult<russh::Channel<russh::client::Msg>> {
+        self.pool
+            .open_direct_tcpip(&self.environment, &target.host, target.port)
+            .await
+            .map_err(|error| {
+                if error.code == "docker.tcp_open_failed" {
+                    AppError::unavailable("port_forward.remote_unreachable")
+                        .with_source(error)
+                        .retryable(true)
+                } else {
+                    error
+                }
+            })
+    }
+}
+
+async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<BridgeShared>) -> AppResult<()> {
     if let Err(error) = local_stream.set_nodelay(true) {
         log::warn!("setting TCP_NODELAY on local stream failed: {error}");
     }
-    let transfer = async {
-        let channel = shared
-            .pool
-            .open_direct_tcpip(&shared.environment, &shared.remote_host, shared.remote_port)
-            .await
-            .map_err(|e| {
-                if e.code == "docker.tcp_open_failed" {
-                    AppError::unavailable("port_forward.remote_unreachable").with_source(e)
-                } else {
-                    e
-                }
-            })?;
-
-        relay(local_stream, channel.into_stream(), &shared.tx_bytes, &shared.rx_bytes).await
-    };
-    let result = tokio::select! {
-        result = transfer => result,
-        _ = stop_rx.changed() => return,
-    };
-
-    let failure = match result {
-        Ok(TransferEnd::Complete) => None,
-        // A cancelled request should neither flag the rule nor clear an
-        // unrelated error reported by another connection.
-        Ok(TransferEnd::ClientClosed) => return,
-        Err(e) => {
-            error!(
-                target: "clover_lib::features::port_forward",
-                "port forward bridge failed; env_id={} remote_host={} remote_port={} code={} detail={:?}",
-                shared.environment.id,
-                shared.remote_host,
-                shared.remote_port,
-                e.code,
-                e.detail
-            );
-            Some(PortForwardError::now(e))
-        }
-    };
-    *shared.last_error.lock().unwrap_or_else(|e| e.into_inner()) = failure;
+    let target = shared.target.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let channel = shared.open(&target).await?;
+    shared.active_connections.fetch_add(1, Ordering::Relaxed);
+    let _connection = ActiveConnection(&shared.active_connections);
+    relay(local_stream, channel.into_stream(), &shared.tx_bytes, &shared.rx_bytes).await?;
+    Ok(())
 }
 
-pub(super) async fn accept_loop(listener: Arc<TokioTcpListener>, shared: Arc<BridgeShared>) {
-    let mut stop_rx = shared.stop_rx.clone();
+// Return the first failure to the supervisor. It keeps the listener and active
+// bridges alive while new clients wait in the OS backlog for recovery.
+pub(super) async fn accept_loop(
+    listener: &TokioTcpListener,
+    shared: &Arc<BridgeShared>,
+    bridges: &mut JoinSet<AppResult<()>>,
+) -> AppError {
     const MAX_ACTIVE_BRIDGES: usize = 64;
-    let mut bridges = JoinSet::new();
     loop {
         tokio::select! {
-            Some(_) = bridges.join_next(), if !bridges.is_empty() => {}
-            changed = stop_rx.changed() => {
-                if changed.is_err() || *stop_rx.borrow() {
-                    break;
+            Some(result) = bridges.join_next(), if !bridges.is_empty() => {
+                match result {
+                    Ok(Ok(())) => {},
+                    Ok(Err(error)) => return error,
+                    Err(error) => return error.into(),
                 }
             }
-            // Leave excess connections in the bounded OS backlog until a bridge exits.
             accepted = listener.accept(), if bridges.len() < MAX_ACTIVE_BRIDGES => match accepted {
                 Ok((stream, _addr)) => {
                     bridges.spawn(bridge_once(stream, shared.clone()));
                 }
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
-                Err(_) => {
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
                     tokio::time::sleep(PORT_FORWARD_ACCEPT_RETRY_DELAY).await;
                 }
+                Err(e) => return AppError::unavailable("port_forward.accept_failed").with_source(e).retryable(true),
             }
         }
     }

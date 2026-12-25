@@ -75,6 +75,8 @@ export interface ForwardDraft extends Partial<ForwardInput> {
 export function duplicateDraft(rule: PortForward): ForwardDraft {
   return {
     environment_id: rule.environment_id,
+    target_kind: rule.target_kind,
+    remote_host: rule.remote_host,
     container_id: rule.container_id,
     container_port: rule.container_port,
     bind_address: rule.bind_address,

@@ -148,10 +148,10 @@ pub(crate) struct PortForwardRuntimeHandle {
     pub(crate) join: Option<tokio::task::JoinHandle<()>>,
     pub(crate) listener: Arc<tokio::net::TcpListener>,
     pub(crate) local_port: u16,
-    pub(crate) target: crate::features::port_forward::types::ForwardTarget,
+    pub(crate) target: Arc<RwLock<crate::features::port_forward::types::ForwardTarget>>,
+    pub(crate) active_connections: Arc<std::sync::atomic::AtomicU32>,
     pub(crate) tx_bytes: Arc<AtomicU64>,
     pub(crate) rx_bytes: Arc<AtomicU64>,
-    pub(crate) last_error: Arc<Mutex<Option<PortForwardError>>>,
 }
 
 #[derive(Default)]

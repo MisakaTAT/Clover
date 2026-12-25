@@ -38,6 +38,11 @@ import { ForwardGroup, BulkActions } from '@/features/port-forward/ui/forward-gr
 import { ForwardTraffic } from '@/features/port-forward/ui/forward-traffic'
 import type { ForwardAction, PortForward } from '@/types/app-bindings'
 
+function targetAddress(rule: PortForward) {
+  const host = rule.remote_host || rule.container_name || rule.container_id.slice(0, 12)
+  return endpoint(host, rule.container_port)
+}
+
 export default function PortForwardPage() {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
@@ -70,7 +75,7 @@ export default function PortForwardPage() {
     return [
       r.id,
       r.container_name,
-      endpoint(r.container_name || r.container_id.slice(0, 12), r.container_port),
+      targetAddress(r),
       r.container_id,
       r.container_port,
       r.bind_address,
@@ -113,7 +118,7 @@ export default function PortForwardPage() {
             toast.error(summary, {
               description: (
                 <span className="block wrap-anywhere">
-                  {row && <code className="block">{row.container_name || row.container_id.slice(0, 12)}</code>}
+                  {row && <code className="block">{targetAddress(row)}</code>}
                   {getErrorMessage(first.error)}
                 </span>
               ),
@@ -310,14 +315,12 @@ export default function PortForwardPage() {
         description={
           <span className="block max-h-48 divide-y overflow-auto text-left text-xs">
             <span className="flex justify-between pb-1">
-              <span>{t('ui.portForward.targetContainer')}</span>
+              <span>{t('ui.portForward.remote')}</span>
               <span>{t('ui.portForward.local')}</span>
             </span>
             {removing.map((r) => (
               <span key={r.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 font-mono wrap-anywhere">
-                <span className="text-foreground">
-                  {r.container_name || r.container_id.slice(0, 12)}:{r.container_port}
-                </span>
+                <span className="text-foreground">{targetAddress(r)}</span>
                 <span className="ml-auto">
                   {endpoint(r.bind_address, r.bound_port || r.local_port || t('ui.portForward.auto'))}
                 </span>

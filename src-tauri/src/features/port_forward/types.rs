@@ -30,10 +30,24 @@ pub struct LocalAddress {
     pub name: String,
 }
 
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ForwardTargetKind {
+    #[default]
+    Container,
+    Custom,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]
 pub struct ForwardInput {
     pub environment_id: String,
+    #[serde(default)]
+    pub target_kind: ForwardTargetKind,
+    #[serde(default)]
+    pub remote_host: Option<String>,
+    #[serde(default)]
     pub container_id: String,
+    /// TCP destination port for both container and custom targets.
     pub container_port: u16,
     pub local_port: u16,
     pub bind_address: String,
@@ -48,6 +62,10 @@ pub struct PortForwardRule {
     pub environment_id: String,
     #[serde(skip)]
     pub auto_start: bool,
+    #[serde(default)]
+    pub target_kind: ForwardTargetKind,
+    #[serde(default)]
+    pub remote_host: Option<String>,
     pub container_id: String,
     pub container_name: String,
     pub container_port: u16,
@@ -85,6 +103,8 @@ pub enum ForwardStatus {
 pub struct PortForward {
     pub id: String,
     pub environment_id: String,
+    pub target_kind: ForwardTargetKind,
+    pub remote_host: Option<String>,
     pub container_id: String,
     pub container_name: String,
     pub auto_start: bool,
@@ -95,6 +115,11 @@ pub struct PortForward {
     pub target: Option<ForwardTarget>,
     pub status: ForwardStatus,
     pub last_error: Option<PortForwardError>,
+    pub active_connections: u32,
+    #[specta(type = specta_typescript::Number)]
+    pub tx_total_bytes: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub rx_total_bytes: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]
@@ -102,6 +127,11 @@ pub struct ForwardSpeed {
     pub id: String,
     pub tx: f64,
     pub rx: f64,
+    pub active_connections: u32,
+    #[specta(type = specta_typescript::Number)]
+    pub tx_total_bytes: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub rx_total_bytes: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Type, PartialEq, Eq)]

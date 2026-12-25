@@ -504,6 +504,15 @@
         },
         "listener_closed": {
           "message": "ローカルの待ち受けが中断されました。再試行してください。"
+        },
+        "invalid_port": {
+          "message": "1～65535 の整数を入力してください"
+        },
+        "remote_host_invalid": {
+          "message": "空白や制御文字を含まないリモートホストを入力してください。"
+        },
+        "accept_failed": {
+          "message": "ローカルポートで接続を受け付けられませんでした。"
         }
       },
       "serde": {
@@ -1550,11 +1559,10 @@
       "containerPort": "コンテナポート",
       "createTitle": "転送ルールを作成",
       "deleted": "ルールを削除しました",
-      "emptyBody": "ルールを作成すると、リモートコンテナの TCP ポートを SSH トンネル経由でローカルに転送でき、開発やデバッグに便利です。",
+      "emptyBody": "SSH 経由でコンテナや内部ネットワークのサービスの TCP ポートをこの端末に転送します。",
       "emptyTitle": "転送ルールがありません",
       "kpiRx": "受信",
       "kpiTx": "送信",
-      "noTcpPorts": "このコンテナに利用可能な TCP ポートがありません",
       "selectContainer": "コンテナを選択",
       "start": "開始",
       "statusListening": "待ち受け中",
@@ -1567,7 +1575,7 @@
       "stopped": "停止中",
       "failed": "起動失敗",
       "transferFailed": "転送失敗",
-      "reconnecting": "SSH 再接続中",
+      "reconnecting": "再接続中",
       "issues": "異常",
       "restart": "再起動",
       "editTitle": "転送ルールを編集",
@@ -1589,7 +1597,7 @@
       "invalidPort": "1～65535 の整数を入力してください",
       "useAuto": "自動割り当てに変更",
       "noContainers": "この環境には実行中のコンテナがありません",
-      "duplicate": "このコンテナポートには既存のルールがあります",
+      "duplicate": "この宛先ポートにはすでに転送ルールがあります。",
       "locate": "ルールを表示",
       "clone": "ルールを複製",
       "openWeb": "ブラウザで開く",
@@ -1606,14 +1614,20 @@
       "stopDone": "転送を停止しました",
       "listenDone": "ローカルで待ち受けを開始しました",
       "needSsh": "SSH 環境を追加してください",
-      "sshHint": "SSH 経由でリモートコンテナの TCP ポートをローカルに転送します。",
+      "sshHint": "SSH 経由でコンテナや内部ネットワークのサービスの TCP ポートを転送します。",
       "addEnv": "環境を追加",
       "method": "転送方式",
       "published": "ホストの公開ポート",
       "hostNetwork": "ホストネットワーク",
       "containerIp": "コンテナ IP に直接接続",
       "remoteAddress": "リモートアドレス",
-      "targetContainer": "転送先コンテナ"
+      "targetContainer": "転送先コンテナ",
+      "custom": "カスタムアドレス",
+      "remoteHost": "リモートホスト",
+      "remotePort": "リモートポート",
+      "activeConnections": "接続数",
+      "txTotal": "総送信量",
+      "rxTotal": "総受信量"
     },
     "run": {
       "abortPull": "取得を中止",

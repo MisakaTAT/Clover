@@ -504,6 +504,15 @@
         },
         "listener_closed": {
           "message": "本地监听意外中断，请重试"
+        },
+        "invalid_port": {
+          "message": "请输入 1 至 65535 之间的整数"
+        },
+        "remote_host_invalid": {
+          "message": "请输入远端主机，不能包含空白或控制字符"
+        },
+        "accept_failed": {
+          "message": "本地监听端口无法接受连接"
         }
       },
       "serde": {
@@ -1550,11 +1559,10 @@
       "containerPort": "容器端口",
       "createTitle": "创建转发规则",
       "deleted": "已删除规则",
-      "emptyBody": "创建端口转发规则，将远程容器的 TCP 端口通过 SSH 隧道映射到本地，方便本地开发与调试。",
+      "emptyBody": "通过 SSH 将容器或内网服务的 TCP 端口转发到本机。",
       "emptyTitle": "尚未创建转发规则",
       "kpiRx": "下行",
       "kpiTx": "上行",
-      "noTcpPorts": "该容器没有可用 TCP 端口",
       "selectContainer": "选择容器",
       "start": "启动",
       "statusListening": "监听中",
@@ -1567,7 +1575,7 @@
       "stopped": "已停止",
       "failed": "启动失败",
       "transferFailed": "最近转发失败",
-      "reconnecting": "SSH 重连中",
+      "reconnecting": "正在重连",
       "issues": "异常",
       "restart": "重启",
       "editTitle": "编辑转发规则",
@@ -1589,7 +1597,7 @@
       "invalidPort": "请输入 1 到 65535 之间的整数",
       "useAuto": "改为自动分配",
       "noContainers": "此环境没有运行中的容器",
-      "duplicate": "已有规则指向此容器端口",
+      "duplicate": "已有规则指向该目标端口",
       "locate": "查看规则",
       "clone": "复制规则",
       "openWeb": "在浏览器中打开",
@@ -1606,14 +1614,20 @@
       "stopDone": "转发已停止",
       "listenDone": "已开始本地监听",
       "needSsh": "先添加 SSH 环境",
-      "sshHint": "端口转发通过 SSH 将远程容器的 TCP 端口映射到本机。",
+      "sshHint": "通过 SSH 转发容器或内网服务的 TCP 端口。",
       "addEnv": "添加环境",
       "method": "转发方式",
       "published": "宿主机发布端口",
       "hostNetwork": "宿主机网络",
       "containerIp": "容器 IP 直连",
       "remoteAddress": "远程地址",
-      "targetContainer": "目标容器"
+      "targetContainer": "目标容器",
+      "custom": "自定义地址",
+      "remoteHost": "远端主机",
+      "remotePort": "远端端口",
+      "activeConnections": "活跃连接",
+      "txTotal": "累计发送",
+      "rxTotal": "累计接收"
     },
     "run": {
       "abortPull": "中断拉取",

@@ -55,13 +55,18 @@ pub(super) fn runtime_state_to_port_forward(
     PortForward {
         id: rule.id.clone(),
         environment_id: rule.environment_id.clone(),
+        target_kind: rule.target_kind,
+        remote_host: rule.remote_host.clone(),
         container_id: rule.container_id.clone(),
         container_name: rule.container_name.clone(),
         auto_start: rule.auto_start,
         container_port: rule.container_port,
         bind_address: rule.bind_address.clone(),
         local_port: rule.local_port,
-        target: handle.map(|h| h.target.clone()),
+        target: handle.map(|h| h.target.read().unwrap_or_else(|e| e.into_inner()).clone()),
+        active_connections: handle.map_or(0, |h| h.active_connections.load(Ordering::Relaxed)),
+        tx_total_bytes: handle.map_or(0, |h| h.tx_bytes.load(Ordering::Relaxed)),
+        rx_total_bytes: handle.map_or(0, |h| h.rx_bytes.load(Ordering::Relaxed)),
         bound_port: handle.map(|h| h.local_port),
         status,
         last_error,
@@ -72,7 +77,7 @@ fn status(state: &PortForwardRuntimeState) -> (ForwardStatus, Option<super::type
     if state.pending.is_some() {
         return (ForwardStatus::Starting, None);
     }
-    let Some(handle) = &state.handle else {
+    if state.handle.is_none() {
         return (
             if state.last_error.is_some() {
                 ForwardStatus::Failed
@@ -81,7 +86,7 @@ fn status(state: &PortForwardRuntimeState) -> (ForwardStatus, Option<super::type
             },
             state.last_error.clone(),
         );
-    };
+    }
     if state.warmup_retrying {
         return (
             if state.last_error.is_some() {
@@ -92,12 +97,7 @@ fn status(state: &PortForwardRuntimeState) -> (ForwardStatus, Option<super::type
             state.last_error.clone(),
         );
     }
-    let error = handle
-        .last_error
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .or_else(|| state.last_error.clone());
+    let error = state.last_error.clone();
     (
         if error.is_some() {
             ForwardStatus::TransferFailed
@@ -113,7 +113,6 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(PORT_FORWARD_SPEED_TICK);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        let mut previous = std::collections::HashMap::new();
         loop {
             ticker.tick().await;
             let Some(ctx) = weak.upgrade() else { break };
@@ -121,7 +120,6 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
             let now = Instant::now();
             let mut samples = Vec::new();
             let mut changed = false;
-            previous.retain(|id, _| runtime.contains_key(id));
             for (id, entry) in runtime.iter_mut() {
                 if entry
                     .handle
@@ -135,19 +133,14 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
                         "port_forward.listener_closed",
                     )));
                 }
-                // Only bridge errors originate outside the command and warmup tasks.
-                let bridge_error = entry.handle.as_ref().and_then(|h| {
-                    h.last_error
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .as_ref()
-                        .map(|e| e.at_ms)
-                });
-                changed |= previous.insert(id.clone(), bridge_error).flatten() != bridge_error;
-                if entry.handle.is_some() {
+                if let Some(handle) = &entry.handle {
+                    let active_connections = handle.active_connections.load(Ordering::Relaxed);
                     sample_runtime_speeds(entry, now);
                     samples.push(ForwardSpeed {
                         id: id.clone(),
+                        active_connections,
+                        tx_total_bytes: entry.last_tx_bytes,
+                        rx_total_bytes: entry.last_rx_bytes,
                         tx: entry.tx_speed_bps,
                         rx: entry.rx_speed_bps,
                     });
@@ -226,16 +219,16 @@ mod tests {
                 stop_tx,
                 join: None,
                 listener: Arc::new(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap()),
-                target: super::super::types::ForwardTarget {
+                target: Arc::new(std::sync::RwLock::new(super::super::types::ForwardTarget {
                     container_port: 80,
                     port: 80,
                     host: "127.0.0.1".into(),
                     published: false,
-                },
+                })),
                 local_port: 8080,
                 tx_bytes: Arc::clone(&tx_bytes),
                 rx_bytes: Arc::clone(&rx_bytes),
-                last_error: Arc::new(std::sync::Mutex::new(None)),
+                active_connections: Arc::default(),
             }),
             ..PortForwardRuntimeState::default()
         };
@@ -339,6 +332,8 @@ mod tests {
         let rule = PortForwardRule {
             id: "a".into(),
             environment_id: "env".into(),
+            target_kind: Default::default(),
+            remote_host: None,
             container_id: "id".into(),
             container_name: "app".into(),
             auto_start: false,
@@ -346,7 +341,17 @@ mod tests {
             bind_address: "127.0.0.1".into(),
             local_port: 0,
         };
+        let handle = state.handle.as_ref().unwrap();
+        handle.active_connections.store(2, Ordering::Relaxed);
+        handle.tx_bytes.store(500, Ordering::Relaxed);
+        handle.rx_bytes.store(300, Ordering::Relaxed);
+        handle.target.write().unwrap().host = "10.1.1.2".into();
         let view = runtime_state_to_port_forward(&rule, &state);
+        assert_eq!(
+            (view.active_connections, view.tx_total_bytes, view.rx_total_bytes),
+            (2, 500, 300)
+        );
+        assert_eq!(view.target.unwrap().host, "10.1.1.2");
         assert_eq!(
             (view.local_port, view.bound_port, view.status),
             (0, Some(8080), ForwardStatus::Listening)
@@ -358,7 +363,6 @@ mod tests {
         ));
         assert_eq!(status(&state).0, ForwardStatus::Reconnecting);
         state.warmup_retrying = false;
-        *state.handle.as_ref().unwrap().last_error.lock().unwrap() = state.last_error.take();
         assert_eq!(status(&state).0, ForwardStatus::TransferFailed);
     }
 }

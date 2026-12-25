@@ -10,10 +10,11 @@ interface ForwardPathProps {
 
 export function ForwardPath({ local, name, port, onOpen }: ForwardPathProps) {
   const { t } = useTranslation()
+  const host = name.includes(':') && !name.startsWith('[') ? '[' + name + ']' : name
   return (
     <span
       className="flex min-w-0 items-center gap-2 font-mono text-xs text-foreground"
-      title={local + ' → ' + name + ':' + port}
+      title={local + ' → ' + host + ':' + port}
     >
       {onOpen ? (
         <button
@@ -29,7 +30,7 @@ export function ForwardPath({ local, name, port, onOpen }: ForwardPathProps) {
       )}
       <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="flex min-w-0 items-baseline font-medium">
-        <span className="truncate">{name}</span>
+        <span className="truncate">{host}</span>
         <span className="shrink-0">:{port}</span>
       </span>
     </span>

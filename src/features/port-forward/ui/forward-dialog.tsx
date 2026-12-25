@@ -9,6 +9,7 @@ import { FilterSelect, toast } from '@/shared/components'
 import { FormFieldRow } from '@/shared/components/form-field'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { Switch } from '@/shared/ui/switch'
 import { Input } from '@/shared/ui/input'
 import { getErrorMessage, hasErrorCode } from '@/shared/lib/errors'
@@ -34,6 +35,9 @@ export function ForwardDialog({
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const localId = useId()
+  const hostId = useId()
+  const portId = useId()
+  const optionsId = useId()
   const { data: environments = [] } = useSshEnvironments()
   const { data: rules = [] } = usePortForwards()
   const { data: addresses = [] } = useLocalAddresses()
@@ -41,14 +45,27 @@ export function ForwardDialog({
   const [local, setLocal] = useState(initial.local_port ? String(initial.local_port) : '')
   const save = useSaveForward()
   const env = draft.environment_id || (environments.length === 1 ? environments[0].id : '')
-  const containers = useContainers(env)
+  const custom = draft.target_kind === 'custom'
+  const host = draft.remote_host ?? ''
+  const invalidHost = custom && /[\s\p{Cc}]/u.test(host)
+  const containers = useContainers(env, !custom)
   const running = containers.data?.filter((c) => c.state === 'running') ?? []
-  const container = running.find((c) => draft.container_id?.startsWith(c.id))
-  const targets = useForwardTargets(env, container ? (draft.container_id ?? '') : '')
+  const existing = rules.find((r) => r.id === initial.id)
+  const byName =
+    existing?.container_id === draft.container_id && existing?.environment_id === env
+      ? running.filter((c) => c.name === existing.container_name)
+      : []
+  const container = custom
+    ? undefined
+    : (running.find((c) => draft.container_id?.startsWith(c.id)) ?? (byName.length === 1 ? byName[0] : undefined))
+  const targets = useForwardTargets(env, container?.id ?? '')
   const data = targets.data
   const ports = data?.targets ?? []
-  const port = draft.container_port ?? (ports.length === 1 ? ports[0].container_port : undefined)
-  const target = data && ports.find((p) => p.container_port === port)
+  const [remote, setRemote] = useState(initial.container_port?.toString())
+  const portText = remote ?? (!custom && ports.length === 1 ? String(ports[0].container_port) : '')
+  const port = Number(portText)
+  const invalidRemote = portText !== '' && (!/^\d+$/.test(portText) || port < 1 || port > 65535)
+  const targetName = custom ? host : container?.name || container?.id
   const bind = draft.bind_address ?? '127.0.0.1'
   const localPort = Number(local)
   const invalid = local !== '' && (!/^\d+$/.test(local) || localPort < 1 || localPort > 65535)
@@ -58,24 +75,23 @@ export function ForwardDialog({
     'port_forward.local_port_unavailable',
     'port_forward.local_port_conflict'
   )
-  const existing = rules.find((r) => r.id === initial.id)
   const restart = !!existing?.bound_port
   const duplicate = rules.find(
     (r) =>
       r.id !== initial.id &&
       r.environment_id === env &&
-      r.container_id === data?.container_id &&
+      (custom ? r.target_kind === 'custom' && r.remote_host === host : r.container_id === data?.container_id) &&
       r.container_port === port
   )
   const busy = save.isPending
-  const error = containers.error ?? targets.error
-  const missing = !!draft.container_id && !container && !containers.isFetching
+  const error = custom ? null : (containers.error ?? targets.error)
+  const missing = !custom && !!draft.container_id && !container && !containers.isFetching
   const stopped = missing && containers.data?.some((c) => draft.container_id?.startsWith(c.id))
   const canSave =
-    !!target &&
-    !!container &&
-    !error &&
-    !targets.isFetching &&
+    !!env &&
+    !!port &&
+    !invalidRemote &&
+    (custom ? !!host && !invalidHost : !!container && !!data && !error && !targets.isFetching) &&
     !invalid &&
     !conflict &&
     !busy &&
@@ -91,8 +107,10 @@ export function ForwardDialog({
         initial.id ?? null,
         {
           environment_id: env,
-          container_id: data.container_id,
-          container_port: target.container_port,
+          target_kind: custom ? 'custom' : 'container',
+          remote_host: custom ? host : null,
+          container_id: custom ? '' : (data?.container_id ?? ''),
+          container_port: port,
           bind_address: bind,
           local_port: localPort,
           auto_start: draft.auto_start ?? false,
@@ -151,43 +169,92 @@ export function ForwardDialog({
               placeholder={t('ui.portForward.selectEnv')}
               options={environments.map((e) => ({ value: e.id, label: e.name + ' · ' + e.host }))}
               disabled={busy}
-              onValueChange={(environment_id) =>
-                update({ environment_id, container_id: undefined, container_port: undefined })
-              }
+              onValueChange={(environment_id) => {
+                if (!custom) setRemote(undefined)
+                update({ environment_id, container_id: undefined })
+              }}
             />
           </FormFieldRow>
+          <Tabs
+            value={custom ? 'custom' : 'container'}
+            onValueChange={(kind) => {
+              setRemote(undefined)
+              update({ target_kind: kind === 'custom' ? 'custom' : 'container' })
+            }}
+          >
+            <TabsList aria-label={t('ui.portForward.remote')} className="w-full">
+              <TabsTrigger value="container" disabled={busy}>
+                {t('ui.portForward.containerPort')}
+              </TabsTrigger>
+              <TabsTrigger value="custom" disabled={busy}>
+                {t('ui.portForward.custom')}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
           <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3">
-            <FormFieldRow label={t('ui.portForward.colContainer')}>
-              <FilterSelect
-                size="default"
-                className={selector}
-                value={container?.id ?? ''}
-                label={t('ui.portForward.colContainer')}
-                disabled={!running.length || busy}
-                options={running.map((c) => ({ value: c.id, label: c.name }))}
-                loading={containers.isFetching && !running.length}
-                placeholder={t('ui.portForward.selectContainer')}
-                onValueChange={(container_id) => update({ container_id, container_port: undefined })}
+            {custom ? (
+              <FormFieldRow label={t('ui.portForward.remoteHost')} htmlFor={hostId}>
+                <Input
+                  id={hostId}
+                  placeholder="127.0.0.1"
+                  value={host}
+                  aria-invalid={invalidHost}
+                  onChange={(e) => update({ remote_host: e.target.value })}
+                />
+              </FormFieldRow>
+            ) : (
+              <FormFieldRow label={t('ui.portForward.colContainer')}>
+                <FilterSelect
+                  size="default"
+                  className={selector}
+                  value={container?.id ?? ''}
+                  label={t('ui.portForward.colContainer')}
+                  disabled={!running.length || busy}
+                  options={running.map((c) => ({ value: c.id, label: c.name }))}
+                  loading={containers.isFetching && !running.length}
+                  placeholder={t('ui.portForward.selectContainer')}
+                  onValueChange={(container_id) => {
+                    setRemote(undefined)
+                    update({ container_id })
+                  }}
+                />
+              </FormFieldRow>
+            )}
+            <FormFieldRow
+              label={t(custom ? 'ui.portForward.remotePort' : 'ui.portForward.containerPort')}
+              htmlFor={portId}
+            >
+              <Input
+                id={portId}
+                inputMode="numeric"
+                list={custom || !ports.length ? undefined : optionsId}
+                placeholder="1–65535"
+                value={portText}
+                aria-invalid={invalidRemote}
+                onChange={(e) => {
+                  save.reset()
+                  setRemote(e.target.value)
+                }}
               />
-            </FormFieldRow>
-            <FormFieldRow label={t('ui.portForward.containerPort')}>
-              <FilterSelect
-                size="default"
-                className={selector}
-                label={t('ui.portForward.containerPort')}
-                value={port ? String(port) : ''}
-                disabled={!ports.length || busy}
-                loading={targets.isLoading}
-                placeholder={t('ui.common.selectPlaceholder')}
-                options={ports.map((p) => ({ value: String(p.container_port), label: p.container_port + '/tcp' }))}
-                onValueChange={(value) => update({ container_port: Number(value) })}
-              />
+              {!custom && (
+                <datalist id={optionsId}>
+                  {ports.map((p) => (
+                    <option key={p.container_port} value={p.container_port}>
+                      {p.container_port}/tcp
+                    </option>
+                  ))}
+                </datalist>
+              )}
             </FormFieldRow>
           </div>
-          {error ||
-          missing ||
-          (env && !containers.isFetching && !running.length) ||
-          (container && targets.isSuccess && !target && (ports.length === 0 || port)) ? (
+          {(invalidHost || invalidRemote) && (
+            <p role="alert" className="text-xs text-destructive">
+              {t(
+                invalidHost ? 'backend.errors.port_forward.remote_host_invalid.message' : 'ui.portForward.invalidPort'
+              )}
+            </p>
+          )}
+          {!custom && (error || missing || (env && !containers.isFetching && !running.length)) ? (
             <div role="alert" className="flex items-center justify-between gap-2 text-xs text-destructive">
               {error
                 ? getErrorMessage(error)
@@ -195,11 +262,7 @@ export function ForwardDialog({
                   ? t('backend.errors.port_forward.container_stopped.message')
                   : missing
                     ? t('backend.errors.port_forward.container_changed.message')
-                    : !running.length
-                      ? t('ui.portForward.noContainers')
-                      : ports.length
-                        ? t('backend.errors.port_forward.port_changed.message')
-                        : t('ui.portForward.noTcpPorts')}
+                    : t('ui.portForward.noContainers')}
               <Button
                 size="xs"
                 variant="outline"
@@ -294,13 +357,9 @@ export function ForwardDialog({
             />
           </label>
         </fieldset>
-        {target && container && (
+        {targetName && !invalidHost && !invalidRemote && port > 0 && (
           <div className="rounded-lg bg-muted/60 px-3 py-2 select-text">
-            <ForwardPath
-              local={endpoint(bind, local || t('ui.portForward.auto'))}
-              name={container.name || container.id.slice(0, 12)}
-              port={target.container_port}
-            />
+            <ForwardPath local={endpoint(bind, local || t('ui.portForward.auto'))} name={targetName} port={port} />
           </div>
         )}
         {restart && <p className="text-xs text-muted-foreground">{t('ui.portForward.restartHint')}</p>}

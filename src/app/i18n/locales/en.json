@@ -504,6 +504,15 @@
         },
         "listener_closed": {
           "message": "The local listener closed unexpectedly. Retry to start it again."
+        },
+        "invalid_port": {
+          "message": "Enter an integer from 1 to 65535"
+        },
+        "remote_host_invalid": {
+          "message": "Enter a remote host without whitespace or control characters."
+        },
+        "accept_failed": {
+          "message": "The local listener could not accept a connection."
         }
       },
       "serde": {
@@ -1550,11 +1559,10 @@
       "containerPort": "Container port",
       "createTitle": "Create forwarding rule",
       "deleted": "Rule deleted",
-      "emptyBody": "Create a rule to tunnel a remote container's TCP port to your machine for local development and debugging.",
+      "emptyBody": "Forward a TCP port from a container or a private network service to this computer over SSH.",
       "emptyTitle": "No forwarding rules yet",
       "kpiRx": "Download",
       "kpiTx": "Upload",
-      "noTcpPorts": "This container has no TCP ports",
       "selectContainer": "Select a container",
       "start": "Start",
       "statusListening": "Listening",
@@ -1567,7 +1575,7 @@
       "stopped": "Stopped",
       "failed": "Start failed",
       "transferFailed": "Transfer failed",
-      "reconnecting": "Reconnecting SSH",
+      "reconnecting": "Reconnecting",
       "issues": "Issues",
       "restart": "Restart",
       "editTitle": "Edit forwarding rule",
@@ -1589,7 +1597,7 @@
       "invalidPort": "Enter an integer from 1 to 65535",
       "useAuto": "Use automatic port",
       "noContainers": "No running containers in this environment",
-      "duplicate": "A rule already targets this container port",
+      "duplicate": "A rule already forwards this destination port.",
       "locate": "Show rule",
       "clone": "Duplicate rule",
       "openWeb": "Open in browser",
@@ -1606,14 +1614,20 @@
       "stopDone": "Forwarding stopped",
       "listenDone": "Local listener started",
       "needSsh": "Add an SSH environment first",
-      "sshHint": "Forward remote container TCP ports to your computer over SSH.",
+      "sshHint": "Use SSH to forward TCP ports from containers or private network services.",
       "addEnv": "Add environment",
       "method": "Forwarding method",
       "published": "Published host port",
       "hostNetwork": "Host network",
       "containerIp": "Direct container IP",
       "remoteAddress": "Remote address",
-      "targetContainer": "Target container"
+      "targetContainer": "Target container",
+      "custom": "Custom address",
+      "remoteHost": "Remote host",
+      "remotePort": "Remote port",
+      "activeConnections": "Active connections",
+      "txTotal": "Total sent",
+      "rxTotal": "Total received"
     },
     "run": {
       "abortPull": "Cancel pull",

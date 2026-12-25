@@ -46,19 +46,10 @@ async fn row(ctx: &AppState, id: &str) -> AppResult<db::PortForwardRule> {
         .ok_or_else(|| AppError::not_found("port_forward.not_found"))
 }
 
-async fn resolve(
-    ctx: &AppState,
-    env: &str,
-    container: &str,
-    port: u16,
-) -> AppResult<(String, String, ForwardTarget, runtime::SshEnvironment)> {
-    let (environment, options) = targets::lookup(ctx, env, container).await?;
-    let target = options
-        .targets
-        .into_iter()
-        .find(|p| p.container_port == port)
-        .ok_or_else(|| AppError::validation("port_forward.port_changed"))?;
-    Ok((options.container_id, options.container_name, target, environment))
+async fn resolve(ctx: &AppState, rule: &mut PortForwardRule) -> AppResult<(ForwardTarget, runtime::SshEnvironment)> {
+    let environment = runtime::ssh_environment(ctx, &rule.environment_id).await?;
+    let target = targets::rule_target(ctx, rule).await?;
+    Ok((target, environment))
 }
 
 pub(super) async fn save(
@@ -74,23 +65,33 @@ pub(super) async fn save(
         let bind_address = resolve_bind_address(Some(&input.bind_address))?;
         let revision = ctx.runtime.connection_revision(env);
         let previous = if editing { Some(row(ctx, &id).await?) } else { None };
-        // Docker I/O must not hold the environment write lock.
-        let (container_id, container_name, target, environment) =
-            resolve(ctx, env, &input.container_id, input.container_port).await?;
-        let _guard = ctx.runtime.forward_changes.lock().await;
-        if revision != ctx.runtime.connection_revision(env) || (editing && previous != db::get(&ctx.db, &id).await?) {
-            return Err(changed());
-        }
-        let rule = PortForwardRule {
+        let container_name = previous
+            .as_ref()
+            .filter(|row| row.environment_id == *env)
+            .cloned()
+            .map(store::decode)
+            .transpose()?
+            .filter(|rule| rule.container_id == input.container_id)
+            .map(|rule| rule.container_name)
+            .unwrap_or_default();
+        let mut rule = PortForwardRule {
             id: id.clone(),
             environment_id: env.clone(),
-            container_id,
+            target_kind: input.target_kind,
+            remote_host: input.remote_host,
+            container_id: input.container_id,
             container_name,
             container_port: input.container_port,
             local_port: input.local_port,
             bind_address,
             auto_start: input.auto_start,
         };
+        // Docker I/O must not hold the environment write lock.
+        let (target, environment) = resolve(ctx, &mut rule).await?;
+        let _guard = ctx.runtime.forward_changes.lock().await;
+        if revision != ctx.runtime.connection_revision(env) || (editing && previous != db::get(&ctx.db, &id).await?) {
+            return Err(changed());
+        }
         if ctx
             .runtime
             .port_forwards
@@ -108,7 +109,7 @@ pub(super) async fn save(
         };
         store::save(&ctx.db, &rule, editing).await?;
         match prepared {
-            Some(p) => runtime::install(ctx, &id, p).await,
+            Some(p) => runtime::install(ctx, &rule, p).await,
             None => runtime::remove(ctx, &id).await,
         }
         ctx.events.emit(&PortForwardsChanged);
@@ -153,7 +154,8 @@ impl Start {
     }
     async fn run(mut self, ctx: &AppState) -> AppResult<()> {
         let r = &mut self.rule;
-        let resolved = resolve(ctx, &r.environment_id, &r.container_id, r.container_port).await;
+        let original_id = r.container_id.clone();
+        let resolved = resolve(ctx, r).await;
         let _guard = ctx.runtime.forward_changes.lock().await;
         let current = ctx
             .runtime
@@ -167,10 +169,13 @@ impl Start {
             return Err(changed());
         }
         let result = async {
-            let (_, _, target, environment) = resolved?;
+            let (target, environment) = resolved?;
             r.bind_address = resolve_bind_address(Some(&r.bind_address))?;
             let prepared = runtime::prepare(ctx, r, target, environment).await?;
-            runtime::install(ctx, &r.id, prepared).await;
+            if original_id != r.container_id {
+                store::save(&ctx.db, r, true).await?;
+            }
+            runtime::install(ctx, r, prepared).await;
             Ok::<_, AppError>(())
         }
         .await;
@@ -371,6 +376,8 @@ mod tests {
             id: "one".into(),
             environment_id: "env".into(),
             auto_start: true,
+            target_kind: Default::default(),
+            remote_host: None,
             container_id: "0123456789ab".into(),
             container_name: "test".into(),
             container_port: 80,

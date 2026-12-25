@@ -23,7 +23,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hammer, Eraser, ListChecks, ArrowDownToLine, FolderUp, Trash2, Wrench } from 'lucide-react'
 import { usePendingReports } from '@/features/security/model/use-pending-reports'
-import { useReports } from '@/features/security/ui/use-reports'
+import { useReportActions, useLatestSecurityScans } from '@/features/security/ui/use-reports'
 import ImagePullDialog from '@/features/images/ui/image-pull-dialog'
 import ImageArchiveDialog from '@/features/images/ui/image-archive-dialog'
 import ImageLayersDialog from '@/features/images/ui/image-layers-dialog'
@@ -64,7 +64,8 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   const controls = useImageTable(envId)
   const { t } = useTranslation()
   const { data: images = [], isPending, isFetching, error, refetch } = useImages(envId)
-  const { latest: latestQuery, view, choose, runScan, dialogs } = useReports(envId)
+  const latestQuery = useLatestSecurityScans(envId)
+  const { view, choose, runScan, dialogs } = useReportActions(envId)
   const latest = useMemo(() => {
     const map = new Map<string, VulnerabilityScanSummary>()
     for (const scan of latestQuery.data?.items ?? []) {
@@ -135,7 +136,6 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
   }, [images, search])
 
   const cleanupTitle = t(cleanupTarget?.title ?? 'ui.images.cleanupFallback')
-  const removeDescription = removeTarget ? t('ui.images.deleteDesc', { name: imageRefLabel(removeTarget) }) : ''
 
   const filtering = Boolean(search.trim())
   const showEmptyAction = !filtering && !images.length && !isPending && !error
@@ -235,7 +235,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
             return (
               <ImageActionsMenu
                 image={img}
-                onScan={() => runScan(ref)}
+                onScan={() => runScan({ imageRef: ref })}
                 onReport={() => choose(ref)}
                 onRun={() => openEditor({ mode: 'create' }, ref)}
                 onTag={() => setTagTarget(img)}
@@ -313,7 +313,6 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         {layersTarget && (
           <ImageLayersDialog
             envId={envId}
-            open
             image={layersTarget}
             onOpenChange={(open) => {
               if (!open) {
@@ -324,28 +323,29 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         )}
       </DialogPresence>
 
-      <ConfirmDialog
-        open={removeTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoveTarget(null)
-        }}
-        title={t('ui.images.deleteTitle')}
-        description={removeDescription}
-        destructive
-        confirmText={t('ui.common.delete')}
-        extra={
-          <label className="flex w-full cursor-pointer items-start gap-2.5 text-left">
-            <Checkbox checked={removeForce} onCheckedChange={(c) => setRemoveForce(c === true)} className="mt-0.5" />
-            <span className="text-xs leading-snug text-muted-foreground">{t('ui.images.forceDelete')}</span>
-          </label>
-        }
-        onConfirm={() => {
-          if (!removeTarget) return
-          const target = removeTarget
-          const force = removeForce
-          removeImage.mutate({ imageId: imageRefLabel(target), force })
-        }}
-      />
+      <DialogPresence>
+        {removeTarget && (
+          <ConfirmDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setRemoveTarget(null)
+            }}
+            title={t('ui.images.deleteTitle')}
+            description={t('ui.images.deleteDesc', { name: imageRefLabel(removeTarget) })}
+            destructive
+            confirmText={t('ui.common.delete')}
+            extra={
+              <label className="flex w-full cursor-pointer items-start gap-2.5 text-left">
+                <Checkbox checked={removeForce} onCheckedChange={setRemoveForce} className="mt-0.5" />
+                <span className="text-xs leading-snug text-muted-foreground">{t('ui.images.forceDelete')}</span>
+              </label>
+            }
+            onConfirm={() => {
+              removeImage.mutate({ imageId: imageRefLabel(removeTarget), force: removeForce })
+            }}
+          />
+        )}
+      </DialogPresence>
 
       <ConfirmDialog
         open={cleanupTarget !== null}

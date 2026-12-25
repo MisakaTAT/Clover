@@ -4,7 +4,6 @@ import { useLocation } from 'wouter'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/table'
-import { Button } from '@/shared/ui/button'
 import { SearchInput } from '@/shared/components/search-input'
 
 export function ResourceSummary({
@@ -37,18 +36,6 @@ export function ResourceSummary({
         </span>
       </div>
       {children}
-    </div>
-  )
-}
-
-export function DetailError({ message, retry }: { message: string; retry: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex min-h-32 flex-col items-center justify-center gap-2 text-sm">
-      <p className="wrap-anywhere text-muted-foreground">{message}</p>
-      <Button size="sm" variant="outline" onClick={retry}>
-        {t('ui.common.retry')}
-      </Button>
     </div>
   )
 }

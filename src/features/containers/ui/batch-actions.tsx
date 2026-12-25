@@ -10,7 +10,7 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { ConfirmDialog } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
-import { shouldForceRemoveContainer } from '@/features/containers/lib/container-state'
+import { isActiveContainer } from '@/features/containers/lib/container-state'
 
 export function BatchActions({ envId, rows, clear }: { envId: string; rows: Container[]; clear: () => void }) {
   const { t } = useTranslation()
@@ -73,7 +73,7 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
         onConfirm={() =>
           batch.mutate({
             targets: deleting,
-            action: { kind: 'remove', force: deleting.some((c) => shouldForceRemoveContainer(c.state)) },
+            action: { kind: 'remove', force: deleting.some((c) => isActiveContainer(c.state)) },
           })
         }
       />

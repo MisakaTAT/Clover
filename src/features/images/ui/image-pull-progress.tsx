@@ -1,3 +1,4 @@
+import { ProgressBar } from '@/shared/components/progress-bar'
 import type { ImagePullViewModel } from '@/features/images/lib/image-pull-view'
 
 interface ImagePullProgressProps {
@@ -25,12 +26,7 @@ function LayerRow({ layer }: { layer: ImagePullViewModel['layers'][number] }) {
       {active && (
         <div className="mt-1.5 flex items-center gap-3 pl-3.5 text-[11px] text-muted-foreground">
           {layer.percent != null && (
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-primary duration-300 motion-safe:transition-[width]"
-                style={{ width: layer.percent + '%' }}
-              />
-            </div>
+            <ProgressBar value={layer.percent} className="h-1 flex-1" indicatorClassName="duration-300" />
           )}
           {[layer.current, layer.total].filter(Boolean).join(' / ')}
         </div>

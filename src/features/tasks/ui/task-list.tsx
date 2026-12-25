@@ -1,3 +1,4 @@
+import { ProgressBar } from '@/shared/components/progress-bar'
 import { TemplateProgress } from '@/features/tasks/ui/template-progress'
 import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -43,19 +44,7 @@ function TaskRow({ task, select, view }: { task: Task; select: SelectTask; view:
             )}
           </span>
         )}
-        {progress != null && (
-          <span
-            role="progressbar"
-            aria-label={title}
-            aria-valuenow={Math.round(progress)}
-            className="block h-1 overflow-hidden rounded-full bg-muted"
-          >
-            <span
-              className="block h-full bg-primary motion-safe:transition-[width]"
-              style={{ width: progress + '%' }}
-            />
-          </span>
-        )}
+        {progress != null && <ProgressBar value={progress} aria-label={title} className="h-1" />}
       </span>
       <span className="flex max-w-[60%] min-w-0 flex-col items-end gap-1">
         <TaskStatus

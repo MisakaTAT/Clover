@@ -1,8 +1,13 @@
 import type { ImageUpdateCheckResult, ImageUpdateStatus } from '@/types/app-bindings'
-import { normalizeImageReference } from '@/shared/lib/docker-image-ref'
+import { normalizeImageReference, normalizeRegistryHost } from '@/shared/lib/docker-image-ref'
 
 export function imageUpdateKey(image: string) {
-  const ref = normalizeImageReference(image).replace(/^(?:index\.|registry-1\.)?docker\.io\//i, '')
+  const normalized = normalizeImageReference(image)
+  const slash = normalized.indexOf('/')
+  const ref =
+    slash > 0 && normalizeRegistryHost(normalized.slice(0, slash)) === 'docker.io'
+      ? normalized.slice(slash + 1)
+      : normalized
   return ref.startsWith('library/') ? ref.slice('library/'.length) : ref
 }
 

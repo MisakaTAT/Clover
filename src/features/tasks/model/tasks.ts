@@ -46,11 +46,6 @@ function subscribe(fn: () => void) {
   return () => listeners.delete(fn)
 }
 export const getTasks = () => snapshot
-let images: ImageTask[] = []
-const getImages = () => images
-export function useImageSnapshot() {
-  return useSyncExternalStore(subscribe, getImages)
-}
 export function useTasks() {
   return useSyncExternalStore(subscribe, getTasks)
 }
@@ -64,15 +59,13 @@ export function useTask<K extends Task['kind']>(kind: K, envId: string | null, i
 }
 function publish(next: Task[]) {
   snapshot = next
-  const nextImages = next.filter((item): item is ImageTask => item.kind === 'image')
-  if (images.length !== nextImages.length || images.some((task, i) => task !== nextImages[i])) images = nextImages
   listeners.forEach((fn) => fn())
 }
-export function addTask(task: Task) {
+function addTask(task: Task) {
   publish([task, ...snapshot])
 }
 // Terminal transitions define completion order, even across environments.
-export function replaceTask(task: Task) {
+function replaceTask(task: Task) {
   const previous = snapshot.find((item) => item.id === task.id)
   if (!previous || !isActive(previous)) return
   if (isActive(task)) return publish(snapshot.map((item) => (item.id === task.id ? task : item)))
@@ -102,23 +95,31 @@ type Patch = {
   result?: GitSyncResult
   reportId?: string
 }
-export function beginTask(envId: string | null, operation: Operation) {
+type NewTask = (Operation & { envId: string | null }) | Omit<ImageTask, 'state' | 'id'>
+
+export function beginTask(operation: NewTask) {
   const id = crypto.randomUUID()
-  let task: OperationTask = { ...operation, id, envId, state: 'running' }
+  let task: Task = { ...operation, id, state: 'running' }
   addTask(task)
   function update(patch: Patch) {
     if (!isActive(task)) return
     task = { ...task, ...patch }
     replaceTask(task)
   }
-  return { id, update }
+  return {
+    id,
+    update,
+    get state() {
+      return task.state
+    },
+  }
 }
 export async function trackTask<R>(
   envId: string | null,
   operation: Operation,
   run: (update: (patch: Patch) => void, id: string) => Promise<R>
 ) {
-  const { update, id } = beginTask(envId, operation)
+  const { update, id } = beginTask({ ...operation, envId })
   try {
     const result = await run(update, id)
     update({ state: 'completed' })

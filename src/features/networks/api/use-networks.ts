@@ -12,11 +12,8 @@ export function networksOptions(envId: string) {
   })
 }
 
-export function useNetworks(envId: string, enabled = true) {
-  return useQuery({
-    ...networksOptions(envId),
-    enabled: enabled && Boolean(envId),
-  })
+export function useNetworks(envId: string) {
+  return useQuery(networksOptions(envId))
 }
 
 export function useRemoveNetwork(envId: string) {

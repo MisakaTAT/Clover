@@ -70,7 +70,7 @@ export function CommandPreview({ values }: { values: RunContainerFormValues }) {
             {publishAllPorts && <p className="text-xs text-muted-foreground">{t('ui.run.portModePublishAll')}</p>}
             <ul className={mappings}>
               {ports.map(({ hostIp, hostPort, containerPort, protocol }, index) => {
-                const host = hostIp?.includes(':') ? '[' + hostIp + ']' : hostIp
+                const host = hostIp.includes(':') ? '[' + hostIp + ']' : hostIp
                 return (
                   <MappingRow
                     key={index}

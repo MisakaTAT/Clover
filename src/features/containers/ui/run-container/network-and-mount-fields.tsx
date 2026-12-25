@@ -1,25 +1,25 @@
+import { FormFieldRow } from '@/shared/components/form-field'
 import { LoadingState } from '@/shared/components/loading-state'
 import type { Network } from '@/types/app-bindings'
 import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, ArrowLeftRight, HardDrive, Plus, Trash2 } from 'lucide-react'
 import { NetworkIcon } from '@/shared/lib/resource-icons'
-import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 
-import { isCustomNetwork } from '@/features/containers/model/run-container-schema'
-import { CheckRow, SettingRow, StackField } from '@/features/containers/ui/run-container/form-editors'
+import { type RunContainerFormValues, isCustomNetwork } from '@/features/containers/model/run-container-schema'
+import { CheckRow, SettingRow } from '@/features/containers/ui/run-container/form-editors'
 
 const BUILT_IN_NETWORKS = new Set(['bridge', 'host', 'none', 'default'])
 
 function emptyPort(): RunContainerFormValues['ports'][number] {
-  return { containerPort: 80, hostPort: null, protocol: 'tcp' }
+  return { hostIp: '', containerPort: 80, hostPort: null, protocol: 'tcp' }
 }
 
 function emptyVolume(): RunContainerFormValues['volumes'][number] {
-  return { hostPath: '', containerPath: '', readOnly: false }
+  return { hostPath: '', containerPath: '', options: '', readOnly: false }
 }
 
 export function NetworkAndMountFields({
@@ -101,28 +101,38 @@ export function NetworkAndMountFields({
               control={control}
               name="ipv4Address"
               render={({ field, fieldState }) => (
-                <StackField label="IPv4" htmlFor="run-ctr-ipv4" invalid={fieldState.invalid}>
+                <FormFieldRow
+                  className="min-w-0 gap-1.5"
+                  label="IPv4"
+                  htmlFor="run-ctr-ipv4"
+                  invalid={fieldState.invalid}
+                >
                   <Input
                     id="run-ctr-ipv4"
                     {...field}
                     placeholder={t('ui.run.autoAssign')}
                     aria-invalid={fieldState.invalid}
                   />
-                </StackField>
+                </FormFieldRow>
               )}
             />
             <Controller
               control={control}
               name="ipv6Address"
               render={({ field, fieldState }) => (
-                <StackField label="IPv6" htmlFor="run-ctr-ipv6" invalid={fieldState.invalid}>
+                <FormFieldRow
+                  className="min-w-0 gap-1.5"
+                  label="IPv6"
+                  htmlFor="run-ctr-ipv6"
+                  invalid={fieldState.invalid}
+                >
                   <Input
                     id="run-ctr-ipv6"
                     {...field}
                     placeholder={t('ui.run.autoAssign')}
                     aria-invalid={fieldState.invalid}
                   />
-                </StackField>
+                </FormFieldRow>
               )}
             />
           </div>
@@ -149,7 +159,6 @@ export function NetworkAndMountFields({
                       <Input
                         {...field}
                         aria-invalid={fieldState.invalid}
-                        value={field.value ?? ''}
                         aria-label={t('ui.workbench.hostIp')}
                         placeholder="0.0.0.0"
                       />
@@ -205,7 +214,7 @@ export function NetworkAndMountFields({
                     control={control}
                     name={`ports.${i}.protocol`}
                     render={({ field, fieldState }) => (
-                      <Select value={field.value || 'tcp'} onValueChange={field.onChange}>
+                      <Select value={field.value} onValueChange={field.onChange}>
                         <SelectTrigger
                           aria-label={t('ui.run.protocol')}
                           aria-invalid={fieldState.invalid}

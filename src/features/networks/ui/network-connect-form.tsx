@@ -1,12 +1,12 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, LoaderCircle } from 'lucide-react'
 import { z } from 'zod'
 import { useContainers } from '@/features/containers/api/use-containers'
-import { DetailError } from '@/features/resources/ui/resource-detail'
+
 import { FilterSelect } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import type { NetworkConnectInput, NetworkDetail } from '@/types/app-bindings'
@@ -30,7 +30,7 @@ export function NetworkConnectForm({
   if (containers.error)
     return (
       <>
-        <DetailError message={getErrorMessage(containers.error)} retry={() => void containers.refetch()} />
+        <QueryErrorAlert error={containers.error} onRetry={() => void containers.refetch()} />
         <Button variant="ghost" onClick={onCancel}>
           {t('ui.common.back')}
         </Button>

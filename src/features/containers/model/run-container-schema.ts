@@ -14,7 +14,7 @@ const argRowSchema = z.object({
 const portRowSchema = z.object({
   containerPort: z.number(),
   hostPort: z.number().nullable(),
-  hostIp: z.string().optional(),
+  hostIp: z.string(),
   protocol: z.enum(['tcp', 'udp', 'sctp']),
 })
 
@@ -22,7 +22,7 @@ const volumeRowSchema = z.object({
   hostPath: z.string(),
   containerPath: z.string(),
   readOnly: z.boolean(),
-  options: z.string().optional(),
+  options: z.string(),
 })
 
 export const runContainerSections = {
@@ -178,12 +178,12 @@ export const runContainerFormSchema = runContainerFormBaseSchema.superRefine((da
 
   const seen = new Set<string>()
   data.ports.forEach(({ containerPort, hostPort, protocol, hostIp }, i) => {
-    const ip = hostIp?.trim()
+    const ip = hostIp.trim()
     if (ip && !ipv4.safeParse(ip).success && !ipv6.safeParse(ip).success)
       issue(['ports', i, 'hostIp'], i18n.t('ui.run.invalidHostIp'))
     if (!port(containerPort)) issue(['ports', i, 'containerPort'], i18n.t('ui.validation.containerPortRange'))
     if (!hostPort) return
-    const key = (ip ?? '') + ':' + hostPort + '/' + protocol
+    const key = ip + ':' + hostPort + '/' + protocol
     if (!port(hostPort)) issue(['ports', i, 'hostPort'], i18n.t('ui.validation.hostPortRange'))
     else if (seen.has(key))
       issue(['ports', i, 'hostPort'], i18n.t('ui.validation.hostPortDuplicate', { port: String(hostPort), protocol }))

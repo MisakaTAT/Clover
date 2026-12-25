@@ -1,6 +1,6 @@
 import { CircleAlert } from 'lucide-react'
 import { StandardDialog } from '@/shared/components/standard-dialog'
-import { resolveAppError } from '@/shared/lib/errors'
+import { formatAppError, resolveAppError } from '@/shared/lib/errors'
 import type { OperationTask } from '@/features/tasks/model/tasks'
 import { taskAction } from '@/features/tasks/model/task-presentation'
 
@@ -13,7 +13,7 @@ export function TaskErrorDialog({
   environment: string
   close: () => void
 }) {
-  const { message, detail, action } = resolveAppError(task.error)
+  const error = resolveAppError(task.error)
   const target = task.kind === 'transfer' ? task.target : undefined
   return (
     <StandardDialog open onOpenChange={close} icon={CircleAlert} title={taskAction(task)}>
@@ -26,13 +26,10 @@ export function TaskErrorDialog({
           </p>
         )}
         {task.kind === 'transfer' && <p className="font-mono text-xs">{task.path}</p>}
-        <p role="alert" className="whitespace-pre-wrap text-destructive">
-          {message}
+        <p role="alert" className="max-h-56 overflow-auto whitespace-pre-wrap text-destructive">
+          {formatAppError(error)}
         </p>
-        {detail && detail !== message && (
-          <pre className="max-h-56 overflow-auto text-xs whitespace-pre-wrap">{detail}</pre>
-        )}
-        {action && action !== detail && <p>{action}</p>}
+        {error.action && error.action !== error.detail && <p>{error.action}</p>}
       </div>
     </StandardDialog>
   )

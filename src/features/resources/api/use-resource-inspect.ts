@@ -4,7 +4,7 @@ import { qk } from '@/shared/api/query-keys'
 
 export type InspectKind = 'image' | 'network' | 'volume'
 
-export function useResourceInspect(envId: string, kind: InspectKind, targetId: string, enabled = true) {
+export function useResourceInspect(envId: string, kind: InspectKind, targetId: string) {
   return useQuery<string | NetworkDetail, Error, string>({
     queryKey:
       kind === 'image'
@@ -23,6 +23,5 @@ export function useResourceInspect(envId: string, kind: InspectKind, targetId: s
       }
     },
     select: (data) => (typeof data === 'string' ? data : data.raw_inspect_json),
-    enabled: enabled && Boolean(envId) && Boolean(targetId),
   })
 }

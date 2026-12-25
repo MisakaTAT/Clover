@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { TableHead, TableCell, TableRow } from '@/shared/components/table'
 import { ConfirmDialog, LoadingState } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
@@ -6,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Cable, Unplug } from 'lucide-react'
 import { NetworkIcon } from '@/shared/lib/resource-icons'
-import { AttachmentTable, ContainerLink, DetailError, ResourceSummary } from '@/features/resources/ui/resource-detail'
+import { AttachmentTable, ContainerLink, ResourceSummary } from '@/features/resources/ui/resource-detail'
 import { NetworkAttributes } from '@/features/networks/ui/network-table-cells'
 import { NetworkConnectForm } from '@/features/networks/ui/network-connect-form'
 import {
@@ -17,7 +18,6 @@ import {
 } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Button } from '@/shared/ui/button'
 
@@ -64,7 +64,7 @@ export default function NetworkDetailDialog({
       {detail.isPending ? (
         <LoadingState className="min-h-32" />
       ) : !n || detail.error ? (
-        <DetailError message={getErrorMessage(detail.error)} retry={() => void detail.refetch()} />
+        <QueryErrorAlert error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (
         <div className="min-w-0 space-y-5">
           <ResourceSummary resource={n} attributes={<NetworkAttributes network={n} />}>

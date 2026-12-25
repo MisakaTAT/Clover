@@ -252,7 +252,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         )}
       </DialogPresence>
       <DialogPresence>
-        {showCreate && <NetworkCreateDialog existing={networks} envId={envId} open onOpenChange={setShowCreate} />}
+        {showCreate && <NetworkCreateDialog existing={networks} envId={envId} onOpenChange={setShowCreate} />}
       </DialogPresence>
 
       <DialogPresence>

@@ -1,3 +1,4 @@
+import { translateErrorCode } from '@/shared/lib/errors'
 import type { ImageTask } from '@/features/images/model/image-tasks'
 import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
 import { RowMenuTrigger } from '@/features/resources/ui/row-actions'
@@ -10,7 +11,7 @@ import { useLocation } from 'wouter'
 import { ToneBadge, type ColumnDef } from '@/shared/components'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
 import type { Image, VulnerabilityScanSummary } from '@/types/app-bindings'
-import { imageRefLabel } from '@/shared/lib/docker-image-ref'
+import { shortDigest, imageRefLabel } from '@/shared/lib/docker-image-ref'
 import type { useImageUpdates } from '@/features/images/api/use-image-updates'
 import { imageUpdateKey, updateBadges } from '@/features/images/lib/image-updates'
 import { ScanBadges } from '@/features/security/ui/report-dialog'
@@ -72,7 +73,7 @@ export function useImageTable(envId: string) {
             <span
               title={
                 result.error
-                  ? (result.error_detail ?? t(`backend.errors.${result.error}.message`, { defaultValue: result.error }))
+                  ? (result.error_detail ?? translateErrorCode(result.error))
                   : t(badge.label) + (result.checked_at ? ' · ' + result.checked_at : '')
               }
             >
@@ -129,7 +130,7 @@ export function useImageTable(envId: string) {
         header: 'ID',
         cell: ({ row }) => (
           <span className="font-mono text-xs" title={row.original.id}>
-            {row.original.id.replace('sha256:', '').slice(0, 12)}
+            {shortDigest(row.original.id)}
           </span>
         ),
       },

@@ -54,7 +54,7 @@ import {
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
 import { useContainerAction } from '@/features/containers/api/use-containers'
-import { canStopContainer, shouldForceRemoveContainer } from '@/features/containers/lib/container-state'
+import { isActiveContainer, removeContainerPrompt } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
 import { ContainerLogsView } from '@/features/containers/ui/container-logs-view'
 
@@ -92,10 +92,8 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   }, [queryClient, envId, runningId])
   const [visited, setVisited] = useState<string[]>([])
   // The panels mount lazily. Keep their local state after the first visit.
-  useEffect(() => {
-    if (tab === 'terminal' && !runningId) return
-    if (d && ['files', 'terminal', 'logs'].includes(tab) && !visited.includes(tab)) setVisited([...visited, tab])
-  }, [tab, d, runningId, visited])
+  if (d && (tab === 'files' || tab === 'logs' || (tab === 'terminal' && runningId)) && !visited.includes(tab))
+    setVisited([...visited, tab])
   const source = detailSource(envId, params, 'container')
   const backLabel = t((source && sectionTitle(source.section)) ?? 'ui.containers.title')
   const back = () => {
@@ -130,7 +128,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   const activeTab = tabs.find(([id]) => id === tab)?.[0] ?? 'overview'
   const tabsProps = {
     value: activeTab,
-    onValueChange: (value: unknown) => setTab(typeof value === 'string' && value !== 'overview' ? value : ''),
+    onValueChange: (value: string) => setTab(value !== 'overview' ? value : ''),
     className: '@container min-h-0 flex-1 gap-0',
   }
   if (!d)
@@ -149,11 +147,10 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
       </PageShell>
     )
   const busy = action.isPending || update.isPending
-  const canStop = canStopContainer(d.state)
+  const canStop = isActiveContainer(d.state)
   const primaryAction = canStop ? 'stop' : 'start'
   const availableUpdate = hasUpdate(updates, d.image)
   const inactive = <EmptyState title={t('ui.workbench.requiresRunning')} />
-  const force = shouldForceRemoveContainer(d.state)
   return (
     <PageShell>
       <Tabs {...tabsProps}>
@@ -267,10 +264,8 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         open={remove}
         onOpenChange={setRemove}
         destructive
-        title={t('ui.containers.deleteTitle')}
-        description={t(force ? 'ui.containers.forceRemoveDesc' : 'ui.containers.removeDesc', { name: d.name })}
-        confirmText={t(force ? 'ui.containers.forceRemove' : 'ui.common.delete')}
-        onConfirm={() => action.mutate({ containerId, action: 'remove', force }, { onSuccess: back })}
+        {...removeContainerPrompt(t, d.name, canStop)}
+        onConfirm={() => action.mutate({ containerId, action: 'remove', force: canStop }, { onSuccess: back })}
       />
     </PageShell>
   )

@@ -101,6 +101,16 @@ const listOptions = new Map(
   } as const)
 )
 
+const pairOptions = new Map(
+  Object.entries({
+    'log-opt': 'logOptions',
+    sysctl: 'sysctls',
+    'storage-opt': 'storageOpt',
+    env: 'envEntries',
+    label: 'labelEntries',
+  } as const)
+)
+
 function invalid(option: string): never {
   throw new Error(i18n.t('ui.run.invalidOption', { option: '--' + option }))
 }
@@ -165,6 +175,13 @@ export function parseDockerRun(input: string): RunContainerFormValues {
       form[list].push(value)
       return
     }
+    const pair = pairOptions.get(option)
+    if (pair) {
+      const entry = splitEntry(value)
+      if (!entry.key.trim() || (option === 'env' && !value.includes('='))) invalid(option)
+      form[pair].push(entry)
+      return
+    }
     switch (option) {
       case 'health-cmd':
         if (value.toLowerCase() === 'none') {
@@ -175,12 +192,6 @@ export function parseDockerRun(input: string): RunContainerFormValues {
           form.healthCmd = value
         }
         break
-      case 'log-opt': {
-        const entry = splitEntry(value)
-        if (!entry.key.trim()) invalid(option)
-        form.logOptions.push(entry)
-        break
-      }
       case 'net':
       case 'network':
         if (hasNetwork || value.includes('=')) invalid(option)
@@ -248,14 +259,6 @@ export function parseDockerRun(input: string): RunContainerFormValues {
         form.tmpfs.push({ key: path, value: options.join(':') })
         break
       }
-      case 'env':
-        if (!value.includes('=') || !splitEntry(value).key.trim()) invalid(option)
-        form.envEntries.push(splitEntry(value))
-        break
-      case 'label':
-        if (!splitEntry(value).key.trim()) invalid(option)
-        form.labelEntries.push(splitEntry(value))
-        break
       case 'entrypoint':
         form.entrypointMode = 'args'
         form.entrypointArgs = [{ value }, ...form.entrypointArgs]
@@ -285,12 +288,6 @@ export function parseDockerRun(input: string): RunContainerFormValues {
       case 'shm-size':
         form.shmSizeMb = memoryMb(value)
         break
-      case 'sysctl': {
-        const entry = splitEntry(value)
-        if (!entry.key.trim()) invalid(option)
-        form.sysctls.push(entry)
-        break
-      }
       case 'attach':
         if (!['stdin', 'stdout', 'stderr'].includes(value)) invalid(option)
         form.attach.push(value)
@@ -309,12 +306,6 @@ export function parseDockerRun(input: string): RunContainerFormValues {
         )
           invalid(option)
         form.devices.push({ hostPath, containerPath, permissions })
-        break
-      }
-      case 'storage-opt': {
-        const entry = splitEntry(value)
-        if (!entry.key.trim()) invalid(option)
-        form.storageOpt.push(entry)
         break
       }
       default:

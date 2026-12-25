@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useId } from 'react'
+import { useId } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
@@ -11,11 +11,11 @@ import {
 import type { NetworkCreate } from '@/types/app-bindings'
 import { Loader2, Plus } from 'lucide-react'
 import { NetworkIcon } from '@/shared/lib/resource-icons'
-import { FormFieldHint, FormFieldRow, FormTextField } from '@/shared/components/form-field'
+import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
-import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
+import { FieldDescription, Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { useCreateNetwork } from '@/features/networks/api/use-networks'
 import { StandardDialog } from '@/shared/components/standard-dialog'
@@ -24,11 +24,10 @@ import { toast } from '@/shared/components/toast'
 interface NetworkCreateDialogProps {
   existing: { name: string }[]
   envId: string
-  open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export default function NetworkCreateDialog({ existing, envId, open, onOpenChange }: NetworkCreateDialogProps) {
+export default function NetworkCreateDialog({ existing, envId, onOpenChange }: NetworkCreateDialogProps) {
   const { t } = useTranslation()
   const formId = useId()
   const createNetwork = useCreateNetwork(envId)
@@ -39,11 +38,6 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
     mode: 'onSubmit',
   })
 
-  useEffect(() => {
-    if (!open) return
-    form.reset(networkCreateDefaultValues())
-  }, [open, form])
-
   const onSubmit = createToastFormSubmit(form, (values) => {
     if (existing.some((item) => item.name === values.name)) {
       toast.warning(t('ui.validation.resourceExists', { name: values.name }))
@@ -51,10 +45,10 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
       return
     }
     const req: NetworkCreate = {
-      name: values.name.trim(),
+      name: values.name,
       driver: values.driver,
-      subnet: values.subnet.trim() || null,
-      gateway: values.gateway.trim() || null,
+      subnet: values.subnet || null,
+      gateway: values.gateway || null,
       internal: values.internal,
       attachable: values.attachable,
     }
@@ -70,7 +64,7 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
 
   return (
     <StandardDialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title={t('ui.networks.createTitle')}
       icon={NetworkIcon}
@@ -144,18 +138,14 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
               disabled={submitting}
             />
           </div>
-          <FormFieldHint>{t('ui.networks.subnetHint')}</FormFieldHint>
+          <FieldDescription>{t('ui.networks.subnetHint')}</FieldDescription>
           <Controller
             control={form.control}
             name="internal"
             render={({ field }) => (
               <Field orientation="horizontal">
                 <FieldLabel className="flex cursor-pointer items-center gap-2 font-normal text-foreground">
-                  <Checkbox
-                    checked={field.value}
-                    disabled={submitting}
-                    onCheckedChange={(c) => field.onChange(c === true)}
-                  />
+                  <Checkbox checked={field.value} disabled={submitting} onCheckedChange={field.onChange} />
                   {t('ui.networks.internal')}
                 </FieldLabel>
               </Field>
@@ -167,11 +157,7 @@ export default function NetworkCreateDialog({ existing, envId, open, onOpenChang
             render={({ field }) => (
               <Field orientation="horizontal">
                 <FieldLabel className="flex cursor-pointer items-center gap-2 font-normal text-foreground">
-                  <Checkbox
-                    checked={field.value}
-                    disabled={submitting}
-                    onCheckedChange={(c) => field.onChange(c === true)}
-                  />
+                  <Checkbox checked={field.value} disabled={submitting} onCheckedChange={field.onChange} />
                   {t('ui.networks.attachable')}
                 </FieldLabel>
               </Field>

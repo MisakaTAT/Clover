@@ -42,8 +42,8 @@ describe('runContainerFormSchema', () => {
       ...runContainerFormDefaultValues,
       image: 'nginx:latest',
       ports: [
-        { containerPort: 80, hostPort: 8080, protocol: 'tcp' },
-        { containerPort: 81, hostPort: 8080, protocol: 'tcp' },
+        { containerPort: 80, hostPort: 8080, hostIp: '', protocol: 'tcp' },
+        { containerPort: 81, hostPort: 8080, hostIp: '', protocol: 'tcp' },
       ],
     })
 

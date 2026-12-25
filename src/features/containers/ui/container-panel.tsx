@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Eraser, Activity } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { Button } from '@/shared/ui/button'
 import {
   ConfirmDialog,
@@ -25,7 +26,7 @@ import {
   RefreshButton,
 } from '@/shared/components'
 import { ContainerActionsMenu } from '@/features/containers/ui/container-actions-menu'
-import { isProblemContainer, shouldForceRemoveContainer } from '@/features/containers/lib/container-state'
+import { isProblemContainer, isActiveContainer, removeContainerPrompt } from '@/features/containers/lib/container-state'
 import {
   useContainerAction,
   useContainers,
@@ -92,16 +93,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
     action.mutate({ containerId, action: kind, force })
   }
 
-  const removeDescription = removeTarget
-    ? shouldForceRemoveContainer(removeTarget.state)
-      ? t('ui.containers.forceRemoveDesc', { name: removeTarget.name })
-      : t('ui.containers.removeDesc', { name: removeTarget.name })
-    : ''
-  const removeConfirmText =
-    removeTarget && shouldForceRemoveContainer(removeTarget.state)
-      ? t('ui.containers.forceRemove')
-      : t('ui.common.delete')
-
+  const force = removeTarget !== null && isActiveContainer(removeTarget.state)
   const filtering = Boolean(search.trim() || state !== 'all')
   const showEmptyAction = !filtering && !containers.length && !isPlaceholderData && !error
   const createButton = (
@@ -189,21 +181,19 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           }
         />
       </PageContent>
-      <ConfirmDialog
-        open={removeTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoveTarget(null)
-        }}
-        title={t('ui.containers.deleteTitle')}
-        description={removeDescription}
-        destructive
-        confirmText={removeConfirmText}
-        onConfirm={() => {
-          if (!removeTarget) return
-          const force = shouldForceRemoveContainer(removeTarget.state)
-          runAction(removeTarget.id, 'remove', force)
-        }}
-      />
+      <DialogPresence>
+        {removeTarget && (
+          <ConfirmDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setRemoveTarget(null)
+            }}
+            {...removeContainerPrompt(t, removeTarget.name, force)}
+            destructive
+            onConfirm={() => runAction(removeTarget.id, 'remove', force)}
+          />
+        )}
+      </DialogPresence>
 
       <ConfirmDialog
         open={cleanupOpen}

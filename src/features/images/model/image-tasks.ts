@@ -1,11 +1,10 @@
 import { useMemo } from 'react'
 import {
-  addTask,
+  beginTask,
   batchState,
   getTasks,
   isActive,
-  replaceTask,
-  useImageSnapshot,
+  useTasks,
   type Task,
   type TaskInfo,
 } from '@/features/tasks/model/tasks'
@@ -75,7 +74,7 @@ export function imageTasks(envId: string) {
   return forEnvironment(getTasks(), envId)
 }
 export function useImageTasks(envId: string) {
-  const tasks = useImageSnapshot()
+  const tasks = useTasks()
   return useMemo(() => forEnvironment(tasks, envId), [tasks, envId])
 }
 
@@ -106,29 +105,21 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
   const existing = imageTasks(envId).find((task) => isActive(task) && task.key === key)
   if (existing) return existing.id
 
-  const id = crypto.randomUUID()
   const progress = progressStore()
   let streamId: string | undefined
-  let state: ImageTask['state'] = 'running'
-  const task: ImageTask = { kind: 'image', envId, id, key, request, progress, state, cancel }
-  addTask(task)
-
-  const attached = () => getTasks().some((item) => item.id === id)
-  function transition(next: ImageTask['state'], error?: unknown) {
-    state = next
-    replaceTask({ ...task, state, error })
-  }
+  const task = beginTask({ envId, kind: 'image', key, request, progress, cancel })
+  const attached = () => getTasks().some((item) => item.id === task.id)
 
   function stop(id: string) {
     void commands.cancelImageTask(id).catch((error) => {
-      if (state !== 'cancelling' || !attached()) return
-      transition('running')
+      if (task.state !== 'cancelling' || !attached()) return
+      task.update({ state: 'running' })
       toastAppError(error)
     })
   }
   function cancel() {
-    if (state !== 'running') return
-    transition('cancelling')
+    if (task.state !== 'running') return
+    task.update({ state: 'cancelling' })
     if (streamId) stop(streamId)
   }
 
@@ -138,7 +129,7 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
     onTransfer: (transfer) => progress.update({ transfer }),
     onStreamId(value) {
       streamId = value
-      if (state === 'cancelling') stop(value)
+      if (task.state === 'cancelling') stop(value)
     },
     onProgress: (value) => progress.update({ pull: toImagePullViewModel(value) }),
     onOutput: (text) => progress.update({ log: ((progress.read().log ?? '') + text).slice(-MAX_LOG_CHARS) }),
@@ -146,25 +137,25 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
     .then(
       () => {
         if (!attached()) return
-        transition('completed')
+        task.update({ state: 'completed' })
         toast.success(successMessage(request))
       },
       (error) => {
         if (!attached()) return
-        if (getErrorCode(error) === 'image.task_cancelled') transition('cancelled')
+        if (getErrorCode(error) === 'image.task_cancelled') task.update({ state: 'cancelled' })
         else {
           const { results } = progress.read()
           if (request.kind === 'check' && results?.length) {
             const { failed, skipped, total } = checkCounts(results, request.images.length)
             const outcome = failed ? batchState(total - skipped - failed, failed) : 'failed'
-            transition(outcome, error)
+            task.update({ state: outcome, error })
             const partial = outcome === 'partial'
             const notify = partial ? toast.warning : toast.error
             notify(i18n.t(partial ? 'ui.tasks.checkPartial' : 'ui.images.checkFailed'), {
               description: results.find((row) => row.error)?.error_detail ?? getErrorMessage(error),
             })
           } else {
-            transition('failed', error)
+            task.update({ state: 'failed', error })
             toastAppError(error)
           }
         }
@@ -176,5 +167,5 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
       if (request.kind === 'check' && !progress.read().results) return
       void client.invalidateQueries({ queryKey: request.kind === 'check' ? qk.imageUpdates(envId) : qk.images(envId) })
     })
-  return id
+  return task.id
 }

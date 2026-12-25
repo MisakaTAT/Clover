@@ -93,7 +93,7 @@ export function runFormFromSpec(spec: RunContainer, duplicate: boolean): RunCont
     entrypointMode: 'args',
     entrypointArgs: (spec.entrypoint ?? []).map((value) => ({ value })),
     ports: (spec.ports ?? []).map((p) => ({
-      hostIp: p.host_ip,
+      hostIp: p.host_ip ?? '',
       hostPort: p.host_port ?? null,
       containerPort: p.container_port,
       protocol: p.protocol === 'udp' || p.protocol === 'sctp' ? p.protocol : 'tcp',
@@ -101,7 +101,7 @@ export function runFormFromSpec(spec: RunContainer, duplicate: boolean): RunCont
     volumes: (spec.volumes ?? []).map((v) => ({
       hostPath: v.host_path,
       containerPath: v.container_path,
-      readOnly: !!v.read_only,
+      readOnly: v.read_only ?? false,
       options: v.options ?? '',
     })),
     restartPolicy: restart === 'unless-stopped' || restart === 'always' || restart === 'on-failure' ? restart : 'no',

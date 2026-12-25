@@ -12,18 +12,14 @@ export function imagesOptions(envId: string) {
   })
 }
 
-export function useImages(envId: string, enabled = true) {
-  return useQuery({
-    ...imagesOptions(envId),
-    enabled: enabled && Boolean(envId),
-  })
+export function useImages(envId: string) {
+  return useQuery(imagesOptions(envId))
 }
 
-export function useImageHistory(envId: string, imageId: string, enabled = true) {
+export function useImageHistory(envId: string, imageId: string) {
   return useQuery({
     queryKey: qk.imageHistory(envId, imageId),
     queryFn: () => commands.getImageHistory(envId, imageId),
-    enabled: enabled && Boolean(envId) && Boolean(imageId),
   })
 }
 

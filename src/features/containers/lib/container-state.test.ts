@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { canStopContainer, shouldForceRemoveContainer } from '@/features/containers/lib/container-state'
+import { isActiveContainer } from '@/features/containers/lib/container-state'
 
 describe('container state helpers', () => {
-  it('allows stopping restarting containers', () => {
-    expect(canStopContainer('restarting')).toBe(true)
+  it('allows stopping running containers', () => {
+    expect(isActiveContainer('running')).toBe(true)
   })
 
   it('forces removal for restarting containers', () => {
-    expect(shouldForceRemoveContainer('restarting')).toBe(true)
+    expect(isActiveContainer('restarting')).toBe(true)
   })
 
   it('does not force removal for exited containers', () => {
-    expect(shouldForceRemoveContainer('exited')).toBe(false)
+    expect(isActiveContainer('exited')).toBe(false)
   })
 })

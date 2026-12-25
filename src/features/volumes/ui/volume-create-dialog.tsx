@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useId } from 'react'
+import { useId } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
@@ -22,11 +22,10 @@ import { toast } from '@/shared/components/toast'
 interface VolumeCreateDialogProps {
   existing: { name: string }[]
   envId: string
-  open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export default function VolumeCreateDialog({ existing, envId, open, onOpenChange }: VolumeCreateDialogProps) {
+export default function VolumeCreateDialog({ existing, envId, onOpenChange }: VolumeCreateDialogProps) {
   const { t } = useTranslation()
   const formId = useId()
   const createVolume = useCreateVolume(envId)
@@ -39,11 +38,6 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
 
   const enableNfs = form.watch('enableNfs')
 
-  useEffect(() => {
-    if (!open) return
-    form.reset(volumeCreateDefaultValues())
-  }, [open, form])
-
   const onSubmit = createToastFormSubmit(form, (values) => {
     if (existing.some((item) => item.name === values.name)) {
       toast.warning(t('ui.validation.resourceExists', { name: values.name }))
@@ -52,7 +46,7 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
     }
     createVolume.mutate(
       {
-        name: values.name.trim(),
+        name: values.name,
         driver: 'local',
         driverOpts: volumeDriverOptions(values),
       },
@@ -69,7 +63,7 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
 
   return (
     <StandardDialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title={t('ui.volumes.createTitle')}
       icon={VolumeIcon}
@@ -111,11 +105,7 @@ export default function VolumeCreateDialog({ existing, envId, open, onOpenChange
             render={({ field }) => (
               <Field orientation="horizontal">
                 <FieldLabel className="flex cursor-pointer items-center gap-2 font-normal text-foreground">
-                  <Checkbox
-                    checked={field.value}
-                    disabled={submitting}
-                    onCheckedChange={(c) => field.onChange(c === true)}
-                  />
+                  <Checkbox checked={field.value} disabled={submitting} onCheckedChange={field.onChange} />
                   {t('ui.volumes.enableNfs')}
                 </FieldLabel>
               </Field>

@@ -1,10 +1,12 @@
-import { Controller, useFieldArray, type UseFormReturn } from 'react-hook-form'
+import { isSensitive } from '@/features/containers/lib/container-workbench'
+import { FormFieldRow } from '@/shared/components/form-field'
+import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
-import { CheckRow, KeyValueEditor, StackField } from '@/features/containers/ui/run-container/form-editors'
+import { CheckRow, KeyValueEditor } from '@/features/containers/ui/run-container/form-editors'
 
 export type FormProps = { form: UseFormReturn<RunContainerFormValues> }
 const optionsByName = {
@@ -87,7 +89,7 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
             const props = { id, placeholder, 'aria-invalid': fieldState.invalid }
             return (
               <div className={name === 'healthCmd' ? 'col-span-full' : 'min-w-0'}>
-                <StackField htmlFor={id} label={t(labelKey)} invalid={fieldState.invalid}>
+                <FormFieldRow className="min-w-0 gap-1.5" htmlFor={id} label={t(labelKey)} invalid={fieldState.invalid}>
                   {Array.isArray(field.value) ? (
                     <Textarea
                       {...field}
@@ -115,7 +117,7 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
                   ) : (
                     <Input {...field} {...props} value={field.value} autoComplete="off" />
                   )}
-                </StackField>
+                </FormFieldRow>
               </div>
             )
           }}
@@ -149,14 +151,21 @@ export function Toggle({ form, name }: FormProps & { name: keyof typeof toggleLa
   )
 }
 const pairs = {
+  envEntries: ['ui.run.envTitle', 'TZ', 'Asia/Shanghai'],
+  labelEntries: ['ui.run.labelsTitle', 'app', 'clover'],
   sysctls: ['ui.run.sysctls', 'net.core.somaxconn', '1024'],
   storageOpt: ['ui.run.storageOpt', 'size', '20G'],
   logOptions: ['ui.run.logOptions', 'max-size', '10m'],
   tmpfs: ['ui.run.tmpfs', '/run', 'size=64m,mode=1777'],
 } as const
-export function PairFields({ form, name }: FormProps & { name: keyof typeof pairs }) {
+export function PairFields({
+  form,
+  name,
+  maskSensitive,
+}: FormProps & { name: keyof typeof pairs; maskSensitive?: boolean }) {
   const { t } = useTranslation()
   const { fields, append, remove } = useFieldArray({ control: form.control, name })
+  const rows = useWatch({ control: form.control, name, disabled: !maskSensitive })
   const errors = form.formState.errors[name]
   return (
     <KeyValueEditor
@@ -172,7 +181,14 @@ export function PairFields({ form, name }: FormProps & { name: keyof typeof pair
           aria-invalid={!!errors?.[index]?.key}
         />
       )}
-      renderValueInput={(index) => <Input {...form.register(`${name}.${index}.value`)} placeholder={pairs[name][2]} />}
+      renderValueInput={(index) => (
+        <Input
+          {...form.register(`${name}.${index}.value`)}
+          type={maskSensitive && rows[index] && isSensitive(rows[index].key) ? 'password' : 'text'}
+          autoComplete="off"
+          placeholder={pairs[name][2]}
+        />
+      )}
     />
   )
 }

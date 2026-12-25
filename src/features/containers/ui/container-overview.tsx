@@ -1,3 +1,4 @@
+import { useCopyState } from '@/shared/lib/clipboard'
 import { SearchInput } from '@/shared/components/search-input'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useState, type ReactNode } from 'react'
@@ -22,7 +23,6 @@ import { ImageIcon, NetworkIcon } from '@/shared/lib/resource-icons'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { ForwardDialog } from '@/features/port-forward/ui/forward-dialog'
 import { commands, type ContainerDetail } from '@/types/app-bindings'
-import { toastAppError } from '@/shared/lib/errors'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
@@ -178,7 +178,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
   const params = usePageParams()
   const openResource = (section: 'networks' | 'volumes', name: string) =>
     navigate(linkedDetailPath(environment.id, section, name, location, params))
-  const [copiedId, setCopiedId] = useState(false)
+  const { copied, copy } = useCopyState()
   const [forwardPort, setForwardPort] = useState<number>()
 
   const healthTone =
@@ -234,17 +234,9 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
             className="text-muted-foreground"
             aria-label={t('ui.containers.copyId')}
             title={t('ui.containers.copyId')}
-            onBlur={() => setCopiedId(false)}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(d.id)
-                setCopiedId(true)
-              } catch (error) {
-                toastAppError(error)
-              }
-            }}
+            onClick={() => void copy(d.id)}
           >
-            {copiedId ? <Check /> : <Copy />}
+            {copied ? <Check /> : <Copy />}
           </Button>
         </div>
         {d.stack && (
@@ -316,7 +308,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
                   {!!port.host_port && (
                     <>
                       <span className="wrap-anywhere">
-                        {port.host_ip?.includes(':') ? '[' + port.host_ip + ']' : port.host_ip || '*'}:{port.host_port}
+                        {port.host_ip.includes(':') ? '[' + port.host_ip + ']' : port.host_ip || '*'}:{port.host_port}
                       </span>
                       <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
                     </>

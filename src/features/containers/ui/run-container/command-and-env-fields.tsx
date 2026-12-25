@@ -2,11 +2,10 @@ import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-h
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/shared/components/toast'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
-import { OptionGrid, Toggle } from '@/features/containers/ui/run-container/option-fields'
+import { OptionGrid, Toggle, PairFields } from '@/features/containers/ui/run-container/option-fields'
 import { Input } from '@/shared/ui/input'
-import { isSensitive } from '@/features/containers/lib/container-workbench'
 import { joinArguments, splitArguments } from '@/features/containers/lib/shell-arguments'
-import { KeyValueEditor, ArgListEditor, FormSection } from '@/features/containers/ui/run-container/form-editors'
+import { ArgListEditor, FormSection } from '@/features/containers/ui/run-container/form-editors'
 
 type Form = UseFormReturn<RunContainerFormValues>
 
@@ -62,54 +61,11 @@ function ArgumentFields({ form, entrypoint = false }: { form: Form; entrypoint?:
   )
 }
 
-function EntryFields({ form, labels = false }: { form: Form; labels?: boolean }) {
-  const { t } = useTranslation()
-  const name = labels ? 'labelEntries' : 'envEntries'
-  const {
-    control,
-    formState: { errors },
-  } = form
-  const { fields, append, remove } = useFieldArray({ control, name })
-  const rows = useWatch({ control, name })
-  return (
-    <KeyValueEditor
-      title={labels ? t('ui.run.labelsTitle') : t('ui.run.envTitle')}
-      fields={fields}
-      invalid={Boolean(errors[name])}
-      onAdd={() => append({ key: '', value: '' })}
-      onRemove={remove}
-      renderKeyInput={(index) => (
-        <Controller
-          control={control}
-          name={`${name}.${index}.key`}
-          render={({ field, fieldState }) => (
-            <Input {...field} placeholder={labels ? 'app' : 'TZ'} aria-invalid={fieldState.invalid} />
-          )}
-        />
-      )}
-      renderValueInput={(index) => (
-        <Controller
-          control={control}
-          name={`${name}.${index}.value`}
-          render={({ field }) => (
-            <Input
-              {...field}
-              type={isSensitive(rows[index]?.key ?? '') ? 'password' : 'text'}
-              autoComplete="off"
-              placeholder={labels ? 'clover' : 'Asia/Shanghai'}
-            />
-          )}
-        />
-      )}
-    />
-  )
-}
-
 export function EnvFields({ form }: { form: Form }) {
   return (
     <>
-      <EntryFields form={form} />
-      <EntryFields form={form} labels />
+      <PairFields form={form} name="envEntries" maskSensitive />
+      <PairFields form={form} name="labelEntries" maskSensitive />
     </>
   )
 }

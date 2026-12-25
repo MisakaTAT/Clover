@@ -1,8 +1,9 @@
 import { LoadingState, FilterSelect } from '@/shared/components'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Clock, Copy, Download, Play, RefreshCw, Regex, Square } from 'lucide-react'
-import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { copyText } from '@/shared/lib/clipboard'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { toastAppError } from '@/shared/lib/errors'
@@ -32,7 +33,6 @@ export function ContainerLogsView({
   const [follow, setFollow] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [index, setIndex] = useState(0)
-  const ref = useRef<VirtuosoHandle>(null)
   const { lines, status } = useContainerLogs({
     envId,
     containerId,
@@ -53,9 +53,25 @@ export function ContainerLogsView({
   const jump = (step: number) => {
     if (total) setIndex((current + step + total) % total)
   }
-  useEffect(() => {
-    if (active && activeRow != null) ref.current?.scrollToIndex({ index: activeRow, align: 'center' })
-  }, [active, activeRow, current, search, regex])
+  const viewport = useRef<HTMLDivElement>(null)
+  const enabled = active && visible.length > 0
+  const followOutput = follow && !keyword
+  const getItemKey = useCallback((row: number) => visible[row].id, [visible])
+  const rows = useVirtualizer({
+    enabled,
+    count: visible.length,
+    getItemKey,
+    getScrollElement: () => viewport.current,
+    estimateSize: () => 20,
+    anchorTo: 'end',
+    followOnAppend: followOutput,
+  })
+  useLayoutEffect(() => {
+    if (enabled && followOutput) rows.scrollToEnd()
+  }, [enabled, followOutput, rows])
+  useLayoutEffect(() => {
+    if (enabled && activeRow != null) rows.scrollToIndex(activeRow, { align: 'center' })
+  }, [enabled, activeRow, current, search, regex, rows])
   if (!active) return null
   const following = follow && status !== 'ended'
   const text = () => visible.map((i) => i.line).join('\n')
@@ -183,7 +199,7 @@ export function ContainerLogsView({
           variant="ghost"
           disabled={!visible.length}
           title={t('ui.logs.copyAll')}
-          onClick={() => void navigator.clipboard.writeText(text()).catch((e) => toastAppError(e))}
+          onClick={() => void copyText(text())}
         >
           <Copy />
         </Button>
@@ -207,49 +223,52 @@ export function ContainerLogsView({
             {t('ui.workbench.noLogs')}
           </div>
         ) : (
-          <Virtuoso
-            ref={ref}
-            data={visible}
-            defaultItemHeight={20}
-            initialTopMostItemIndex={follow && !keyword ? { index: 'LAST', align: 'end' } : 0}
-            followOutput={follow && !keyword}
-            computeItemKey={(_, l) => l.id}
-            itemContent={(row, line) => {
-              const matches = partsAt(row, current)
-              return (
-                <div className="flex items-start gap-3 px-3 hover:bg-white/5">
-                  <span
-                    className={line.stream === 'stderr' ? 'text-rose-400 select-none' : 'text-slate-500 select-none'}
+          <div ref={viewport} className="h-full overflow-auto [overflow-anchor:none]">
+            <div className="relative" style={{ height: rows.getTotalSize() }}>
+              {rows.getVirtualItems().map(({ key, index: row, start }) => {
+                const line = visible[row]
+                const matches = partsAt(row, current)
+                return (
+                  <div
+                    key={key}
+                    ref={rows.measureElement}
+                    data-index={row}
+                    style={{ transform: 'translateY(' + start + 'px)' }}
+                    className="absolute inset-x-0 top-0 flex items-start gap-3 px-3 hover:bg-white/5"
                   >
-                    {line.stream}
-                  </span>
-                  {matches ? (
-                    <span className="break-all whitespace-pre-wrap">
-                      {matches.map((part, i) =>
-                        part.selected === undefined ? (
-                          part.value
-                        ) : (
-                          <mark
-                            className={part.selected ? 'bg-orange-400 text-black' : 'bg-yellow-200 text-black'}
-                            key={i}
-                          >
-                            {part.value}
-                          </mark>
-                        )
-                      )}
-                    </span>
-                  ) : !line.html ? (
-                    <span className="break-all whitespace-pre-wrap">{line.line}</span>
-                  ) : (
                     <span
-                      className="break-all whitespace-pre-wrap"
-                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(line.html) }}
-                    />
-                  )}
-                </div>
-              )
-            }}
-          />
+                      className={line.stream === 'stderr' ? 'text-rose-400 select-none' : 'text-slate-500 select-none'}
+                    >
+                      {line.stream}
+                    </span>
+                    {matches ? (
+                      <span className="break-all whitespace-pre-wrap">
+                        {matches.map((part, i) =>
+                          part.selected === undefined ? (
+                            part.value
+                          ) : (
+                            <mark
+                              className={part.selected ? 'bg-orange-400 text-black' : 'bg-yellow-200 text-black'}
+                              key={i}
+                            >
+                              {part.value}
+                            </mark>
+                          )
+                        )}
+                      </span>
+                    ) : !line.html ? (
+                      <span className="break-all whitespace-pre-wrap">{line.line}</span>
+                    ) : (
+                      <span
+                        className="break-all whitespace-pre-wrap"
+                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(line.html) }}
+                      />
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         )}
       </div>
     </div>

@@ -7,7 +7,7 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
-import { imageRefLabel } from '@/shared/lib/docker-image-ref'
+import { normalizeRegistryHost, imageRefLabel } from '@/shared/lib/docker-image-ref'
 import { useRegistries } from '@/features/registries/api/use-registries'
 
 interface Props {
@@ -25,9 +25,7 @@ export function ImageTagDialog({ envId, image, isBusy, close }: Props) {
   const original = image.repository === '<none>' ? '' : image.repository
   const path = original.replace(/^(?:localhost|[^/]*[.:][^/]*)\//i, '')
   const suggestions = registries.data?.map((row) => {
-    const host = row.server_address
-      .replace(/^https?:\/\//, '')
-      .replace(/^(?:index|registry-1)\.docker\.io$/, 'docker.io')
+    const host = normalizeRegistryHost(row.server_address)
     return { ...row, repo: host + '/' + path }
   })
   const repo = customRepo ?? suggestions?.find((row) => row.is_default)?.repo ?? original

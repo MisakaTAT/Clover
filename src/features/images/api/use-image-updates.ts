@@ -8,7 +8,6 @@ export function useImageUpdates(envId: string) {
     queryKey: qk.imageUpdates(envId),
     queryFn: () => commands.getCachedImageUpdates(envId),
     select: indexUpdates,
-    enabled: !!envId,
   })
   return data
 }

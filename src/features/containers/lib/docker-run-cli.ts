@@ -2,15 +2,20 @@ import type { RunContainer } from '@/types/app-bindings'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
 import { splitArguments } from '@/features/containers/lib/shell-arguments'
 
+type Pair = RunContainerFormValues['envEntries'][number]
+function trimList(values: string[]) {
+  return values.map((value) => value.trim()).filter(Boolean)
+}
+function pairRecord(entries: Pair[]) {
+  return Object.fromEntries(entries.map(({ key, value }) => [key.trim(), value.trim()] as const).filter(([key]) => key))
+}
+function pairStrings(entries: Pair[]) {
+  return entries
+    .map(({ key, value }) => ({ key: key.trim(), value }))
+    .filter(({ key, value }) => key || value)
+    .map(({ key, value }) => key + '=' + value)
+}
 export function buildRunParamsFromForm(args: RunContainerFormValues): RunContainer {
-  const env = args.envEntries
-    .map(({ key, value }) => ({ key: key.trim(), value }))
-    .filter(({ key, value }) => key || value)
-    .map(({ key, value }) => `${key}=${value}`)
-  const labels = args.labelEntries
-    .map(({ key, value }) => ({ key: key.trim(), value }))
-    .filter(({ key, value }) => key || value)
-    .map(({ key, value }) => `${key}=${value}`)
   const command =
     args.commandMode === 'raw' ? splitArguments(args.commandText) : args.commandArgs.map(({ value }) => value)
   const entrypoint =
@@ -26,9 +31,7 @@ export function buildRunParamsFromForm(args: RunContainerFormValues): RunContain
     health_start_interval: args.healthStartInterval.trim(),
     no_healthcheck: args.noHealthcheck,
     log_driver: args.logDriver.trim(),
-    log_options: Object.fromEntries(
-      args.logOptions.map(({ key, value }) => [key.trim(), value.trim()] as const).filter(([key]) => Boolean(key))
-    ),
+    log_options: pairRecord(args.logOptions),
     name: args.name.trim() || null,
     user: args.user.trim(),
     working_dir: args.workingDir.trim(),
@@ -51,74 +54,65 @@ export function buildRunParamsFromForm(args: RunContainerFormValues): RunContain
     cpuset_cpus: args.cpusetCpus.trim(),
     cpuset_mems: args.cpusetMems.trim(),
     blkio_weight: args.blkioWeight ? Number(args.blkioWeight) : null,
-    device_cgroup_rules: args.deviceCgroupRules.map((value) => value.trim()).filter(Boolean),
+    device_cgroup_rules: trimList(args.deviceCgroupRules),
     oom_score_adj: args.oomScoreAdj ? Number(args.oomScoreAdj) : null,
     shm_size_mb: Number(args.shmSizeMb),
-    cap_add: args.capAdd.map((value) => value.trim()).filter(Boolean),
-    cap_drop: args.capDrop.map((value) => value.trim()).filter(Boolean),
-    security_opt: args.securityOpt.map((value) => value.trim()).filter(Boolean),
-    dns: args.dns.map((value) => value.trim()).filter(Boolean),
-    dns_search: args.dnsSearch.map((value) => value.trim()).filter(Boolean),
-    dns_options: args.dnsOptions.map((value) => value.trim()).filter(Boolean),
-    extra_hosts: args.extraHosts.map((value) => value.trim()).filter(Boolean),
-    sysctls: Object.fromEntries(
-      args.sysctls.map(({ key, value }) => [key.trim(), value.trim()] as const).filter(([key]) => Boolean(key))
-    ),
+    cap_add: trimList(args.capAdd),
+    cap_drop: trimList(args.capDrop),
+    security_opt: trimList(args.securityOpt),
+    dns: trimList(args.dns),
+    dns_search: trimList(args.dnsSearch),
+    dns_options: trimList(args.dnsOptions),
+    extra_hosts: trimList(args.extraHosts),
+    sysctls: pairRecord(args.sysctls),
     cgroup_parent: args.cgroupParent.trim(),
     runtime: args.runtime.trim(),
     pid_mode: args.pidMode.trim(),
     ipc_mode: args.ipcMode.trim(),
     userns_mode: args.usernsMode.trim(),
     cgroupns_mode: args.cgroupnsMode.trim(),
-    group_add: args.groupAdd.map((value) => value.trim()).filter(Boolean),
-    links: args.links.map((value) => value.trim()).filter(Boolean),
+    group_add: trimList(args.groupAdd),
+    links: trimList(args.links),
     devices: args.devices.map((device) => ({
       host_path: device.hostPath.trim(),
       container_path: device.containerPath.trim() || device.hostPath.trim(),
       permissions: device.permissions.trim() || 'rwm',
     })),
     gpus: args.gpus.trim(),
-    attach: args.attach.map((s) => s.trim()).filter(Boolean),
+    attach: trimList(args.attach),
 
     isolation: args.isolation.trim(),
 
-    storage_opt: Object.fromEntries(
-      args.storageOpt.map(({ key, value }) => [key.trim(), value.trim()] as const).filter(([key]) => Boolean(key))
-    ),
+    storage_opt: pairRecord(args.storageOpt),
     volume_driver: args.volumeDriver.trim(),
-    volumes_from: args.volumesFrom.map((value) => value.trim()).filter(Boolean),
-    ulimits: args.ulimits.map((value) => value.trim()).filter(Boolean),
+    volumes_from: trimList(args.volumesFrom),
+    ulimits: trimList(args.ulimits),
     uts_mode: args.utsMode.trim(),
-    env,
+    env: pairStrings(args.envEntries),
     ports: args.ports.map((p) => ({
       container_port: p.containerPort,
-      host_ip: p.hostIp?.trim() ?? '',
-      host_port: p.hostPort == null || p.hostPort === 0 ? null : p.hostPort,
-      protocol: p.protocol || 'tcp',
+      host_ip: p.hostIp.trim(),
+      host_port: p.hostPort || null,
+      protocol: p.protocol,
     })),
     volumes: args.volumes.map((v) => ({
       host_path: v.hostPath.trim(),
       container_path: v.containerPath.trim(),
-      read_only: Boolean(v.readOnly),
-      options: v.options?.trim() ?? '',
+      read_only: v.readOnly,
+      options: v.options.trim(),
     })),
     restart_policy: args.restartPolicy,
     restart_max_retry: args.restartPolicy === 'on-failure' ? Number(args.restartMaxRetry) : null,
     publish_all_ports: args.publishAllPorts,
     network: args.network.trim() || 'bridge',
-    network_aliases: args.networkAliases.map((value) => value.trim()).filter(Boolean),
-    exposed_ports: args.exposedPorts
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .map((v) => (v.includes('/') ? v : v + '/tcp')),
-    tmpfs: Object.fromEntries(
-      args.tmpfs.filter((row) => row.key.trim()).map(({ key, value }) => [key.trim(), value.trim()])
-    ),
+    network_aliases: trimList(args.networkAliases),
+    exposed_ports: trimList(args.exposedPorts).map((v) => (v.includes('/') ? v : v + '/tcp')),
+    tmpfs: pairRecord(args.tmpfs),
     ipv4_address: args.ipv4Address.trim(),
     ipv6_address: args.ipv6Address.trim(),
     command,
     entrypoint,
-    labels,
+    labels: pairStrings(args.labelEntries),
     auto_remove: args.autoRemove,
     privileged: args.privileged,
     tty: args.tty,

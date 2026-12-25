@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, type LucideIcon } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
-import { FieldTitle, FieldDescription, FieldLabel } from '@/shared/ui/field'
+import { FieldTitle, FieldDescription } from '@/shared/ui/field'
 import { Textarea } from '@/shared/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group'
 import { cn } from '@/shared/lib/utils'
@@ -11,17 +11,12 @@ import {
   SECTION_SHELL,
   SECTION_TITLE,
   SECTION_HINT,
-  FIELD_SHELL,
   CHECK_ROW,
   RADIO_ROW,
 } from '@/features/containers/ui/run-container/form-styles'
 
 function SectionTitle({ className, invalid, ...props }: ComponentProps<typeof FieldTitle> & { invalid?: boolean }) {
   return <FieldTitle className={cn(SECTION_TITLE, invalid ? 'text-destructive' : null, className)} {...props} />
-}
-
-export function SectionHint({ className, ...props }: ComponentProps<typeof FieldDescription>) {
-  return <FieldDescription className={cn(SECTION_HINT, className)} {...props} />
 }
 
 interface FormSectionProps {
@@ -41,7 +36,7 @@ export function FormSection({ title, invalid, action, hint, children }: FormSect
           {action}
         </div>
       ) : null}
-      {hint ? <SectionHint className="nth-last-2:mt-0">{hint}</SectionHint> : null}
+      {hint ? <FieldDescription className={cn(SECTION_HINT, 'nth-last-2:mt-0')}>{hint}</FieldDescription> : null}
       {children}
     </div>
   )
@@ -66,24 +61,6 @@ export function SettingRow({ icon: Icon, label, htmlFor, children }: SettingRowP
   )
 }
 
-interface StackFieldProps {
-  label: ReactNode
-  htmlFor?: string
-  invalid?: boolean
-  children: ReactNode
-}
-
-export function StackField({ label, htmlFor, invalid, children }: StackFieldProps) {
-  return (
-    <div className={FIELD_SHELL}>
-      <FieldLabel htmlFor={htmlFor} className={invalid ? 'text-destructive' : undefined}>
-        {label}
-      </FieldLabel>
-      {children}
-    </div>
-  )
-}
-
 interface CheckRowProps {
   checked: boolean
   onCheckedChange: (next: boolean) => void
@@ -93,7 +70,7 @@ interface CheckRowProps {
 export function CheckRow({ checked, onCheckedChange, children }: CheckRowProps) {
   return (
     <label className={CHECK_ROW}>
-      <Checkbox checked={checked} onCheckedChange={(c) => onCheckedChange(c === true)} />
+      <Checkbox checked={checked} onCheckedChange={onCheckedChange} />
       <span>{children}</span>
     </label>
   )
@@ -226,7 +203,7 @@ export function ArgListEditor({
             </Button>
           </div>
           {fields.length === 0 ? (
-            <SectionHint>{t('ui.run.noArgs')}</SectionHint>
+            <FieldDescription className={SECTION_HINT}>{t('ui.run.noArgs')}</FieldDescription>
           ) : (
             <div className="space-y-2">
               {fields.map((row, i) => (

@@ -98,7 +98,7 @@ export function createLogSearch(keyword: string, regex: boolean) {
       rowOf(index: number) {
         if (index >= 0 && index < total) return offsets.findIndex((end) => index < end) - 1
       },
-      // Virtuoso calls this only for rows in the viewport. Collapse adjacent highlights.
+      // Collapse adjacent highlights only for rows in the viewport.
       partsAt(row: number, current: number) {
         if (!pattern || offsets[row] === offsets[row + 1]) return
         const { line } = lines[row]

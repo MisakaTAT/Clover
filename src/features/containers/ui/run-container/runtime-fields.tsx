@@ -1,3 +1,4 @@
+import { FieldDescription } from '@/shared/ui/field'
 import { RotateCw } from 'lucide-react'
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +8,7 @@ import { OptionGrid, Toggle, PairFields } from '@/features/containers/ui/run-con
 import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 
-import { SectionHint, CheckRow, FormSection, SettingRow } from '@/features/containers/ui/run-container/form-editors'
+import { CheckRow, FormSection, SettingRow } from '@/features/containers/ui/run-container/form-editors'
 
 const RESTART_OPTIONS = [
   { value: 'no', labelKey: 'ui.run.policyNo' },
@@ -32,7 +33,9 @@ export function RuntimeFields({ form }: { form: UseFormReturn<RunContainerFormVa
           <Toggle form={form} name="privileged" />
         </div>
         {privileged && (
-          <SectionHint className="text-amber-600 dark:text-amber-400">{t('ui.run.privilegedHint')}</SectionHint>
+          <FieldDescription className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+            {t('ui.run.privilegedHint')}
+          </FieldDescription>
         )}
         <OptionGrid form={form} fields={['capAdd', 'capDrop', 'securityOpt', 'groupAdd', 'runtime', 'isolation']} />
       </FormSection>

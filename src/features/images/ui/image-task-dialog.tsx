@@ -1,8 +1,10 @@
+import { ProgressBar } from '@/shared/components/progress-bar'
+import { AutoScrollLog } from '@/shared/components/auto-scroll-log'
 import { titles, label, checkCounts, exportPath } from '@/features/images/model/image-task-labels'
 import { updateBadges } from '@/features/images/lib/image-updates'
 import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
 import type { ImageOperation, ImageUpdateCheckResult } from '@/types/app-bindings'
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Ban, RotateCcw } from 'lucide-react'
 import { ImageIcon } from '@/shared/lib/resource-icons'
@@ -11,28 +13,7 @@ import { type ImageTask } from '@/features/images/model/image-tasks'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { DialogAction } from '@/shared/components/dialog-action'
-import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
-
-function Output({ text }: { text: string }) {
-  const ref = useRef<HTMLPreElement>(null)
-  const follow = useRef(true)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (el && follow.current) el.scrollTop = el.scrollHeight
-  }, [text])
-  return (
-    <pre
-      ref={ref}
-      onScroll={(event) => {
-        const el = event.currentTarget
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-      }}
-      className="max-h-[38vh] overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap select-text"
-    >
-      {text}
-    </pre>
-  )
-}
+import { formatAppError, translateErrorCode, resolveAppError } from '@/shared/lib/errors'
 
 function ResultRows({ results }: { results: ImageUpdateCheckResult[] }) {
   const { t } = useTranslation()
@@ -48,9 +29,7 @@ function ResultRows({ results }: { results: ImageUpdateCheckResult[] }) {
                 : 'shrink-0 text-muted-foreground'
             }
           >
-            {row.error
-              ? (row.error_detail ?? t(`backend.errors.${row.error}.message`, { defaultValue: row.error }))
-              : t(updateBadges[row.status].label)}
+            {row.error ? (row.error_detail ?? translateErrorCode(row.error)) : t(updateBadges[row.status].label)}
           </span>
         </div>
       ))}
@@ -136,12 +115,7 @@ function Detail({ task }: { task: ImageTask }) {
               </div>
             </>
           ) : isActive(task) ? (
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-primary motion-safe:transition-[width]"
-                style={{ width: (checked / request.images.length) * 100 + '%' }}
-              />
-            </div>
+            <ProgressBar value={(checked / request.images.length) * 100} />
           ) : (
             <span className="text-muted-foreground">{label(request)}</span>
           )}
@@ -162,16 +136,11 @@ function Detail({ task }: { task: ImageTask }) {
           {request.kind === 'build' && <span className="mr-2">{t('ui.images.uploadContext')}</span>}
           {[transfer.transferred, transfer.total].filter(Boolean).join(' / ')}
           {isActive(task) && transfer.percent != null && transfer.percent < 100 && (
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-primary motion-safe:transition-[width]"
-                style={{ width: transfer.percent + '%' }}
-              />
-            </div>
+            <ProgressBar value={transfer.percent} className="mt-2" />
           )}
         </div>
       )}
-      {log && <Output text={log} />}
+      {log && <AutoScrollLog text={log} className="max-h-[38vh] rounded-lg border bg-muted/40 p-3" />}
       {request.kind !== 'check' && !log && !pull && !transfer && task.state === 'running' && (
         <p className="text-xs text-muted-foreground">{t('ui.common.preparing')}</p>
       )}
@@ -180,7 +149,7 @@ function Detail({ task }: { task: ImageTask }) {
           role="alert"
           className="max-h-36 overflow-auto rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-destructive select-text"
         >
-          {[getErrorMessage(error), getErrorDescription(error)].filter(Boolean).join('\n')}
+          {formatAppError(resolveAppError(error))}
         </div>
       )}
     </div>

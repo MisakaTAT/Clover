@@ -1,18 +1,16 @@
+import { useCopyState } from '@/shared/lib/clipboard'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OnMount } from '@monaco-editor/react'
 import { Check, Copy, FoldVertical, Search, UnfoldVertical, WrapText } from 'lucide-react'
-import { useIsLightMode } from '@/app/theme'
 import { CodeViewer } from '@/shared/components/code-viewer'
-import { toastAppError } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 
 export function ContainerInspect({ json }: { json: string }) {
   const { t } = useTranslation()
-  const light = useIsLightMode()
   const [editor, setEditor] = useState<Parameters<OnMount>[0]>()
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyState()
   const [wrap, setWrap] = useState(true)
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -51,18 +49,7 @@ export function ContainerInspect({ json }: { json: string }) {
         >
           <WrapText />
         </Button>
-        <Button
-          className="ml-auto"
-          variant="outline"
-          size="sm"
-          onBlur={() => setCopied(false)}
-          onClick={() =>
-            void navigator.clipboard
-              .writeText(json)
-              .then(() => setCopied(true))
-              .catch((error) => toastAppError(error))
-          }
-        >
+        <Button className="ml-auto" variant="outline" size="sm" onClick={() => void copy(json)}>
           {copied ? <Check /> : <Copy />}
           {t('ui.common.copyJson')}
         </Button>
@@ -71,15 +58,10 @@ export function ContainerInspect({ json }: { json: string }) {
         <CodeViewer
           language="json"
           value={json}
-          theme={light ? 'vs' : 'vs-dark'}
           onMount={(instance) => setEditor(instance)}
           options={{
             readOnly: true,
-            automaticLayout: true,
             wordWrap: wrap ? 'on' : 'off',
-            scrollBeyondLastLine: false,
-            minimap: { enabled: false },
-            fontSize: 13,
             showFoldingControls: 'always',
             padding: { top: 10 },
           }}

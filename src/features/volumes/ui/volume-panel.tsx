@@ -257,7 +257,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         </DialogPresence>
 
         <DialogPresence>
-          {showCreate && <VolumeCreateDialog existing={volumes} envId={envId} open onOpenChange={setShowCreate} />}
+          {showCreate && <VolumeCreateDialog existing={volumes} envId={envId} onOpenChange={setShowCreate} />}
         </DialogPresence>
 
         <DialogPresence>
@@ -272,25 +272,21 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
           ) : null}
         </DialogPresence>
 
-        <ConfirmDialog
-          open={removeTarget !== null}
-          onOpenChange={(open) => {
-            if (!open) setRemoveTarget(null)
-          }}
-          title={t('ui.volumes.deleteTitle')}
-          description={removeTarget ? t('ui.volumes.deleteDesc', { name: removeTarget.name }) : ''}
-          destructive
-          confirmText={t('ui.common.delete')}
-          onConfirm={() => {
-            if (
-              !removeTarget ||
-              transfers.has(removeTarget.name) ||
-              volumes.find((v) => v.name === removeTarget.name)?.mounts.length !== 0
-            )
-              return
-            removeVolume.mutate(removeTarget.name)
-          }}
-        />
+        <DialogPresence>
+          {removeTarget && (
+            <ConfirmDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) setRemoveTarget(null)
+              }}
+              title={t('ui.volumes.deleteTitle')}
+              description={t('ui.volumes.deleteDesc', { name: removeTarget.name })}
+              destructive
+              confirmText={t('ui.common.delete')}
+              onConfirm={() => removeVolume.mutate(removeTarget.name)}
+            />
+          )}
+        </DialogPresence>
 
         <ConfirmDialog
           open={cleanupOpen}
@@ -299,9 +295,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
           description={t('ui.volumes.pruneDesc')}
           destructive
           confirmText={t('ui.volumes.pruneTitle')}
-          onConfirm={() => {
-            if (canPrune) pruneUnusedVolumes.mutate()
-          }}
+          onConfirm={() => pruneUnusedVolumes.mutate()}
         />
       </PageShell>
     </VolumeTransferScope>

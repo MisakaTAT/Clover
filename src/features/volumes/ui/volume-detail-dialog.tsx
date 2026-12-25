@@ -1,13 +1,13 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { useTranslation } from 'react-i18next'
 import { FolderOpen, ScanSearch } from 'lucide-react'
 import { VolumeIcon } from '@/shared/lib/resource-icons'
 import type { Volume } from '@/types/app-bindings'
 import { VolumeTransfers } from '@/features/files/ui/volume-transfers'
-import { AttachmentTable, ContainerLink, DetailError, ResourceSummary } from '@/features/resources/ui/resource-detail'
+import { AttachmentTable, ContainerLink, ResourceSummary } from '@/features/resources/ui/resource-detail'
 import { LoadingState } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { TableHead, TableCell, TableRow } from '@/shared/components/table'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { DialogAction } from '@/shared/components/dialog-action'
 
 interface Props {
@@ -58,7 +58,7 @@ export default function VolumeDetailDialog({
       {pending ? (
         <LoadingState className="min-h-32" />
       ) : !v || error ? (
-        <DetailError message={error ? getErrorMessage(error) : t('ui.volumes.missing')} retry={retry} />
+        <QueryErrorAlert {...(error ? { error } : { message: t('ui.volumes.missing') })} onRetry={retry} />
       ) : (
         <div className="space-y-5">
           <ResourceSummary resource={v}>

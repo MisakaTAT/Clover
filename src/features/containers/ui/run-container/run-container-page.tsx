@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -12,7 +13,6 @@ import { EntityHero } from '@/shared/components/entity-hero'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath, parseEnvironmentPath, type ContainerEditor } from '@/shared/lib/app-router'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { toastFormErrors } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
@@ -81,12 +81,12 @@ export default function RunContainerPage({ envId, editor }: Props) {
         <EntityHero title={title} onBack={back} />
         <PageContent loading={query.isPending}>
           {query.error && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border p-4 text-sm" role="alert">
-              {getErrorMessage(query.error)}
-              <Button variant="outline" onClick={() => void query.refetch()}>
-                {t('ui.common.retry')}
-              </Button>
-            </div>
+            <QueryErrorAlert
+              compact
+              className="justify-between rounded-xl border p-4"
+              error={query.error}
+              onRetry={query.refetch}
+            />
           )}
         </PageContent>
       </PageShell>

@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { DropdownMenuContent, DropdownMenuItem } from '@/shared/ui/dropdown-menu'
-import { canStopContainer } from '@/features/containers/lib/container-state'
+import { isActiveContainer } from '@/features/containers/lib/container-state'
 import type { Container } from '@/types/app-bindings'
 
 interface ContainerActionsMenuProps {
@@ -55,7 +55,7 @@ export function ContainerActionsMenu({
 }: ContainerActionsMenuProps) {
   const { t } = useTranslation()
   const isRunning = container.state === 'running'
-  const canStop = canStopContainer(container.state)
+  const canStop = isActiveContainer(container.state)
   const disabled = Boolean(busy) || container.state === 'removing'
 
   return (

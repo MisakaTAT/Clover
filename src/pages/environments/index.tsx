@@ -8,13 +8,11 @@ import { useDeleteEnvironment, type EnvironmentHealth } from '@/features/environ
 import {
   defaultEnvironmentFormValues,
   environmentAddress,
-  sshConfigToFormValues,
   type Environment,
   type EnvironmentFormValues,
 } from '@/features/environments/model/environment-schema'
 import { EnvironmentFormDialog } from '@/features/environments/ui/environment-form-dialog'
 import { EnvironmentRow } from '@/features/environments/ui/environment-row'
-import { SshConfigImportDialog } from '@/features/environments/ui/ssh-config-import-dialog'
 import { environmentPath } from '@/shared/lib/app-router'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
@@ -37,15 +35,20 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
   const { environments, health } = useEnvironmentContext()
   const remove = useDeleteEnvironment()
   const [deleting, setDeleting] = useState<Environment>()
-  const [form, setForm] = useState<{ environment?: Environment; initialValues?: EnvironmentFormValues }>()
-  const [importing, setImporting] = useState(false)
+  const [form, setForm] = useState<{
+    environment?: Environment
+    initialValues?: EnvironmentFormValues
+    initialImport?: boolean
+  }>()
   const [search, setSearch] = usePageSearch()
   const [kind, setKind] = useState('')
   const [status, setStatus] = useState<Status>('all')
   const openAdd = useCallback(() => setForm({}), [])
   const detect = () => setForm({ initialValues: { ...defaultEnvironmentFormValues(), name: t('ui.env.localDocker') } })
+  const openSsh = (initialImport = false) =>
+    setForm({ initialValues: { ...defaultEnvironmentFormValues(), kind: 'ssh' }, initialImport })
   useCreateIntent(openAdd)
-  useCreateIntent(() => setForm({ initialValues: { ...defaultEnvironmentFormValues(), kind: 'ssh' } }), 'ssh')
+  useCreateIntent(() => openSsh(), 'ssh')
   const filter = search.trim().toLowerCase()
   const counts = { all: 0, online: 0, offline: 0, checking: 0 }
   const groups = new Map<string, Environment[]>()
@@ -143,7 +146,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
                     <ScanSearch />
                     {t('ui.env.detect')}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setImporting(true)}>
+                  <DropdownMenuItem onClick={() => openSsh(true)}>
                     <FileInput />
                     {t('ui.env.import')}
                   </DropdownMenuItem>
@@ -166,7 +169,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
                   <ScanSearch />
                   {t('ui.env.detect')}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setImporting(true)}>
+                <Button size="sm" variant="ghost" onClick={() => openSsh(true)}>
                   <FileInput />
                   {t('ui.env.import')}
                 </Button>
@@ -226,17 +229,6 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
         </PageContent>
       )}
       <DialogPresence>{form && <EnvironmentFormDialog {...form} onClose={() => setForm(undefined)} />}</DialogPresence>
-      <DialogPresence>
-        {importing && (
-          <SshConfigImportDialog
-            onClose={() => setImporting(false)}
-            onSelect={(host) => {
-              setImporting(false)
-              setForm({ initialValues: sshConfigToFormValues(host) })
-            }}
-          />
-        )}
-      </DialogPresence>
       <DialogPresence>
         {deleting && (
           <ConfirmDialog

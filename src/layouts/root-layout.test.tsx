@@ -254,6 +254,12 @@ it('opens SSH security settings with filters', async () => {
 const button = (text: string) =>
   Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!
 
+function dialogGroup(label: string) {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] nav button')).find(
+    (item) => item.textContent === label
+  )!
+}
+
 async function waitForButton(text: string) {
   await vi.waitFor(async () => {
     await act(async () => {
@@ -292,37 +298,70 @@ it('tests an unnamed draft with the current socket and validates it without crea
   expect(document.querySelector('form')).toBeTruthy()
 })
 
-it('reveals invalid certificate fields even when collapsed before a connection test', async () => {
+it('opens the certificate panel and focuses an invalid CA on connection test', async () => {
   vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
   const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
   await mount('/environments?new=1', [])
   await act(async () => button(i18n.t('ui.env.tcpTls')).click())
   enterText(document.querySelector<HTMLInputElement>('input[name=endpoint]')!, 'https://docker.test')
-  const certificates = button(i18n.t('ui.environmentDialog.certificates'))
-  expect(certificates.getAttribute('aria-expanded')).toBe('false')
+  const certificates = dialogGroup(i18n.t('ui.environmentDialog.certificates'))
+  expect(certificates.hasAttribute('aria-current')).toBe(false)
   await act(async () => certificates.click())
   const ca = document.querySelector<HTMLTextAreaElement>('textarea[name=ca_cert_pem]')!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(ca, 'bad certificate')
     ca.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await act(async () => certificates.click())
+  await act(async () => dialogGroup(i18n.t('ui.environmentDialog.connection')).click())
+  expect(ca.closest('section')?.hidden).toBe(true)
   await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
   expect(test).not.toHaveBeenCalled()
-  expect(certificates.getAttribute('aria-expanded')).toBe('true')
+  expect(certificates.getAttribute('aria-current')).toBe('true')
+  expect(certificates.getAttribute('aria-invalid')).toBe('true')
+  expect(ca.closest('section')?.hidden).toBe(false)
+  await vi.waitFor(() => expect(document.activeElement).toBe(ca))
   expect(ca.getAttribute('aria-invalid')).toBe('true')
 })
 
-it('retains collapsed group and tag values across connection type changes', async () => {
+it('navigates to the first invalid group on submit and skips the name error when testing', async () => {
+  vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
+  const create = vi.spyOn(commands, 'createEnvironment').mockResolvedValue('new')
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
+  await mount('/environments?new=1', [])
+  await act(async () => button(i18n.t('ui.env.sshRemote')).click())
+  enterText(document.querySelector<HTMLInputElement>('input[name=host]')!, 'server.test')
+  const connection = dialogGroup(i18n.t('ui.environmentDialog.connection'))
+  const organization = dialogGroup(i18n.t('ui.environmentDialog.organization'))
+  const submit = document.querySelector<HTMLButtonElement>('button[type=submit]')!
+  await act(async () => organization.click())
+  await act(async () => submit.click())
+  expect(connection.getAttribute('aria-current')).toBe('true')
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('input[name=name]')))
+  expect(connection.getAttribute('aria-invalid')).toBe('true')
+  await act(async () => organization.click())
+  await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
+  expect(connection.getAttribute('aria-current')).toBe('true')
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('input[name=password]')))
+  enterText(document.querySelector<HTMLInputElement>('input[name=name]')!, 'Production')
+  await act(async () => organization.click())
+  await act(async () => submit.click())
+  expect(connection.getAttribute('aria-current')).toBe('true')
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('input[name=password]')))
+  expect(create).not.toHaveBeenCalled()
+  expect(test).not.toHaveBeenCalled()
+})
+
+it('returns to connection and retains group and tag values across connection type changes', async () => {
   vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
   const create = vi.spyOn(commands, 'createEnvironment').mockResolvedValue('new')
   await mount('/environments?new=1', [])
-  const organization = button(i18n.t('ui.environmentDialog.organization'))
+  const organization = dialogGroup(i18n.t('ui.environmentDialog.organization'))
   await act(async () => organization.click())
   enterText(document.querySelector<HTMLInputElement>('input[name=group_name]')!, 'Infra')
   enterText(document.querySelector<HTMLInputElement>('input[name=tags]')!, 'dev, lab')
-  await act(async () => organization.click())
+  expect(organization.getAttribute('aria-description')).toBe(i18n.t('ui.environmentDialog.configured'))
   await act(async () => button(i18n.t('ui.env.tcpTls')).click())
+  expect(dialogGroup(i18n.t('ui.environmentDialog.connection')).getAttribute('aria-current')).toBe('true')
   enterText(document.querySelector<HTMLInputElement>('input[name=name]')!, 'Remote')
   enterText(document.querySelector<HTMLInputElement>('input[name=endpoint]')!, 'https://docker.test')
   await act(async () => document.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
@@ -367,7 +406,7 @@ it('selects a detected socket and saves it with the Environment API', async () =
   expect(document.querySelector('form')).toBeNull()
 })
 
-it('switches SSH authentication, reveals individual secrets and expands invalid custom proxy settings', async () => {
+it('switches SSH authentication, reveals individual secrets and focuses invalid custom proxy settings', async () => {
   vi.spyOn(commands, 'detectLocalSockets').mockResolvedValue([])
   const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
   await mount('/environments?new=1', [])
@@ -387,6 +426,9 @@ it('switches SSH authentication, reveals individual secrets and expands invalid 
   enterText(field('host'), 'server.test')
   expect(field('port').placeholder).toBe('22')
   expect(field('username').placeholder).toBe('root')
+  const docker = dialogGroup(i18n.t('ui.environmentDialog.dockerAccess'))
+  const agent = button(i18n.t('ui.env.agent'))
+  expect(agent.closest('section')?.hidden).toBe(false)
   expect(field('password').placeholder).toBe(i18n.t('ui.env.loginHint'))
   await toggleVisibility('password')
   const key = button(i18n.t('ui.env.keyFile'))
@@ -394,23 +436,45 @@ it('switches SSH authentication, reveals individual secrets and expands invalid 
   expect(key.getAttribute('aria-pressed')).toBe('true')
   expect(field('passphrase').placeholder).toBe(i18n.t('ui.env.passphraseHint'))
   await toggleVisibility('passphrase')
-  await act(async () => button(i18n.t('ui.env.agent')).click())
+  await act(async () => agent.click())
+  expect(agent.getAttribute('aria-pressed')).toBe('true')
   expect(field('passphrase')).toBeNull()
-  const advanced = button(i18n.t('ui.env.advanced'))
-  await act(async () => advanced.click())
+  expect(document.body.textContent).toContain(i18n.t('ui.environmentDialog.agentDesc'))
+  await act(async () => docker.click())
   await act(async () => environmentSwitch(i18n.t('ui.env.elevation')).click())
   expect(field('sudo_password').placeholder).toBe(i18n.t('ui.env.sudoHint'))
   await toggleVisibility('sudo_password')
+  const network = dialogGroup(i18n.t('ui.environmentDialog.network'))
+  await act(async () => network.click())
   await act(async () => button(i18n.t('ui.env.proxyManual')).click())
   expect(field('proxy_url').placeholder).toBe('http://127.0.0.1:7890')
   expect(field('proxy_password').placeholder).toBe(i18n.t('ui.env.proxyPassword'))
   await toggleVisibility('proxy_password')
-  await act(async () => advanced.click())
-  expect(advanced.textContent).toContain('sudo · ' + i18n.t('ui.env.customProxy'))
+  await act(async () => docker.click())
+  expect(network.getAttribute('aria-description')).toBe(i18n.t('ui.environmentDialog.configured'))
   await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
-  expect(advanced.getAttribute('aria-expanded')).toBe('true')
+  expect(network.getAttribute('aria-current')).toBe('true')
+  expect(network.getAttribute('aria-invalid')).toBe('true')
+  expect(network.hasAttribute('aria-description')).toBe(false)
+  await vi.waitFor(() => expect(document.activeElement).toBe(field('proxy_url')))
   expect(field('proxy_url').getAttribute('aria-invalid')).toBe('true')
   expect(test).not.toHaveBeenCalled()
+})
+
+it('tests an SSH Agent connection directly from the connection panel without a login secret', async () => {
+  const test = vi.spyOn(commands, 'testEnvironmentConnection').mockResolvedValue(null)
+  await mount('/environments?new=ssh', [])
+  const agent = button(i18n.t('ui.env.agent'))
+  expect(agent.closest('section')?.hidden).toBe(false)
+  enterText(document.querySelector<HTMLInputElement>('input[name=host]')!, 'server.test')
+  await act(async () => agent.click())
+  expect(document.querySelector('input[name=password]')).toBeNull()
+  await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
+  expect(test).toHaveBeenCalledWith(
+    expect.objectContaining({
+      connection: expect.objectContaining({ kind: 'ssh', auth: { type: 'agent' } }),
+    })
+  )
 })
 
 it('only validates and sends a jump host when enabled', async () => {
@@ -429,20 +493,19 @@ it('only validates and sends a jump host when enabled', async () => {
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
-  expect(input('password')?.value).toBe('')
-  const advanced = button(i18n.t('ui.env.advanced'))
-  expect(advanced.getAttribute('aria-expanded')).toBe('false')
-  await act(async () => advanced.click())
-  type('password', 'draft')
   type('host', 'server.test')
+  expect(input('password')?.value).toBe('')
+  type('password', 'draft')
+  const network = dialogGroup(i18n.t('ui.environmentDialog.network'))
+  await act(async () => network.click())
   const toggle = environmentSwitch(i18n.t('ui.env.useJump'))
   const check = button(i18n.t('ui.environmentDialog.testConnection'))
   expect(input('proxy_jump')).toBeNull()
   await act(async () => toggle.click())
-  await act(async () => advanced.click())
-  expect(advanced.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => dialogGroup(i18n.t('ui.environmentDialog.connection')).click())
   await act(async () => check.click())
-  expect(advanced.getAttribute('aria-expanded')).toBe('true')
+  expect(network.getAttribute('aria-current')).toBe('true')
+  await vi.waitFor(() => expect(document.activeElement).toBe(input('proxy_jump')))
   expect(test).not.toHaveBeenCalled()
   expect(input('proxy_jump')?.getAttribute('aria-invalid')).toBe('true')
   type('proxy_jump', 'user@gateway:22')
@@ -477,10 +540,10 @@ it.each([null, 'gateway'])('allows changing jump hosts when editing SSH (%s)', a
   await click('article', i18n.t('ui.common.edit'))
   const input = document.querySelector<HTMLInputElement>('input[name=proxy_jump]')
   expect(input?.value ?? null).toBe(proxy_jump)
-  const advanced = button(i18n.t('ui.env.advanced'))
-  expect(advanced.getAttribute('aria-expanded')).toBe(String(!!proxy_jump))
+  const network = dialogGroup(i18n.t('ui.environmentDialog.network'))
+  expect(network.hasAttribute('aria-description')).toBe(!!proxy_jump)
+  await act(async () => network.click())
   if (input) expect(input.readOnly).toBe(false)
-  else await act(async () => advanced.click())
   const toggle = environmentSwitch(i18n.t('ui.env.useJump'))
   await act(async () => toggle.click())
   expect(!!document.querySelector('input[name=proxy_jump]')).toBe(!proxy_jump)
@@ -503,11 +566,15 @@ it('isolates login and sudo drafts when changing a saved SSH target', async () =
   await click('article', i18n.t('ui.common.edit'))
   const field = (name: string) => document.querySelector<HTMLInputElement>('input[name=' + name + ']')!
   const check = button(i18n.t('ui.environmentDialog.testConnection'))
+  const docker = dialogGroup(i18n.t('ui.environmentDialog.dockerAccess'))
   expect(field('sudo_password').type).toBe('password')
   for (const name of ['password', 'sudo_password']) {
     expect(field(name).placeholder).toBe(i18n.t('ui.settings.network.keep'))
+    if (name === 'sudo_password') await act(async () => docker.click())
     enterText(field(name), 'old draft')
   }
+  const connection = dialogGroup(i18n.t('ui.environmentDialog.connection'))
+  await act(async () => connection.click())
   enterText(field('host'), 'new.test')
   expect(document.body.textContent).toContain(i18n.t('ui.env.targetChanged'))
   for (const name of ['password', 'sudo_password']) {
@@ -515,15 +582,19 @@ it('isolates login and sudo drafts when changing a saved SSH target', async () =
   }
   expect(field('password').placeholder).toBe(i18n.t('ui.env.loginHint'))
   expect(field('sudo_password').placeholder).toBe(i18n.t('ui.env.enterSudo'))
-  const advanced = button(i18n.t('ui.env.advanced'))
-  await act(async () => advanced.click())
   await act(async () => check.click())
-  expect(advanced.getAttribute('aria-expanded')).toBe('true')
+  expect(connection.getAttribute('aria-current')).toBe('true')
+  expect(docker.getAttribute('aria-invalid')).toBe('true')
+  await vi.waitFor(() => expect(document.activeElement).toBe(field('password')))
   await act(async () => document.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
   expect(test).not.toHaveBeenCalled()
   expect(save).not.toHaveBeenCalled()
   enterText(field('password'), 'new login')
+  await act(async () => check.click())
+  expect(docker.getAttribute('aria-current')).toBe('true')
+  await vi.waitFor(() => expect(document.activeElement).toBe(field('sudo_password')))
   enterText(field('sudo_password'), 'new sudo')
+  await act(async () => connection.click())
   enterText(field('port'), '2222')
   await act(async () => check.click())
   expect(test).toHaveBeenCalledWith(
@@ -537,6 +608,7 @@ it('isolates login and sudo drafts when changing a saved SSH target', async () =
       }),
     })
   )
+  await act(async () => docker.click())
   await act(async () => environmentSwitch(i18n.t('ui.env.reuseLoginPassword')).click())
   expect(field('sudo_password')).toBeNull()
   await act(async () => document.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
@@ -571,14 +643,29 @@ it('imports SSH configuration from the add dialog without creating a test enviro
   )!
   await act(async () => tab.click())
   expect(document.querySelector('input[name=proxy_jump]')).toBeNull()
+  expect(commands.listSshConfigHosts).not.toHaveBeenCalled()
   await act(async () =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] button'))
-      .find((b) => b.textContent === i18n.t('ui.env.import'))!
+      .find((b) => b.textContent === i18n.t('ui.environmentDialog.importSsh'))!
       .click()
   )
-  await waitForButton('production')
-  await act(async () => button('production').click())
-  expect(button(i18n.t('ui.env.advanced')).getAttribute('aria-expanded')).toBe('true')
+  const options = () => document.querySelectorAll<HTMLElement>('[data-slot=combobox-content] [role=option]')
+  await vi.waitFor(async () => {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(options()[0]?.textContent).toContain('production')
+  })
+  expect(document.querySelectorAll('[data-slot=dialog-content]')).toHaveLength(1)
+  const search = document.querySelector<HTMLInputElement>('[data-slot=combobox-content] input')!
+  enterText(search, 'unmatched')
+  expect(options()).toHaveLength(0)
+  enterText(search, 'ALICE')
+  expect(options()).toHaveLength(1)
+  await act(async () => options()[0].click())
+  expect(document.querySelector('[data-slot=combobox-content]')).toBeNull()
+  expect(dialogGroup(i18n.t('ui.environmentDialog.connection')).getAttribute('aria-current')).toBe('true')
+  expect(dialogGroup(i18n.t('ui.environmentDialog.network')).getAttribute('aria-description')).toBe(
+    i18n.t('ui.environmentDialog.configured')
+  )
   expect(document.querySelector<HTMLInputElement>('input[name=proxy_jump]')?.value).toBe('jump')
   expect(document.querySelector<HTMLInputElement>('input[name=key_path]')?.value).toBe('~/.ssh/key')
   await act(async () => button(i18n.t('ui.environmentDialog.testConnection')).click())
@@ -1267,7 +1354,12 @@ it('keeps the import and local detection options in the add menu', async () => {
   const items = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]'))
   expect(items.map((item) => item.textContent)).toEqual([i18n.t('ui.env.detect'), i18n.t('ui.env.import')])
   await act(async () => items[1].click())
-  expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.env.import'))
+  expect(document.querySelectorAll('[data-slot=dialog-content]')).toHaveLength(1)
+  expect(document.querySelector('[role=dialog] input[name=host]')).toBeTruthy()
+  await vi.waitFor(async () => {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(document.querySelector('[data-slot=combobox-content]')?.textContent).toContain(i18n.t('ui.env.noHosts'))
+  })
   expect(currentPath().pathname).toBe('/environments')
 })
 

@@ -1774,7 +1774,7 @@
     "environmentDialog": {
       "name": "Environment name",
       "detected": "Detected sockets",
-      "organization": "Group and tags",
+      "organization": "Organization",
       "certificates": "TLS certificates",
       "namePlaceholder": "e.g. Production server",
       "testFailed": "Connection test failed",
@@ -1785,7 +1785,14 @@
       "password": "Password",
       "port": "Port",
       "testConnection": "Test connection",
-      "username": "Username"
+      "username": "Username",
+      "sections": "Environment settings",
+      "configured": "Configured",
+      "connection": "Connection",
+      "importSsh": "Import SSH config",
+      "agentDesc": "Authenticate with keys managed by the local SSH agent.",
+      "network": "Network & tunnels",
+      "dockerAccess": "Docker access"
     },
     "settings": {
       "about": {
@@ -2230,12 +2237,9 @@
       "tcp": "TCP",
       "autoSocket": "Automatically detect the socket",
       "sshRemote": "Remote SSH",
-      "connectionAuth": "Connection and authentication",
-      "advanced": "Advanced connection settings",
-      "customProxy": "Custom proxy",
       "loginHint": "Enter the login password",
       "keepPassphrase": "Leave blank to keep the saved passphrase",
-      "passphraseHint": "Leave blank for an unencrypted key",
+      "passphraseHint": "Blank for unencrypted keys",
       "enterPassphrase": "Enter the key passphrase",
       "sudoHint": "Leave blank for passwordless sudo",
       "enterSudo": "Enter the sudo password",

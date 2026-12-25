@@ -1774,7 +1774,7 @@
     "environmentDialog": {
       "name": "环境名称",
       "detected": "已发现的 Socket",
-      "organization": "分组与标签",
+      "organization": "归类",
       "certificates": "TLS 证书",
       "namePlaceholder": "例如：生产服务器",
       "testFailed": "连接测试失败",
@@ -1785,7 +1785,14 @@
       "password": "密码",
       "port": "端口",
       "testConnection": "测试连接",
-      "username": "用户名"
+      "username": "用户名",
+      "sections": "环境设置",
+      "configured": "已配置",
+      "connection": "连接",
+      "importSsh": "从 SSH 配置导入",
+      "agentDesc": "使用本机 SSH Agent 管理的密钥进行认证。",
+      "network": "网络与隧道",
+      "dockerAccess": "Docker 访问"
     },
     "settings": {
       "about": {
@@ -2230,9 +2237,6 @@
       "tcp": "TCP",
       "autoSocket": "自动探测 Socket",
       "sshRemote": "SSH 远程",
-      "connectionAuth": "连接与认证",
-      "advanced": "高级连接",
-      "customProxy": "自定义代理",
       "loginHint": "输入登录密码",
       "keepPassphrase": "留空保留原口令",
       "passphraseHint": "私钥未加密可留空",

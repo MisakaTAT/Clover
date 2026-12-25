@@ -16,6 +16,7 @@ interface StandardDialogProps {
   footer?: ReactNode
 
   widthClassName?: string
+  bodyClassName?: string
 
   animateHeight?: boolean
   disableClose?: boolean
@@ -31,6 +32,7 @@ export function StandardDialog({
   children,
   footer,
   widthClassName = 'w-[520px]',
+  bodyClassName,
   animateHeight = true,
   disableClose = false,
   showCloseButton = true,
@@ -60,7 +62,7 @@ export function StandardDialog({
             {children}
           </AutoHeight>
         ) : (
-          <div className="min-h-0 flex-auto overflow-auto p-4">{children}</div>
+          <div className={cn('min-h-0 flex-auto overflow-auto p-4', bodyClassName)}>{children}</div>
         )}
 
         {footer ? <div className="shrink-0 border-t border-border bg-muted/20 px-3 py-3">{footer}</div> : null}

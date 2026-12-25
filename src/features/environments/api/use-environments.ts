@@ -95,8 +95,13 @@ export function useDetectLocalSockets() {
   return useQuery({ queryKey: qk.localSockets(), queryFn: () => commands.detectLocalSockets(), staleTime: 0 })
 }
 
-export function useSshConfigHosts() {
-  return useQuery({ queryKey: qk.sshConfigHosts(), queryFn: () => commands.listSshConfigHosts(), staleTime: 0 })
+export function useSshConfigHosts(enabled: boolean) {
+  return useQuery({
+    queryKey: qk.sshConfigHosts(),
+    queryFn: () => commands.listSshConfigHosts(),
+    staleTime: 0,
+    enabled,
+  })
 }
 
 export interface EnvironmentHealth {

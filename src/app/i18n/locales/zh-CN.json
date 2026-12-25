@@ -87,6 +87,9 @@
         },
         "source_invalid": {
           "message": "无法识别此堆栈的来源类型"
+        },
+        "replicas_invalid": {
+          "message": "副本数须为 0 至 50 的整数。"
         }
       },
       "app": {
@@ -2348,7 +2351,21 @@
       "invalidLine": "请检查第 {{line}} 行是否有格式错误、重复变量名或不支持的字符。",
       "allServices": "全部服务",
       "noLogs": "暂无日志",
-      "go": "前往 Stack 详情"
+      "go": "前往 Stack 详情",
+      "forceUp": "强制重建",
+      "build": "构建镜像",
+      "noCache": "禁用构建缓存",
+      "buildUp": "构建并部署",
+      "scale": "扩缩容",
+      "replicas": "副本数（0–50）",
+      "downTitle": "停止并移除「{{name}}」的容器和网络？",
+      "drift": "宿主机上的 {{files}} 已更改",
+      "reloadDisk": "从磁盘重新加载",
+      "reloadWarning": "重新加载将丢弃未保存的 Compose 和 .env 修改。",
+      "pauseLogs": "暂停日志更新",
+      "resumeLogs": "恢复日志更新",
+      "clearLogs": "清空当前视图",
+      "logsEnded": "日志流已结束"
     },
     "workbench": {
       "requiresRunning": "容器运行时可用",

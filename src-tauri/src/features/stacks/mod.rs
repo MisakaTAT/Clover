@@ -5,7 +5,7 @@ pub(crate) mod deployment;
 mod projects;
 pub(crate) mod types;
 
-pub use compose::{detect_compose_cli, get_stack_logs};
+pub use compose::{detect_compose_cli, get_stack_logs, start_stack_log_stream, stop_stack_log_stream};
 pub(crate) use projects::current_summary;
 pub use projects::{discover_external_stacks, get_stack_detail, list_stacks};
 
@@ -341,17 +341,8 @@ async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput)
             .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?,
     };
     drop(scan);
-    let path = format!("{dir}/{file}");
-    let compose_yaml = String::from_utf8(host.read_file(&path).await?)
-        .map_err(|_| AppError::validation("stack.compose_yaml_invalid"))?;
-    let env_path = format!("{dir}/.env");
-    let env_vars = if host.file_exists(&env_path).await? {
-        let text = String::from_utf8(host.read_file(&env_path).await?)
-            .map_err(|_| AppError::validation("stack.env_invalid"))?;
-        config::parse_env(&text)?
-    } else {
-        vec![]
-    };
+    let compose_yaml = read_yaml(host, &format!("{dir}/{file}")).await?;
+    let env_vars = read_env(host, &dir).await?;
     let input = CreateStackInput {
         name: input.project_name,
         compose_file: Some(file),
@@ -362,6 +353,76 @@ async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput)
     let row = new_row(ctx, env_id, &input, dir, StackSourceType::Adopted)?;
     stacks::insert(&ctx.db, &row).await?;
     projects::detail(ctx, row).await
+}
+
+async fn read_yaml(host: &dyn HostExecutor, path: &str) -> AppResult<String> {
+    String::from_utf8(host.read_file(path).await?).map_err(|_| AppError::validation("stack.compose_yaml_invalid"))
+}
+
+async fn read_env(host: &dyn HostExecutor, dir: &str) -> AppResult<Vec<StackEnvVar>> {
+    let env_path = format!("{dir}/.env");
+    if host.file_exists(&env_path).await? {
+        let text = String::from_utf8(host.read_file(&env_path).await?)
+            .map_err(|_| AppError::validation("stack.env_invalid"))?;
+        config::parse_env(&text)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+async fn disk_snapshot(
+    ctx: &AppState,
+    env_id: &str,
+    stack_id: &str,
+) -> AppResult<(Stack, Option<String>, Vec<StackEnvVar>)> {
+    let row = load(ctx, env_id, stack_id).await?;
+    config::validate_file(&row.compose_file)?;
+    let env = ctx.environment_context(env_id).await?;
+    let host = env.executor.as_ref();
+    let path = format!("{}/{}", row.working_dir, row.compose_file);
+    let compose_yaml = if host.file_exists(&path).await? {
+        Some(read_yaml(host, &path).await?)
+    } else {
+        None
+    };
+    let vars = read_env(host, &row.working_dir).await?;
+    Ok((row, compose_yaml, vars))
+}
+
+pub async fn check_stack_drift(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackDriftInfo> {
+    let _guard = ctx.runtime.deployments.acquire(env_id).await;
+    let (row, disk_compose_yaml, vars) = disk_snapshot(ctx, env_id, stack_id).await?;
+    let saved = config::decode(ctx, row.env_enc.as_deref())?;
+    Ok(StackDriftInfo {
+        compose_drifted: disk_compose_yaml.as_ref() != Some(&row.compose_yaml),
+        // The host file has no secret flags or stable key order.
+        env_drifted: config::env_file(&vars) != config::env_file(&saved),
+        disk_compose_yaml,
+    })
+}
+
+pub async fn reload_stack_from_disk(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackDetail> {
+    let result = async {
+        let _guard = ctx.runtime.deployments.acquire(env_id).await;
+        let (mut row, yaml, mut vars) = disk_snapshot(ctx, env_id, stack_id).await?;
+        row.compose_yaml = yaml.ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?;
+        config::services(&row.compose_yaml)?;
+        let saved = config::decode(ctx, row.env_enc.as_deref())?;
+        for var in &mut vars {
+            if let Some(previous) = saved.iter().find(|old| old.key == var.key) {
+                var.secret = previous.secret;
+            }
+        }
+        row.env_enc = Some(config::encode(ctx, &vars)?);
+        row.updated_at = db::now();
+        if !stacks::update(&ctx.db, &row).await? {
+            return Err(missing());
+        }
+        Ok(row)
+    }
+    .await;
+    super::activity::audit(ctx, Some(env_id), "stack", Some(stack_id), "reload_from_disk", &result).await;
+    projects::detail(ctx, result?).await
 }
 
 #[cfg(test)]

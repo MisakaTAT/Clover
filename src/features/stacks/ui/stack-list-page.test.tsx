@@ -14,6 +14,7 @@ import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import {
   commands,
+  events,
   type FormField,
   type StackSummary,
   type DeploymentFrame,
@@ -133,6 +134,11 @@ function installed(id = stack.id) {
 }
 beforeEach(() => {
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  vi.spyOn(commands, 'checkStackDrift').mockResolvedValue({
+    compose_drifted: false,
+    env_drifted: false,
+    disk_compose_yaml: detail.compose_yaml,
+  })
   vi.spyOn(commands, 'cancelDeployment').mockResolvedValue(null)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const node = document.createElement('div')
@@ -295,10 +301,13 @@ it('keeps stack removal in the actions menu and opens the confirmation before de
   const items = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]'))
   expect(items.map((item) => item.textContent)).toEqual([
     i18n.t('ui.stacks.pull'),
+    i18n.t('ui.stacks.forceUp'),
+    i18n.t('ui.stacks.build'),
+    i18n.t('ui.stacks.buildUp'),
     i18n.t('ui.stacks.down'),
     i18n.t('ui.common.delete'),
   ])
-  await act(async () => items[2].click())
+  await act(async () => items[5].click())
   expect(document.querySelector('[role=dialog]')?.textContent).toContain(stack.name)
   expect(remove).not.toHaveBeenCalled()
   expect(down).not.toHaveBeenCalled()
@@ -1073,4 +1082,104 @@ it('keeps the create form editable if registration fails', async () => {
   await click(i18n.t('ui.common.create'))
   await click(i18n.t('ui.appstore.editConfig'))
   expect(document.querySelector<HTMLInputElement>('[role=dialog] input[required]')?.value).toBe('draft-name')
+})
+
+it('retains unsaved edits until a disk reload is confirmed and succeeds', async () => {
+  editStack()
+  const disk = 'services: {db: {image: postgres}}'
+  vi.mocked(commands.checkStackDrift).mockResolvedValueOnce({
+    compose_drifted: true,
+    env_drifted: false,
+    disk_compose_yaml: disk,
+  })
+  const reload = vi.spyOn(commands, 'reloadStackFromDisk').mockResolvedValue({ ...detail, compose_yaml: disk })
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  input(yamlField(), changedYaml)
+  await click(i18n.t('ui.stacks.reloadDisk'))
+  expect(reload).not.toHaveBeenCalled()
+  await click(i18n.t('ui.common.cancel'))
+  expect(yamlField().value).toBe(changedYaml)
+  await click(i18n.t('ui.stacks.reloadDisk'))
+  await click(i18n.t('ui.common.reload'))
+  await settle()
+  expect(reload).toHaveBeenCalledWith('dev', 's1')
+  expect(yamlField().value).toBe(disk)
+  expect(saveAll().disabled).toBe(true)
+})
+
+it('scales a declared service without containers and preserves the service on retry', async () => {
+  editStack()
+  const { deploy } = stream({ type: 'done', payload: failure })
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.workspace.tabContainers'))
+  await click(i18n.t('ui.stacks.scale'))
+  const replicas = document.querySelector<HTMLInputElement>('input[type=number]')!
+  input(replicas, '51')
+  expect(button(i18n.t('ui.common.confirm')).disabled).toBe(true)
+  input(replicas, '2')
+  await click(i18n.t('ui.common.confirm'))
+  await settle()
+  await click(i18n.t('ui.common.retry'))
+  expect(deploy).toHaveBeenCalledTimes(2)
+  for (const [, request] of deploy.mock.calls)
+    expect(request).toEqual({ kind: 'scale', stack_id: 's1', service: 'web', replicas: 2 })
+})
+
+it('follows only its own log stream, freezes the view and stops on filter changes and unmount', async () => {
+  editStack()
+  vi.spyOn(commands, 'getStackLogs').mockResolvedValue('snapshot')
+  const stop = vi.spyOn(commands, 'stopStackLogStream').mockResolvedValue(null)
+  const off = vi.fn()
+  const listen = vi.spyOn(events.stackLogChunk, 'listen').mockResolvedValue(off)
+  function send(stream_id: string, chunk: string) {
+    listen.mock.calls[0][0]({
+      event: 'stack-log-chunk',
+      id: 1,
+      payload: { stream_id, chunk, done: false, error: null },
+    })
+  }
+  let resolve!: (id: string) => void
+  const pending = new Promise<string>((accept) => {
+    resolve = accept
+  })
+  const start = vi
+    .spyOn(commands, 'startStackLogStream')
+    .mockImplementationOnce(async () => {
+      send('other', 'wrong')
+      send('first', 'hello')
+      return 'first'
+    })
+    .mockReturnValueOnce(pending)
+  const flush = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 70))
+    })
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  const follow = Array.from(document.querySelectorAll('label')).find(
+    (label) => label.textContent === i18n.t('ui.logs.startFollow')
+  )!
+  await act(async () => follow.querySelector<HTMLElement>('[role=switch]')!.click())
+  await flush()
+  const pre = document.querySelector('pre')!
+  expect(pre.textContent).toBe('hello')
+  await click(i18n.t('ui.stacks.pauseLogs'))
+  send('first', ' world')
+  await flush()
+  expect(pre.textContent).toBe('hello')
+  await click(i18n.t('ui.stacks.resumeLogs'))
+  expect(pre.textContent).toBe('hello world')
+  await click(i18n.t('ui.stacks.clearLogs'))
+  expect(pre.textContent).toBe(i18n.t('ui.stacks.noLogs'))
+  const service = await openFilter(i18n.t('ui.stacks.allServices'))
+  await service.choose('web')
+  await settle()
+  expect(stop).toHaveBeenCalledWith('first')
+  expect(start).toHaveBeenLastCalledWith('dev', 's1', 100, false, 'web')
+  render(null)
+  await act(async () => resolve('second'))
+  expect(stop).toHaveBeenCalledWith('second')
+  expect(off).toHaveBeenCalledTimes(2)
 })

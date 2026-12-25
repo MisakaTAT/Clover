@@ -9,6 +9,14 @@ pub use crate::ssh::known_hosts::HostKeyPromptRequired;
 pub struct PortForwardsChanged;
 
 #[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct StackLogChunk {
+    pub stream_id: String,
+    pub chunk: String,
+    pub done: bool,
+    pub error: Option<AppError>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct ForwardTraffic {
     pub samples: Vec<ForwardSpeed>,
 }

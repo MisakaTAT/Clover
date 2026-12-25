@@ -151,6 +151,10 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::stacks::commands::start_deployment,
             features::stacks::commands::cancel_deployment,
             features::stacks::commands::get_stack_logs,
+            features::stacks::commands::start_stack_log_stream,
+            features::stacks::commands::stop_stack_log_stream,
+            features::stacks::commands::check_stack_drift,
+            features::stacks::commands::reload_stack_from_disk,
             features::appstore::commands::sync_appstore,
             features::appstore::commands::list_apps,
             features::appstore::commands::get_appstore_settings,
@@ -189,6 +193,7 @@ fn export_bindings() {
 pub(crate) fn app_events() -> tauri_specta::Events {
     collect_events![
         DockerStreamEvent,
+        StackLogChunk,
         HostKeyPromptRequired,
         PortForwardsChanged,
         ForwardTraffic,

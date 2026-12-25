@@ -87,6 +87,9 @@
         },
         "source_invalid": {
           "message": "スタックのソースの種類が不明です"
+        },
+        "replicas_invalid": {
+          "message": "レプリカ数は 0～50 の整数で指定してください。"
         }
       },
       "app": {
@@ -2348,7 +2351,21 @@
       "invalidLine": "{{line}} 行目の構文、キーの重複、使用できない文字を確認してください。",
       "allServices": "すべてのサービス",
       "noLogs": "ログはありません",
-      "go": "Stack の詳細を開く"
+      "go": "Stack の詳細を開く",
+      "forceUp": "強制再作成",
+      "build": "イメージをビルド",
+      "noCache": "キャッシュを使わずにビルド",
+      "buildUp": "ビルドしてデプロイ",
+      "scale": "スケーリング",
+      "replicas": "レプリカ数（0～50）",
+      "downTitle": "「{{name}}」を停止し、コンテナとネットワークを削除しますか？",
+      "drift": "ホスト上の {{files}} が変更されました",
+      "reloadDisk": "ディスクから再読み込み",
+      "reloadWarning": "再読み込みすると、Compose と .env の未保存の変更は破棄されます。",
+      "pauseLogs": "ログの更新を一時停止",
+      "resumeLogs": "ログの更新を再開",
+      "clearLogs": "表示をクリア",
+      "logsEnded": "ログストリームが終了しました"
     },
     "workbench": {
       "requiresRunning": "コンテナの実行中に利用できます",

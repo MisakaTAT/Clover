@@ -22,6 +22,35 @@ export function useStackDetail(envId: string, stackId: string) {
   })
 }
 
+function driftKey(envId: string, stackId: string) {
+  return [...qk.stackDetail(envId, stackId), 'drift'] as const
+}
+
+export function useStackDrift(envId: string, stackId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: driftKey(envId, stackId),
+    queryFn: () => commands.checkStackDrift(envId, stackId),
+    enabled,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+  })
+}
+
+export function useReloadStack(envId: string, stackId: string) {
+  const qc = useQueryClient()
+  return useInvalidatingMutation({
+    mutationFn: () => commands.reloadStackFromDisk(envId, stackId),
+    gcTime: 0,
+    onSuccess: async (data) => {
+      await qc.cancelQueries({ queryKey: qk.stackDetail(envId, stackId) })
+      qc.setQueryData(qk.stackDetail(envId, stackId), data)
+      await qc.invalidateQueries({ queryKey: driftKey(envId, stackId) })
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
+  })
+}
+
 export function useDiscoverExternalStacks(envId: string) {
   return useQuery({ queryKey: qk.externalStacks(envId), queryFn: () => commands.discoverExternalStacks(envId) })
 }
@@ -35,9 +64,11 @@ export function useStackLogs(
   stackId: string,
   tail: number,
   timestamps: boolean,
-  service: string | null
+  service: string | null,
+  enabled = true
 ) {
   return useQuery({
+    enabled,
     queryKey: qk.stackLogs(envId, stackId, tail, timestamps, service),
     queryFn: () => commands.getStackLogs(envId, stackId, tail, timestamps, service),
     staleTime: 0,
@@ -65,7 +96,10 @@ export function useUpdateStack(envId: string, stackId: string) {
   return useInvalidatingMutation({
     mutationFn: (input: UpdateStackInput) => commands.updateStack(envId, stackId, input),
     gcTime: 0,
-    onSuccess: (data) => qc.setQueryData(qk.stackDetail(envId, stackId), data),
+    onSuccess: (data) => {
+      qc.setQueryData(qk.stackDetail(envId, stackId), data)
+      return qc.invalidateQueries({ queryKey: driftKey(envId, stackId) })
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
   })
 }

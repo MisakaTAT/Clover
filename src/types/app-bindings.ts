@@ -149,6 +149,10 @@ export const commands = {
 	startDeployment: (envId: string, request: DeploymentRequest, output: Channel<DeploymentFrame>, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_deployment", { envId, request, output }, options),
 	cancelDeployment: (taskId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_deployment", { taskId }, options),
 	getStackLogs: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_stack_logs", { envId, stackId, tail, timestamps, service }, options),
+	startStackLogStream: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_stack_log_stream", { envId, stackId, tail, timestamps, service }, options),
+	stopStackLogStream: (streamId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_stack_log_stream", { streamId }, options),
+	checkStackDrift: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDriftInfo>("check_stack_drift", { envId, stackId }, options),
+	reloadStackFromDisk: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("reload_stack_from_disk", { envId, stackId }, options),
 	syncAppstore: (progress: Channel<AppstoreSyncProgress>, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSyncProgress[]>("sync_appstore", { progress }, options),
 	listApps: (sourceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AppListItem[]>("list_apps", { sourceId }, options),
 	getAppstoreSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("get_appstore_settings", undefined, options),
@@ -172,6 +176,7 @@ export const events = {
 	forwardTraffic: makeEvent<ForwardTraffic, ForwardTraffic>("forward-traffic"),
 	hostKeyPromptRequired: makeEvent<HostKeyPromptRequired, HostKeyPromptRequired>("host-key-prompt-required"),
 	portForwardsChanged: makeEvent<PortForwardsChanged, PortForwardsChanged>("port-forwards-changed"),
+	stackLogChunk: makeEvent<StackLogChunk, StackLogChunk>("stack-log-chunk"),
 };
 
 /** Built-in Tauri events */
@@ -552,7 +557,7 @@ export type DeleteStackOptions = {
 
 export type DeploymentFrame = { type: "step"; payload: DeploymentStep } | { type: "registered"; payload: string } | { type: "saved" } | { type: "output"; payload: string } | { type: "done"; payload?: AppError | null };
 
-export type DeploymentRequest = { kind: "install"; input: InstallApp } | { kind: "create"; input: CreateStackInput } | { kind: "up"; stack_id: string; config?: UpdateStackInput | null } | { kind: "down"; stack_id: string; remove_volumes: boolean } | { kind: "restart"; stack_id: string } | { kind: "pull"; stack_id: string };
+export type DeploymentRequest = { kind: "install"; input: InstallApp } | { kind: "create"; input: CreateStackInput } | { kind: "up"; stack_id: string; config?: UpdateStackInput | null; service?: string | null; build?: boolean } | { kind: "force_up"; stack_id: string; service?: string | null } | { kind: "down"; stack_id: string; remove_volumes: boolean } | { kind: "restart"; stack_id: string; service?: string | null } | { kind: "pull"; stack_id: string; service?: string | null } | { kind: "build"; stack_id: string; service?: string | null; no_cache?: boolean } | { kind: "scale"; stack_id: string; service: string; replicas: number };
 
 export type DeploymentStep = {
 	step: string,
@@ -1371,10 +1376,23 @@ export type StackDetail = {
 	container_services: { [key in string]: string },
 };
 
+export type StackDriftInfo = {
+	compose_drifted: boolean,
+	env_drifted: boolean,
+	disk_compose_yaml?: string | null,
+};
+
 export type StackEnvVar = {
 	key: string,
 	value: string,
 	secret: boolean,
+};
+
+export type StackLogChunk = {
+	stream_id: string,
+	chunk: string,
+	done: boolean,
+	error?: AppError | null,
 };
 
 export type StackSourceType = "manual" | "adopted" | "appstore" | "git";
@@ -1723,6 +1741,10 @@ export type MockCommandHandlers = {
     startDeployment: (args: { envId: string; request: DeploymentRequest; output: Channel<DeploymentFrame> }) => string | Promise<string>,
     cancelDeployment: (args: { taskId: string }) => null | Promise<null>,
     getStackLogs: (args: { envId: string; stackId: string; tail: number; timestamps: boolean; service: string | null }) => string | Promise<string>,
+    startStackLogStream: (args: { envId: string; stackId: string; tail: number; timestamps: boolean; service: string | null }) => string | Promise<string>,
+    stopStackLogStream: (args: { streamId: string }) => null | Promise<null>,
+    checkStackDrift: (args: { envId: string; stackId: string }) => StackDriftInfo | Promise<StackDriftInfo>,
+    reloadStackFromDisk: (args: { envId: string; stackId: string }) => StackDetail | Promise<StackDetail>,
     syncAppstore: (args: { progress: Channel<AppstoreSyncProgress> }) => AppstoreSyncProgress[] | Promise<AppstoreSyncProgress[]>,
     listApps: (args: { sourceId: string | null }) => AppListItem[] | Promise<AppListItem[]>,
     getAppstoreSettings: () => AppstoreSettings | Promise<AppstoreSettings>,
@@ -1964,6 +1986,10 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "start_deployment": calls.push({ command: "startDeployment", args }); return mockCommandHandler(mockHandlers.startDeployment, "start_deployment", args);
             case "cancel_deployment": calls.push({ command: "cancelDeployment", args }); return mockCommandHandler(mockHandlers.cancelDeployment, "cancel_deployment", args);
             case "get_stack_logs": calls.push({ command: "getStackLogs", args }); return mockCommandHandler(mockHandlers.getStackLogs, "get_stack_logs", args);
+            case "start_stack_log_stream": calls.push({ command: "startStackLogStream", args }); return mockCommandHandler(mockHandlers.startStackLogStream, "start_stack_log_stream", args);
+            case "stop_stack_log_stream": calls.push({ command: "stopStackLogStream", args }); return mockCommandHandler(mockHandlers.stopStackLogStream, "stop_stack_log_stream", args);
+            case "check_stack_drift": calls.push({ command: "checkStackDrift", args }); return mockCommandHandler(mockHandlers.checkStackDrift, "check_stack_drift", args);
+            case "reload_stack_from_disk": calls.push({ command: "reloadStackFromDisk", args }); return mockCommandHandler(mockHandlers.reloadStackFromDisk, "reload_stack_from_disk", args);
             case "sync_appstore": calls.push({ command: "syncAppstore", args }); return mockCommandHandler(mockHandlers.syncAppstore, "sync_appstore", args);
             case "list_apps": calls.push({ command: "listApps", args }); return mockCommandHandler(mockHandlers.listApps, "list_apps", args);
             case "get_appstore_settings": calls.push({ command: "getAppstoreSettings", args }); return mockCommandHandler(mockHandlers.getAppstoreSettings, "get_appstore_settings", args);

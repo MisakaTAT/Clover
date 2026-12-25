@@ -64,7 +64,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
   const d = task.deployment
   useSyncExternalStore(d.subscribe, d.snapshot)
   const { environments } = useEnvironmentContext()
-  const { run, current } = useStackOperation(d.envId)
+  const { start, current } = useStackOperation(d.envId)
   const adopt = useAdoptStack(d.envId)
   const active = isActive(task),
     failed = task.state === 'failed',
@@ -91,7 +91,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
       ['deploy', t('ui.appstore.stepDeploy')],
       ['network', t('ui.appstore.stepNetwork')]
     )
-  else if (d.kind === 'up' || d.kind === 'create' || d.kind === 'pull') {
+  else if (['up', 'create', 'pull', 'force_up', 'scale'].includes(d.kind)) {
     steps.push(['prepare', t('ui.tasks.checkConfig')])
     if (d.saving) steps.push(['save', t('ui.tasks.saveConfig')])
     if (d.kind === 'create') steps.push(['create', t('ui.tasks.createStack')])
@@ -116,7 +116,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
       return
     }
     if (!d.stackId || !select) return
-    const next = run({ name: d.name, id: d.stackId }, d.kind === 'restart' || d.kind === 'pull' ? d.kind : 'up')
+    const next = start(d.name, d.retryRequest ?? { kind: 'up', stack_id: d.stackId, config: null })
     if (next) select(next.id)
   }
   const target = d.stackId && location !== environmentPath(d.envId, 'stacks', d.stackId) ? d.stackId : undefined
@@ -180,6 +180,9 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
         <div className="flex items-center gap-2 text-sm">
           <span className="truncate font-medium" title={d.name}>
             {d.name}
+            {d.retryRequest && 'service' in d.retryRequest && d.retryRequest.service && (
+              <> · {d.retryRequest.service}</>
+            )}
           </span>
           {d.template && <span className="text-xs text-muted-foreground">{d.template.version}</span>}
           <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums">

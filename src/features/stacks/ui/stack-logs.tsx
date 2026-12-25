@@ -1,14 +1,97 @@
 import { LoadingState, FilterSelect } from '@/shared/components'
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useLayoutEffect, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, RefreshCw } from 'lucide-react'
+import { Download, RefreshCw, Pause, Play, Eraser } from 'lucide-react'
 import { useStackLogs } from '@/features/stacks/api/use-stacks'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { saveTextFile } from '@/shared/lib/file-dialogs'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
-import type { StackDetail } from '@/types/app-bindings'
+import { commands, events, type StackLogChunk, type StackDetail } from '@/types/app-bindings'
+
+function useFollow(
+  envId: string,
+  stackId: string,
+  tail: number,
+  timestamps: boolean,
+  service: string | null,
+  enabled: boolean
+) {
+  const [revision, refresh] = useState(0)
+  const [data, setData] = useState('')
+  const [error, setError] = useState<unknown>()
+  const [status, setStatus] = useState<'pending' | 'live' | 'ended'>('pending')
+  const history = useRef('')
+  useEffect(() => {
+    if (!enabled) return
+    let disposed = false
+    let id: string | undefined
+    let unlisten: (() => void) | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // The first events can arrive before the command returns its stream ID.
+    const early: StackLogChunk[] = []
+    history.current = ''
+    setData('')
+    setError(undefined)
+    setStatus('pending')
+    function flush() {
+      timer = undefined
+      setData(history.current)
+    }
+    function receive(frame: StackLogChunk) {
+      if (disposed) return
+      if (!id) {
+        early.push(frame)
+        return
+      }
+      if (frame.stream_id !== id) return
+      history.current = (history.current + frame.chunk).slice(-1024 * 1024)
+      if (frame.done) {
+        clearTimeout(timer)
+        flush()
+        setStatus('ended')
+        setError(frame.error)
+        unlisten?.()
+        unlisten = undefined
+      } else if (timer === undefined) timer = setTimeout(flush, 50)
+    }
+    async function start() {
+      unlisten = await events.stackLogChunk.listen(({ payload }) => receive(payload))
+      if (disposed) return unlisten()
+      id = await commands.startStackLogStream(envId, stackId, tail, timestamps, service)
+      if (disposed) return commands.stopStackLogStream(id)
+      setStatus('live')
+      early.forEach(receive)
+      early.length = 0
+    }
+    void start().catch((cause) => {
+      if (disposed) return
+      unlisten?.()
+      unlisten = undefined
+      setStatus('ended')
+      setError(cause)
+    })
+    return () => {
+      disposed = true
+      clearTimeout(timer)
+      unlisten?.()
+      if (id) void commands.stopStackLogStream(id).catch(() => {})
+    }
+  }, [envId, stackId, tail, timestamps, service, enabled, revision])
+  return {
+    data,
+    error,
+    isPending: status === 'pending',
+    isFetching: status === 'pending',
+    ended: status === 'ended',
+    refetch: () => refresh((n) => n + 1),
+    clear: () => {
+      history.current = ''
+      setData('')
+    },
+  }
+}
 
 function highlight(text: string, term: string) {
   if (!term) return text
@@ -24,8 +107,23 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
   const [timestamps, setTimestamps] = useState(false)
   const [term, setTerm] = useState('')
   const selected = services.includes(service) ? service : ''
-  const logs = useStackLogs(summary.environment_id, summary.id, tail, timestamps, selected || null)
-  const output = useMemo(() => highlight(logs.data ?? '', term), [logs.data, term])
+  const [follow, setFollow] = useState(false)
+  const [paused, setPaused] = useState<string>()
+  const [cleared, setCleared] = useState<number>()
+  const viewport = useRef<HTMLPreElement>(null)
+  const snapshot = useStackLogs(summary.environment_id, summary.id, tail, timestamps, selected || null, !follow)
+  const stream = useFollow(summary.environment_id, summary.id, tail, timestamps, selected || null, follow)
+  const logs = follow ? stream : snapshot
+  const text = follow ? (paused ?? stream.data) : cleared === snapshot.dataUpdatedAt ? '' : (snapshot.data ?? '')
+  const output = useMemo(() => highlight(text, term), [text, term])
+  useEffect(() => {
+    setPaused(undefined)
+    setCleared(undefined)
+  }, [summary.environment_id, summary.id, selected, tail, timestamps, follow])
+  useLayoutEffect(() => {
+    const view = viewport.current
+    if (view && follow && paused === undefined) view.scrollTop = view.scrollHeight
+  }, [text, follow, paused])
   return (
     <div className="flex h-full min-h-72 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -49,6 +147,22 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
           <Switch size="sm" checked={timestamps} onCheckedChange={setTimestamps} />
           {t('ui.logs.timestamps')}
         </label>
+        <label className="flex items-center gap-2 text-xs">
+          <Switch size="sm" checked={follow} onCheckedChange={setFollow} />
+          {t('ui.logs.startFollow')}
+        </label>
+        {follow && (
+          <Button
+            variant="outline"
+            size="icon-sm"
+            disabled={stream.isPending}
+            aria-label={t(paused === undefined ? 'ui.stacks.pauseLogs' : 'ui.stacks.resumeLogs')}
+            title={t(paused === undefined ? 'ui.stacks.pauseLogs' : 'ui.stacks.resumeLogs')}
+            onClick={() => setPaused(paused === undefined ? stream.data : undefined)}
+          >
+            {paused === undefined ? <Pause /> : <Play />}
+          </Button>
+        )}
         <Input
           type="search"
           className="h-7 min-w-32 flex-1"
@@ -63,29 +177,52 @@ export function StackLogs({ detail }: { detail: StackDetail }) {
           disabled={logs.isFetching}
           aria-label={t('ui.common.refresh')}
           title={t('ui.common.refresh')}
-          onClick={() => void logs.refetch()}
+          onClick={() => {
+            setPaused(undefined)
+            setCleared(undefined)
+            void logs.refetch()
+          }}
         >
           <RefreshCw />
         </Button>
         <Button
           variant="outline"
+          size="icon-sm"
+          disabled={!text}
+          aria-label={t('ui.stacks.clearLogs')}
+          title={t('ui.stacks.clearLogs')}
+          onClick={() => {
+            if (follow) {
+              stream.clear()
+              if (paused !== undefined) setPaused('')
+            } else setCleared(snapshot.dataUpdatedAt)
+          }}
+        >
+          <Eraser />
+        </Button>
+        <Button
+          variant="outline"
           size="sm"
-          disabled={!logs.data}
-          onClick={() =>
-            void saveTextFile(summary.name + '.log', logs.data ?? '').catch((error) => toastAppError(error))
-          }
+          disabled={!text}
+          onClick={() => void saveTextFile(summary.name + '.log', text).catch((error) => toastAppError(error))}
         >
           <Download />
           {t('ui.common.export')}
         </Button>
       </div>
-      {logs.error && (
+      {follow && stream.ended && !stream.error && (
+        <p className="text-xs text-muted-foreground">{t('ui.stacks.logsEnded')}</p>
+      )}
+      {!!logs.error && (
         <p role="alert" className="text-destructive">
           {getErrorMessage(logs.error)}
         </p>
       )}
-      <pre className="flex-1 overflow-auto rounded-lg bg-zinc-950 p-4 text-xs leading-relaxed break-all whitespace-pre-wrap text-zinc-100">
-        {logs.isPending ? <LoadingState className="text-zinc-400" /> : logs.data ? output : t('ui.stacks.noLogs')}
+      <pre
+        ref={viewport}
+        className="flex-1 overflow-auto rounded-lg bg-zinc-950 p-4 text-xs leading-relaxed break-all whitespace-pre-wrap text-zinc-100"
+      >
+        {logs.isPending ? <LoadingState className="text-zinc-400" /> : text ? output : t('ui.stacks.noLogs')}
       </pre>
     </div>
   )

@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowDownToLine,
+  Hammer,
+  RefreshCw,
   Ellipsis,
   Rocket,
   PowerOff,
@@ -26,7 +28,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
-import { StatusLabel, ToolbarButton, toast } from '@/shared/components'
+import { Checkbox } from '@/shared/ui/checkbox'
+import { ConfirmDialog, StatusLabel, ToolbarButton, toast } from '@/shared/components'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { commands, type StackSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
@@ -76,6 +79,8 @@ export function StackActions({
 }) {
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState(false)
+  const [dialog, setDialog] = useState<'build' | 'down'>()
+  const [checked, setChecked] = useState(false)
   const { current, run, setOpen } = operation
   const envId = stack.environment_id
   // Compose down also removes resources. Start and stop only affect existing containers.
@@ -146,7 +151,7 @@ export function StackActions({
               (action === 'start' && stack.running_containers >= stack.total_containers) ||
               (action === 'stop' && !stack.running_containers)
             }
-            onClick={() => (action === 'restart' ? void run(stack, action) : power.mutate(action))}
+            onClick={() => (action === 'restart' ? void run(stack, { kind: action }) : power.mutate(action))}
           />
         ))}
       </ButtonGroup>
@@ -157,7 +162,7 @@ export function StackActions({
           title={deployLabel}
           aria-label={deployLabel}
           disabled={composeBusy}
-          onClick={onSaveAndDeploy ?? (() => void run(stack, 'up'))}
+          onClick={onSaveAndDeploy ?? (() => void run(stack, { kind: 'up', config: null }))}
         >
           <Rocket />
           {!compact && deployLabel}
@@ -178,12 +183,27 @@ export function StackActions({
             <Ellipsis />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-max">
-            <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, 'pull')}>
+            <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'pull' })}>
               <ArrowDownToLine />
               {t('ui.stacks.pull')}
             </DropdownMenuItem>
+            <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'force_up' })}>
+              <RefreshCw />
+              {t('ui.stacks.forceUp')}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={composeBusy} onClick={() => setDialog('build')}>
+              <Hammer />
+              {t('ui.stacks.build')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={composeBusy}
+              onClick={() => void run(stack, { kind: 'up', config: null, build: true })}
+            >
+              <Rocket />
+              {t('ui.stacks.buildUp')}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={composeBusy} variant="destructive" onClick={() => void run(stack, 'down')}>
+            <DropdownMenuItem disabled={composeBusy} variant="destructive" onClick={() => setDialog('down')}>
               <PowerOff />
               {t('ui.stacks.down')}
             </DropdownMenuItem>
@@ -194,6 +214,37 @@ export function StackActions({
           </DropdownMenuContent>
         </DropdownMenu>
       </ButtonGroup>
+      {dialog && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setDialog(undefined)
+              setChecked(false)
+            }
+          }}
+          title={
+            dialog === 'down'
+              ? t('ui.stacks.downTitle', { name: stack.name })
+              : t('ui.stacks.build') + ' · ' + stack.name
+          }
+          destructive={dialog === 'down'}
+          confirmText={t(dialog === 'down' ? 'ui.stacks.down' : 'ui.stacks.build')}
+          extra={
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={checked} onCheckedChange={setChecked} />
+              {t(dialog === 'down' ? 'ui.stacks.volumes' : 'ui.stacks.noCache')}
+            </label>
+          }
+          onConfirm={() => {
+            if (!composeBusy)
+              run(
+                stack,
+                dialog === 'down' ? { kind: 'down', remove_volumes: checked } : { kind: 'build', no_cache: checked }
+              )
+          }}
+        />
+      )}
       <DialogPresence>
         {deleting && (
           <DeleteStackDialog

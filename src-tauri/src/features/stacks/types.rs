@@ -143,6 +143,13 @@ pub struct DiscoveredExternalStack {
     pub services: Vec<String>,
 }
 
+#[derive(Debug, Serialize, Type)]
+pub struct StackDriftInfo {
+    pub compose_drifted: bool,
+    pub env_drifted: bool,
+    pub disk_compose_yaml: Option<String>,
+}
+
 #[derive(Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DeploymentRequest {
@@ -155,6 +162,15 @@ pub enum DeploymentRequest {
     Up {
         stack_id: String,
         config: Option<UpdateStackInput>,
+        #[serde(default)]
+        service: Option<String>,
+        #[serde(default)]
+        build: bool,
+    },
+    ForceUp {
+        stack_id: String,
+        #[serde(default)]
+        service: Option<String>,
     },
     Down {
         stack_id: String,
@@ -162,9 +178,25 @@ pub enum DeploymentRequest {
     },
     Restart {
         stack_id: String,
+        #[serde(default)]
+        service: Option<String>,
     },
     Pull {
         stack_id: String,
+        #[serde(default)]
+        service: Option<String>,
+    },
+    Build {
+        stack_id: String,
+        #[serde(default)]
+        service: Option<String>,
+        #[serde(default)]
+        no_cache: bool,
+    },
+    Scale {
+        stack_id: String,
+        service: String,
+        replicas: u32,
     },
 }
 

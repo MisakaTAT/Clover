@@ -7,7 +7,13 @@ import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { skipToken, useIsMutating, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, FileDiff, Folder, RefreshCw, Save } from 'lucide-react'
-import { useComposeCli, useStackDetail, useUpdateStack } from '@/features/stacks/api/use-stacks'
+import {
+  useComposeCli,
+  useStackDetail,
+  useUpdateStack,
+  useStackDrift,
+  useReloadStack,
+} from '@/features/stacks/api/use-stacks'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { resolveEnv, type EnvDraft } from '@/features/stacks/model/env-vars'
 import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
@@ -22,7 +28,7 @@ import { StackServices } from '@/features/stacks/ui/stack-services'
 import { qk } from '@/shared/api/query-keys'
 import { environmentPath } from '@/shared/lib/app-router'
 import { getErrorCode, getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
-import { EntityHero, PageShell, PageContent, toast } from '@/shared/components'
+import { ConfirmDialog, EntityHero, PageShell, PageContent, toast } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
@@ -58,6 +64,20 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const cliErrorDetail = cli.error ? getErrorDescription(cli.error) : undefined
   const operation = useStackOperation(envId)
   const stack = detail.data?.summary
+  const diskManaged = stack?.source_type === 'manual' || stack?.source_type === 'adopted'
+  const drift = useStackDrift(envId, stackId, diskManaged)
+  const reload = useReloadStack(envId, stackId)
+  const [confirmReload, setConfirmReload] = useState(false)
+  const changedFiles = [drift.data?.compose_drifted && stack?.compose_file, drift.data?.env_drifted && '.env']
+    .filter(Boolean)
+    .join(' / ')
+  const reloadDisk = () =>
+    reload.mutate(undefined, {
+      onSuccess: () => {
+        setCompose(undefined)
+        setEnv(undefined)
+      },
+    })
   const params = usePageParams()
   const source = detailSource(envId, params, 'stack')
   const back = () => navigate(source?.path ?? environmentPath(envId, 'stacks'))
@@ -69,7 +89,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const service = useContainerAction(envId)
   const syncing = useIsMutating({ mutationKey: qk.gitBindings(envId) }) > 0
   const powerPending = useIsMutating({ mutationKey: qk.stackDetail(envId, stackId) }) > 0
-  const busy = update.isPending || operation.busy || powerPending || service.isPending || syncing
+  const busy = reload.isPending || update.isPending || operation.busy || powerPending || service.isPending || syncing
   const isGit = stack?.source_type === 'git'
   // GitSyncBar keeps this binding current while its tab is mounted.
   const { data: binding } = useQuery<GitStackBinding>({ queryKey: qk.gitBinding(envId, stackId), queryFn: skipToken })
@@ -115,7 +135,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
     const config = { compose_yaml: yaml, env_vars: vars }
     try {
       if (deploy) {
-        const result = await operation.run(stack, 'up', config)?.ready
+        const result = await operation.run(stack, { kind: 'up', config })?.ready
         if (!result) return
         if (!result.started) throw result.error
       } else {
@@ -172,14 +192,31 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           }
           actions={
             stack && (
-              <StackActions
-                stack={stack}
-                operation={operation}
-                disabled={busy}
-                composeAvailable={!cliMissing}
-                onDeleted={back}
-                onSaveAndDeploy={changed ? () => void save(true) : undefined}
-              />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {diskManaged && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={t('ui.common.refresh')}
+                    title={t('ui.common.refresh')}
+                    disabled={busy || drift.isFetching || detail.isFetching}
+                    onClick={() => {
+                      void detail.refetch()
+                      void drift.refetch()
+                    }}
+                  >
+                    <RefreshCw className={drift.isFetching || detail.isFetching ? 'animate-spin' : undefined} />
+                  </Button>
+                )}
+                <StackActions
+                  stack={stack}
+                  operation={operation}
+                  disabled={busy}
+                  composeAvailable={!cliMissing}
+                  onDeleted={back}
+                  onSaveAndDeploy={changed ? () => void save(true) : undefined}
+                />
+              </div>
             )
           }
           tabs={
@@ -256,6 +293,32 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
             </Button>
           </div>
         )}
+        {diskManaged && drift.error && (
+          <QueryErrorAlert compact className="px-4 py-2" error={drift.error} onRetry={drift.refetch} />
+        )}
+        {diskManaged && changedFiles && (
+          <div
+            role="status"
+            className="mx-4 mt-2 flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs"
+          >
+            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {drift.data?.disk_compose_yaml == null
+                ? t('backend.errors.stack.compose_file_missing.message')
+                : t('ui.stacks.drift', { files: changedFiles })}
+            </span>
+            {drift.data?.disk_compose_yaml != null && (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => (changed ? setConfirmReload(true) : reloadDisk())}
+              >
+                {t('ui.stacks.reloadDisk')}
+              </Button>
+            )}
+          </div>
+        )}
         {editing && missing.length > 0 && vars && (
           <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
             <div>
@@ -279,7 +342,13 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           {detail.data && stack && (
             <>
               <TabsContent value="services" className="overflow-auto p-5">
-                <StackServices detail={detail.data} action={service} busy={busy} />
+                <StackServices
+                  detail={detail.data}
+                  action={service}
+                  busy={busy}
+                  run={operation.run}
+                  composeBusy={busy || cliMissing || changed}
+                />
               </TabsContent>
               <TabsContent value="compose" className="flex min-h-0 flex-col overflow-hidden p-4">
                 <ComposeEditor
@@ -306,6 +375,15 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           )}
         </PageContent>
       </Tabs>
+      <ConfirmDialog
+        open={confirmReload}
+        onOpenChange={setConfirmReload}
+        destructive
+        title={t('ui.stacks.reloadDisk')}
+        description={t('ui.stacks.reloadWarning')}
+        confirmText={t('ui.common.reload')}
+        onConfirm={reloadDisk}
+      />
       {compare && detail.data && vars && changed && (
         <StackChanges
           detail={detail.data}

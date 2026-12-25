@@ -18,6 +18,9 @@ const titles = {
   restart: 'ui.containers.restart',
   down: 'ui.stacks.down',
   pull: 'ui.stacks.pull',
+  force_up: 'ui.stacks.forceUp',
+  build: 'ui.stacks.build',
+  scale: 'ui.stacks.scale',
   install: 'ui.common.install',
   create: 'ui.stacks.deploy',
 } as const
@@ -26,6 +29,7 @@ export class Deployment {
   readonly kind: DeploymentRequest['kind']
   readonly template?: { source: string; key: string; version: string }
   readonly saving: boolean
+  readonly retryRequest?: DeploymentRequest
   stackId?: string
   saved = false
   step?: DeploymentStep
@@ -42,7 +46,11 @@ export class Deployment {
   ) {
     this.kind = request.kind
     this.saving = request.kind === 'up' && !!request.config
-    if ('stack_id' in request) this.stackId = request.stack_id
+    if ('stack_id' in request) {
+      this.stackId = request.stack_id
+      // Keep the service and flags for retry without retaining the editor's secrets.
+      this.retryRequest = request.kind === 'up' ? { ...request, config: null } : request
+    }
     if (request.kind === 'install')
       this.template = { source: request.input.source_id, key: request.input.app_key, version: request.input.version }
   }

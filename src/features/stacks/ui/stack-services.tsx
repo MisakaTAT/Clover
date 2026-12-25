@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQueryClient } from '@tanstack/react-query'
-import { FileText, Play, RotateCw, Square } from 'lucide-react'
+import { ArrowDownToLine, FileText, Layers, Play, RotateCw, Square } from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
@@ -12,16 +12,24 @@ import { environmentPath } from '@/shared/lib/app-router'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { EmptyState, ToolbarSearch, ToolbarButton } from '@/shared/components'
+import { StandardDialog } from '@/shared/components/standard-dialog'
+import { Button } from '@/shared/ui/button'
+import { Input } from '@/shared/ui/input'
+import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import type { StackDetail } from '@/types/app-bindings'
 
 export function StackServices({
   detail,
   action,
+  run,
+  composeBusy,
   busy,
 }: {
   detail: StackDetail
   action: ReturnType<typeof useContainerAction>
+  run: ReturnType<typeof useStackOperation>['run']
+  composeBusy: boolean
   busy: boolean
 }) {
   const { t } = useTranslation()
@@ -29,6 +37,10 @@ export function StackServices({
   const qc = useQueryClient()
   const params = usePageParams()
   const [search, setSearch] = useState(params.get('q') ?? '')
+  const [scaling, setScaling] = useState('')
+  const [replicas, setReplicas] = useState('1')
+  const count = Number(replicas)
+  const valid = replicas !== '' && Number.isInteger(count) && count >= 0 && count <= 50
   const filters = new URLSearchParams(params)
   filters.set('tab', 'services')
   if (search) filters.set('q', search)
@@ -72,6 +84,37 @@ export function StackServices({
               {name || t('ui.workspace.tabContainers')}
             </h3>
             {summary && <span className="shrink-0 text-xs text-muted-foreground">{summary}</span>}
+            {detail.services.includes(name) && (
+              <ButtonGroup aria-label={name} className="ml-auto">
+                <ToolbarButton
+                  iconOnly
+                  size="icon-sm"
+                  icon={ArrowDownToLine}
+                  label={t('ui.stacks.pull')}
+                  disabled={composeBusy}
+                  onClick={() => void run(detail.summary, { kind: 'pull', service: name })}
+                />
+                <ToolbarButton
+                  iconOnly
+                  size="icon-sm"
+                  icon={RotateCw}
+                  label={t('ui.containers.restart')}
+                  disabled={composeBusy}
+                  onClick={() => void run(detail.summary, { kind: 'restart', service: name })}
+                />
+                <ToolbarButton
+                  iconOnly
+                  size="icon-sm"
+                  icon={Layers}
+                  label={t('ui.stacks.scale')}
+                  disabled={composeBusy}
+                  onClick={() => {
+                    setScaling(name)
+                    setReplicas(String(groups.get(name)?.length || 1))
+                  }}
+                />
+              </ButtonGroup>
+            )}
           </header>
           {containers.map((c) => {
             const stop = isActiveContainer(c.state)
@@ -127,6 +170,45 @@ export function StackServices({
           })}
         </section>
       ))}
+      {scaling && (
+        <StandardDialog
+          open
+          onOpenChange={() => setScaling('')}
+          widthClassName="w-[360px]"
+          title={t('ui.stacks.scale') + ' · ' + scaling}
+          icon={Layers}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (valid && !composeBusy && run(detail.summary, { kind: 'scale', service: scaling, replicas: count }))
+                setScaling('')
+            }}
+          >
+            <label className="grid gap-2 text-sm">
+              {t('ui.stacks.replicas')}
+              <Input
+                type="number"
+                min={0}
+                max={50}
+                step={1}
+                required
+                value={replicas}
+                onChange={(e) => setReplicas(e.target.value)}
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setScaling('')}>
+                {t('ui.common.cancel')}
+              </Button>
+              <Button type="submit" disabled={composeBusy || !valid}>
+                {t('ui.common.confirm')}
+              </Button>
+            </div>
+          </form>
+        </StandardDialog>
+      )}
     </div>
   )
 }

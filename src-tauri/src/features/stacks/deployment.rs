@@ -78,7 +78,7 @@ async fn run(ctx: &AppState, env: &str, request: DeploymentRequest) -> AppResult
     let _guard = interruptible(async { Ok(ctx.runtime.deployments.acquire(env).await) }).await?;
     check()?;
     step("prepare");
-    let (id, action, config) = match request {
+    let (id, action, config, service) = match request {
         Install { input } => return appstore::install_app(ctx, env, &input).await.map(|_| ()),
         Create { input } => {
             step("create");
@@ -94,17 +94,38 @@ async fn run(ctx: &AppState, env: &str, request: DeploymentRequest) -> AppResult
             .await;
             let id = result?.id;
             emit(Frame::Registered(id.clone()));
-            (id, Action::Up, None)
+            return compose::deploy(ctx, env, &id, Action::Up, None).await;
         }
-        Up { stack_id, config } => (stack_id, Action::Up, config),
+        Up {
+            stack_id,
+            config,
+            service,
+            build,
+        } => (
+            stack_id,
+            if build { Action::BuildUp } else { Action::Up },
+            config,
+            service,
+        ),
+        ForceUp { stack_id, service } => (stack_id, Action::ForceUp, None, service),
         Down {
             stack_id,
             remove_volumes,
-        } => (stack_id, Action::Down(remove_volumes), None),
-        Restart { stack_id } => (stack_id, Action::Restart, None),
-        Pull { stack_id } => (stack_id, Action::PullRedeploy, None),
+        } => (stack_id, Action::Down(remove_volumes), None, None),
+        Restart { stack_id, service } => (stack_id, Action::Restart, None, service),
+        Pull { stack_id, service } => (stack_id, Action::PullRedeploy, None, service),
+        Build {
+            stack_id,
+            service,
+            no_cache,
+        } => (stack_id, Action::Build { no_cache }, None, service),
+        Scale {
+            stack_id,
+            service,
+            replicas,
+        } => (stack_id, Action::Scale { replicas }, None, Some(service)),
     };
-    compose::deploy(ctx, env, &id, action, config).await
+    compose::deploy_to(ctx, env, &id, action, config, service.as_deref()).await
 }
 #[cfg(test)]
 pub(super) async fn capture<T>(work: impl Future<Output = T>) -> (T, Vec<Frame>) {
@@ -134,6 +155,7 @@ async fn cancellation_while_waiting_never_starts_compose() {
             "dev",
             DeploymentRequest::Restart {
                 stack_id: "test".into(),
+                service: None,
             },
         ),
     );

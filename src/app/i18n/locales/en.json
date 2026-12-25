@@ -87,6 +87,9 @@
         },
         "source_invalid": {
           "message": "Unknown stack source type"
+        },
+        "replicas_invalid": {
+          "message": "Enter a whole number of replicas from 0 to 50."
         }
       },
       "app": {
@@ -2348,7 +2351,21 @@
       "invalidLine": "Check line {{line}} for invalid syntax, duplicate keys or unsupported characters.",
       "allServices": "All services",
       "noLogs": "No logs available",
-      "go": "Go to Stack details"
+      "go": "Go to Stack details",
+      "forceUp": "Force recreate",
+      "build": "Build images",
+      "noCache": "Build without cache",
+      "buildUp": "Build and deploy",
+      "scale": "Scale",
+      "replicas": "Replicas (0–50)",
+      "downTitle": "Stop {{name}} and remove its containers and networks?",
+      "drift": "{{files}} changed on the host",
+      "reloadDisk": "Reload from disk",
+      "reloadWarning": "Reloading discards unsaved changes to Compose and .env.",
+      "pauseLogs": "Pause log updates",
+      "resumeLogs": "Resume log updates",
+      "clearLogs": "Clear view",
+      "logsEnded": "Log stream ended"
     },
     "workbench": {
       "requiresRunning": "Available while the container is running",

@@ -12,6 +12,7 @@ mod scripts;
 mod ssh;
 mod state;
 mod transport;
+mod tray;
 mod utils;
 
 #[cfg(test)]
@@ -44,9 +45,11 @@ pub fn run() {
     let invoke_handler = specta_builder.invoke_handler();
 
     let context = app_context(tauri::is_dev());
-    config::app_settings::init_log_levels(&context.config().identifier);
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
+        .plugin(tauri_plugin_notification::init())
+        .on_window_event(tray::on_window_event)
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
@@ -68,6 +71,7 @@ pub fn run() {
         .setup(move |app| {
             specta_builder.mount_events(app)?;
             let data_dir = app.path().app_data_dir()?;
+            config::app_settings::init(&data_dir);
             let state = tauri::async_runtime::block_on(async {
                 let ctx = AppState::init(
                     data_dir,
@@ -79,6 +83,7 @@ pub fn run() {
                 AppResult::Ok(Arc::new(ctx))
             })?;
             app.manage(state.clone());
+            tray::init(app)?;
             tauri::async_runtime::spawn(async move {
                 crate::features::notifications::spawn_alert_watcher(state.clone());
                 crate::features::scheduler::spawn_scheduler(state.clone());
@@ -95,7 +100,15 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(context)
+        .build(context)
+        .map(|app| {
+            app.run(|_handle, _event| {
+                #[cfg(target_os = "macos")]
+                if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                    tray::show(_handle);
+                }
+            })
+        })
         .unwrap_or_else(|error| {
             error!(target: "clover_lib::app", "app run failed: {}", error);
             eprintln!("运行应用时出错: {error}");

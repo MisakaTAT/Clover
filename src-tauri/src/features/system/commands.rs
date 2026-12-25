@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use super::daemon_types::{DaemonSettings, DaemonUpdate};
 use super::dashboard_types::{DashboardSummary, DockerDiskDetails, DockerDiskUsage, HostDiskUsage, HostMetrics};
 use super::info_types::DockerEngineInfo;
-use crate::config::app_settings::LogTarget;
+use crate::config::app_settings::{self, DesktopSettings, LogTarget};
 use crate::features;
 use crate::{AppError, AppResult};
 
@@ -103,6 +103,16 @@ pub async fn install_app_update(
 #[tauri::command]
 pub async fn cancel_app_update(app: AppHandle, ctx: State<'_, Arc<AppState>>, background: bool) -> AppResult<()> {
     ctx.runtime.updates.cancel(&app, background).await
+}
+
+#[tauri::command]
+pub fn get_desktop_settings() -> DesktopSettings {
+    app_settings::desktop_settings()
+}
+
+#[tauri::command]
+pub fn update_desktop_settings(app: AppHandle, settings: DesktopSettings) -> AppResult<DesktopSettings> {
+    app_settings::update_desktop_settings(&app, settings)
 }
 
 #[tauri::command]

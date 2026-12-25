@@ -1949,6 +1949,12 @@
           "latest": "No updates available",
           "notChecked": "Not checked yet",
           "title": "Version"
+        },
+        "desktop": {
+          "closeToTray": "Minimize to the system tray on close",
+          "notifications": "Enable desktop notifications",
+          "loadFailed": "Could not load desktop settings",
+          "saveFailed": "Could not save desktop settings"
         }
       },
       "hotkeys": {

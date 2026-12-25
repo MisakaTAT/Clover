@@ -120,6 +120,8 @@ export const commands = {
 	installAppUpdate: (channel: UpdateChannel, version: string, progress: Channel<UpdateProgress>, options?: InvokeOptions) => __TAURI_INVOKE<InstallOutcome>("install_app_update", { channel, version, progress }, options),
 	cancelAppUpdate: (background: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_app_update", { background }, options),
 	getLogLevel: (options?: InvokeOptions) => __TAURI_INVOKE<string>("get_log_level", undefined, options),
+	getDesktopSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DesktopSettings>("get_desktop_settings", undefined, options),
+	updateDesktopSettings: (settings: DesktopSettings, options?: InvokeOptions) => __TAURI_INVOKE<DesktopSettings>("update_desktop_settings", { settings }, options),
 	updateLogLevel: (level: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("update_log_level", { level }, options),
 	getDependencyLogLevel: (options?: InvokeOptions) => __TAURI_INVOKE<string>("get_dependency_log_level", undefined, options),
 	updateDependencyLogLevel: (level: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("update_dependency_log_level", { level }, options),
@@ -558,6 +560,11 @@ export type DeploymentStep = {
 	/**  词条 key（install.<name>），文案与插值由前端决定 */
 	message_code: string,
 	params: { [key in string]: string },
+};
+
+export type DesktopSettings = {
+	close_to_tray?: boolean,
+	desktop_notifications?: boolean,
 };
 
 export type DetectedLocalSocket = {
@@ -1687,6 +1694,8 @@ export type MockCommandHandlers = {
     installAppUpdate: (args: { channel: UpdateChannel; version: string; progress: Channel<UpdateProgress> }) => InstallOutcome | Promise<InstallOutcome>,
     cancelAppUpdate: (args: { background: boolean }) => null | Promise<null>,
     getLogLevel: () => string | Promise<string>,
+    getDesktopSettings: () => DesktopSettings | Promise<DesktopSettings>,
+    updateDesktopSettings: (args: { settings: DesktopSettings }) => DesktopSettings | Promise<DesktopSettings>,
     updateLogLevel: (args: { level: string }) => string | Promise<string>,
     getDependencyLogLevel: () => string | Promise<string>,
     updateDependencyLogLevel: (args: { level: string }) => string | Promise<string>,
@@ -1926,6 +1935,8 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "install_app_update": calls.push({ command: "installAppUpdate", args }); return mockCommandHandler(mockHandlers.installAppUpdate, "install_app_update", args);
             case "cancel_app_update": calls.push({ command: "cancelAppUpdate", args }); return mockCommandHandler(mockHandlers.cancelAppUpdate, "cancel_app_update", args);
             case "get_log_level": calls.push({ command: "getLogLevel", args }); return mockCommandHandler(mockHandlers.getLogLevel, "get_log_level", args);
+            case "get_desktop_settings": calls.push({ command: "getDesktopSettings", args }); return mockCommandHandler(mockHandlers.getDesktopSettings, "get_desktop_settings", args);
+            case "update_desktop_settings": calls.push({ command: "updateDesktopSettings", args }); return mockCommandHandler(mockHandlers.updateDesktopSettings, "update_desktop_settings", args);
             case "update_log_level": calls.push({ command: "updateLogLevel", args }); return mockCommandHandler(mockHandlers.updateLogLevel, "update_log_level", args);
             case "get_dependency_log_level": calls.push({ command: "getDependencyLogLevel", args }); return mockCommandHandler(mockHandlers.getDependencyLogLevel, "get_dependency_log_level", args);
             case "update_dependency_log_level": calls.push({ command: "updateDependencyLogLevel", args }); return mockCommandHandler(mockHandlers.updateDependencyLogLevel, "update_dependency_log_level", args);

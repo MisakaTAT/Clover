@@ -1949,6 +1949,12 @@
           "latest": "アップデートはありません",
           "notChecked": "未確認",
           "title": "バージョン情報"
+        },
+        "desktop": {
+          "closeToTray": "ウィンドウを閉じるときにシステムトレイに格納",
+          "notifications": "デスクトップ通知を有効にする",
+          "loadFailed": "デスクトップ設定を読み込めませんでした",
+          "saveFailed": "デスクトップ設定を保存できませんでした"
         }
       },
       "hotkeys": {

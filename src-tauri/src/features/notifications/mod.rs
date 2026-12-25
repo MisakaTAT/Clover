@@ -5,13 +5,19 @@ use super::{
     activity, docker_events,
     network_settings::{self, ProxyScope},
 };
-use crate::{AppError, AppResult, AppState, crypto, events::DockerEvent, features::notifications::types::*};
+#[cfg(desktop)]
+use crate::state::AppEvents;
+use crate::{
+    AppError, AppResult, AppState, config::app_settings, crypto, events::DockerEvent, features::notifications::types::*,
+};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, LazyLock},
     time::Duration,
 };
+#[cfg(desktop)]
+use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Semaphore;
 
 const MAX_PENDING_DELIVERIES: usize = 64;
@@ -108,7 +114,7 @@ pub fn format_payload(
     env_name: Option<&str>,
     severity: &str,
 ) -> AppResult<Value> {
-    let environment = env_name.or(env_id);
+    let environment = env_name.filter(|name| !name.is_empty()).or(env_id);
     let text = match environment {
         Some(env) => format!("[{env}] {title}\n{message}"),
         None => format!("{title}\n{message}"),
@@ -191,6 +197,14 @@ fn dedupe_key(event_type: &str, title: &str, message: &str, env_id: Option<&str>
     )
 }
 
+fn container_dedupe_key(event_type: &str, env_id: &str, actor_id: &str, fallback_message: &str) -> String {
+    if actor_id.is_empty() {
+        format!("{event_type}:{env_id}:{fallback_message}")
+    } else {
+        format!("{event_type}:{env_id}:{actor_id}")
+    }
+}
+
 /// Enqueue delivery so provider latency and outages never delay the originating operation.
 pub fn dispatch_alert(
     ctx: &AppState,
@@ -201,7 +215,19 @@ pub fn dispatch_alert(
     severity: &str,
 ) {
     let key = dedupe_key(event_type, title, message, env_id, severity);
-    if !ctx.runtime.claim_notification(&key) {
+    dispatch_alert_with_key(ctx, event_type, title, message, env_id, severity, &key);
+}
+
+fn dispatch_alert_with_key(
+    ctx: &AppState,
+    event_type: &str,
+    title: &str,
+    message: &str,
+    env_id: Option<&str>,
+    severity: &str,
+    key: &str,
+) {
+    if !ctx.runtime.claim_notification(key) {
         log::debug!("Coalescing duplicate notification event={event_type}");
         return;
     }
@@ -219,14 +245,6 @@ pub fn dispatch_alert(
     );
     tokio::spawn(async move {
         let _slot = slot;
-        let targets = repository::subscribed(&ctx.db, &event).await;
-        let Ok(targets) = targets else {
-            log::warn!("Could not read notification subscriptions");
-            return;
-        };
-        if targets.is_empty() {
-            return;
-        }
         let env_name = match env.as_deref() {
             Some(id) => crate::db::environments::get(&ctx.db, id)
                 .await
@@ -234,6 +252,27 @@ pub fn dispatch_alert(
                 .flatten()
                 .map(|row| row.name),
             None => None,
+        };
+        #[cfg(desktop)]
+        if app_settings::desktop_settings().desktop_notifications {
+            let app = match &ctx.events {
+                AppEvents::Tauri(app) => Some(app),
+                #[cfg(test)]
+                AppEvents::Mock(_) => None,
+            };
+            if let Some(app) = app {
+                let heading = match env_name.as_ref().or(env.as_ref()) {
+                    Some(name) => format!("[{name}] {title}"),
+                    None => title.clone(),
+                };
+                if let Err(error) = app.notification().builder().title(heading).body(&msg).show() {
+                    log::debug!("Could not show desktop notification: {error}");
+                }
+            }
+        }
+        let Ok(targets) = repository::subscribed(&ctx.db, &event).await else {
+            log::warn!("Could not read notification subscriptions");
+            return;
         };
         stream::iter(targets)
             .for_each_concurrent(8, |target| async {
@@ -290,8 +329,16 @@ fn classify(e: &DockerEvent) -> Option<(&'static str, &'static str)> {
     }
 }
 
-async fn refresh_streams(ctx: &Arc<AppState>) -> AppResult<()> {
-    let ids = repository::watched_environments(&ctx.db).await?;
+async fn refresh_streams(ctx: &Arc<AppState>, desktop_notifications: bool) -> AppResult<()> {
+    let ids = if desktop_notifications {
+        crate::db::environments::list(&ctx.db)
+            .await?
+            .into_iter()
+            .map(|row| row.id)
+            .collect()
+    } else {
+        repository::watched_environments(&ctx.db).await?
+    };
     let old: Vec<_> = ctx
         .runtime
         .event_streams
@@ -318,24 +365,33 @@ async fn refresh_streams(ctx: &Arc<AppState>) -> AppResult<()> {
 
 pub(super) fn notify_container_event(ctx: &AppState, environment_id: &str, event: &DockerEvent) {
     if let Some((kind, title)) = classify(event) {
-        dispatch_alert(
-            ctx,
-            kind,
-            title,
-            &format!("{} ({}) {}", event.actor_name, event.actor_id, event.detail),
-            Some(environment_id),
-            "error",
-        );
+        let detail = event.detail.trim();
+        let message = if detail.is_empty() {
+            format!("{} ({})", event.actor_name, event.actor_id)
+        } else {
+            format!("{} ({}) {}", event.actor_name, event.actor_id, detail)
+        };
+        // Docker emits `oom` followed milliseconds later by `die (exit=137)` for the same container.
+        // Keying by actor_id preserves concurrent crashes of distinct containers while coalescing
+        // the follow-up die event into the OOM alert.
+        let key = container_dedupe_key(kind, environment_id, &event.actor_id, &message);
+        dispatch_alert_with_key(ctx, kind, title, &message, Some(environment_id), "error", &key);
     }
 }
 
 pub fn spawn_alert_watcher(ctx: Arc<AppState>) {
+    let mut desktop = app_settings::watch_desktop_settings();
     tokio::spawn(async move {
         while !ctx.db.is_closed() {
-            if let Err(e) = refresh_streams(&ctx).await {
+            let enabled = desktop.borrow_and_update().desktop_notifications;
+            if let Err(e) = refresh_streams(&ctx, enabled).await {
                 log::warn!("Alert subscriptions: {}", e.code)
             }
-            tokio::time::sleep(Duration::from_secs(15)).await;
+            tokio::select! {
+                _ = ctx.db.close_event() => break,
+                _ = desktop.changed() => {},
+                _ = tokio::time::sleep(Duration::from_secs(15)) => {},
+            }
         }
     });
 }
@@ -343,6 +399,60 @@ pub fn spawn_alert_watcher(ctx: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn desktop_watchers_release_unsubscribed_environments_and_keep_webhooks() -> AppResult<()> {
+        use crate::features::environments::{
+            create_environment,
+            types::{EnvironmentConnection, EnvironmentInput},
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = Arc::new(AppState::for_test(dir.path(), [0; 32]).await?);
+        let env = create_environment(
+            &ctx,
+            EnvironmentInput {
+                name: "Local".into(),
+                group_name: None,
+                tags: vec![],
+                connection: EnvironmentConnection::Local {
+                    socket_path: Some(dir.path().join("missing.sock").display().to_string()),
+                },
+            },
+        )
+        .await?;
+        let watching = || {
+            ctx.runtime
+                .event_streams
+                .read()
+                .unwrap()
+                .get(&env.id)
+                .is_some_and(|s| s.watcher)
+        };
+        refresh_streams(&ctx, true).await?;
+        assert!(watching());
+        refresh_streams(&ctx, false).await?;
+        assert!(!watching());
+
+        let channel = create_notification_channel(
+            &ctx,
+            CreateNotificationChannelInput {
+                name: "Alerts".into(),
+                provider: "webhook".into(),
+                endpoint: "https://example.org/alerts".into(),
+                events: vec!["container_exit".into()],
+                enabled: true,
+            },
+        )
+        .await?;
+        refresh_streams(&ctx, false).await?;
+        assert!(watching());
+        delete_notification_channel(&ctx, &channel.id).await?;
+        refresh_streams(&ctx, false).await?;
+        assert!(!watching());
+        ctx.db.close().await;
+        Ok(())
+    }
 
     #[test]
     fn concurrent_container_exits_only_coalesce_identical_alerts() {
@@ -379,6 +489,17 @@ mod tests {
         assert_eq!(classify(&event), Some(("container_exit", "Container OOM killed")));
         event.event_type = "network".into();
         assert_eq!(classify(&event), None);
+    }
+
+    #[test]
+    fn oom_coalesces_followup_die_for_same_container_without_dropping_other_containers() {
+        let registry = crate::runtime::RuntimeRegistry::default();
+        let oom_key = container_dedupe_key("container_exit", "prod", "cid-1", "web (cid-1)");
+        let die_same_key = container_dedupe_key("container_exit", "prod", "cid-1", "web (cid-1) exit=137");
+        let die_other_key = container_dedupe_key("container_exit", "prod", "cid-2", "worker (cid-2) exit=1");
+        assert!(registry.claim_notification(&oom_key));
+        assert!(!registry.claim_notification(&die_same_key));
+        assert!(registry.claim_notification(&die_other_key));
     }
 
     #[test]

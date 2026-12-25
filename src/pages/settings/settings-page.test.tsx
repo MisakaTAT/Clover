@@ -33,6 +33,7 @@ beforeEach(() => {
     setItem: (key: string, value: string) => storage.set(key, value),
   })
   vi.spyOn(commands, 'listSystemFonts').mockResolvedValue(['Menlo'])
+  vi.spyOn(commands, 'getDesktopSettings').mockResolvedValue({ close_to_tray: true, desktop_notifications: true })
   root = createRoot(document.body.appendChild(document.createElement('div')))
 })
 
@@ -437,7 +438,30 @@ it('only reuses saved credentials for the matching address and username', async 
   expect(save).toHaveBeenLastCalledWith({ ...initial, url: 'http://localhost:8081', username: null }, {})
 })
 
-it('restores theme, language and update defaults after confirmation and keeps terminal preferences', async () => {
+it('persists desktop preferences independently and keeps the saved value after a write failure', async () => {
+  const update = vi.spyOn(commands, 'updateDesktopSettings').mockImplementation(async (next) => next)
+  render('general')
+  await settle()
+  const toggle = (label: string) => document.querySelector<HTMLElement>('[role=switch][aria-label="' + label + '"]')!
+  const tray = toggle(i18n.t('ui.settings.general.desktop.closeToTray'))
+  const notifications = toggle(i18n.t('ui.settings.general.desktop.notifications'))
+  await act(async () => tray.click())
+  await settle()
+  expect(update).toHaveBeenCalledWith({ close_to_tray: false, desktop_notifications: true })
+  expect(tray.getAttribute('aria-checked')).toBe('false')
+  update.mockRejectedValueOnce(new Error('write failed'))
+  await act(async () => notifications.click())
+  await settle()
+  expect(update).toHaveBeenLastCalledWith({ close_to_tray: false, desktop_notifications: false })
+  expect(notifications.getAttribute('aria-checked')).toBe('true')
+  await act(async () => notifications.click())
+  await settle()
+  expect(notifications.getAttribute('aria-checked')).toBe('false')
+})
+
+it('restores desktop, theme, language and update defaults after confirmation and keeps terminal preferences', async () => {
+  vi.mocked(commands.getDesktopSettings).mockResolvedValue({ close_to_tray: false, desktop_notifications: false })
+  const update = vi.spyOn(commands, 'updateDesktopSettings').mockImplementation(async (next) => next)
   const setTheme = vi.fn()
   vi.spyOn(theme, 'useTheme').mockReturnValue({ theme: 'dark', themes: ['dark', 'light', 'system'], setTheme })
   const success = vi.spyOn(toast, 'success')
@@ -454,13 +478,16 @@ it('restores theme, language and update defaults after confirmation and keeps te
     })
   )
   render('general')
+  await settle()
   const reset = i18n.t('ui.common.restoreDefaults')
   const message = i18n.t('ui.settings.general.toastReset')
   await act(async () => button(reset).click())
   expect(loadSettings().language).toBe('ja')
+  expect(update).not.toHaveBeenCalled()
   expect(setTheme).not.toHaveBeenCalled()
   await act(async () => button(reset, document.querySelector('[role=alertdialog]')!).click())
   expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, terminal })
+  expect(update).toHaveBeenCalledWith({ close_to_tray: true, desktop_notifications: true })
   expect(setTheme).toHaveBeenCalledWith('system')
   expect(success).toHaveBeenCalledWith(message)
 })

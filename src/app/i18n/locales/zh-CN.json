@@ -1949,6 +1949,12 @@
           "latest": "暂无更新",
           "notChecked": "尚未检查",
           "title": "版本信息"
+        },
+        "desktop": {
+          "closeToTray": "关闭窗口时最小化到托盘",
+          "notifications": "启用系统桌面通知",
+          "loadFailed": "无法读取桌面设置",
+          "saveFailed": "无法保存桌面设置"
         }
       },
       "hotkeys": {

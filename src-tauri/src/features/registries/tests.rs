@@ -114,7 +114,9 @@ async fn only_hub_credentials_use_lowercase_docker_ids() -> AppResult<()> {
 
 #[tokio::test]
 async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppResult<()> {
-    use crate::features::network_settings::{self as proxy, NetworkSettings, ProxyMode};
+    use crate::features::network_settings::{
+        self as proxy, ModuleProxyMode, ModuleProxySettings, NetworkSettings, ProxyMode,
+    };
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -139,7 +141,7 @@ async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppRes
         (
             NetworkSettings {
                 mode: ProxyMode::Manual,
-                url,
+                url: url.clone(),
                 no_proxy: "127.0.0.1".into(),
                 ..Default::default()
             },
@@ -150,11 +152,26 @@ async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppRes
                 mode: ProxyMode::Manual,
                 url: "http://127.0.0.1:1".into(),
                 no_proxy: String::new(),
-                registries: false,
-                appstore: true,
-                username: None,
+                registries: ModuleProxySettings {
+                    mode: ModuleProxyMode::Direct,
+                    ..Default::default()
+                },
+                ..Default::default()
             },
             &origin,
+        ),
+        (
+            NetworkSettings {
+                mode: ProxyMode::Direct,
+                registries: ModuleProxySettings {
+                    mode: ModuleProxyMode::Manual,
+                    url,
+                    ..Default::default()
+                },
+                no_proxy: String::new(),
+                ..Default::default()
+            },
+            &relay,
         ),
         (
             NetworkSettings {
@@ -164,7 +181,7 @@ async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppRes
             &origin,
         ),
     ] {
-        proxy::save(&ctx, settings, None).await?;
+        proxy::save(&ctx, settings, Default::default()).await?;
         let registry = RegistryClient::new(&ctx).await?;
         let respond = async {
             let (mut stream, _) = listener.accept().await.unwrap();
@@ -198,7 +215,7 @@ async fn registry_proxy_routes_requests_and_rejects_invalid_settings() -> AppRes
             ..Default::default()
         };
         assert_eq!(
-            proxy::save(&ctx, settings, None).await.unwrap_err().code,
+            proxy::save(&ctx, settings, Default::default()).await.unwrap_err().code,
             "network_settings.proxy_invalid"
         );
     }
@@ -228,7 +245,7 @@ async fn registry_test_passes_through_token_service_errors() -> AppResult<()> {
             mode: ProxyMode::Direct,
             ..Default::default()
         },
-        None,
+        Default::default(),
     )
     .await?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;

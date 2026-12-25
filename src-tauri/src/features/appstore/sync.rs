@@ -2,6 +2,7 @@ use super::{catalog::AppstoreRepo, types::AppstoreSource};
 use crate::{
     AppError, AppResult, AppState,
     events::{AppstoreSyncPhase as Phase, AppstoreSyncProgress as Progress},
+    features::network_settings::{self, ProxyScope, SourceProxy},
 };
 use futures_util::{StreamExt, stream};
 use git2::{AutotagOption, FetchOptions, ProxyOptions, Repository, ResetType};
@@ -22,11 +23,12 @@ pub(super) async fn run(ctx: &AppState, output: &Channel<Progress>) -> AppResult
     if sources.is_empty() {
         return Err(AppError::validation("appstore.no_enabled_source"));
     }
-    let proxies = crate::features::network_settings::appstore_proxy(ctx).await?;
-    let jobs = sources.into_iter().map(|source| {
-        let proxy = proxies.for_source(&source.repo_url);
+    let mut proxies = network_settings::git_proxy(ctx, ProxyScope::Appstore).await?;
+    let mut jobs = Vec::with_capacity(sources.len());
+    for source in sources {
+        let proxy = proxies.for_source(&source.repo_url).await;
         let dir = repo.cache_dir_for_source(&source);
-        async move {
+        jobs.push(async move {
             let mut status = Progress {
                 source_id: source.id.clone(),
                 source_name: source.name.clone(),
@@ -40,7 +42,7 @@ pub(super) async fn run(ctx: &AppState, output: &Channel<Progress>) -> AppResult
             let snapshot = status.clone();
             let progress = output.clone();
             let result = tokio::task::spawn_blocking(move || {
-                sync_source(&job, &source, &dir, proxy?.as_deref(), &snapshot, &progress)
+                sync_source(&job, &source, &dir, proxy?.as_ref(), &snapshot, &progress)
             })
             .await
             .map_err(|e| AppError::internal("appstore.sync_join_failed").with_source(e))
@@ -55,9 +57,11 @@ pub(super) async fn run(ctx: &AppState, output: &Channel<Progress>) -> AppResult
             };
             let _ = output.send(status.clone());
             status
-        }
-    });
-    Ok(stream::iter(jobs).buffer_unordered(2).collect().await)
+        });
+    }
+    let results = stream::iter(jobs).buffer_unordered(2).collect().await;
+    drop(proxies);
+    Ok(results)
 }
 
 fn reusable(dir: &Path, url: &str) -> Option<Repository> {
@@ -78,11 +82,12 @@ fn sync_source(
     ctx: &AppState,
     source: &AppstoreSource,
     dir: &Path,
-    proxy: Option<&str>,
+    route: Option<&SourceProxy>,
     status: &Progress,
     output: &Channel<Progress>,
 ) -> AppResult<bool> {
     let start = Instant::now();
+    let proxy = route.map(|route| route.url.as_str());
     let err = |e| sync_error(e, proxy);
     let url = source.repo_url.trim();
     let mut staging = None;
@@ -100,11 +105,21 @@ fn sync_source(
         staging = Some(tmp);
         new
     };
-    let mut remote = repo.find_remote("origin").map_err(err)?;
+    let mut options = build_fetch_options(proxy, output, status)?;
+    let mut remote = if let Some(endpoint) = route.and_then(|route| route.http_remote.as_deref()) {
+        // Keep the loopback address out of origin and restrict proxy authentication to this bridge.
+        options.follow_redirects(git2::RemoteRedirect::None);
+        let remote = repo.remote_anonymous(endpoint).map_err(err)?;
+        if remote.url().map_err(err)? != endpoint {
+            return Err(AppError::validation("network_settings.git_proxy_unsupported"));
+        }
+        remote
+    } else {
+        repo.find_remote("origin").map_err(err)?
+    };
     let local = remote
         .url()
         .is_ok_and(|url| url.starts_with("file://") || Path::new(url).is_absolute());
-    let mut options = build_fetch_options(proxy, output, status)?;
     if !local {
         options.depth(1);
     }
@@ -187,6 +202,7 @@ fn publish(tmp: tempfile::TempDir, dir: &Path) -> AppResult<()> {
 }
 fn sync_error(error: git2::Error, proxy: Option<&str>) -> AppError {
     let failure = AppError::unavailable("appstore.sync_failed");
+    // libgit2 errors can include the proxy URL, including a loopback bridge token.
     if proxy.is_some_and(|url| url.contains('@')) {
         failure
     } else {
@@ -244,6 +260,64 @@ fn build_fetch_options<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn git_fetch_authenticates_to_the_bridge_and_redacts_proxy_errors() -> AppResult<()> {
+        use crate::features::network_settings::{NetworkSettings, ProxyMode, save};
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+        let temp = tempfile::tempdir()?;
+        let ctx = AppState::for_test(temp.path(), [7; 32]).await?;
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let settings = NetworkSettings {
+            mode: ProxyMode::Manual,
+            url: format!("socks5h://{}", listener.local_addr()?),
+            ..Default::default()
+        };
+        save(&ctx, settings, Default::default()).await?;
+        let repo = AppstoreRepo::new(&ctx);
+        let mut sources = repo.load_settings().await?;
+        sources.sources.truncate(2);
+        for (source, scheme) in sources.sources.iter_mut().zip(["http", "https"]) {
+            source.enabled = true;
+            source.repo_url = format!("{scheme}://store.invalid/repo.git");
+        }
+        repo.save_settings(sources).await?;
+        let output = Channel::new(|_| Ok(()));
+        let upstream = async {
+            let mut ports = Vec::new();
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await?;
+                let mut greeting = [0; 3];
+                socket.read_exact(&mut greeting).await?;
+                assert_eq!(greeting, [5, 1, 0]);
+                socket.write_all(&[5, 0]).await?;
+                let mut connect = [0; 18];
+                socket.read_exact(&mut connect).await?;
+                assert_eq!(&connect, b"\x05\x01\x00\x03\x0dstore.invalid");
+                ports.push(socket.read_u16().await?);
+                socket.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+            }
+            ports.sort_unstable();
+            assert_eq!(ports, [80, 443]);
+            Ok::<_, AppError>(())
+        };
+        let (statuses, ()) = tokio::time::timeout(std::time::Duration::from_secs(6), async {
+            tokio::try_join!(run(&ctx, &output), upstream)
+        })
+        .await
+        .expect("both Git fetches reached the SOCKS proxy")?;
+        assert_eq!(statuses.len(), 2);
+        for status in statuses {
+            let error = status.error.expect("upstream rejected CONNECT");
+            assert_eq!(error.code, "appstore.sync_failed");
+            assert!(error.detail.is_none());
+        }
+        Ok(())
+    }
+
     #[test]
     fn indexing_does_not_repeat_transfer_completion() {
         let mut progress = TransferProgress::default();

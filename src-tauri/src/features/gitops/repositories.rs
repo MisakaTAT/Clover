@@ -1,6 +1,7 @@
 use super::{activity, invalid, validate_branch};
+use crate::features::network_settings::{self, ProxyScope};
 use crate::{AppError, AppResult, AppState, crypto, db, features::gitops::types::*};
-use git2::{Cred, CredentialType, Direction, FetchOptions, RemoteCallbacks, Repository};
+use git2::{Cred, CredentialType, Direction, FetchOptions, ProxyOptions, Remote, RemoteCallbacks, Repository};
 use std::path::Path;
 use uuid::Uuid;
 
@@ -222,7 +223,9 @@ fn callbacks(repo: &GitRepositorySummary, secret: Option<String>) -> RemoteCallb
 async fn with_repo<T: Send + 'static>(
     ctx: &AppState,
     id: &str,
-    work: impl FnOnce(Repository, String, RemoteCallbacks<'static>) -> AppResult<T> + Send + 'static,
+    work: impl FnOnce(&Repository, Remote<'_>, RemoteCallbacks<'static>, Option<ProxyOptions<'static>>) -> AppResult<T>
+    + Send
+    + 'static,
 ) -> AppResult<T> {
     let guard = ctx.runtime.git_caches.acquire(id).await;
     let stored = load(ctx, id).await?;
@@ -231,7 +234,10 @@ async fn with_repo<T: Send + 'static>(
         .map(|enc| crypto::decrypt_string(&ctx.secrets.master_key()?, &enc))
         .transpose()?;
     let root = ctx.data_dir.join("gitops_cache");
+    let mut proxies = network_settings::git_proxy(ctx, ProxyScope::Gitops).await?;
+    let route = proxies.for_source(&stored.summary.url).await?;
     tokio::task::spawn_blocking(move || {
+        let _proxies = proxies;
         let _guard = guard;
         let path = root.join(&stored.summary.id);
         if root.is_symlink() || path.is_symlink() {
@@ -243,18 +249,39 @@ async fn with_repo<T: Send + 'static>(
             Repository::init_bare(path)
         }
         .map_err(git_error)?;
+        let endpoint = route.as_ref().and_then(|r| r.http_remote.as_deref());
+        let remote = repo
+            .remote_anonymous(endpoint.unwrap_or(&stored.summary.url))
+            .map_err(git_error)?;
+        if let Some(endpoint) = endpoint
+            && remote.url().map_err(git_error)? != endpoint
+        {
+            return Err(AppError::validation("network_settings.git_proxy_unsupported"));
+        }
+        let mut proxy = None;
+        if let Some(route) = &route {
+            let mut opts = ProxyOptions::new();
+            opts.url(&route.url)
+                .map_err(|_| AppError::unavailable("gitops.remote_failed"))?;
+            proxy = Some(opts);
+        }
         let cb = callbacks(&stored.summary, secret);
-        work(repo, stored.summary.url, cb)
+        work(&repo, remote, cb, proxy).map_err(|mut error| {
+            // libgit2 may include proxy credentials or the bridge token in transport errors.
+            if route.is_some_and(|r| r.url.contains('@')) {
+                error.detail = None;
+            }
+            error
+        })
     })
     .await
     .map_err(|_| AppError::internal("gitops.remote_failed"))?
 }
 
 pub async fn test_git_repository(ctx: &AppState, id: &str) -> AppResult<GitRepositoryTestResult> {
-    with_repo(ctx, id, |repo, url, cb| {
-        let mut remote = repo.remote_anonymous(&url).map_err(git_error)?;
+    with_repo(ctx, id, |_, mut remote, cb, proxy| {
         let connection = remote
-            .connect_auth(Direction::Fetch, Some(cb), None)
+            .connect_auth(Direction::Fetch, Some(cb), proxy)
             .map_err(git_error)?;
         let branches = connection
             .list()
@@ -293,9 +320,11 @@ fn read_blob(repo: &Repository, tree: &git2::Tree<'_>, path: &str) -> AppResult<
 
 pub(super) async fn fetch(ctx: &AppState, id: &str, source: UpdateGitStackBindingInput) -> AppResult<Snapshot> {
     super::validate(&source)?;
-    with_repo(ctx, id, move |repo, url, cb| {
-        let mut remote = repo.remote_anonymous(&url).map_err(git_error)?;
+    with_repo(ctx, id, move |repo, mut remote, cb, proxy| {
         let mut opts = FetchOptions::new();
+        if let Some(proxy) = proxy {
+            opts.proxy_options(proxy);
+        }
         opts.remote_callbacks(cb)
             .download_tags(git2::AutotagOption::None)
             .follow_redirects(git2::RemoteRedirect::None);
@@ -313,8 +342,8 @@ pub(super) async fn fetch(ctx: &AppState, id: &str, source: UpdateGitStackBindin
         let tree = repo.find_commit(oid).and_then(|c| c.tree()).map_err(git_error)?;
         Ok(Snapshot {
             commit: oid.to_string(),
-            yaml: read_blob(&repo, &tree, &source.compose_path)?,
-            env: source.env_path.map(|p| read_blob(&repo, &tree, &p)).transpose()?,
+            yaml: read_blob(repo, &tree, &source.compose_path)?,
+            env: source.env_path.map(|p| read_blob(repo, &tree, &p)).transpose()?,
         })
     })
     .await
@@ -323,6 +352,80 @@ pub(super) async fn fetch(ctx: &AppState, id: &str, source: UpdateGitStackBindin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn connection_test_and_fetch_use_the_gitops_bridge_and_redact_failures() -> AppResult<()> {
+        use network_settings::{ModuleProxyMode, ModuleProxySettings, NetworkSettings, ProxyMode};
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+
+        let root = tempfile::tempdir()?;
+        let ctx = AppState::for_test(root.path(), [19; 32]).await?;
+        let upstream = TcpListener::bind("127.0.0.1:0").await?;
+        let settings = NetworkSettings {
+            mode: ProxyMode::Direct,
+            gitops: ModuleProxySettings {
+                mode: ModuleProxyMode::Manual,
+                url: format!("socks5://{}", upstream.local_addr()?),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        network_settings::save(&ctx, settings, Default::default()).await?;
+        for (scheme, port) in [("http", 80), ("https", 443)] {
+            let repo = create_git_repository(
+                &ctx,
+                GitRepositoryInput {
+                    name: scheme.into(),
+                    url: format!("{scheme}://store.invalid/repo.git"),
+                    auth_type: GitAuthType::None,
+                    username: None,
+                    secret: None,
+                    default_branch: "main".into(),
+                },
+            )
+            .await?;
+            let source = UpdateGitStackBindingInput {
+                branch: "main".into(),
+                compose_path: "compose.yaml".into(),
+                env_path: None,
+                auto_sync_interval_secs: None,
+            };
+            let git = async {
+                let test_error = test_git_repository(&ctx, &repo.id).await.unwrap_err();
+                let fetch_error = fetch(&ctx, &repo.id, source)
+                    .await
+                    .err()
+                    .expect("SOCKS denied the tunnel");
+                for error in [test_error, fetch_error] {
+                    assert_eq!(error.code, "gitops.remote_failed");
+                    assert!(error.detail.is_none());
+                }
+            };
+            let reject = async {
+                for _ in 0..2 {
+                    let (mut socket, _) = upstream.accept().await?;
+                    let mut buf = [0; 18];
+                    socket.read_exact(&mut buf[..3]).await?;
+                    assert_eq!(&buf[..3], &[5, 1, 0]);
+                    socket.write_all(&[5, 0]).await?;
+                    socket.read_exact(&mut buf).await?;
+                    assert_eq!(&buf, b"\x05\x01\x00\x03\x0dstore.invalid");
+                    assert_eq!(socket.read_u16().await?, port);
+                    socket.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+                }
+                Ok::<_, AppError>(())
+            };
+            let (_, result) =
+                tokio::time::timeout(std::time::Duration::from_secs(6), async { tokio::join!(git, reject) })
+                    .await
+                    .expect("GitOPS reached the local SOCKS proxy");
+            result?;
+        }
+        Ok(())
+    }
 
     #[tokio::test]
     async fn encrypts_credentials_and_keeps_them_out_of_summaries_and_logs() -> AppResult<()> {

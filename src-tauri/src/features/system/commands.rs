@@ -77,7 +77,7 @@ pub async fn check_app_update(
     channel: super::app_update::UpdateChannel,
     auto_download: bool,
 ) -> AppResult<Option<super::app_update::AppUpdate>> {
-    super::app_update::check(&app, ctx.runtime.clone(), channel, auto_download).await
+    super::app_update::check(&app, ctx.inner(), channel, auto_download).await
 }
 
 #[tauri::command]
@@ -88,7 +88,10 @@ pub async fn install_app_update(
     version: String,
     progress: tauri::ipc::Channel<super::app_update::UpdateProgress>,
 ) -> AppResult<super::app_update::InstallOutcome> {
-    ctx.runtime.updates.install(&app, channel, &version, progress).await
+    ctx.runtime
+        .updates
+        .install(&app, ctx.inner(), channel, &version, progress)
+        .await
 }
 
 #[tauri::command]

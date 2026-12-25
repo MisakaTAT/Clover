@@ -14,7 +14,6 @@ pub struct AppState {
     pub data_dir: PathBuf,
     pub db: SqlitePool,
     pub secrets: Arc<dyn SecretProvider>,
-    pub http: reqwest::Client,
     pub runtime: Arc<runtime::RuntimeRegistry>,
     pub(crate) events: AppEvents,
     pub ssh_pool: Arc<SshPool>,
@@ -29,19 +28,20 @@ impl AppState {
     ) -> AppResult<Self> {
         let data_dir = data_dir.into();
         let db = db::init_pool(&data_dir).await?;
-        let http = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| crate::AppError::internal("http.client_init_failed").with_source(e))?;
-        let ssh_pool = Arc::new(SshPool::new(Arc::new(KnownHosts::new(db.clone(), events.clone()))));
+        let dialer = crate::features::network_settings::SshProxyDialer {
+            db: db.clone(),
+            secrets: secrets.clone(),
+        };
+        let ssh_pool = Arc::new(SshPool::new(
+            Arc::new(KnownHosts::new(db.clone(), events.clone())),
+            Arc::new(dialer),
+        ));
         ssh_pool.spawn_idle_reaper();
         let transports = Arc::new(TransportRegistry::new(DefaultSshTransportFactory(ssh_pool.clone())));
         Ok(Self {
             data_dir,
             db,
             secrets,
-            http,
             events,
             runtime: Default::default(),
             ssh_pool,

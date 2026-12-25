@@ -769,6 +769,7 @@ dependencies = [
  "futures-util",
  "git2",
  "http-body-util",
+ "httparse",
  "hyper",
  "hyper-util",
  "keyring",

@@ -63,6 +63,26 @@ async fn schema_is_persistent_and_connection_options_apply_across_pool() -> AppR
 }
 
 #[tokio::test]
+async fn recognizes_only_the_original_v2_migration_and_preserves_saved_settings() -> AppResult<()> {
+    let dir = tempdir()?;
+    let pool = init_pool(dir.path()).await?;
+    let saved = json!({"notifications":{"mode":"manual", "url":"http://localhost:8080"}});
+    kv::set(&pool, "network_settings", &saved).await?;
+    sqlx::query("UPDATE _sqlx_migrations SET checksum = X'9debb912047451c9ffd33614d0c1bb11f25ae8260d412c9b64018c7cb6c022910c8a8576bd4b9dc90309698f14450cfc' WHERE version = 2")
+        .execute(&pool).await?;
+    migrate(&pool).await.unwrap();
+    assert_eq!(kv::get(&pool, "network_settings").await?, Some(saved));
+    sqlx::query("UPDATE _sqlx_migrations SET checksum = X'00' WHERE version = 2")
+        .execute(&pool)
+        .await?;
+    assert!(matches!(
+        migrate(&pool).await,
+        Err(sqlx::migrate::MigrateError::VersionMismatch(2))
+    ));
+    Ok(())
+}
+
+#[tokio::test]
 async fn environment_crud_preserves_order_and_rejects_duplicates() -> AppResult<()> {
     let dir = tempdir()?;
     let db = init_pool(dir.path()).await?;

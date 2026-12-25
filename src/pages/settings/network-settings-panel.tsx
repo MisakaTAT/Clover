@@ -1,247 +1,326 @@
-import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Eye, EyeOff, Globe, Loader2, Stone, Zap } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
+import { Bell, Download, Eye, EyeOff, GitBranch, Globe, Loader2, Stone, Zap, type LucideIcon } from 'lucide-react'
 import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { useNetworkSettings } from '@/features/network-settings/api/use-network-settings'
-import { SettingsActionRow, SettingsGroup } from '@/pages/settings/settings-panel-shell'
-import { FilterSelect, LoadingState } from '@/shared/components'
+import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
+import { LoadingState } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Switch } from '@/shared/ui/switch'
+import { SegmentedControl } from '@/shared/components/segmented-control'
 import { Input } from '@/shared/ui/input'
-import type { NetworkSettings } from '@/types/app-bindings'
+import type { NetworkSettings, ProxyScope } from '@/types/app-bindings'
+
+const defaultModule = { mode: 'inherit', url: '', username: null, has_password: false } as const
+const defaultNetworkSettings: NetworkSettings = {
+  ...defaultModule,
+  mode: 'system',
+  no_proxy: 'localhost, 127.0.0.1, ::1, .local',
+  registries: defaultModule,
+  appstore: defaultModule,
+  app_update: defaultModule,
+  gitops: defaultModule,
+  notifications: { ...defaultModule, mode: 'direct' },
+}
 
 export function NetworkSettingsPanel() {
   const { t } = useTranslation()
   const { query, update, test } = useNetworkSettings()
-
-  const [draft, setDraft] = useState<NetworkSettings | null>(null)
-  const [password, setPassword] = useState('')
-  const [visible, setVisible] = useState(false)
-  function resetDraft() {
-    setDraft(null)
-    setPassword('')
-    setVisible(false)
-  }
+  const [draftRevision, setDraftRevision] = useState(0)
   const saved = query.data
   if (!saved) {
     if (query.isError) return <QueryErrorAlert compact error={query.error} onRetry={() => void query.refetch()} />
     return <LoadingState />
   }
-  const current = draft ?? saved
-  const saving = update.isPending || test.isPending
-  const auth = current.username !== null
-  const canReuse = auth && saved.url === current.url.trim() && saved.username === current.username?.trim()
-  const valid = !!current.url.trim() && (!auth || (!!current.username?.trim() && (canReuse || !!password)))
-  function request(settings: NetworkSettings) {
-    return {
-      settings: {
-        ...settings,
-        url: settings.url.trim(),
-        no_proxy: settings.no_proxy.trim(),
-        username: settings.username?.trim() ?? null,
-      },
-      password: settings.mode === 'manual' && settings.username !== null ? password || null : null,
-    }
-  }
-  function save(next: NetworkSettings) {
-    update.mutate(request(next), {
-      onSuccess: () => {
-        resetDraft()
-        toast.success(t('ui.settings.network.saved'))
-      },
-      onSettled: () => update.reset(),
-    })
-  }
-  function testConnection() {
-    test.mutate(request(current), {
-      onSuccess: () => toast.success(t('ui.settings.network.connected')),
-      onSettled: () => test.reset(),
-    })
-  }
-  const direct = current.mode === 'direct'
   const modules = [
     {
-      key: 'registries',
+      scope: 'registries',
       icon: RegistryIcon,
       title: t('ui.settings.network.registries'),
       description: t('ui.settings.network.registriesDesc'),
     },
     {
-      key: 'appstore',
+      scope: 'appstore',
       icon: Stone,
       title: t('ui.settings.network.appstore'),
       description: t('ui.settings.network.appstoreDesc'),
     },
+    {
+      scope: 'app_update',
+      icon: Download,
+      title: t('ui.settings.network.appUpdate'),
+      description: t('ui.settings.network.appUpdateDesc'),
+    },
+    {
+      scope: 'gitops',
+      icon: GitBranch,
+      title: t('ui.settings.network.gitops'),
+      description: t('ui.settings.network.gitopsDesc'),
+    },
+    {
+      scope: 'notifications',
+      icon: Bell,
+      title: t('ui.settings.network.notifications'),
+      description: t('ui.settings.network.notificationsDesc'),
+    },
   ] as const
+  const actions = { saved, update, test }
+  function restoreDefaults() {
+    update.mutate(
+      { settings: defaultNetworkSettings, passwords: {} },
+      {
+        onSuccess: () => {
+          setDraftRevision((revision) => revision + 1)
+          toast.success(t('ui.settings.network.toast.reset'))
+        },
+        onSettled: () => update.reset(),
+      }
+    )
+  }
   return (
     <>
-      <SettingsGroup>
-        <SettingsActionRow
-          icon={Globe}
-          title={t('ui.settings.network.title')}
-          description={t('ui.settings.network.description')}
-          action={
-            <FilterSelect
-              size="default"
-              className="w-48 max-w-full"
-              label={t('ui.settings.network.title')}
-              value={current.mode}
-              disabled={saving}
-              onValueChange={(mode) => {
-                if (mode === current.mode) return
-                if (mode === 'manual') setDraft({ ...saved, mode })
-                else if (mode === 'system' || mode === 'direct') {
-                  if (mode === saved.mode) resetDraft()
-                  else save({ ...saved, mode })
-                }
-              }}
-              options={[
-                { value: 'system', label: t('ui.settings.network.system') },
-                { value: 'direct', label: t('ui.settings.network.direct') },
-                { value: 'manual', label: t('ui.settings.network.manual') },
-              ]}
+      <Fragment key={draftRevision}>
+        <SettingsGroup>
+          <ProxyRow {...actions} scope="global" icon={Globe} title={t('ui.settings.network.title')} />
+          <p className="px-4 py-2.5 text-xs leading-5 text-muted-foreground">
+            <Trans i18nKey="ui.settings.network.protocols" components={{ example: <code className="font-mono" /> }} />
+          </p>
+        </SettingsGroup>
+        <SettingsGroup>
+          {modules.map((module) => (
+            <ProxyRow key={module.scope} {...actions} {...module} />
+          ))}
+        </SettingsGroup>
+      </Fragment>
+      <SettingsResetCard
+        description={t('ui.settings.network.resetDesc')}
+        disabled={update.isPending || test.isPending}
+        onReset={restoreDefaults}
+      />
+    </>
+  )
+}
+
+interface ProxyRowProps extends Pick<ReturnType<typeof useNetworkSettings>, 'update' | 'test'> {
+  scope: ProxyScope
+  saved: NetworkSettings
+  icon: LucideIcon
+  title: string
+  description?: string
+}
+
+interface Draft {
+  url: string
+  username: string
+  password: string
+  no_proxy: string
+}
+
+function ProxyRow({ scope, saved, icon, title, description, update, test }: ProxyRowProps) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [visible, setVisible] = useState(false)
+  const global = scope === 'global'
+  const previous = global ? saved : saved[scope]
+  const mode = draft ? 'manual' : previous.mode
+  const current = draft ?? {
+    url: previous.url,
+    username: previous.username ?? '',
+    password: '',
+    no_proxy: saved.no_proxy,
+  }
+  const url = current.url.trim()
+  const username = current.username.trim() || null
+  const password = username ? current.password || null : null
+  const canReuse = previous.has_password && previous.url === url && previous.username === username
+  const valid = mode !== 'manual' || (!!url && (!username || canReuse || !!password))
+  const busy = update.isPending || test.isPending
+  const options = [
+    {
+      value: global ? 'system' : 'inherit',
+      label: global ? t('ui.settings.network.system') : t('ui.settings.network.inherit'),
+    },
+    { value: 'direct', label: global ? t('ui.settings.network.off') : t('ui.settings.network.direct') },
+    { value: 'manual', label: t('ui.settings.network.manual') },
+  ] as const
+
+  function reset() {
+    setDraft(null)
+    setVisible(false)
+  }
+
+  function save(next: NetworkSettings, secret: string | null = null) {
+    update.mutate(
+      { settings: next, passwords: secret ? { [scope]: secret } : {} },
+      {
+        onSuccess: () => {
+          reset()
+          toast.success(t('ui.settings.network.saved'))
+        },
+        onSettled: () => update.reset(),
+      }
+    )
+  }
+
+  function select(value: (typeof options)[number]['value']) {
+    if (busy || value === mode) return
+    if (value === 'manual') return setDraft(current)
+    if (value === previous.mode) return reset()
+    if (global) {
+      save({ ...saved, mode: value === 'direct' ? 'direct' : 'system' })
+    } else {
+      save({ ...saved, [scope]: { ...previous, mode: value } })
+    }
+  }
+
+  function saveManual() {
+    if (!draft || !valid || busy) return
+    const fields = { mode: 'manual', url, username } as const
+    const next = global
+      ? { ...saved, ...fields, no_proxy: draft.no_proxy.trim() }
+      : { ...saved, [scope]: { ...previous, ...fields } }
+    save(next, password)
+  }
+
+  function testConnection() {
+    if (busy || !valid || mode === 'inherit') return
+    test.mutate(
+      { scope, mode, url, username, password },
+      {
+        onSuccess: () => toast.success(t('ui.settings.network.connected')),
+        onSettled: () => test.reset(),
+      }
+    )
+  }
+
+  const testButton = (
+    <Button type="button" variant="outline" size="sm" disabled={busy || !valid} onClick={testConnection}>
+      {test.isPending && test.variables.scope === scope ? <Loader2 className="animate-spin" /> : <Zap />}
+      {t('ui.settings.network.test')}
+    </Button>
+  )
+  if (global) {
+    if (mode === 'system') description = t('ui.settings.network.systemDesc')
+    else if (mode === 'direct') description = t('ui.settings.network.offDesc')
+    else
+      description =
+        url && !url.includes('@') ? t('ui.settings.network.manualDesc', { url }) : t('ui.settings.network.manual')
+  }
+  const prefix = 'proxy-' + scope
+  return (
+    <div data-scope={scope}>
+      <SettingsActionRow
+        title={title}
+        icon={icon}
+        description={<span className="break-words">{description}</span>}
+        action={
+          <>
+            {global && testButton}
+            <SegmentedControl
+              aria-label={title}
+              options={options}
+              value={mode}
+              onValueChange={select}
+              disabled={busy}
             />
-          }
-        />
-        {current.mode === 'manual' && (
-          <form
-            className="grid gap-3 px-4 py-3.5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (draft && valid && !saving) save(draft)
-            }}
-          >
-            <label className="grid gap-1.5 text-xs font-medium">
-              {t('ui.settings.network.url')}
+          </>
+        }
+      />
+      {mode === 'manual' && (
+        <form
+          aria-label={title}
+          className="grid gap-3 px-4 pb-4 @md:grid-cols-2 @xl:grid-cols-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            saveManual()
+          }}
+        >
+          <label className="col-span-full grid min-w-0 gap-1.5 text-xs font-medium @xl:col-span-2">
+            {t('ui.settings.network.url')}
+            <Input
+              autoComplete="off"
+              spellCheck={false}
+              name={prefix + '-url'}
+              value={current.url}
+              placeholder="http://127.0.0.1:7890"
+              disabled={busy}
+              onChange={(event) => {
+                setVisible(false)
+                setDraft({ ...current, url: event.target.value, password: '' })
+              }}
+            />
+          </label>
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium">
+            {t('ui.settings.network.username')}
+            <Input
+              autoComplete="off"
+              spellCheck={false}
+              disabled={busy}
+              name={prefix + '-username'}
+              placeholder={t('ui.settings.network.optional')}
+              value={current.username}
+              onChange={(event) => {
+                setVisible(false)
+                setDraft({ ...current, username: event.target.value, password: '' })
+              }}
+            />
+          </label>
+          <div className="grid min-w-0 gap-1.5 text-xs font-medium">
+            <label htmlFor={prefix + '-password'}>{t('ui.settings.network.password')}</label>
+            <div className="relative">
               <Input
-                autoComplete="off"
+                id={prefix + '-password'}
+                name={prefix + '-password'}
+                className="pr-9"
+                autoComplete="new-password"
                 spellCheck={false}
-                name="proxy-url"
-                value={current.url}
-                placeholder="http://127.0.0.1:7890"
-                disabled={saving}
-                onChange={(event) => {
-                  setPassword('')
-                  setVisible(false)
-                  setDraft({ ...current, url: event.target.value })
-                }}
+                disabled={busy || !username}
+                value={current.password}
+                type={visible ? 'text' : 'password'}
+                placeholder={canReuse ? t('ui.settings.network.keep') : t('ui.settings.network.optional')}
+                onChange={(event) => setDraft({ ...current, password: event.target.value })}
               />
-            </label>
-            <label className="flex items-center justify-between gap-3 text-sm font-medium">
-              {t('ui.settings.network.auth')}
-              <Switch
-                aria-label={t('ui.settings.network.auth')}
-                checked={auth}
-                disabled={saving}
-                onCheckedChange={(enabled) => {
-                  setPassword('')
-                  setVisible(false)
-                  setDraft({ ...current, username: enabled ? (saved.username ?? '') : null })
-                }}
-              />
-            </label>
-            {auth && (
-              <div className="grid gap-3 @md:grid-cols-2">
-                <label className="grid min-w-0 gap-1.5 text-xs font-medium">
-                  {t('ui.settings.network.username')}
-                  <Input
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled={saving}
-                    value={current.username ?? ''}
-                    onChange={(event) => setDraft({ ...current, username: event.target.value })}
-                  />
-                </label>
-                <div className="grid min-w-0 gap-1.5 text-xs font-medium">
-                  <label htmlFor="proxy-password">{t('ui.settings.network.password')}</label>
-                  <div className="relative">
-                    <Input
-                      id="proxy-password"
-                      className="pr-9"
-                      autoComplete="new-password"
-                      spellCheck={false}
-                      disabled={saving}
-                      value={password}
-                      type={visible ? 'text' : 'password'}
-                      placeholder={canReuse ? t('ui.settings.network.keep') : undefined}
-                      onChange={(event) => {
-                        setDraft(current)
-                        setPassword(event.target.value)
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="absolute top-1/2 right-1 -translate-y-1/2"
-                      aria-label={t(visible ? 'ui.settings.network.hide' : 'ui.settings.network.show')}
-                      onClick={() => setVisible(!visible)}
-                    >
-                      {visible ? <EyeOff /> : <Eye />}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
-            <label className="grid gap-1.5 text-xs font-medium">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="absolute top-1/2 right-1 -translate-y-1/2"
+                disabled={!username}
+                aria-label={t(visible ? 'ui.settings.network.hide' : 'ui.settings.network.show')}
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? <EyeOff /> : <Eye />}
+              </Button>
+            </div>
+          </div>
+          {global && (
+            <label className="col-span-full grid min-w-0 gap-1.5 text-xs font-medium @xl:col-span-2">
               {t('ui.settings.network.bypass')}
               <Input
                 autoComplete="off"
                 spellCheck={false}
-                name="proxy-bypass"
+                name={prefix + '-bypass'}
                 value={current.no_proxy}
-                disabled={saving}
+                disabled={busy}
                 placeholder={t('ui.settings.network.bypassHint')}
                 onChange={(event) => setDraft({ ...current, no_proxy: event.target.value })}
               />
             </label>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button
-                type="button"
-                className="mr-auto"
-                variant="outline"
-                onClick={testConnection}
-                disabled={saving || !valid}
-              >
-                {test.isPending ? <Loader2 className="animate-spin" /> : <Zap />}
-                {t('ui.settings.network.test')}
+          )}
+          <div className="col-span-full flex flex-wrap items-center justify-end gap-2 self-end @xl:col-span-2 @xl:col-end-5">
+            {!global && testButton}
+            {draft && (
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={reset}>
+                {t('ui.common.cancel')}
               </Button>
-              {draft && (
-                <Button type="button" variant="outline" disabled={saving} onClick={resetDraft}>
-                  {t('ui.common.cancel')}
-                </Button>
-              )}
-              <Button type="submit" disabled={saving || !draft || !valid}>
-                {t('ui.common.save')}
-              </Button>
-            </div>
-          </form>
-        )}
-      </SettingsGroup>
-      <SettingsGroup>
-        {modules.map(({ key, icon, title, description }) => (
-          <SettingsActionRow
-            key={key}
-            icon={icon}
-            title={title}
-            description={description}
-            action={
-              <Switch
-                aria-label={title}
-                checked={!direct && current[key]}
-                disabled={saving || direct}
-                onCheckedChange={(enabled) => {
-                  const next = { ...current, [key]: enabled }
-                  if (draft) setDraft(next)
-                  else save(next)
-                }}
-              />
-            }
-          />
-        ))}
-      </SettingsGroup>
-    </>
+            )}
+            <Button type="submit" size="sm" disabled={busy || !draft || !valid}>
+              {t('ui.common.save')}
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
   )
 }

@@ -1,7 +1,10 @@
 pub(crate) mod commands;
 mod repository;
 pub(crate) mod types;
-use super::{activity, docker_events};
+use super::{
+    activity, docker_events,
+    network_settings::{self, ProxyScope},
+};
 use crate::{AppError, AppResult, AppState, crypto, events::DockerEvent, features::notifications::types::*};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
@@ -132,8 +135,14 @@ struct Target {
 
 async fn send(ctx: &AppState, target: &Target, payload: Value) -> AppResult<()> {
     let endpoint = crypto::decrypt_string(&ctx.secrets.master_key()?, &target.endpoint_enc)?;
-    let response = ctx
-        .http
+    let builder = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none());
+    let client = network_settings::http_client(ctx, ProxyScope::Notifications, builder)
+        .await?
+        .build()
+        .map_err(|error| AppError::internal("http.client_init_failed").with_source(error))?;
+    let response = client
         .post(endpoint)
         .json(&payload)
         .send()

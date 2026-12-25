@@ -1,7 +1,10 @@
 mod cache;
 mod download;
 
-use crate::{AppError, AppResult, runtime::RuntimeRegistry};
+use crate::{
+    AppError, AppResult, AppState,
+    features::network_settings::{self, ProxyScope},
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::sync::{Arc, Mutex};
@@ -75,7 +78,7 @@ impl Offer {
     }
 }
 
-async fn lookup(app: &AppHandle, channel: UpdateChannel) -> AppResult<Option<Offer>> {
+async fn lookup(app: &AppHandle, ctx: &AppState, channel: UpdateChannel) -> AppResult<Option<Offer>> {
     let config = app
         .config()
         .plugins
@@ -83,10 +86,10 @@ async fn lookup(app: &AppHandle, channel: UpdateChannel) -> AppResult<Option<Off
         .get("updater")
         .ok_or_else(|| failed(Error::EmptyEndpoints))?;
     let feeds = channel_feeds(Config::deserialize(config).map_err(failed)?.endpoints, channel)?;
-    let mut last_error = Error::ReleaseNotFound;
+    let mut last_error = failed(Error::ReleaseNotFound);
     // Check separately so malformed responses from one endpoint cannot block fallback.
     for (index, feed) in feeds.iter().enumerate() {
-        match check_feed(app, &feeds, index).await {
+        match check_feed(app, ctx, &feeds, index).await {
             Ok(offer) => return Ok(offer),
             Err(error) => {
                 log::warn!("Update check failed at {feed}: {error}");
@@ -94,21 +97,23 @@ async fn lookup(app: &AppHandle, channel: UpdateChannel) -> AppResult<Option<Off
             }
         }
     }
-    Err(failed(last_error))
+    Err(last_error)
 }
 
-async fn check_feed(app: &AppHandle, feeds: &[Url], index: usize) -> tauri_plugin_updater::Result<Option<Offer>> {
+async fn check_feed(app: &AppHandle, ctx: &AppState, feeds: &[Url], index: usize) -> AppResult<Option<Offer>> {
+    let configure = network_settings::http_config(ctx, ProxyScope::AppUpdate).await?;
     let updater = app
         .updater_builder()
-        .endpoints(vec![feeds[index].clone()])?
+        .endpoints(vec![feeds[index].clone()])
+        .map_err(failed)?
         .timeout(TIMEOUT)
-        .configure_client(|client| client.connect_timeout(TIMEOUT))
-        .build()?;
-    let Some(update) = updater.check().await? else {
+        .configure_client(move |client| configure(client.connect_timeout(TIMEOUT)))
+        .build()
+        .map_err(failed)?;
+    let Some(update) = updater.check().await.map_err(failed)? else {
         return Ok(None);
     };
-    let packages = package_urls(feeds, index, &update.download_url)
-        .map_err(|_| Error::Network("Unexpected update package URL".into()))?;
+    let packages = package_urls(feeds, index, &update.download_url)?;
     Ok(Some(Offer { update, packages }))
 }
 
@@ -158,17 +163,18 @@ impl Default for Updates {
 
 pub async fn check(
     app: &AppHandle,
-    runtime: Arc<RuntimeRegistry>,
+    ctx: &AppState,
     channel: UpdateChannel,
     auto_download: bool,
 ) -> AppResult<Option<AppUpdate>> {
+    let runtime = ctx.runtime.clone();
     let token = runtime
         .updates
         .background
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .child_token();
-    let offer = lookup(app, channel).await?;
+    let offer = lookup(app, ctx, channel).await?;
     let release = offer.as_ref().map(Offer::metadata);
     if auto_download && let Ok(path) = cache::path(app) {
         tokio::spawn(async move {
@@ -232,6 +238,7 @@ impl Updates {
     pub async fn install(
         &self,
         app: &AppHandle,
+        ctx: &AppState,
         channel: UpdateChannel,
         version: &str,
         progress: Channel<UpdateProgress>,
@@ -251,7 +258,7 @@ impl Updates {
         let token = CancellationToken::new();
         *self.manual.lock().unwrap_or_else(|e| e.into_inner()) = Some(token.clone());
         let prepare = async {
-            let Some(offer) = lookup(app, channel).await? else {
+            let Some(offer) = lookup(app, ctx, channel).await? else {
                 return Ok(Err(None));
             };
             if offer.update.version != version {

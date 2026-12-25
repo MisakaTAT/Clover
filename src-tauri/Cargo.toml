@@ -39,6 +39,7 @@ git2 = { version = "0.22", default-features = false, features = [
     "vendored-openssl",
 ] }
 http-body-util = "0.1"
+httparse = "1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "client-proxy-system"] }
 log = "0.4"

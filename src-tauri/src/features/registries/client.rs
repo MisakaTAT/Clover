@@ -1,5 +1,8 @@
 use super::{Address, ImageReference, reference::HUB, resolve};
-use crate::{AppError, AppResult, AppState};
+use crate::{
+    AppError, AppResult, AppState,
+    features::network_settings::{self, ProxyScope},
+};
 use bollard::auth::DockerCredentials;
 use reqwest::{
     Client, Method, RequestBuilder, Response, StatusCode, Url,
@@ -118,7 +121,7 @@ impl RegistryClient {
         let builder = Client::builder()
             .timeout(Duration::from_secs(15))
             .redirect(reqwest::redirect::Policy::none());
-        crate::features::network_settings::registry_client(ctx, builder)
+        network_settings::http_client(ctx, ProxyScope::Registries, builder)
             .await?
             .build()
             .map(Self)

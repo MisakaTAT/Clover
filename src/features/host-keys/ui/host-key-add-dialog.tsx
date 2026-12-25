@@ -1,12 +1,12 @@
-import { useEffect, useId } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
 import { Fingerprint, Loader2 } from 'lucide-react'
-import { FormFieldHint, FormFieldRow, FormTextField } from '@/shared/components/form-field'
+import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
-import { FieldGroup } from '@/shared/ui/field'
+import { FieldDescription, FieldGroup } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { useTrustHostKey } from '@/features/host-keys/api/use-host-keys'
@@ -17,11 +17,10 @@ import {
 } from '@/features/host-keys/model/host-key-add-schema'
 
 interface HostKeyAddDialogProps {
-  open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export default function HostKeyAddDialog({ open, onOpenChange }: HostKeyAddDialogProps) {
+export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps) {
   const { t } = useTranslation()
   const formId = useId()
   const trust = useTrustHostKey()
@@ -31,11 +30,6 @@ export default function HostKeyAddDialog({ open, onOpenChange }: HostKeyAddDialo
     defaultValues: hostKeyAddDefaultValues(),
     mode: 'onSubmit',
   })
-
-  useEffect(() => {
-    if (!open) return
-    form.reset(hostKeyAddDefaultValues())
-  }, [form, open])
 
   const onSubmit = createToastFormSubmit(
     form,
@@ -52,7 +46,7 @@ export default function HostKeyAddDialog({ open, onOpenChange }: HostKeyAddDialo
 
   return (
     <StandardDialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title={t('ui.hostKeys.addTitle')}
       icon={Fingerprint}
@@ -116,7 +110,7 @@ export default function HostKeyAddDialog({ open, onOpenChange }: HostKeyAddDialo
             label={t('ui.hostKeys.fingerprintLabel')}
             {...form.register('fingerprint')}
             invalid={!!form.formState.errors.fingerprint}
-            description={<FormFieldHint>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</FormFieldHint>}
+            description={<FieldDescription>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</FieldDescription>}
             className="font-mono"
             placeholder="SHA256:"
             autoComplete="off"

@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ActivityPagination } from '@/features/activity/ui/activity-pagination'
+import { ListPagination } from '@/shared/components/list-pagination'
 import { ActivityPage } from '@/features/activity/ui/activity-page'
 import { EnvironmentContext } from '@/features/environments/model/environment-context'
 import { createQueryClient } from '@/shared/api/query-client'
@@ -36,7 +36,7 @@ it('shows the actor and result, paginates and combines filters starting from pag
         resource_id: 'web-01',
         action: 'restart',
         status: 'error',
-        detail: JSON.stringify({ op_id: 'op1', error: 'stack.task_failed' }),
+        detail: JSON.stringify({ op_id: 'op1', error: 'stack.cancel_unconfirmed' }),
       },
       {
         id: 41,
@@ -87,7 +87,7 @@ it('shows the actor and result, paginates and combines filters starting from pag
     expect(entry.querySelector('dl')?.textContent).toContain(i18n.t('ui.activity.actions.restart'))
     expect(JSON.parse(entry.querySelector('pre')!.textContent!)).toEqual({
       op_id: 'op1',
-      error: i18n.t('backend.errors.stack.task_failed.message'),
+      error: i18n.t('backend.errors.stack.cancel_unconfirmed.message'),
     })
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
@@ -97,7 +97,7 @@ it('shows the actor and result, paginates and combines filters starting from pag
       action: 'restart',
       resource_type: 'stack',
       resource_id: 'web-01',
-      detail: JSON.stringify({ op_id: 'op1', error: 'stack.task_failed' }),
+      detail: JSON.stringify({ op_id: 'op1', error: 'stack.cancel_unconfirmed' }),
     })
     act(() => node.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('ui.activity.next')}"]`)!.click())
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 25, offset: 25 }))
@@ -171,7 +171,19 @@ it('limits pagination to nearby pages and supports the first and last page with 
   const root = createRoot(host)
   const onPage = vi.fn()
   const render = (offset: number) =>
-    act(() => root.render(<ActivityPagination total={722} offset={offset} pageSize={25} onPage={onPage} />))
+    act(() =>
+      root.render(
+        <ListPagination
+          label={i18n.t('ui.nav.activity')}
+          previousText={i18n.t('ui.activity.prev')}
+          nextText={i18n.t('ui.activity.next')}
+          total={722}
+          offset={offset}
+          pageSize={25}
+          onPage={onPage}
+        />
+      )
+    )
   const previous = () => host.querySelector<HTMLElement>(`[aria-label="${i18n.t('ui.activity.prev')}"]`)!
   const next = () => host.querySelector<HTMLElement>(`[aria-label="${i18n.t('ui.activity.next')}"]`)!
   const numbers = () => Array.from(host.querySelectorAll<HTMLElement>('[data-slot=pagination-link]:not([aria-label])'))

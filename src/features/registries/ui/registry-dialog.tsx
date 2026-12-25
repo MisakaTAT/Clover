@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RegistryIcon } from '@/shared/lib/resource-icons'
-import { commands, type RegistrySummary } from '@/types/app-bindings'
+import { commands, type CreateRegistryInput, type RegistrySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { qk } from '@/shared/api/query-keys'
 import { StandardDialog } from '@/shared/components/standard-dialog'
@@ -16,12 +16,10 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
   const [invalid, setInvalid] = useState(false)
   const save = useInvalidatingMutation({
     gcTime: 0,
-    mutationFn: () => {
-      const input = registrySchema(!!row).parse(fields)
-      return row
+    mutationFn: (input: CreateRegistryInput) =>
+      row
         ? commands.updateRegistry(row.id, { ...input, password: input.password || null })
-        : commands.createRegistry(input)
-    },
+        : commands.createRegistry(input),
     invalidate: [qk.registries()],
     onSuccess: close,
   })
@@ -48,11 +46,12 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
         className="space-y-4 text-sm"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!registrySchema(!!row).safeParse(fields).success) {
+          const result = registrySchema(!!row).safeParse(fields)
+          if (!result.success) {
             setInvalid(true)
             return
           }
-          save.mutate()
+          save.mutate(result.data)
         }}
       >
         {!row && (
@@ -106,7 +105,7 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
         <label className="flex items-center gap-2">
           <Checkbox
             checked={fields.is_default}
-            onCheckedChange={(checked) => setFields({ ...fields, is_default: checked === true })}
+            onCheckedChange={(checked) => setFields({ ...fields, is_default: checked })}
           />
           {t('ui.registries.makeDefault')}
         </label>

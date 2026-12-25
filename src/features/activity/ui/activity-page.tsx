@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hashKey, useQuery } from '@tanstack/react-query'
 import { CircleCheck, CircleX, ListFilter, Undo2, Trash2 } from 'lucide-react'
@@ -20,9 +21,8 @@ import {
   FilterSelect,
   toast,
 } from '@/shared/components'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
-import { ActivityPagination } from '@/features/activity/ui/activity-pagination'
+import { ListPagination } from '@/shared/components/list-pagination'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 
 const pageSize = 25
@@ -43,8 +43,9 @@ export function ActivityPage() {
   const { environment_id, resource_type, status, offset } = filters
   const [confirming, setConfirming] = useState(false)
   const [days, setDays] = useState('30')
-  const actions = new Map(Array.from(actionLabels, ([code, label]) => [code, t(label)]))
-  const resources = new Map(Array.from(resourceTypes, ([code, { label }]) => [code, t(label)]))
+  const actions = useMemo(() => new Map(Array.from(actionLabels, ([code, label]) => [code, t(label)])), [t])
+  const resources = useMemo(() => new Map(Array.from(resourceTypes, ([code, { label }]) => [code, t(label)])), [t])
+  const envMap = useMemo(() => new Map(environments.map((env) => [env.id, env.name])), [environments])
   const term = search.trim().toLowerCase()
   const criteria: Omit<ActivityLogQuery, 'offset'> = {
     environment_id: environment_id || null,
@@ -168,15 +169,7 @@ export function ActivityPage() {
       )}
       <PageContent className="py-0" busy={logs.isPlaceholderData} key={displayedOffset}>
         {logs.error ? (
-          <div
-            role="alert"
-            className="my-4 flex items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-card p-4 text-sm text-destructive"
-          >
-            <span className="wrap-anywhere">{getErrorMessage(logs.error)}</span>
-            <Button size="sm" variant="outline" onClick={() => void logs.refetch()}>
-              {t('ui.common.retry')}
-            </Button>
-          </div>
+          <QueryErrorAlert className="my-4" error={logs.error} onRetry={() => logs.refetch()} />
         ) : logs.isPending ? (
           <LoadingState />
         ) : empty ? (
@@ -184,16 +177,19 @@ export function ActivityPage() {
         ) : !logs.data.items.length ? (
           <EmptyState illustration="search" title={t('ui.activity.empty')} action={resetButton} />
         ) : (
-          <ActivityLog
-            entries={logs.data.items}
-            resources={resources}
-            actions={actions}
-            environments={new Map(environments.map((env) => [env.id, env.name]))}
-          />
+          <ActivityLog entries={logs.data.items} resources={resources} actions={actions} environments={envMap} />
         )}
       </PageContent>
       {logs.isSuccess && total > 0 && (
-        <ActivityPagination offset={displayedOffset} total={total} pageSize={pageSize} onPage={page} />
+        <ListPagination
+          label={t('ui.nav.activity')}
+          previousText={t('ui.activity.prev')}
+          nextText={t('ui.activity.next')}
+          offset={displayedOffset}
+          total={total}
+          pageSize={pageSize}
+          onPage={page}
+        />
       )}
       <ConfirmDialog
         open={confirming}

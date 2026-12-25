@@ -1,3 +1,4 @@
+import { formatDateTimeString } from '@/shared/lib/datetime'
 import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { useMemo, useState } from 'react'
@@ -5,31 +6,21 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { commands, type VulnerabilityScanSummary, type VulnerabilityFinding } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
-import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { getErrorMessage, openExternalUrl } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { LoadingState, DataTable, SearchInput, ToneBadge, type ColumnDef } from '@/shared/components'
 import { Switch } from '@/shared/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/shared/ui/dialog'
 import { scannerName } from '@/features/security/model/scanner'
-import { advisoryUrl, filterFindings, levels, type SeverityFilter } from '@/features/security/model/findings'
-
-const labels = {
-  all: 'ui.security.all',
-  critical: 'ui.security.critical',
-  high: 'ui.security.high',
-  medium: 'ui.security.medium',
-  low: 'ui.security.low',
-  unknown: 'ui.security.unknown',
-} as const
-const tones = { critical: 'danger', high: 'warning', medium: 'pending', low: 'info', unknown: 'muted' } as const
-const colors = {
-  critical: 'bg-red-500/15 text-red-700 dark:text-red-300',
-  high: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
-  medium: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  low: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
-  unknown: 'bg-muted text-muted-foreground',
-}
+import {
+  advisoryUrl,
+  filterFindings,
+  labels,
+  tones,
+  colors,
+  levels,
+  type SeverityFilter,
+} from '@/features/security/model/findings'
 
 export function ScanBadges({ scan, onView }: { scan: VulnerabilityScanSummary; onView: () => void }) {
   const { t } = useTranslation()
@@ -93,7 +84,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
               type="button"
               title={url}
               className="block max-w-full cursor-pointer truncate"
-              onClick={() => void openUrl(url).catch(toastAppError)}
+              onClick={() => void openExternalUrl(url)}
             >
               {finding.cve_id}
             </button>
@@ -158,7 +149,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
                 <code className="mr-auto wrap-anywhere text-foreground">{summary.image_ref}</code>
                 <span>{scannerName(summary.scanner)}</span>
                 <time dateTime={summary.scanned_at} className="tabular-nums">
-                  {new Date(summary.scanned_at).toLocaleString()}
+                  {formatDateTimeString(summary.scanned_at)}
                 </time>
               </>
             )}
@@ -166,7 +157,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         </DialogHeader>
         {report.isPending && <LoadingState className="min-h-32" />}
         {report.error && <p role="alert">{getErrorMessage(report.error)}</p>}
-        {summary && (
+        {report.data && (
           <>
             <div className="flex flex-wrap gap-1.5">
               {(['all', ...levels] as const).map((v) => (
@@ -181,7 +172,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
                     setLimit(100)
                   }}
                 >
-                  {t(labels[v])} {v === 'all' ? report.data?.findings.length : summary[`${v}_count`]}
+                  {t(labels[v])} {v === 'all' ? report.data.findings.length : report.data.summary[`${v}_count`]}
                 </Button>
               ))}
             </div>

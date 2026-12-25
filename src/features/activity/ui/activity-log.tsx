@@ -1,11 +1,12 @@
+import { translateErrorCode } from '@/shared/lib/errors'
+import { copyText } from '@/shared/lib/clipboard'
 import type { ReactNode } from 'react'
 import { Details } from '@/shared/components/expandable'
 import { useTranslation } from 'react-i18next'
 import { CalendarDays, ChevronRight, CircleDot, Copy, Globe, Server, UserRound } from 'lucide-react'
 import { resourceTypes } from '@/features/activity/ui/activity-labels'
-import { ToneBadge, toast } from '@/shared/components'
+import { ToneBadge } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
-import { toastAppError } from '@/shared/lib/errors'
 import { cn } from '@/shared/lib/utils'
 import type { ActivityLogEntry } from '@/types/app-bindings'
 
@@ -34,19 +35,8 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
   const Icon = resourceTypes.get(entry.resource_type)?.icon ?? CircleDot
   const Scope = entry.environment_id ? Server : Globe
   const success = entry.status === 'ok'
-  const translateError = (code: string) => {
-    const message = t(`backend.errors.${code}.message`, { defaultValue: code })
-    return message.includes('{{') ? code : message
-  }
-  const detail = describeDetail(entry.detail, success ? undefined : translateError)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(entry, null, 2))
-      toast.success(t('ui.activity.copied'))
-    } catch (error) {
-      toastAppError(error)
-    }
-  }
+  const detail = describeDetail(entry.detail, success ? undefined : translateErrorCode)
+  const copy = () => copyText(JSON.stringify(entry, null, 2), t('ui.activity.copied'))
   const fields: [string, ReactNode][] = [
     [t('ui.activity.time'), entry.created_at],
     [t('ui.activity.actor'), entry.actor],

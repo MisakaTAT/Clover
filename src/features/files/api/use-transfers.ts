@@ -63,22 +63,20 @@ function transferFile<R extends FileTransferResult | null>(
     }
   )
 }
+type FileTransferRequest = { name: string; path: string } & (
+  { kind: 'upload' } | { kind: 'download'; filename: string }
+)
+
 export function useFileTransfer(envId: string, targetKind: FileTarget['kind']) {
   const client = useQueryClient()
   return useMutation({
     mutationKey: transferKey(envId, targetKind),
     gcTime: 0,
-    mutationFn: async ({
-      name,
-      kind,
-      path,
-      local,
-    }: {
-      name: string
-      kind: 'upload' | 'download'
-      path: string
-      local: string
-    }) => {
+    onError: (error) => toastAppError(error),
+    mutationFn: async (request: FileTransferRequest) => {
+      const { name, kind, path } = request
+      const local = kind === 'download' ? await pickDownloadPath(request.filename) : await pickFile()
+      if (!local) return
       const target = { kind: targetKind, id: name }
       if (kind === 'download') {
         const result = await transferFile(envId, kind, name, local, (channel) =>
@@ -91,6 +89,7 @@ export function useFileTransfer(envId: string, targetKind: FileTarget['kind']) {
         )
         toast.success(i18n.t('ui.files.uploaded'))
         await client.invalidateQueries({ queryKey: qk.files(envId, targetKind, name, path) })
+        return kind
       }
     },
   })

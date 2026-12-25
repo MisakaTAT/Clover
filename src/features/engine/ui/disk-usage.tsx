@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageParam } from '@/shared/hooks/use-page-params'
@@ -5,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight, Eraser } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { LoadingState } from '@/shared/components'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { cn } from '@/shared/lib/utils'
 import { formatBytes } from '@/shared/lib/format'
 import type { DockerDiskUsage } from '@/types/app-bindings'
@@ -59,14 +59,7 @@ export function DiskUsage({
           </div>
         )}
       </div>
-      {error && (
-        <div role="alert" className="flex flex-1 items-center justify-center gap-3 pt-3 text-xs text-destructive">
-          <span className="break-all">{getErrorMessage(error)}</span>
-          <Button size="xs" variant="outline" onClick={() => retry?.()}>
-            {t('ui.common.retry')}
-          </Button>
-        </div>
-      )}
+      {error && <QueryErrorAlert compact className="flex-1 justify-center pt-3" error={error} onRetry={retry} />}
       {usage ? <UsageBreakdown usage={usage} open={setDisk} /> : !error && <LoadingState className="min-h-60" />}
       <DialogPresence>
         {active && (

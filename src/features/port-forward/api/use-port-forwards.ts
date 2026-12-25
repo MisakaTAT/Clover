@@ -19,7 +19,7 @@ function localizeAddressName(name: string) {
   return name === 'port_forward.all_interfaces' ? i18n.t('backend.port_forward.all_interfaces') : name
 }
 
-export function useLocalAddresses(enabled = true) {
+export function useLocalAddresses() {
   return useQuery({
     queryKey: qk.localAddresses(),
     queryFn: async () =>
@@ -27,7 +27,6 @@ export function useLocalAddresses(enabled = true) {
         ...address,
         name: localizeAddressName(address.name),
       })),
-    enabled,
     placeholderData: [
       { ip: '0.0.0.0', name: i18n.t('backend.port_forward.all_interfaces') },
       { ip: '127.0.0.1', name: '127.0.0.1 (localhost)' },
@@ -85,8 +84,9 @@ export function useForwardEvents() {
         unlisten = off
         refresh()
       },
-      () => {
+      (error) => {
         if (closed) return
+        console.error('Port forward subscription failed', error)
         fallback = setInterval(refresh, 5000)
         refresh()
       }
@@ -110,7 +110,7 @@ export function useForwardTraffic() {
       .listen(({ payload }) => {
         if (!closed && !document.hidden) setSpeeds(new Map(payload.samples.map((sample) => [sample.id, sample])))
       })
-      .catch(() => undefined)
+      .catch(console.error)
     const clear = () => setSpeeds(new Map())
     document.addEventListener('visibilitychange', clear)
     return () => {

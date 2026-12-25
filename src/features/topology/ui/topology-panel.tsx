@@ -1,6 +1,6 @@
 import { MIN_ZOOM, MAX_ZOOM, useGraphZoom } from '@/features/topology/ui/use-graph-zoom'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQuery } from '@tanstack/react-query'
@@ -141,6 +141,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     },
     [envId, focused, isolated, match, navigate, search, selectedStack, viewport, volumes, zoom]
   )
+  const currentScale = useEffectEvent(() => zoom / 100)
   useLayoutEffect(() => {
     const el = viewport.current
     if (!el || !layout.width) return
@@ -150,10 +151,10 @@ export default function TopologyPanel({ envId }: { envId: string }) {
       return
     }
     if (x === undefined || y === undefined) return
-    const scale = Number(graphRef.current?.getAttribute('width')) / layout.width
+    const scale = currentScale()
     el.scrollLeft = Math.max(0, (x + nodeWidth / 2) * scale - el.clientWidth / 2)
     el.scrollTop = Math.max(0, (y + nodeHeight / 2) * scale - el.clientHeight / 2)
-  }, [x, y, selectedId, match, focused, layout.width, initial, viewport, graphRef, restore])
+  }, [x, y, selectedId, match, focused, layout.width, initial, viewport, restore])
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     stopZoom()
@@ -163,7 +164,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     if (!el) return
     dragState.current = { x: e.clientX, y: e.clientY, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop, moved: false }
     setPanning(true)
-    el.setPointerCapture?.(e.pointerId)
+    el.setPointerCapture(e.pointerId)
   }
 
   const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -182,7 +183,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     if (!dragState.current.moved && e.type === 'pointerup') select('')
     dragState.current = null
     setPanning(false)
-    viewport.current?.releasePointerCapture?.(e.pointerId)
+    viewport.current?.releasePointerCapture(e.pointerId)
   }
 
   const legendKinds = volumes ? kinds : kinds.slice(0, 3)

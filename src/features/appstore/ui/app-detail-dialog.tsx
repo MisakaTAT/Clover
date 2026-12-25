@@ -1,3 +1,5 @@
+import { siGithub } from 'simple-icons'
+import { FieldLabel } from '@/shared/ui/field'
 import { LoadingState, FilterSelect } from '@/shared/components'
 import { useState } from 'react'
 
@@ -11,9 +13,8 @@ import { useAppDetail } from '@/features/appstore/api/use-appstore'
 import { AppTags } from '@/features/appstore/ui/app-tags'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
 import { Expandable } from '@/shared/components/expandable'
-import { useIsLightMode } from '@/app/theme'
 import { cn } from '@/shared/lib/utils'
-import { FormFieldLabel, FormFieldRow } from '@/shared/components/form-field'
+import { FormFieldRow } from '@/shared/components/form-field'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import type { Environment } from '@/features/environments/model/environment-schema'
@@ -24,7 +25,7 @@ import type { ParseKeys } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
-import { pickAppReadme, pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
+import { pickFieldLabel, pickAppReadme, pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
 
 function buildDefaultContainerName(appKey: string) {
   const bytes = crypto.getRandomValues(new Uint8Array(4))
@@ -197,7 +198,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
                 className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
               >
                 <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor">
-                  <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+                  <path d={siGithub.path} />
                 </svg>
                 GitHub
               </a>
@@ -216,7 +217,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
           <div className="grid grid-cols-2 items-start gap-4">
             <StackNameField value={stackName} onChange={setStackName} />
             <div className="grid min-w-0 gap-1.5">
-              <FormFieldLabel htmlFor="template-version">{t('ui.appstore.version')}</FormFieldLabel>
+              <FieldLabel htmlFor="template-version">{t('ui.appstore.version')}</FieldLabel>
               {versions.length === 1 ? (
                 <Input id="template-version" className="bg-muted/40" readOnly value={versions[0].version} />
               ) : (
@@ -255,7 +256,6 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
 
 function ComposePreview({ yaml }: { yaml: string }) {
   const { t } = useTranslation()
-  const light = useIsLightMode()
   const [open, setOpen] = useState(false)
   return (
     <div className="rounded-lg border">
@@ -276,32 +276,19 @@ function ComposePreview({ yaml }: { yaml: string }) {
           <CodeViewer
             height="230px"
             language="yaml"
-            theme={light ? 'vs' : 'vs-dark'}
             value={yaml}
             options={{
               readOnly: true,
-              minimap: { enabled: false },
-              scrollBeyondLastLine: false,
               wordWrap: 'on',
               fontSize: 12,
               renderLineHighlight: 'none',
               padding: { top: 12, bottom: 12 },
-              automaticLayout: true,
             }}
           />
         </div>
       </Expandable>
     </div>
   )
-}
-
-function pickFieldLabel(field: FormField, language: string) {
-  const localized = language.startsWith('ja')
-    ? field.label?.ja
-    : language.startsWith('zh')
-      ? field.label?.zh
-      : field.label?.en
-  return localized || field.label?.en || field.label?.zh || field.envKey
 }
 
 const runtimeLabels: Record<string, ParseKeys> = {

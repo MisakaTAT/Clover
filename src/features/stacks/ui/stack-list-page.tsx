@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageParams } from '@/shared/hooks/use-page-params'
@@ -33,7 +34,6 @@ import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { environmentPath } from '@/shared/lib/app-router'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { StackPorts } from '@/features/stacks/ui/stack-ports'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
@@ -144,12 +144,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
       </PageToolbar>
       <PageContent ref={position.ref} loading={stacks.isPending} className="space-y-3 text-sm">
         {stacks.error ? (
-          <p role="alert">
-            {getErrorMessage(stacks.error)}{' '}
-            <Button variant="outline" onClick={() => void stacks.refetch()}>
-              {t('ui.common.retry')}
-            </Button>
-          </p>
+          <QueryErrorAlert compact error={stacks.error} onRetry={stacks.refetch} />
         ) : showEmptyAction ? (
           <EmptyState
             illustration="stacks"

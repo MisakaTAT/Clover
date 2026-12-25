@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { AutoScrollLog } from '@/shared/components/auto-scroll-log'
+import { copyText } from '@/shared/lib/clipboard'
+import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { Ban, CheckCircle2, Circle, Copy, Loader2, RotateCcw, Terminal, X, XCircle } from 'lucide-react'
@@ -8,8 +10,7 @@ import { Button } from '@/shared/ui/button'
 import { Badge } from '@/shared/ui/badge'
 import { toneBadge } from '@/shared/styles/variants'
 import { LoadingState } from '@/shared/components/loading-state'
-import { toast } from '@/shared/components/toast'
-import { resolveAppError, toastAppError } from '@/shared/lib/errors'
+import { formatAppError, resolveAppError } from '@/shared/lib/errors'
 import { environmentPath } from '@/shared/lib/app-router'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { isActive, taskStateLabels } from '@/features/tasks/model/tasks'
@@ -20,21 +21,7 @@ import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { StackIcon } from '@/shared/lib/resource-icons'
 function DeploymentOutput({ text, truncated }: { text: string; truncated: boolean }) {
   const { t } = useTranslation()
-  const viewport = useRef<HTMLPreElement>(null)
-  const follow = useRef(true)
-  useLayoutEffect(() => {
-    const el = viewport.current
-    if (el && follow.current) el.scrollTop = el.scrollHeight
-  }, [text])
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text)
-      toast.success(t('ui.tasks.outputCopied'))
-    } catch (error) {
-      toastAppError(error)
-    }
-  }
+  const copy = () => copyText(text, t('ui.tasks.outputCopied'))
 
   return (
     <div className="overflow-hidden rounded-lg border bg-muted/30">
@@ -53,18 +40,12 @@ function DeploymentOutput({ text, truncated }: { text: string; truncated: boolea
           <Copy />
         </Button>
       </div>
-      <pre
-        role="log"
-        ref={viewport}
+      <AutoScrollLog
+        text={text}
         aria-label={t('ui.tasks.output')}
         tabIndex={0}
-        className="h-[min(36vh,340px)] overflow-auto overscroll-contain px-3 py-2.5 font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap select-text [font-variant-ligatures:none]"
-        onScroll={({ currentTarget: el }) => {
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8
-        }}
-      >
-        {text}
-      </pre>
+        className="h-[min(36vh,340px)] overscroll-contain px-3 py-2.5 [font-variant-ligatures:none]"
+      />
     </div>
   )
 }
@@ -212,9 +193,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
                 total: step.params.total,
                 percent: step.params.percent,
               })}
-            {active &&
-              step?.message_code === 'install.data_copy_progress_unknown' &&
-              t('backend.install.data_copy_progress_unknown', { transferred: step.params.transferred })}
+
             <Badge
               role="status"
               className={toneBadge({ tone: success ? 'success' : failed ? 'danger' : cancelled ? 'muted' : 'info' })}
@@ -266,11 +245,8 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
             role="alert"
             className="max-h-32 overflow-auto rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm wrap-anywhere whitespace-pre-wrap text-destructive select-text"
           >
-            {error.message}
+            {formatAppError(error, text.includes(detail) ? null : detail)}
             {conflict && <p>{t('ui.stacks.adoptHint')}</p>}
-            {detail && detail !== error.message && !text.includes(detail) && (
-              <p className="font-mono text-xs">{detail}</p>
-            )}
           </div>
         )}
       </div>

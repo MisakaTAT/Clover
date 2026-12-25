@@ -1,3 +1,4 @@
+import { shortDigest } from '@/shared/lib/docker-image-ref'
 import { ImageIcon } from '@/shared/lib/resource-icons'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
@@ -28,7 +29,7 @@ export function SecurityImagePicker({ images, value, onSelect, loading }: Props)
       autoHighlight
       filter={(ref, query) => {
         const term = query.trim().toLowerCase()
-        return ref.toLowerCase().includes(term) || Boolean(images.get(ref)?.toLowerCase().includes(term))
+        return ref.toLowerCase().includes(term) || images.get(ref)!.toLowerCase().includes(term)
       }}
       onValueChange={(ref) => {
         if (ref) onSelect(ref)
@@ -56,12 +57,7 @@ export function SecurityImagePicker({ images, value, onSelect, loading }: Props)
           {(ref: string) => (
             <ComboboxItem key={ref} value={ref} title={ref} className="gap-3 py-2 pl-2.5">
               <span className="min-w-0 flex-1 truncate">{ref}</span>
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                {images
-                  .get(ref)
-                  ?.replace(/^sha256:/, '')
-                  .slice(0, 12)}
-              </span>
+              <span className="shrink-0 font-mono text-xs text-muted-foreground">{shortDigest(images.get(ref)!)}</span>
             </ComboboxItem>
           )}
         </ComboboxList>

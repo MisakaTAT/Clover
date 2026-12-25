@@ -1,3 +1,4 @@
+import { shortDigest } from '@/shared/lib/docker-image-ref'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -45,7 +46,7 @@ export function DiskItems({
         header: t('ui.common.name'),
         ...flex(140),
         cell: ({ row: { original: item } }) => {
-          const short = item.id.replace(/^sha256:/, '').slice(0, 12)
+          const short = shortDigest(item.id)
           if (category === 'build_cache')
             return (
               <span className="flex items-baseline justify-between gap-2">

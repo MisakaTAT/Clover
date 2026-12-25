@@ -27,7 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
 import { StatusLabel, ToolbarButton, toast } from '@/shared/components'
-import { canStopContainer } from '@/features/containers/lib/container-state'
+import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { commands, type StackSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -82,7 +82,7 @@ export function StackActions({
     mutationFn: async (kind: 'start' | 'stop') => {
       const { containers } = await commands.getStackDetail(envId, stack.id)
       const ids = containers
-        .filter((c) => (kind === 'stop' ? canStopContainer(c.state) : c.state === 'exited' || c.state === 'created'))
+        .filter((c) => (kind === 'stop' ? isActiveContainer(c.state) : c.state === 'exited' || c.state === 'created'))
         .map((c) => c.id)
       if (!ids.length) return { items: [] }
       return commands.batchContainerAction(envId, ids, { kind })

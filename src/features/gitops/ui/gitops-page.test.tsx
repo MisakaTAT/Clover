@@ -98,7 +98,11 @@ function change(selector: string, value: string) {
 
 it('creates, tests, edits without exposing credentials and confirms removal', async () => {
   const success = vi.spyOn(toast, 'success')
-  const create = vi.spyOn(commands, 'createGitRepository').mockResolvedValue(repo)
+  const error = vi.spyOn(toast, 'error')
+  const create = vi
+    .spyOn(commands, 'createGitRepository')
+    .mockRejectedValueOnce({ kind: 'validation', code: 'gitops.secret_required' })
+    .mockResolvedValue(repo)
   const edit = vi.spyOn(commands, 'updateGitRepository').mockResolvedValue(repo)
   const test = vi.spyOn(commands, 'testGitRepository').mockResolvedValue({ reachable: true, branches: ['release'] })
   const remove = vi.spyOn(commands, 'deleteGitRepository').mockResolvedValue(null)
@@ -110,10 +114,8 @@ it('creates, tests, edits without exposing credentials and confirms removal', as
   change('[name=url]', repo.url)
   await (await openFilter(i18n.t('ui.gitops.auth'))).choose(i18n.t('ui.gitops.https_token'))
   await click(i18n.t('ui.common.save'))
-  expect(create).not.toHaveBeenCalled()
-  expect(document.querySelector('[role=alert]')?.textContent).toContain(
-    i18n.t('backend.errors.gitops.secret_required.message')
-  )
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ secret: null, auth_type: 'https_token' }))
+  expect(error).toHaveBeenCalledWith(i18n.t('backend.errors.gitops.secret_required.message'), expect.anything())
   change('[name=secret]', 'value')
   await click(i18n.t('ui.common.save'))
   expect(create).toHaveBeenCalledWith(

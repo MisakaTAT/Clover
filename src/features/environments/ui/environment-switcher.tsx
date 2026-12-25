@@ -33,8 +33,9 @@ export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: Environ
   for (const env of open ? environments : []) {
     if (!env.name.toLowerCase().includes(filter)) continue
     const group = env.group_name || t('ui.env.ungrouped')
-    if (!groups.has(group)) groups.set(group, [])
-    groups.get(group)?.push(env)
+    const members = groups.get(group)
+    if (members) members.push(env)
+    else groups.set(group, [env])
   }
   const go = (path: string) => {
     setOpen(false)

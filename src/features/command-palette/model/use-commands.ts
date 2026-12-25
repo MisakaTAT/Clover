@@ -123,7 +123,7 @@ export function useCommands(): Command[] {
     create('forward', APP_PATHS.portForward, 'ui.portForward.create', 'port forward 创建端口转发')
   create('gitops', APP_PATHS.gitops, 'ui.palette.addGitRepo', 'gitops add repository 添加仓库')
   create('registry', APP_PATHS.registries, 'ui.palette.addRegistry', 'registry add docker 添加镜像仓库')
-  create('host-key', APP_PATHS.sshSecurity, 'ui.hostKeys.addTitle', 'ssh add host key 添加指纹')
+  create('host-key', settingsPath('ssh-security'), 'ui.hostKeys.addTitle', 'ssh add host key 添加指纹')
   commands.push({
     id: 'theme',
     kind: 'action',

@@ -1,4 +1,4 @@
-import type { AppDetail, AppListItem } from '@/types/app-bindings'
+import type { AppDetail, AppListItem, FormField } from '@/types/app-bindings'
 
 /** 商店数据带十几种语言，但界面只有三种，先收敛到这三种再取值 */
 type AppLocale = 'zh' | 'en' | 'ja'
@@ -10,6 +10,10 @@ function appLocale(language: string): AppLocale {
 }
 
 const firstNonEmpty = (...candidates: (string | undefined)[]) => candidates.find((text) => text?.trim()) ?? ''
+
+export function pickFieldLabel({ label, envKey }: FormField, language: string) {
+  return firstNonEmpty(label[appLocale(language)], label.en, label.zh, envKey)
+}
 
 type DescribableApp = Pick<AppListItem, 'description' | 'short_desc_zh' | 'short_desc_en'>
 

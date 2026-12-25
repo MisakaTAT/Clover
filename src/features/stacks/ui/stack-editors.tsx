@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useIsLightMode } from '@/app/theme'
 import { getErrorCode, getErrorDescription } from '@/shared/lib/errors'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { cn } from '@/shared/lib/utils'
@@ -77,7 +76,6 @@ export function ComposeEditor({
   readOnly?: boolean
   error?: unknown
 }) {
-  const light = useIsLightMode()
   const { t } = useTranslation()
   // The host validates the full Compose document, including YAML merges, on save.
   const warning =
@@ -89,17 +87,12 @@ export function ComposeEditor({
       <div className={cn('overflow-hidden rounded-lg border', compact ? 'h-55' : 'min-h-0 flex-1')}>
         <CodeViewer
           language="yaml"
-          theme={light ? 'vs' : 'vs-dark'}
           value={value}
           onChange={(next) => onChange(next ?? '')}
           height="100%"
           options={{
             readOnly,
-            automaticLayout: true,
-            minimap: { enabled: false },
-            scrollBeyondLastLine: false,
             tabSize: 2,
-            fontSize: 13,
             padding: { top: 10 },
           }}
         />

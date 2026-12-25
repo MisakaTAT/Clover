@@ -1,8 +1,8 @@
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { endpoint, webEndpoint } from '@/shared/lib/endpoint'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Environment } from '@/features/environments/model/environment-schema'
-import { toastAppError } from '@/shared/lib/errors'
+import { openExternalUrl } from '@/shared/lib/errors'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 
 function StackPort({ port, environment }: { port: string; environment?: Environment }) {
@@ -32,15 +32,14 @@ function StackPort({ port, environment }: { port: string; environment?: Environm
     )
   }
   const host = connection.kind === 'ssh' ? connection.host : 'localhost'
-  const address = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
-  const url = `${target === '443' ? 'https' : 'http'}://${address}:${published}`
+  const url = webEndpoint(endpoint(host, published), target === '443')
   return (
     <button
       type="button"
       className={`${layout} cursor-pointer hover:underline`}
       title={`${port}\n${url}`}
       aria-label={port}
-      onClick={() => void openUrl(url).catch((error) => toastAppError(error))}
+      onClick={() => void openExternalUrl(url)}
     >
       {mapping}
     </button>

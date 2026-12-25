@@ -1,9 +1,9 @@
+import { endpoint } from '@/shared/lib/endpoint'
 import { expect, it } from 'vitest'
 import type { PortForward } from '@/types/app-bindings'
 import {
   conflicts,
   duplicateDraft,
-  endpoint,
   groupForwards,
   localAddress,
   matchesStatus,

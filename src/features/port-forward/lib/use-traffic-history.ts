@@ -15,15 +15,11 @@ const SAMPLE_INTERVAL_MS = 1000
  * 后端推送的是瞬时速率而非历史序列，这里在前端按固定节奏补出时间轴。
  * 用 ref 读取最新值，避免速率每变一次就重建定时器导致采样间隔忽长忽短。
  */
-export function useTrafficHistory(tx: number, rx: number, resetKey: string): TrafficSample[] {
+export function useTrafficHistory(tx: number, rx: number): TrafficSample[] {
   const latest = useRef({ tx, rx })
   latest.current = { tx, rx }
 
   const [samples, setSamples] = useState<TrafficSample[]>([])
-
-  useEffect(() => {
-    setSamples([])
-  }, [resetKey])
 
   useEffect(() => {
     const timer = setInterval(() => {

@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +9,6 @@ import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { LoadingState, ConfirmDialog, EmptyState, PageShell, PageContent, StatCard } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { Switch } from '@/shared/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
@@ -17,8 +17,8 @@ import { AutomationRow } from '@/features/automation/ui/automation-row'
 
 type Row = ScheduledJob | NotificationChannelSummary
 
-function JobRow({
-  job,
+function AutomationRowActions({
+  row,
   busy,
   running,
   onToggle,
@@ -26,7 +26,7 @@ function JobRow({
   onEdit,
   onDelete,
 }: {
-  job: ScheduledJob
+  row: Row
   busy: boolean
   running: boolean
   onToggle: () => void
@@ -35,55 +35,56 @@ function JobRow({
   onDelete: () => void
 }) {
   const { t } = useTranslation()
+  const job = 'job_type' in row
+  const Icon = job ? Play : Zap
+  const label = t(job ? 'ui.automation.run' : 'ui.automation.test')
   return (
-    <AutomationRow row={job}>
-      <div className="flex shrink-0 items-center gap-1">
-        <Switch
-          size="sm"
-          aria-label={t('ui.common.enabled') + ' ' + job.name}
-          checked={job.enabled}
-          disabled={busy}
-          onCheckedChange={onToggle}
-        />
-        <span aria-hidden className="mx-1 h-3.5 w-px bg-border" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={t('ui.automation.run')}
-          title={t('ui.automation.run')}
-          disabled={busy}
-          onClick={onRun}
-        >
-          {running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={t('ui.common.edit')}
-          title={t('ui.common.edit')}
-          disabled={busy}
-          onClick={onEdit}
-        >
-          <Pencil className="size-3.5" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-destructive"
-          aria-label={t('ui.common.delete')}
-          title={t('ui.common.delete')}
-          disabled={busy}
-          onClick={onDelete}
-        >
-          <Trash2 className="size-3.5" />
-        </Button>
-      </div>
-    </AutomationRow>
+    <div className="flex shrink-0 items-center gap-1">
+      <Switch
+        size="sm"
+        aria-label={t('ui.common.enabled') + ' ' + row.name}
+        checked={row.enabled}
+        disabled={busy}
+        onCheckedChange={onToggle}
+      />
+      <span aria-hidden className="mx-1 h-3.5 w-px bg-border" />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-foreground"
+        aria-label={label}
+        title={label}
+        disabled={busy}
+        onClick={onRun}
+      >
+        {running ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-foreground"
+        aria-label={t('ui.common.edit')}
+        title={t('ui.common.edit')}
+        disabled={busy}
+        onClick={onEdit}
+      >
+        <Pencil className="size-3.5" />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-destructive"
+        aria-label={t('ui.common.delete')}
+        title={t('ui.common.delete')}
+        disabled={busy}
+        onClick={onDelete}
+      >
+        <Trash2 className="size-3.5" />
+      </Button>
+    </div>
   )
 }
 
@@ -188,18 +189,15 @@ export function AutomationPage() {
           </div>
         )}
 
-        {list.isPending && !list.data ? (
+        {list.isPending ? (
           <LoadingState />
         ) : list.error ? (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-card px-4 py-3 text-destructive"
-          >
-            <span>{getErrorMessage(list.error)}</span>
-            <Button size="sm" variant="outline" onClick={() => void list.refetch()}>
-              {t('ui.common.retry')}
-            </Button>
-          </div>
+          <QueryErrorAlert
+            compact
+            className="justify-between rounded-xl border border-destructive/30 bg-card px-4 py-3"
+            error={list.error}
+            onRetry={list.refetch}
+          />
         ) : empty ? (
           <EmptyState
             key={jobs ? 'empty-jobs' : 'empty-channels'}
@@ -208,81 +206,19 @@ export function AutomationPage() {
             description={t(jobs ? 'ui.automation.noJobs' : 'ui.automation.noChannels')}
             action={createButton}
           />
-        ) : jobs ? (
-          <div
-            key={jobs ? 'jobs' : 'channels'}
-            className="motion-enter @container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
-          >
-            {(scheduled.data ?? []).map((row) => (
-              <JobRow
-                key={row.id}
-                job={row}
-                busy={busy}
-                running={runningId === row.id}
-                onToggle={() => action.mutate({ row, op: 'toggle' })}
-                onRun={() => action.mutate({ row, op: 'run' })}
-                onEdit={() => setEditor({ kind: 'jobs', row })}
-                onDelete={() => setRemoving(row)}
-              />
-            ))}
-          </div>
         ) : (
-          <div
-            key={jobs ? 'jobs' : 'channels'}
-            className="motion-enter @container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
-          >
-            {(channels.data ?? []).map((row) => (
+          <div className="motion-enter @container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+            {list.data.map((row) => (
               <AutomationRow key={row.id} row={row}>
-                <div className="inline-flex items-center justify-end gap-1">
-                  <Switch
-                    size="sm"
-                    aria-label={t('ui.common.enabled') + ' ' + row.name}
-                    checked={row.enabled}
-                    disabled={busy}
-                    onCheckedChange={() => action.mutate({ row, op: 'toggle' })}
-                  />
-                  <span aria-hidden className="mx-1 h-3.5 w-px bg-border" />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={t('ui.automation.test')}
-                    title={t('ui.automation.test')}
-                    disabled={busy}
-                    onClick={() => action.mutate({ row, op: 'run' })}
-                  >
-                    {runningId === row.id ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Zap className="size-3.5" />
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={t('ui.common.edit')}
-                    title={t('ui.common.edit')}
-                    disabled={busy}
-                    onClick={() => setEditor({ kind: 'channels', row })}
-                  >
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:text-destructive"
-                    aria-label={t('ui.common.delete')}
-                    title={t('ui.common.delete')}
-                    disabled={busy}
-                    onClick={() => setRemoving(row)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
+                <AutomationRowActions
+                  row={row}
+                  busy={busy}
+                  running={runningId === row.id}
+                  onToggle={() => action.mutate({ row, op: 'toggle' })}
+                  onRun={() => action.mutate({ row, op: 'run' })}
+                  onEdit={() => setEditor('job_type' in row ? { kind: 'jobs', row } : { kind: 'channels', row })}
+                  onDelete={() => setRemoving(row)}
+                />
               </AutomationRow>
             ))}
           </div>

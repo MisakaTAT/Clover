@@ -1,4 +1,5 @@
 import { getTasks, discardTasks } from '@/features/tasks/model/tasks'
+import * as datetime from '@/shared/lib/datetime'
 import { AppRouter } from '@/shared/components/app-router'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { act } from 'react'
@@ -94,6 +95,27 @@ it('isolates listings and pending uploads for a container and volume with the sa
   expect(list).toHaveBeenLastCalledWith('dev', containerTarget, '/')
 })
 
+it('validates folder names on form submission even when the create button is bypassed', async () => {
+  vi.spyOn(commands, 'listFiles').mockResolvedValue([])
+  const mkdir = vi.spyOn(commands, 'mkdir').mockResolvedValue(null)
+  const { click } = await mount()
+  await click(i18n.t('ui.files.mkdir'))
+  const input = document.querySelector<HTMLInputElement>('[role=dialog] form input')!
+  const submit = async (name: string) => {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, name)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+  }
+  await submit('a/b')
+  expect(mkdir).not.toHaveBeenCalled()
+  await submit('docs')
+  expect(mkdir).toHaveBeenCalledWith('dev', containerTarget, '/docs')
+})
+
 it('navigates to a folder, edits a text file and saves with Ctrl+S', async () => {
   const list = vi
     .spyOn(commands, 'listFiles')
@@ -137,11 +159,11 @@ it('keeps subsequent edits local while saving the latest draft', async () => {
     truncated: false,
   })
   const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
-  const format = vi.spyOn(Date.prototype, 'toLocaleString')
+  const format = vi.spyOn(datetime, 'formatDateTimeString')
   const { click } = await mount()
   await click(file.name)
   await click('original')
-  expect(format).toHaveBeenCalled()
+  expect(format).toHaveBeenCalledWith(file.modified_at)
   format.mockClear()
   await click('edited')
   expect(format).not.toHaveBeenCalled()

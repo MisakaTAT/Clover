@@ -1,3 +1,6 @@
+import { DialogPresence } from '@/shared/components/dialog-presence'
+import { StandardDialog } from '@/shared/components/standard-dialog'
+import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
@@ -25,19 +28,17 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useIsLightMode } from '@/app/theme'
 import { commands, type FileEntry, type FileReadResult, type FileTarget } from '@/types/app-bindings'
 import { LoadingState, ConfirmDialog, EmptyState } from '@/shared/components'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { toast } from '@/shared/components/toast'
-import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
+import { getErrorMessage } from '@/shared/lib/errors'
+import { formatDateTimeString } from '@/shared/lib/datetime'
 import { formatBytes } from '@/shared/lib/format'
-import { pickDownloadPath, pickFile } from '@/shared/lib/file-dialogs'
 import { SearchInput } from '@/shared/components/search-input'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
-import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/shared/ui/dialog'
 import { breadcrumbs, fileLanguage, validName, visibleEntries } from '@/features/files/lib/files'
 import { useTransfers, useFileTransfer } from '@/features/files/api/use-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
@@ -149,19 +150,13 @@ function FilePath({
 }
 
 function FileEditor({ file, busy, onChange }: { file: OpenFile; busy: boolean; onChange: (value: string) => void }) {
-  const light = useIsLightMode()
   const [value, setValue] = useState(file.result.content)
   return (
     <CodeViewer
       value={value}
       language={fileLanguage(file.entry.name)}
-      theme={light ? 'vs' : 'vs-dark'}
       options={{
-        automaticLayout: true,
         readOnly: busy,
-        minimap: { enabled: false },
-        scrollBeyondLastLine: false,
-        fontSize: 13,
       }}
       onChange={(value) => {
         if (value === undefined || busy) return
@@ -178,21 +173,20 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
   const [input, setInput] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
   const [expanded, setExpanded] = useState(false)
-  const [working, setWorking] = useState(false)
   const transfers = useTransfers(envId, target.kind)
   const transfer = useFileTransfer(envId, target.kind)
   const pending = transfers.get(target.id)
   const transferring = pending === 'upload' || pending === 'download'
-  const busy = working || !!pending
   const [folder, setFolder] = useState<string | null>(null)
   const [remove, setRemove] = useState<FileEntry | null>(null)
   const [open, setOpen] = useState<OpenFile | null>(null)
   const requestLeave = useRequestLeave()
   const draft = useRef('')
   const [dirty, setDirty] = useState(false)
+  const queryKey = qk.files(envId, target.kind, target.id, dir)
   const list = useQuery({
     enabled: active,
-    queryKey: qk.files(envId, target.kind, target.id, dir),
+    queryKey,
     queryFn: () => commands.listFiles(envId, target, dir),
     gcTime: 0,
     retry: false,
@@ -223,72 +217,59 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     setDir(normalized)
     if (normalized === dir) void list.refetch()
   }
-  async function run(action: () => Promise<void>) {
-    if (busy) return
-    setWorking(true)
-    try {
-      await action()
-    } catch (e) {
-      toastAppError(e)
-    } finally {
-      setWorking(false)
-    }
-  }
-  function load(entry: FileEntry) {
-    return run(async () => {
-      const result = await commands.readFile(envId, target, entry.path)
-      change({ entry, result })
-    })
-  }
+  const read = useInvalidatingMutation({
+    mutationFn: (entry: FileEntry) => commands.readFile(envId, target, entry.path),
+    gcTime: 0,
+    onSuccess: (result, entry) => change({ entry, result }),
+  })
+  const write = useInvalidatingMutation({
+    mutationFn: ({ file, content }: { file: OpenFile; content: string }) =>
+      commands.writeFile(envId, target, { path: file.entry.path, content }),
+    gcTime: 0,
+    invalidate: [queryKey],
+    onSuccess: (_, { file, content }) => {
+      change({ ...file, result: { ...file.result, content, size: new TextEncoder().encode(content).length } })
+      toast.success(t('ui.files.saved'))
+    },
+  })
+  const mkdir = useInvalidatingMutation({
+    mutationFn: (name: string) => commands.mkdir(envId, target, (dir === '/' ? '' : dir) + '/' + name),
+    invalidate: [queryKey],
+    onSuccess: () => setFolder(null),
+  })
+  const deletePath = useInvalidatingMutation({
+    mutationFn: (path: string) => commands.deletePath(envId, target, path),
+    invalidate: [queryKey],
+    onSuccess: (_, path) => {
+      if (open && (open.entry.path === path || open.entry.path.startsWith(path + '/'))) change(null)
+    },
+  })
+  const working = read.isPending || write.isPending || mkdir.isPending || deletePath.isPending || transferring
+  const busy = working || pending !== undefined
   function choose(entry: FileEntry) {
+    if (busy) return
     if (entry.kind === 'directory') navigate(entry.path)
-    else if (open?.entry.path !== entry.path) requestLeave(() => load(entry))
+    else if (open?.entry.path !== entry.path) requestLeave(() => read.mutate(entry))
   }
   function save(leave?: () => void) {
-    if (!open || !editable || !dirty) return
-    const { entry } = open
-    const content = draft.current
-    return run(async () => {
-      await commands.writeFile(envId, target, {
-        path: entry.path,
-        content,
-      })
-      change({ ...open, result: { ...open.result, content, size: new TextEncoder().encode(content).length } })
-      toast.success(t('ui.files.saved'))
-      if (leave) await leave()
-      else void list.refetch()
-    })
+    if (!editable || !dirty || busy) return
+    write.mutate({ file: open, content: draft.current }, { onSuccess: () => leave?.() })
   }
   function download(entry: FileEntry) {
-    void run(async () => {
-      const dest = await pickDownloadPath(entry.name + (entry.kind === 'directory' ? '.tar' : ''))
-      if (!dest) return
-      await transfer.mutateAsync({ name: target.id, kind: 'download', path: entry.path, local: dest })
-    })
+    if (busy) return
+    const filename = entry.name + (entry.kind === 'directory' ? '.tar' : '')
+    transfer.mutate({ name: target.id, kind: 'download', path: entry.path, filename })
   }
   function upload() {
-    void run(async () => {
-      const source = await pickFile()
-      if (!source) return
-      await transfer.mutateAsync({ name: target.id, kind: 'upload', path: dir, local: source })
-      change(null)
-    })
-  }
-  function mkdir() {
-    if (!folder || !validName(folder)) return
-    void run(async () => {
-      await commands.mkdir(envId, target, (dir === '/' ? '' : dir) + '/' + folder)
-      setFolder(null)
-      void list.refetch()
-    })
-  }
-  function deleteEntry() {
-    if (!remove) return
-    return run(async () => {
-      await commands.deletePath(envId, target, remove.path)
-      if (open?.entry.path === remove.path || open?.entry.path.startsWith(remove.path + '/')) change(null)
-      void list.refetch()
-    })
+    if (busy) return
+    transfer.mutate(
+      { name: target.id, kind: 'upload', path: dir },
+      {
+        onSuccess: (kind) => {
+          if (kind === 'upload') change(null)
+        },
+      }
+    )
   }
   return (
     <section
@@ -404,7 +385,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                     </TableCell>
                     <TableCell className="tabular-nums">{folder ? '—' : formatBytes(entry.size)}</TableCell>
                     <TableCell className="text-muted-foreground @max-xl:hidden">
-                      {entry.modified_at ? new Date(entry.modified_at).toLocaleString() : '—'}
+                      {entry.modified_at ? formatDateTimeString(entry.modified_at) : '—'}
                     </TableCell>
                     <TableCell className="font-mono text-muted-foreground @max-md:hidden">{entry.mode}</TableCell>
                     <TableCell pinned>
@@ -520,50 +501,61 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
           </div>
         )}
       </div>
-      <Dialog
-        open={folder !== null}
-        onOpenChange={(value) => {
-          if (!value) setFolder(null)
-        }}
-      >
-        <DialogContent>
-          <DialogTitle>{t('ui.files.mkdir')}</DialogTitle>
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              mkdir()
-            }}
+      <DialogPresence>
+        {folder !== null && (
+          <StandardDialog
+            open
+            title={t('ui.files.mkdir')}
+            icon={FolderPlus}
+            disableClose={mkdir.isPending}
+            onOpenChange={() => setFolder(null)}
           >
-            <Input
-              aria-label={t('ui.common.name')}
-              placeholder={t('ui.common.name')}
-              value={folder ?? ''}
-              onChange={(e) => setFolder(e.target.value)}
-            />
-            {!!folder && !validName(folder) && (
-              <p className="text-destructive">{t('backend.errors.files.path.message')}</p>
-            )}
-            <DialogFooter>
-              <Button type="submit" disabled={busy || !validName(folder ?? '')}>
-                {t('ui.common.create')}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (busy || !validName(folder)) return
+                mkdir.mutate(folder)
+              }}
+            >
+              <Input
+                aria-label={t('ui.common.name')}
+                placeholder={t('ui.common.name')}
+                value={folder}
+                disabled={mkdir.isPending}
+                onChange={(e) => setFolder(e.target.value)}
+              />
+              {folder && !validName(folder) && (
+                <p className="text-destructive">{t('backend.errors.files.path.message')}</p>
+              )}
+              <div className="flex justify-end">
+                <Button type="submit" disabled={busy || !validName(folder)}>
+                  {t('ui.common.create')}
+                </Button>
+              </div>
+            </form>
+          </StandardDialog>
+        )}
+      </DialogPresence>
       {dirty && <UnsavedChanges busy={busy} onSave={save} />}
-      <ConfirmDialog
-        open={!!remove}
-        onOpenChange={(value) => {
-          if (!value) setRemove(null)
-        }}
-        title={t('ui.common.delete')}
-        description={t('ui.files.deleteConfirm', { path: remove?.path })}
-        destructive
-        confirmText={t('ui.common.delete')}
-        onConfirm={deleteEntry}
-      />
+      <DialogPresence>
+        {remove && (
+          <ConfirmDialog
+            open
+            onOpenChange={(value) => {
+              if (!value) setRemove(null)
+            }}
+            title={t('ui.common.delete')}
+            description={t('ui.files.deleteConfirm', { path: remove.path })}
+            destructive
+            confirmText={t('ui.common.delete')}
+            onConfirm={() => {
+              if (busy) return
+              deletePath.mutate(remove.path)
+            }}
+          />
+        )}
+      </DialogPresence>
     </section>
   )
 }

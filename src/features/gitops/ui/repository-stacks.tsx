@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,7 +12,6 @@ import { BindingDialog } from '@/features/stacks/ui/binding-dialog'
 import { CreateGitStackDialog } from '@/features/stacks/ui/create-git-stack-dialog'
 import { LoadingState, ConfirmDialog, EmptyState, FilterSelect, toast } from '@/shared/components'
 import { APP_PATHS } from '@/shared/lib/app-router'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import type { GitRepositorySummary, GitStackEntry } from '@/types/app-bindings'
 
@@ -87,12 +87,13 @@ export function RepositoryStacks({
             }
           />
         ) : stacks.error ? (
-          <div role="alert" className="flex items-center justify-between gap-3 p-4 text-sm text-destructive">
-            {getErrorMessage(stacks.error)}
-            <Button variant="outline" disabled={stacks.isFetching} onClick={() => void stacks.refetch()}>
-              {t('ui.common.retry')}
-            </Button>
-          </div>
+          <QueryErrorAlert
+            compact
+            className="justify-between p-4"
+            busy={stacks.isFetching}
+            error={stacks.error}
+            onRetry={stacks.refetch}
+          />
         ) : !linked ? (
           <LoadingState className="min-h-32" />
         ) : !linked.length ? (

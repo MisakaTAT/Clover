@@ -1,3 +1,5 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
+import { copyText } from '@/shared/lib/clipboard'
 import { lazy, memo, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDashboard } from '@/features/engine/api/use-dashboard'
@@ -5,13 +7,10 @@ import { ArrowUpRight, ChevronRight, Copy } from 'lucide-react'
 import { ImageIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 import { useLocation } from 'wouter'
 import type { DockerDiskUsage, DockerEngineInfo } from '@/types/app-bindings'
-import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
-import { toast } from '@/shared/components/toast'
 import { environmentPath } from '@/shared/lib/app-router'
 import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/components'
-import { Button } from '@/shared/ui/button'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { EngineDetailsDialog } from '@/features/engine/ui/engine-details-dialog'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
@@ -126,24 +125,15 @@ export default function EnvironmentOverview({
           </div>
         </header>
         {errors.map(({ label, query }) => (
-          <div
+          <QueryErrorAlert
+            compact
             key={label}
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 px-4 py-2 text-xs text-destructive"
-          >
-            <span className="flex flex-wrap gap-x-3 wrap-anywhere">
-              <strong className="font-medium">{t(label)}</strong>
-              <span>{getErrorMessage(query.error)}</span>
-            </span>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch({ cancelRefetch: false })}
-            >
-              {t('ui.common.retry')}
-            </Button>
-          </div>
+            label={t(label)}
+            busy={query.isFetching}
+            className="justify-between rounded-lg border border-destructive/30 px-4 py-2"
+            error={query.error}
+            onRetry={() => query.refetch({ cancelRefetch: false })}
+          />
         ))}
         <div className="grid grow grid-cols-1 gap-4 xl:auto-rows-[1fr] xl:grid-cols-12">
           {loadingHost && hostLoader}
@@ -408,14 +398,7 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
               className="group flex max-w-full items-center gap-1.5 hover:text-primary"
               title={info.docker_root_dir}
               aria-label={t('ui.overview.copyDirectory')}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(info.docker_root_dir)
-                  toast.success(t('ui.overview.directoryCopied'))
-                } catch (error) {
-                  toastAppError(error)
-                }
-              }}
+              onClick={() => void copyText(info.docker_root_dir, t('ui.overview.directoryCopied'))}
             >
               <Copy
                 aria-hidden

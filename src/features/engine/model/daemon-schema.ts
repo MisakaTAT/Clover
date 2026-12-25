@@ -74,18 +74,6 @@ function normalizeCgroupDriver(value: string): z.infer<typeof cgroupDriverSchema
   return cgroupDriverSchema.safeParse(value).success ? (value as z.infer<typeof cgroupDriverSchema>) : ''
 }
 
-export function dockerDaemonDefaultValues(): DockerDaemonFormValues {
-  return {
-    mirrorText: '',
-    log_rotation: false,
-    log_max_size: '10m',
-    log_max_file: '3',
-    live_restore: false,
-    cgroup_driver: '',
-    socket_path: '',
-  }
-}
-
 export function daemonSettingsToFormValues(data: DaemonSettings): DockerDaemonFormValues {
   return {
     mirrorText: data.mirror_urls.join('\n'),
@@ -113,14 +101,4 @@ export function formValuesToDaemonUpdate(values: DockerDaemonFormValues, sudo_pa
     socket_path: values.socket_path.trim(),
     sudo_password,
   }
-}
-
-export const dockerSudoPasswordFormSchema = z.object({
-  password: z.string().min(1, 'ui.validation.sudoPassword'),
-})
-
-export type DockerSudoPasswordFormValues = z.infer<typeof dockerSudoPasswordFormSchema>
-
-export function dockerSudoPasswordDefaultValues(): DockerSudoPasswordFormValues {
-  return { password: '' }
 }

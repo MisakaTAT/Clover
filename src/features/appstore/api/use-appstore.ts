@@ -55,7 +55,6 @@ export function useAppDetail(sourceId: string, appKey: string) {
   return useQuery({
     queryKey: qk.appDetail(sourceId, appKey),
     queryFn: () => commands.getAppDetail(sourceId, appKey),
-    enabled: !!sourceId && !!appKey,
   })
 }
 
@@ -102,6 +101,6 @@ export function useAppStoreCacheInfo() {
 export function useClearAppStoreCache() {
   return useInvalidatingMutation({
     mutationFn: () => commands.clearAppstoreCache(),
-    invalidate: [qk.appstoreCacheInfo(), ['appstore']],
+    invalidate: [['appstore']],
   })
 }

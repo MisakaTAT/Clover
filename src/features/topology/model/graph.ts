@@ -1,6 +1,7 @@
 import type { TopologyEdge, TopologyGraph, TopologyNode, TopologyNodeKind } from '@/types/app-bindings'
 
 export const kinds = ['stack', 'container', 'network', 'volume'] as const
+const kindOrder = new Map(kinds.map((k, i) => [k, i]))
 export type Filters = { search: string; stack: string; volumes: boolean; isolated: boolean }
 
 // Walk upstream and downstream separately. Sharing a network must not pull in another stack.
@@ -182,7 +183,6 @@ export function layoutGraph(graph: TopologyGraph): TopologyLayout {
   const horizontal = new Set<string>()
   const positions = new Map<string, Position>()
   const clusters: ClusterBox[] = []
-  const kindOrder = new Map(kinds.map((k, i) => [k, i]))
   const orderedNodes = [...graph.nodes].sort(
     (a, b) => kindOrder.get(a.kind)! - kindOrder.get(b.kind)! || a.label.localeCompare(b.label)
   )

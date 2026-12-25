@@ -1,3 +1,4 @@
+import { translateErrorCode } from '@/shared/lib/errors'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -132,9 +133,7 @@ function JobOutput({ job }: { job: ScheduledJob }) {
   const { t } = useTranslation()
   if (!job.last_output) return null
   const failed = job.last_status === 'error'
-  const output = failed
-    ? t(`backend.errors.${job.last_output}.message`, { defaultValue: job.last_output })
-    : job.last_output
+  const output = failed ? translateErrorCode(job.last_output) : job.last_output
 
   return <OutputDetails label={t('ui.automation.output')} output={output} failed={failed} />
 }

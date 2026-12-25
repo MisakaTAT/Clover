@@ -94,6 +94,14 @@ const GraphNode = memo(function GraphNode({
   )
 })
 
+function renderEdge(edge: TopologyEdge & { d: string }, index: number) {
+  return (
+    <path key={index} d={edge.d} markerEnd="url(#edge-arrow)">
+      {edge.label && <title>{edge.label}</title>}
+    </path>
+  )
+}
+
 interface Props extends NodeActions {
   layout: TopologyLayout
   edges: TopologyEdge[]
@@ -134,15 +142,7 @@ export const TopologyGraphView = memo(function TopologyGraphView({
       }),
     [edges, layout]
   )
-  const base = useMemo(
-    () =>
-      paths.map((edge, i) => (
-        <path key={i} d={edge.d} markerEnd="url(#edge-arrow)">
-          {edge.label && <title>{edge.label}</title>}
-        </path>
-      )),
-    [paths]
-  )
+  const base = useMemo(() => paths.map(renderEdge), [paths])
   return (
     <>
       <defs>
@@ -202,15 +202,7 @@ export const TopologyGraphView = memo(function TopologyGraphView({
       </g>
       {focus && (
         <g fill="none" stroke="var(--primary)" strokeWidth={1.8}>
-          {paths.map(
-            (e, i) =>
-              focus.has(e.source) &&
-              focus.has(e.target) && (
-                <path key={i} d={e.d} markerEnd="url(#edge-arrow)">
-                  {e.label && <title>{e.label}</title>}
-                </path>
-              )
-          )}
+          {paths.map((edge, i) => focus.has(edge.source) && focus.has(edge.target) && renderEdge(edge, i))}
         </g>
       )}
       {layout.nodes.map((n) => (

@@ -1,6 +1,6 @@
+import { eventResource } from '@/features/events/ui/event-resource'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, CircleDot } from 'lucide-react'
-import { ContainerIcon, ImageIcon, NetworkIcon, VolumeIcon } from '@/shared/lib/resource-icons'
+import { ArrowUpRight } from 'lucide-react'
 import type { DockerEvent } from '@/types/app-bindings'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
@@ -11,21 +11,10 @@ interface Props {
   onOpenResource: () => void
 }
 
-const icons = {
-  container: ContainerIcon,
-  image: ImageIcon,
-  network: NetworkIcon,
-  volume: VolumeIcon,
-} as const
-
 export function EventDetailDialog({ event, onClose, onOpenResource }: Props) {
   const { t } = useTranslation()
-  const Icon = icons[event.event_type as keyof typeof icons] ?? CircleDot
+  const { icon: Icon, section, target } = eventResource(event)
   const resourceName = event.actor_name || event.actor_image || event.actor_id
-  const canOpen =
-    event.event_type === 'image'
-      ? Boolean(resourceName)
-      : Boolean(event.actor_name || event.actor_id) && ['container', 'network', 'volume'].includes(event.event_type)
   const fields = [
     [t('ui.events.colType'), event.event_type_label || event.event_type],
     [t('ui.events.colAction'), event.action],
@@ -52,7 +41,7 @@ export function EventDetailDialog({ event, onClose, onOpenResource }: Props) {
       icon={Icon}
       widthClassName="w-[min(640px,94vw)]"
       footer={
-        canOpen ? (
+        section && target ? (
           <div className="flex justify-end">
             <Button size="sm" onClick={onOpenResource}>
               {t('ui.events.openResource')}

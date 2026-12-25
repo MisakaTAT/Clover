@@ -21,10 +21,10 @@ export function Rates({ tx, rx }: { tx: number; rx: number }) {
   )
 }
 
-export function ForwardTraffic({ tx, rx, scope }: { tx: number; rx: number; scope: string }) {
+export function ForwardTraffic({ tx, rx }: { tx: number; rx: number }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const history = useTrafficHistory(tx, rx, scope)
+  const history = useTrafficHistory(tx, rx)
   const max = Math.max(1, ...history.flatMap((p) => [p.tx, p.rx]))
   return (
     <section className="rounded-xl border bg-card">

@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -5,8 +6,6 @@ import { ChevronRight, FileInput } from 'lucide-react'
 import type { SshConfigHost } from '@/types/app-bindings'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { SearchInput } from '@/shared/components/search-input'
-import { Button } from '@/shared/ui/button'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { useSshConfigHosts } from '@/features/environments/api/use-environments'
 
 interface Props {
@@ -36,9 +35,7 @@ export function SshConfigImportDialog({ onSelect, onClose }: Props) {
         {isPending ? (
           <LoadingState className="min-h-32" />
         ) : error ? (
-          <div role="alert">
-            {getErrorMessage(error)} <Button onClick={() => void refetch()}>{t('ui.common.retry')}</Button>
-          </div>
+          <QueryErrorAlert compact error={error} onRetry={refetch} />
         ) : !hosts?.length ? (
           <p className="p-6 text-center text-muted-foreground">
             {data?.length ? t('ui.common.noMatch') : t('ui.env.noHosts')}

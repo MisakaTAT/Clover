@@ -1,5 +1,8 @@
+import type { DaemonSettings } from '@/types/app-bindings'
+import { DialogPresence } from '@/shared/components/dialog-presence'
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
@@ -7,7 +10,6 @@ import { qk } from '@/shared/api/query-keys'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import {
   daemonSettingsToFormValues,
-  dockerDaemonDefaultValues,
   dockerDaemonFormSchema,
   formValuesToDaemonUpdate,
   type DockerDaemonFormValues,
@@ -29,7 +31,7 @@ import { Switch } from '@/shared/ui/switch'
 import { Input } from '@/shared/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group'
 import { Textarea } from '@/shared/ui/textarea'
-import { getErrorMessage, isPermissionRelatedError, toastAppError } from '@/shared/lib/errors'
+import { isPermissionRelatedError, toastAppError } from '@/shared/lib/errors'
 import { ConfirmDialog, LoadingState, PageShell, PageToolbar, PageContent } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
 
@@ -38,21 +40,38 @@ interface Props {
 }
 
 export default function DockerManagePanel({ envId }: Props) {
+  const { data, error, refetch, isFetching } = useDockerDaemonSettings(envId)
+  if (!data)
+    return (
+      <PageShell>
+        {error ? (
+          <QueryErrorAlert className="m-auto" busy={isFetching} error={error} onRetry={refetch} />
+        ) : (
+          <LoadingState />
+        )}
+      </PageShell>
+    )
+  return <DaemonForm key={envId} envId={envId} data={data} />
+}
+
+function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
   const { t } = useTranslation()
   const daemonFormId = useId()
   const [confirmRestart, setConfirmRestart] = useState(false)
   const [authorize, setAuthorize] = useState<((password: string) => Promise<void>) | null>(null)
-  const daemonSettingsQuery = useDockerDaemonSettings(envId)
   const updateDaemonSettings = useUpdateDockerDaemonSettings(envId)
   const restartDaemon = useRestartDockerDaemon(envId)
 
   const daemonForm = useForm<DockerDaemonFormValues>({
     resolver: zodResolver(dockerDaemonFormSchema),
-    defaultValues: dockerDaemonDefaultValues(),
+    values: daemonSettingsToFormValues(data),
+    resetOptions: { keepDirtyValues: true, keepDirty: true },
     mode: 'onSubmit',
   })
 
-  const { data, error, refetch } = daemonSettingsQuery
+  function resetForm(values: DockerDaemonFormValues) {
+    daemonForm.reset(values, { keepDirtyValues: false, keepDirty: false })
+  }
   const dirty = daemonForm.formState.isDirty
   const saving = useIsMutating({ mutationKey: [...qk.dockerDaemon(envId), 'save'] }) > 0
   const restarting = useIsMutating({ mutationKey: [...qk.dockerDaemon(envId), 'restart'] }) > 0
@@ -65,15 +84,11 @@ export default function DockerManagePanel({ envId }: Props) {
     formState: { errors },
   } = daemonForm
 
-  useEffect(() => {
-    if (data && !dirty) daemonForm.reset(daemonSettingsToFormValues(data))
-  }, [daemonForm, data, dirty])
-
   async function persistUpdate(values: DockerDaemonFormValues, leave?: () => void, password?: string) {
-    if (!data || busy || !dirty) return
+    if (busy || !dirty) return
     try {
       await updateDaemonSettings.mutateAsync(formValuesToDaemonUpdate(values, password ?? null))
-      daemonForm.reset(values)
+      resetForm(values)
       toast.success(t('ui.daemon.saved'))
       setAuthorize(null)
       leave?.()
@@ -87,7 +102,7 @@ export default function DockerManagePanel({ envId }: Props) {
   }
 
   async function runRestart(password?: string) {
-    if (busy || dirty || !data) return
+    if (busy || dirty) return
     try {
       await restartDaemon.mutateAsync({ password: password ?? null })
       setAuthorize(null)
@@ -114,27 +129,6 @@ export default function DockerManagePanel({ envId }: Props) {
   }
 
   const submit = (leave?: () => void) => createToastFormSubmit(daemonForm, (values) => persistUpdate(values, leave))
-
-  if (!data)
-    return (
-      <PageShell>
-        {error ? (
-          <div role="alert" className="m-auto flex flex-col items-center gap-3 px-4 text-sm">
-            <p className="text-destructive">{getErrorMessage(error)}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={daemonSettingsQuery.isFetching}
-              onClick={() => void refetch()}
-            >
-              {t('ui.common.retry')}
-            </Button>
-          </div>
-        ) : (
-          <LoadingState />
-        )}
-      </PageShell>
-    )
 
   return (
     <PageShell>
@@ -175,7 +169,7 @@ export default function DockerManagePanel({ envId }: Props) {
                 type="button"
                 variant="outline"
                 title={t('ui.daemon.revert')}
-                onClick={() => daemonForm.reset(daemonSettingsToFormValues(data))}
+                onClick={() => resetForm(daemonSettingsToFormValues(data))}
                 disabled={busy || !dirty}
               >
                 <Undo2 />
@@ -331,14 +325,17 @@ export default function DockerManagePanel({ envId }: Props) {
           void runRestart()
         }}
       />
-      <DockerSudoPasswordDialog
-        open={!!authorize}
-        busy={busy}
-        onOpenChange={(open) => {
-          if (!open) setAuthorize(null)
-        }}
-        onSubmitPassword={(password) => authorize?.(password)}
-      />
+      <DialogPresence>
+        {authorize && (
+          <DockerSudoPasswordDialog
+            busy={busy}
+            onOpenChange={(open) => {
+              if (!open) setAuthorize(null)
+            }}
+            onSubmitPassword={authorize}
+          />
+        )}
+      </DialogPresence>
     </PageShell>
   )
 }

@@ -1,20 +1,28 @@
 import { useTranslation } from 'react-i18next'
-import { EnvironmentHealthBadge } from '@/features/environments/ui/environment-health-badge'
-import { environmentTypeTone, toneText } from '@/shared/styles/variants'
+import { ToneBadge } from '@/shared/components/tone-badge'
+import { environmentTypeTone, toneDotColor, toneText } from '@/shared/styles/variants'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { environmentTypeKey, type Environment } from '@/features/environments/model/environment-schema'
 
-export function EnvironmentStatus({
-  environment,
-  compact = false,
-  plain = false,
-}: {
-  environment: Environment
-  compact?: boolean
-  plain?: boolean
-}) {
+export function EnvironmentStatus({ environment, compact = false }: { environment: Environment; compact?: boolean }) {
   const health = useEnvironmentContext().health.get(environment.id)
-  return <EnvironmentHealthBadge status={health?.status ?? 'checking'} compact={compact} plain={plain} />
+  const status = health?.status ?? 'checking'
+  const { t } = useTranslation()
+  const label = t(
+    ({ online: 'ui.env.online', offline: 'ui.env.offline', checking: 'ui.env.checking' } as const)[status]
+  )
+  const tone = ({ checking: 'pending', online: 'success', offline: 'danger' } as const)[status]
+  if (!compact)
+    return (
+      <ToneBadge tone={tone} dot>
+        {label}
+      </ToneBadge>
+    )
+  return (
+    <span title={label} className={`size-2 shrink-0 rounded-full ${toneDotColor({ tone })}`}>
+      <span className="sr-only">{label}</span>
+    </span>
+  )
 }
 
 export function EnvironmentType({ environment }: { environment: Environment }) {

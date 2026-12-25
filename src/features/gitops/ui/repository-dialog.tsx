@@ -9,7 +9,7 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
-import { repositoryError, authLabels } from '@/features/gitops/model/repository-form'
+import { authLabels } from '@/features/gitops/model/repository-form'
 
 export function RepositoryDialog({
   row,
@@ -22,7 +22,6 @@ export function RepositoryDialog({
 }) {
   const { t } = useTranslation()
   const [auth, setAuth] = useState<GitAuthType>(row?.auth_type ?? 'none')
-  const [error, setError] = useState<ReturnType<typeof repositoryError>>(null)
   const save = useInvalidatingMutation({
     mutationFn: (input: GitRepositoryInput) =>
       row ? commands.updateGitRepository(row.id, input) : commands.createGitRepository(input),
@@ -51,7 +50,6 @@ export function RepositoryDialog({
     >
       <form
         id="git-repository"
-        onChange={() => setError(null)}
         onSubmit={(e) => {
           e.preventDefault()
           const fields = new FormData(e.currentTarget)
@@ -64,9 +62,7 @@ export function RepositoryDialog({
             username: field('username') || null,
             secret: field('secret') || null,
           }
-          const issue = repositoryError(input, row)
-          if (issue) setError(issue)
-          else save.mutate(input)
+          save.mutate(input)
         }}
       >
         <fieldset disabled={save.isPending} className="grid gap-4 text-sm [&_label]:grid [&_label]:gap-1.5">
@@ -97,7 +93,6 @@ export function RepositoryDialog({
                 value={auth}
                 onValueChange={(next) => {
                   setAuth(next as GitAuthType)
-                  setError(null)
                 }}
                 options={(['none', 'https_token', 'ssh_key'] as const).map((value) => ({
                   value,
@@ -135,11 +130,6 @@ export function RepositoryDialog({
                 )}
               </label>
             </>
-          )}
-          {error && (
-            <p role="alert" className="text-destructive">
-              {t(error)}
-            </p>
           )}
         </fieldset>
       </form>

@@ -1,16 +1,14 @@
+import { normalizeRegistryHost } from '@/shared/lib/docker-image-ref'
+import { copyText } from '@/shared/lib/clipboard'
 import { useTranslation } from 'react-i18next'
 import { Copy, Loader2, Pencil, Star, Trash2, UserRound, Zap } from 'lucide-react'
 import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { siDocker, siGithub, siGitlab } from 'simple-icons'
-import { toast } from '@/shared/components'
-import { toastAppError } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import type { RegistrySummary } from '@/types/app-bindings'
 
 const providers = new Map([
   ['docker.io', siDocker],
-  ['index.docker.io', siDocker],
-  ['registry-1.docker.io', siDocker],
   ['ghcr.io', siGithub],
   ['registry.gitlab.com', siGitlab],
 ])
@@ -20,7 +18,7 @@ function RegistryLogo({ address }: { address: string }) {
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .split(/[/:]/, 1)[0]
-  const provider = providers.get(host)
+  const provider = providers.get(normalizeRegistryHost(host))
   return (
     <div aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
       {provider ? (
@@ -51,14 +49,7 @@ interface RegistryCardProps {
 
 export function RegistryCard({ row, busy, testing, onDefault, onTest, onEdit, onRemove }: RegistryCardProps) {
   const { t } = useTranslation()
-  async function copyAddress() {
-    try {
-      await navigator.clipboard.writeText(row.server_address)
-      toast.success(t('ui.registries.copied'))
-    } catch (error) {
-      toastAppError(error)
-    }
-  }
+  const copyAddress = () => copyText(row.server_address, t('ui.registries.copied'))
 
   return (
     <li aria-label={row.name} className="min-w-0 rounded-xl border border-border bg-card">

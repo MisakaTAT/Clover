@@ -1,3 +1,4 @@
+import { translateErrorCode } from '@/shared/lib/errors'
 import { useTranslation } from 'react-i18next'
 import { Ellipsis, GitBranch, CircleHelp, RefreshCw, RotateCcw, Rocket, Settings2 } from 'lucide-react'
 import { Link } from 'wouter'
@@ -109,7 +110,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
             <PopoverContent className="w-80 max-w-(--available-width) p-3">
               <PopoverTitle className="wrap-anywhere">{name}</PopoverTitle>
               <p className="text-xs wrap-anywhere text-destructive select-text">
-                {t(`backend.errors.${last_sync_error}.message`, { defaultValue: last_sync_error })}
+                {translateErrorCode(last_sync_error)}
               </p>
             </PopoverContent>
           </Popover>

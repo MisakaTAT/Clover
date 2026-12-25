@@ -1,10 +1,10 @@
+import { eventGroup, eventResource, resources } from '@/features/events/ui/event-resource'
 import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, CircleDot, Pause, Play, Trash2 } from 'lucide-react'
-import { ContainerIcon, ImageIcon, NetworkIcon, VolumeIcon } from '@/shared/lib/resource-icons'
+import { Activity, Pause, Play, Trash2 } from 'lucide-react'
 import type { DockerEvent, EventStreamStatus } from '@/types/app-bindings'
 import { useLocation } from 'wouter'
 import { EventDetailDialog } from '@/features/events/ui/event-detail-dialog'
@@ -34,22 +34,10 @@ interface EventPanelProps {
   getLatestEvents: () => DockerEvent[]
 }
 
-type TypeFilter = 'all' | 'container' | 'image' | 'network' | 'volume' | 'other'
-
-type TypeFilterLabelKey = `ui.events.filter${'All' | 'Container' | 'Image' | 'Network' | 'Volume' | 'Other'}`
-
-const TYPE_FILTERS: { key: TypeFilter; labelKey: TypeFilterLabelKey; icon: React.ReactNode }[] = [
-  { key: 'all', labelKey: 'ui.events.filterAll', icon: <Activity className="size-3.5" /> },
-  { key: 'container', labelKey: 'ui.events.filterContainer', icon: <ContainerIcon className="size-3.5" /> },
-  { key: 'image', labelKey: 'ui.events.filterImage', icon: <ImageIcon className="size-3.5" /> },
-  { key: 'network', labelKey: 'ui.events.filterNetwork', icon: <NetworkIcon className="size-3.5" /> },
-  { key: 'volume', labelKey: 'ui.events.filterVolume', icon: <VolumeIcon className="size-3.5" /> },
-  { key: 'other', labelKey: 'ui.events.filterOther', icon: <CircleDot className="size-3.5" /> },
+const TYPE_FILTERS = [
+  { key: 'all', labelKey: 'ui.events.filterAll', icon: Activity } as const,
+  ...Object.entries(resources).map(([key, resource]) => ({ key, ...resource })),
 ]
-
-function eventGroup(type: string) {
-  return type === 'container' || type === 'image' || type === 'network' || type === 'volume' ? type : 'other'
-}
 
 const streamStatus = {
   connected: { tone: 'success', label: 'ui.events.connected' },
@@ -121,22 +109,8 @@ export default function EventPanel({
   }, [displayedEvents])
 
   function openResource(event: DockerEvent) {
-    const section =
-      event.event_type === 'container'
-        ? 'containers'
-        : event.event_type === 'network'
-          ? 'networks'
-          : event.event_type === 'volume'
-            ? 'volumes'
-            : event.event_type === 'image'
-              ? 'images'
-              : null
-    if (!section) return
-    const target =
-      section === 'images'
-        ? event.actor_image || event.actor_name || event.actor_id
-        : event.actor_id || event.actor_name
-    if (!target) return
+    const { section, target } = eventResource(event)
+    if (!section || !target) return
     if (section === 'images') {
       navigate(resourcePath(envId, section, target))
       return
@@ -161,12 +135,15 @@ export default function EventPanel({
         accessorFn: (row) => row.event_type,
         ...compact('eventType'),
         header: t('ui.events.colType'),
-        cell: ({ row }) => (
-          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-            {TYPE_FILTERS.find((filter) => filter.key === eventGroup(row.original.event_type))?.icon}
-            <span className="min-w-0 truncate">{row.original.event_type_label || row.original.event_type}</span>
-          </span>
-        ),
+        cell: ({ row }) => {
+          const { icon: Icon } = eventResource(row.original)
+          return (
+            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+              <Icon className="size-3.5" />
+              <span className="min-w-0 truncate">{row.original.event_type_label || row.original.event_type}</span>
+            </span>
+          )
+        },
       },
       {
         id: 'action',
@@ -210,7 +187,7 @@ export default function EventPanel({
         header: 'ID',
         cell: ({ row }) => (
           <span className="font-mono text-xs" title={row.original.actor_id || undefined}>
-            {row.original.actor_id?.slice(0, 12) || '-'}
+            {row.original.actor_id.slice(0, 12) || '-'}
           </span>
         ),
       },
@@ -284,7 +261,7 @@ export default function EventPanel({
               onClick={() => setType(f.key === 'all' || typeFilter === f.key ? '' : f.key)}
               className="gap-1.5 px-2"
             >
-              {f.icon}
+              <f.icon className="size-3.5" />
               <span className="@max-4xl:sr-only">{t(f.labelKey)}</span>
               <span className="text-xs tabular-nums opacity-70">{typeCounts[f.key] || 0}</span>
             </Button>

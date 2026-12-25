@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { useState } from 'react'
@@ -7,7 +8,6 @@ import { qk } from '@/shared/api/query-keys'
 import { commands, type RegistrySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { LoadingState, ConfirmDialog, EmptyState, PageShell, PageContent, toast } from '@/shared/components'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { useRegistries } from '@/features/registries/api/use-registries'
 import { registryFields } from '@/features/registries/model/registry-form'
@@ -46,15 +46,12 @@ export function RegistriesPage() {
         {list.isPending ? (
           <LoadingState />
         ) : list.error ? (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-card px-4 py-3 text-destructive"
-          >
-            <span>{getErrorMessage(list.error)}</span>
-            <Button size="sm" variant="outline" onClick={() => void list.refetch()}>
-              {t('ui.common.retry')}
-            </Button>
-          </div>
+          <QueryErrorAlert
+            compact
+            className="justify-between rounded-xl border border-destructive/30 bg-card px-4 py-3"
+            error={list.error}
+            onRetry={list.refetch}
+          />
         ) : rows.length === 0 ? (
           <EmptyState
             illustration="registry"

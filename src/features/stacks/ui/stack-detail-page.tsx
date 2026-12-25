@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -20,7 +21,7 @@ import { StackChanges } from '@/features/stacks/ui/stack-changes'
 import { StackServices } from '@/features/stacks/ui/stack-services'
 import { qk } from '@/shared/api/query-keys'
 import { environmentPath } from '@/shared/lib/app-router'
-import { getErrorCode, getErrorMessage } from '@/shared/lib/errors'
+import { getErrorCode } from '@/shared/lib/errors'
 import { EntityHero, PageShell, PageContent, toast } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { UnsavedChanges } from '@/shared/components/app-router'
@@ -124,9 +125,8 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
       leave?.()
     } catch (error) {
       const code = getErrorCode(error)
-      if (code === 'stack.compose_yaml_invalid') setSelectedTab('compose')
+      if (code === 'stack.compose_yaml_invalid' || code === 'stack.config_invalid') setSelectedTab('compose')
       if (code === 'stack.env_invalid' || code === 'stack.unset_variables') setSelectedTab('env')
-      if (code === 'stack.config_invalid') setSelectedTab('compose')
     }
   }
   return (
@@ -229,12 +229,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
         {[cli, detail].map(
           (query, i) =>
             query.error && (
-              <p key={i} role="alert" className="px-4 py-2 text-sm text-destructive">
-                {getErrorMessage(query.error)}{' '}
-                <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-                  {t('ui.common.retry')}
-                </Button>
-              </p>
+              <QueryErrorAlert compact key={i} className="px-4 py-2" error={query.error} onRetry={query.refetch} />
             )
         )}
         {editing && missing.length > 0 && vars && (

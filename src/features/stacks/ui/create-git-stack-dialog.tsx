@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Details } from '@/shared/components/expandable'
 import { LoadingState, FilterSelect } from '@/shared/components'
 import { useState } from 'react'
@@ -10,7 +11,6 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
 import { APP_PATHS, environmentPath } from '@/shared/lib/app-router'
-import { getErrorMessage } from '@/shared/lib/errors'
 import {
   commands,
   type GitRepositorySummary,
@@ -177,9 +177,7 @@ export function CreateGitStackDialog({
       }
     >
       {repos.error ? (
-        <p role="alert">
-          {getErrorMessage(repos.error)} <Button onClick={() => void repos.refetch()}>{t('ui.common.retry')}</Button>
-        </p>
+        <QueryErrorAlert compact error={repos.error} onRetry={repos.refetch} />
       ) : repos.isPending ? (
         <LoadingState className="min-h-32" />
       ) : !repos.data.length ? (

@@ -1,3 +1,4 @@
+import { endpoint, webEndpoint } from '@/shared/lib/endpoint'
 import type { ForwardInput, PortForward } from '@/types/app-bindings'
 import type { SshHost } from '@/features/environments/api/use-environments'
 
@@ -29,17 +30,17 @@ export function matchesStatus(rule: PortForward, filter: ForwardFilter) {
   return filter === 'all' || rule.status === filter
 }
 
-export function endpoint(host: string, port: string | number) {
-  return (host.includes(':') ? '[' + host + ']' : host) + ':' + port
+function localHost(rule: PortForward) {
+  return ['0.0.0.0', '::'].includes(rule.bind_address) ? 'localhost' : rule.bind_address
 }
 export function localAddress(rule: PortForward) {
   const port = rule.bound_port ?? rule.local_port
-  return port ? endpoint(['0.0.0.0', '::'].includes(rule.bind_address) ? 'localhost' : rule.bind_address, port) : null
+  return port ? endpoint(localHost(rule), port) : null
 }
 export function webUrl(rule: PortForward) {
-  if (!rule.bound_port) return null
-  const scheme = [443, 8443].includes(rule.container_port) ? 'https' : 'http'
-  return scheme + '://' + localAddress(rule)
+  return rule.bound_port
+    ? webEndpoint(endpoint(localHost(rule), rule.bound_port), [443, 8443].includes(rule.container_port))
+    : null
 }
 
 export function conflicts(rules: PortForward[], id: string | undefined, bind: string, port: number) {

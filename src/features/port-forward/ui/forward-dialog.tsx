@@ -1,3 +1,4 @@
+import { endpoint } from '@/shared/lib/endpoint'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -19,7 +20,7 @@ import {
   useSaveForward,
 } from '@/features/port-forward/api/use-port-forwards'
 import { ForwardPath } from '@/features/port-forward/ui/forward-path'
-import { conflicts, endpoint, type ForwardDraft } from '@/features/port-forward/model/forward-state'
+import { conflicts, type ForwardDraft } from '@/features/port-forward/model/forward-state'
 
 export function ForwardDialog({
   initial,
@@ -44,22 +45,26 @@ export function ForwardDialog({
   const running = containers.data?.filter((c) => c.state === 'running') ?? []
   const container = running.find((c) => draft.container_id?.startsWith(c.id))
   const targets = useForwardTargets(env, container ? (draft.container_id ?? '') : '')
-  const ports = targets.data?.targets ?? []
+  const data = targets.data
+  const ports = data?.targets ?? []
   const port = draft.container_port ?? (ports.length === 1 ? ports[0].container_port : undefined)
-  const target = ports.find((p) => p.container_port === port)
+  const target = data && ports.find((p) => p.container_port === port)
   const bind = draft.bind_address ?? '127.0.0.1'
   const localPort = Number(local)
   const invalid = local !== '' && (!/^\d+$/.test(local) || localPort < 1 || localPort > 65535)
   const conflict = conflicts(rules, initial.id, bind, localPort)
-  const unavailable =
-    !!save.error && hasErrorCode(save.error, 'port_forward.local_port_unavailable', 'port_forward.local_port_conflict')
+  const unavailable = hasErrorCode(
+    save.error,
+    'port_forward.local_port_unavailable',
+    'port_forward.local_port_conflict'
+  )
   const existing = rules.find((r) => r.id === initial.id)
   const restart = !!existing?.bound_port
   const duplicate = rules.find(
     (r) =>
       r.id !== initial.id &&
       r.environment_id === env &&
-      r.container_id === targets.data?.container_id &&
+      r.container_id === data?.container_id &&
       r.container_port === port
   )
   const busy = save.isPending
@@ -80,17 +85,17 @@ export function ForwardDialog({
     setDraft({ ...draft, ...next })
   }
   const submit = (start: boolean) => {
-    if (!canSave || !targets.data || !target) return
+    if (!canSave) return
     save.mutate(
       [
         initial.id ?? null,
         {
           environment_id: env,
-          container_id: targets.data.container_id,
+          container_id: data.container_id,
           container_port: target.container_port,
           bind_address: bind,
           local_port: localPort,
-          auto_start: !!draft.auto_start,
+          auto_start: draft.auto_start ?? false,
         },
         start,
       ],
@@ -245,7 +250,7 @@ export function ForwardDialog({
                 inputMode="numeric"
                 value={local}
                 placeholder={t('ui.portForward.auto')}
-                aria-invalid={invalid || conflict || !!unavailable}
+                aria-invalid={invalid || conflict || unavailable}
                 onChange={(e) => {
                   save.reset()
                   setLocal(e.target.value)
@@ -284,7 +289,7 @@ export function ForwardDialog({
             {t('ui.portForward.autoStart')}
             <Switch
               disabled={busy}
-              checked={!!draft.auto_start}
+              checked={draft.auto_start ?? false}
               onCheckedChange={(auto_start) => update({ auto_start })}
             />
           </label>

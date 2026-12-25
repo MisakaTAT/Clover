@@ -1,10 +1,9 @@
+import { copyText } from '@/shared/lib/clipboard'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Server } from 'lucide-react'
 import { EmptyState, SearchInput } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
-import { toast } from '@/shared/components/toast'
-import { toastAppError } from '@/shared/lib/errors'
 import { DialogAction } from '@/shared/components/dialog-action'
 import type { DockerEngineInfo } from '@/types/app-bindings'
 
@@ -121,14 +120,7 @@ export function EngineDetailsDialog({ info, onClose }: { info: DockerEngineInfo;
       return { name, title, rows }
     })
     .filter((section) => section.rows.length)
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(info, null, 2))
-      toast.success(t('ui.engineDetails.copied'))
-    } catch (error) {
-      toastAppError(error)
-    }
-  }
+  const copy = () => copyText(JSON.stringify(info, null, 2), t('ui.engineDetails.copied'))
   return (
     <StandardDialog
       open

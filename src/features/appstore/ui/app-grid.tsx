@@ -29,7 +29,6 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
     const el = viewport.current!
     const measure = () => setColumns(Math.max(1, Math.floor((el.clientWidth - 32 + gap) / (minimumWidth + gap))))
     measure()
-    if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()

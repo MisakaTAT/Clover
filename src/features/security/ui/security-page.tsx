@@ -1,7 +1,9 @@
+import { formatDateTimeString } from '@/shared/lib/datetime'
+import { severities, labels } from '@/features/security/model/findings'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { FileUp, ScanLine, OctagonAlert, TriangleAlert, CircleAlert, Info, RefreshCw } from 'lucide-react'
+import { FileUp, ScanLine, RefreshCw } from 'lucide-react'
 import { useImages } from '@/features/images/api/use-images'
 import { commands, type VulnerabilityScanSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
@@ -17,32 +19,22 @@ import {
   ToneBadge,
   EmptyState,
 } from '@/shared/components'
-import { imageRefLabel } from '@/shared/lib/docker-image-ref'
+import { shortDigest, imageRefLabel } from '@/shared/lib/docker-image-ref'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from '@/shared/ui/pagination'
+import { ListPagination } from '@/shared/components/list-pagination'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableText } from '@/shared/components/table'
 import { scannerName } from '@/features/security/model/scanner'
 import { SecurityImagePicker } from '@/features/security/ui/security-image-picker'
 import { SecurityPolicyForm } from '@/features/security/ui/security-policy-form'
 import { ScanBadges } from '@/features/security/ui/report-dialog'
-import { useReports } from '@/features/security/ui/use-reports'
-
-const severities = [
-  ['critical', 'danger', OctagonAlert],
-  ['high', 'warning', TriangleAlert],
-  ['medium', 'info', CircleAlert],
-  ['low', 'default', Info],
-] as const
+import {
+  useReportActions,
+  useSecurityScanHistory,
+  HISTORY_PAGE_SIZE as pageSize,
+} from '@/features/security/ui/use-reports'
 
 function ScanFailure({ scan }: { scan: VulnerabilityScanSummary }) {
   const { t } = useTranslation()
@@ -64,12 +56,8 @@ export function SecurityPage({ envId }: { envId: string }) {
   const images = useImages(envId)
   const [offset, setOffset] = useState(0)
   const [severity, setSeverity] = useState('all')
-  const { history, view, choose, runScan, dialogs, uploading, scanning, pageSize } = useReports(
-    envId,
-    offset,
-    severity,
-    false
-  )
+  const history = useSecurityScanHistory(envId, offset, severity)
+  const { view, choose, runScan, dialogs, uploading, scanning } = useReportActions(envId)
   const policy = useQuery({ queryKey: qk.securityPolicy(envId), queryFn: () => commands.getSecurityPolicy(envId) })
   const scanners = useQuery({
     queryKey: qk.securityScanners(envId),
@@ -104,7 +92,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                   label={t('ui.security.scan')}
                   busy={scanning}
                   disabled={!ref || scanning || scanners.isFetching}
-                  onClick={() => runScan(ref)}
+                  onClick={() => runScan({ imageRef: ref })}
                 />
               )}
               <ToolbarButton
@@ -144,7 +132,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                 key={key}
                 icon={icon}
                 tone={tone}
-                label={t(`ui.security.${key}`)}
+                label={t(labels[key])}
                 value={overview.data ? overview.data[`${key}_count`] : '—'}
                 className={severity === key ? 'ring-1 ring-primary' : undefined}
                 onClick={() => {
@@ -170,7 +158,7 @@ export function SecurityPage({ envId }: { envId: string }) {
               }}
               options={[
                 { value: 'all', label: t('ui.security.allSeverities') },
-                ...severities.map(([value]) => ({ value, label: t(`ui.security.${value}`) })),
+                ...severities.map(([value]) => ({ value, label: t(labels[value]) })),
               ]}
             />
           </div>
@@ -198,7 +186,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                             className="font-mono text-xs text-muted-foreground"
                             title={scan.image_digest ?? undefined}
                           >
-                            {scan.image_digest?.replace('sha256:', '').slice(0, 12)}
+                            {scan.image_digest && shortDigest(scan.image_digest)}
                           </div>
                         </TableCell>
                         <TableCell className="max-w-0">
@@ -209,7 +197,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                           )}
                         </TableCell>
                         <TableCell>{scannerName(scan.scanner)}</TableCell>
-                        <TableCell>{new Date(scan.scanned_at).toLocaleString()}</TableCell>
+                        <TableCell>{formatDateTimeString(scan.scanned_at)}</TableCell>
                         <TableCell pinned>
                           <div className="flex items-center justify-end gap-1">
                             {scan.status === 'completed' ? (
@@ -226,7 +214,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                                 title={t('ui.security.rescan')}
                                 aria-label={t('ui.security.rescan') + ' · ' + scan.image_ref}
                                 disabled={scanning || scanners.isFetching || !refs.has(scan.image_ref)}
-                                onClick={() => runScan(scan.image_ref)}
+                                onClick={() => runScan({ imageRef: scan.image_ref })}
                               >
                                 <RefreshCw />
                               </Button>
@@ -258,39 +246,15 @@ export function SecurityPage({ envId }: { envId: string }) {
             </div>
           )}
           {history.data && history.data.total > pageSize && (
-            <footer className="flex items-center justify-between gap-3 border-t px-1 py-2 text-xs text-muted-foreground tabular-nums">
-              <span>
-                {Math.min(offset + 1, history.data.total)}–{Math.min(offset + pageSize, history.data.total)} /{' '}
-                {history.data.total}
-              </span>
-              <Pagination className="mx-0 w-auto" aria-label={t('ui.nav.activity')}>
-                <PaginationContent>
-                  <PaginationItem>
-                    <PaginationPrevious
-                      text={t('ui.activity.prev')}
-                      aria-disabled={offset === 0}
-                      tabIndex={offset === 0 ? -1 : 0}
-                      className="h-7 text-xs aria-disabled:pointer-events-none aria-disabled:opacity-40"
-                      onClick={() => offset > 0 && setOffset(Math.max(0, offset - pageSize))}
-                    />
-                  </PaginationItem>
-                  <PaginationItem>
-                    <PaginationLink size="sm" isActive>
-                      {Math.floor(offset / pageSize) + 1}
-                    </PaginationLink>
-                  </PaginationItem>
-                  <PaginationItem>
-                    <PaginationNext
-                      text={t('ui.activity.next')}
-                      aria-disabled={offset + pageSize >= history.data.total}
-                      tabIndex={offset + pageSize >= history.data.total ? -1 : 0}
-                      className="h-7 text-xs aria-disabled:pointer-events-none aria-disabled:opacity-40"
-                      onClick={() => offset + pageSize < history.data.total && setOffset(offset + pageSize)}
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
-            </footer>
+            <ListPagination
+              label={t('ui.nav.security')}
+              previousText={t('ui.activity.prev')}
+              nextText={t('ui.activity.next')}
+              offset={offset}
+              total={history.data.total}
+              pageSize={pageSize}
+              onPage={setOffset}
+            />
           )}
         </section>
       </PageContent>

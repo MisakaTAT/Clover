@@ -1,3 +1,4 @@
+import { copyText } from '@/shared/lib/clipboard'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, Ellipsis, Copy, GitBranch, Info, KeyRound, Loader2, Pencil, Trash2, Zap } from 'lucide-react'
@@ -104,13 +105,6 @@ function RepositoryActions({
 
 function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
   const { t } = useTranslation()
-  const copy = useMutation({
-    mutationFn: () => navigator.clipboard.writeText(repo.url),
-    onSuccess: () => {
-      toast.success(t('ui.gitops.copied'))
-    },
-    onError: (err) => toastAppError(err),
-  })
 
   const details = [
     { icon: GitBranch, label: t('ui.gitops.defaultBranch'), value: repo.default_branch },
@@ -123,7 +117,7 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
       title={t('ui.common.copy')}
       variant="ghost"
       size="icon-xs"
-      onClick={() => copy.mutate()}
+      onClick={() => void copyText(repo.url, t('ui.gitops.copied'))}
     >
       <Copy className="size-3.5" />
     </Button>

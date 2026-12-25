@@ -4,7 +4,7 @@ import { useLocation } from 'wouter'
 import { useQueryClient } from '@tanstack/react-query'
 import { FileText, Play, RotateCw, Square } from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
-import { canStopContainer } from '@/features/containers/lib/container-state'
+import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
 import { StackServicePorts } from '@/features/stacks/ui/stack-ports'
 import { qk } from '@/shared/api/query-keys'
@@ -74,7 +74,7 @@ export function StackServices({
             {summary && <span className="shrink-0 text-xs text-muted-foreground">{summary}</span>}
           </header>
           {containers.map((c) => {
-            const stop = canStopContainer(c.state)
+            const stop = isActiveContainer(c.state)
             const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
             const mutate = (command: 'start' | 'stop' | 'restart') =>
               action.mutate(

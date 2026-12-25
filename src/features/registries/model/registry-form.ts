@@ -1,3 +1,4 @@
+import { normalizeRegistryHost } from '@/shared/lib/docker-image-ref'
 import { z } from 'zod'
 import type { CreateRegistryInput, RegistrySummary } from '@/types/app-bindings'
 
@@ -31,7 +32,7 @@ function validAddress(address: string) {
     const url = new URL(address.includes('://') ? address : 'https://' + address)
     return (
       url.hostname.split('.').every((part) => part && !part.startsWith('-') && !part.endsWith('-')) &&
-      !(url.protocol === 'http:' && /^(index\.|registry-1\.)?docker\.io$/.test(url.host))
+      !(url.protocol === 'http:' && normalizeRegistryHost(url.host) === 'docker.io')
     )
   } catch {
     return false

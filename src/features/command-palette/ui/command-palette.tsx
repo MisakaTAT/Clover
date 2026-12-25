@@ -37,7 +37,7 @@ function CommandList({ commands, onClose }: { commands: Command[]; onClose: () =
   useEffect(() => {
     if (pointerSelection.current) return
     if (active === 0 && list.current) list.current.scrollTop = 0
-    else list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+    else list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [active, query])
 
   const run = (command: Command) => {

@@ -1,3 +1,4 @@
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { DialogAction } from '@/shared/components/dialog-action'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,7 +10,6 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
 import { Spinner } from '@/shared/ui/spinner'
 import { environmentPath } from '@/shared/lib/app-router'
-import { getErrorMessage } from '@/shared/lib/errors'
 import { cn } from '@/shared/lib/utils'
 import { useAdoptStack, useDiscoverExternalStacks } from '@/features/stacks/api/use-stacks'
 import { StackPaths } from '@/features/stacks/ui/stack-editors'
@@ -47,7 +47,7 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
   const busy = adopt.isPending
 
   useLayoutEffect(() => {
-    activeRow.current?.scrollIntoView?.({ block: 'nearest' })
+    activeRow.current?.scrollIntoView({ block: 'nearest' })
   }, [activeIndex, project?.project_name])
 
   function changeSearch(value: string) {
@@ -103,12 +103,12 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
       {projects.isPending ? (
         <LoadingState className="min-h-40" />
       ) : projects.error ? (
-        <div role="alert" className="flex min-h-40 flex-col items-center justify-center gap-3 text-sm wrap-anywhere">
-          {getErrorMessage(projects.error)}
-          <Button variant="outline" disabled={projects.isFetching} onClick={() => void projects.refetch()}>
-            {t('ui.common.retry')}
-          </Button>
-        </div>
+        <QueryErrorAlert
+          className="min-h-40"
+          busy={projects.isFetching}
+          error={projects.error}
+          onRetry={projects.refetch}
+        />
       ) : !candidates.length ? (
         <EmptyState compact illustration="stacks" title={t('ui.stacks.noExternal')} />
       ) : (

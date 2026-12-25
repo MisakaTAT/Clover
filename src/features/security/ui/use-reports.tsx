@@ -2,7 +2,7 @@ import { trackTask } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
-import { commands } from '@/types/app-bindings'
+import { commands, type VulnerabilityScanDetail } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { ReportDialog } from '@/features/security/ui/report-dialog'
@@ -12,11 +12,10 @@ async function readReport(file: File, imageRef: string, envId: string) {
   return commands.importSecurityReport(envId, { image_ref: imageRef, report_json: await file.text() })
 }
 
-const HISTORY_PAGE_SIZE = 50
+export const HISTORY_PAGE_SIZE = 50
 
-export function useReports(envId: string, offset = 0, severity = 'all', includeLatest = true) {
-  const client = useQueryClient()
-  const history = useQuery({
+export function useSecurityScanHistory(envId: string, offset: number, severity: string) {
+  return useQuery({
     queryKey: [...qk.securityScans(envId), 'history', offset, severity],
     queryFn: () =>
       commands.listVulnerabilityScans(envId, {
@@ -29,7 +28,10 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
       }),
     placeholderData: (previous) => previous,
   })
-  const latest = useQuery({
+}
+
+export function useLatestSecurityScans(envId: string) {
+  return useQuery({
     queryKey: [...qk.securityScans(envId), 'latest'],
     queryFn: () =>
       commands.listVulnerabilityScans(envId, {
@@ -40,11 +42,18 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
         severity: null,
         image_ref: null,
       }),
-    enabled: includeLatest,
   })
+}
+
+export function useReportActions(envId: string) {
+  const client = useQueryClient()
   const [scanId, view] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const image = useRef('')
+  const onSuccess = (doc: VulnerabilityScanDetail) => {
+    client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
+    view(doc.summary.id)
+  }
   const upload = useInvalidatingMutation({
     mutationKey: [...qk.securityScans(envId), 'report'],
     mutationFn: ({ imageRef, source }: { imageRef: string; source: File }) =>
@@ -54,14 +63,11 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
         return doc
       }),
     invalidate: [qk.securityScans(envId), qk.securityOverview(envId)],
-    onSuccess: (doc) => {
-      client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
-      view(doc.summary.id)
-    },
+    onSuccess,
   })
   const scan = useInvalidatingMutation({
     mutationKey: [...qk.securityScans(envId), 'report'],
-    mutationFn: (imageRef: string) =>
+    mutationFn: ({ imageRef }: { imageRef: string }) =>
       trackTask(envId, { kind: 'report', title: 'ui.security.scan', name: imageRef }, async (update) => {
         const doc = await commands.scanImage(envId, imageRef)
         update({ reportId: doc.summary.id })
@@ -72,10 +78,7 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
       void client.invalidateQueries({ queryKey: qk.securityScans(envId) })
       void client.invalidateQueries({ queryKey: qk.securityOverview(envId) })
     },
-    onSuccess: (doc) => {
-      client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
-      view(doc.summary.id)
-    },
+    onSuccess,
   })
   const choose = useCallback((ref: string) => {
     image.current = ref
@@ -101,9 +104,6 @@ export function useReports(envId: string, offset = 0, severity = 'all', includeL
     </>
   )
   return {
-    history,
-    latest,
-    pageSize: HISTORY_PAGE_SIZE,
     view,
     choose,
     runScan: scan.mutate,

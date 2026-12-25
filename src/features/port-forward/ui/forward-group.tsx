@@ -1,7 +1,8 @@
+import { endpoint } from '@/shared/lib/endpoint'
+import { copyText } from '@/shared/lib/clipboard'
 import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   ChevronRight,
   Copy,
@@ -16,7 +17,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react'
-import type { ForwardAction, ForwardSpeed, PortForward, PortForwardError } from '@/types/app-bindings'
+import type { ForwardAction, ForwardSpeed, PortForward } from '@/types/app-bindings'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import {
@@ -26,16 +27,14 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/shared/ui/dropdown-menu'
-import { toast } from '@/shared/components'
 import { OutputDetails } from '@/shared/components/output-details'
 import { cn } from '@/shared/lib/utils'
-import { resolveAppError, toastAppError } from '@/shared/lib/errors'
+import { formatAppError, resolveAppError, openExternalUrl } from '@/shared/lib/errors'
 import { formatNowTime } from '@/shared/lib/datetime'
 import {
   duplicateDraft,
   type ForwardDraft,
   actionLabels,
-  endpoint,
   localAddress,
   statusLabels,
   webUrl,
@@ -171,18 +170,13 @@ export function ForwardGroup({
   )
 }
 
-function formatForwardError({ error }: PortForwardError) {
-  const { message, detail } = resolveAppError(error)
-  return detail && detail !== message ? message + '\n' + detail : message
-}
-
 function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: ForwardSpeed; controls: Controls }) {
   const { t } = useTranslation()
   const { busy, run, edit, toggle, selected } = controls
   const [open, setOpen] = useState(false)
   const address = localAddress(r)
   const url = webUrl(r)
-  const openInBrowser = url ? () => void openUrl(url).catch((e) => toastAppError(e)) : undefined
+  const openInBrowser = url ? () => void openExternalUrl(url) : undefined
   const name = r.container_name || r.container_id.slice(0, 12)
   const port = r.bound_port ?? r.local_port
   const local = port ? endpoint(r.bind_address, port) : t('ui.portForward.auto')
@@ -200,15 +194,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const error = r.last_error
   const rates = <Rates tx={speed?.tx ?? 0} rx={speed?.rx ?? 0} />
   const checked = selected.has(r.id)
-  const copy = async () => {
-    if (!address) return
-    try {
-      await navigator.clipboard.writeText(address)
-      toast.success(t('ui.portForward.copied', { address }))
-    } catch (e) {
-      toastAppError(e)
-    }
-  }
+  const copy = () => address && copyText(address, t('ui.portForward.copied', { address }))
   return (
     <div
       className={cn('border-t px-3 py-2 hover:bg-muted/20 motion-safe:transition-colors', checked && 'bg-primary/5')}
@@ -304,7 +290,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
       {error && (
         <OutputDetails
           label={t('ui.portForward.failureInfo')}
-          output={formatForwardError(error)}
+          output={formatAppError(resolveAppError(error.error))}
           time={formatNowTime(error.at_ms)}
           failed
           action={

@@ -87,6 +87,7 @@ it('keeps edits on background refresh and prevents a restart until they are reso
     await new Promise((resolve) => setTimeout(resolve, 10))
   })
   expect(field.value).toBe('https://draft.test')
+  expect(restart().disabled).toBe(true)
   act(() => container.querySelector<HTMLButtonElement>(`button[title="${i18n.t('ui.daemon.revert')}"]`)!.click())
   expect(field.value).toBe('https://other.test')
   expect(restart().disabled).toBe(false)
@@ -110,6 +111,21 @@ it('keeps the form locked between restart and recovery and refreshes access only
   expect(commands.checkDockerAccess).toHaveBeenCalledTimes(2)
   expect(client.getQueryData(qk.dockerAccess('dev'))).toEqual({ server_version: 'recovered' })
   expect(restart().disabled).toBe(false)
+})
+
+it('does not retry a denied restart when the empty sudo form is submitted', async () => {
+  vi.mocked(commands.restartDockerDaemon).mockRejectedValueOnce({
+    kind: 'permission',
+    code: 'docker.permission_denied',
+  })
+  await mount()
+  await confirmRestart()
+  const form = document.querySelector<HTMLFormElement>('[role=dialog] form')!
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+  expect(commands.restartDockerDaemon).toHaveBeenCalledOnce()
+  expect(form.isConnected).toBe(true)
 })
 
 it('never retries restart or requests sudo when only the recovery probes fail', async () => {

@@ -49,11 +49,34 @@ pub(super) async fn lookup(
     resolve(container, requested)
 }
 
-fn custom_target(host: Option<&str>, port: u16) -> AppResult<ForwardTarget> {
-    let host = host.unwrap_or_default();
-    if host.is_empty() || host.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
-        return Err(AppError::validation("port_forward.remote_host_invalid"));
+fn remote_host(host: &str) -> AppResult<&str> {
+    if let Some(ip) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        return ip
+            .parse::<Ipv6Addr>()
+            .map(|_| ip)
+            .map_err(|_| AppError::validation("port_forward.remote_host_invalid"));
     }
+    if host.parse::<IpAddr>().is_ok() {
+        return Ok(host);
+    }
+    let name = host.strip_suffix('.').unwrap_or(host);
+    let numeric_address = name.contains('.') && name.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    if !numeric_address
+        && name.len() <= 253
+        && name.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+    {
+        return Ok(host);
+    }
+    Err(AppError::validation("port_forward.remote_host_invalid"))
+}
+
+fn custom_target(host: Option<&str>, port: u16) -> AppResult<ForwardTarget> {
+    let host = remote_host(host.unwrap_or_default())?;
     if port == 0 {
         return Err(AppError::validation("port_forward.invalid_port"));
     }
@@ -69,7 +92,9 @@ pub(super) async fn rule_target(ctx: &AppState, rule: &mut PortForwardRule) -> A
     if rule.target_kind == ForwardTargetKind::Custom {
         rule.container_id.clear();
         rule.container_name.clear();
-        return custom_target(rule.remote_host.as_deref(), rule.container_port);
+        let target = custom_target(rule.remote_host.as_deref(), rule.container_port)?;
+        rule.remote_host = Some(target.host.clone());
+        return Ok(target);
     }
     rule.remote_host = None;
     let result = lookup(
@@ -131,7 +156,6 @@ fn resolve(container: ForwardContainer, requested: Option<u16>) -> AppResult<For
     if let Some(port) = requested {
         ports.entry(port).or_insert(None);
     }
-    let has_ports = !ports.is_empty();
     let targets: Vec<_> = ports
         .into_iter()
         .filter_map(|(container_port, binding)| {
@@ -144,7 +168,7 @@ fn resolve(container: ForwardContainer, requested: Option<u16>) -> AppResult<For
             })
         })
         .collect();
-    if has_ports && targets.is_empty() {
+    if internal.is_none() && targets.is_empty() {
         return Err(AppError::unavailable("port_forward.no_address"));
     }
     Ok(ForwardTargets {
@@ -260,16 +284,53 @@ mod tests {
     }
 
     #[test]
+    fn target_picker_requires_an_address_even_without_exposed_ports() {
+        let mut container = sample();
+        container.ports.clear();
+        assert!(resolve(container, None).unwrap().targets.is_empty());
+        let container = ForwardContainer {
+            ports: vec![],
+            addresses: vec!["invalid".into(), "0.0.0.0".into()],
+            ..sample()
+        };
+        assert_eq!(resolve(container, None).unwrap_err().code, "port_forward.no_address");
+    }
+
+    #[test]
     fn validates_custom_tcp_endpoints() {
-        for host in ["127.0.0.1", "::1", "db-internal"] {
+        assert_eq!(custom_target(Some("[::1]"), 5432).unwrap().host, "::1");
+        for host in ["127.0.0.1", "::1", "db-internal", "DB.lan."] {
             let target = custom_target(Some(host), 5432).unwrap();
             assert_eq!(
                 (target.host.as_str(), target.port, target.published),
                 (host, 5432, false)
             );
         }
-        for host in [None, Some(""), Some(" "), Some("db lan"), Some("db\n"), Some("db\0")] {
-            assert!(custom_target(host, 5432).is_err());
+        assert!(custom_target(None, 5432).is_err());
+        for host in [
+            "",
+            " ",
+            "db lan",
+            "db\n",
+            "db\0",
+            "db:5432",
+            "http://db",
+            "db/",
+            "[db]",
+            "[::1]:80",
+            "[::1",
+            "::x",
+            "db_1",
+            "db..lan",
+            "-db",
+            "db-",
+            "999.1.2.3",
+        ] {
+            assert_eq!(
+                custom_target(Some(host), 5432).unwrap_err().code,
+                "port_forward.remote_host_invalid",
+                "{host:?}"
+            );
         }
         assert!(custom_target(Some("db-internal"), 0).is_err());
     }

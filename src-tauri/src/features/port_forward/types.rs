@@ -54,7 +54,7 @@ pub struct ForwardInput {
     pub auto_start: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub struct PortForwardRule {
     #[serde(skip)]
     pub id: String,
@@ -62,9 +62,8 @@ pub struct PortForwardRule {
     pub environment_id: String,
     #[serde(skip)]
     pub auto_start: bool,
-    #[serde(default)]
     pub target_kind: ForwardTargetKind,
-    #[serde(default)]
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub remote_host: Option<String>,
     pub container_id: String,
     pub container_name: String,
@@ -96,7 +95,6 @@ pub enum ForwardStatus {
     Listening,
     Reconnecting,
     Failed,
-    TransferFailed,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Type)]

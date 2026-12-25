@@ -37,6 +37,7 @@ import {
   type ForwardDraft,
   actionLabels,
   localAddress,
+  matchesStatus,
   statusLabels,
   webUrl,
   type groupForwards,
@@ -50,7 +51,6 @@ const colors = {
   stopped: 'bg-muted-foreground/60',
   starting: 'bg-sky-500 animate-pulse',
   reconnecting: 'bg-amber-500 animate-pulse',
-  transfer_failed: 'bg-amber-500',
   failed: 'bg-destructive',
 }
 
@@ -192,7 +192,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
         : t('ui.portForward.containerIp')
   const active = !!r.bound_port
   const starting = r.status === 'starting'
-  const retry = r.status === 'failed' || r.status === 'transfer_failed' || r.status === 'reconnecting'
+  const retry = matchesStatus(r, 'issues')
   const primary = retry && active ? 'restart' : active || starting ? 'stop' : 'start'
   const Icon = retry ? RotateCcw : icons[primary]
   const action = t(retry ? 'ui.common.retry' : actionLabels[primary])

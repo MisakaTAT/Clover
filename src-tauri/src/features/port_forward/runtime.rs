@@ -1,4 +1,4 @@
-use super::bridge::{BridgeShared, accept_loop, error_message};
+use super::bridge::{BridgeShared, accept_loop, bridge_once, error_message};
 use super::types::{ForwardTarget, PortForwardError, PortForwardRule};
 use super::{store, targets};
 use crate::config::timeouts::{PORT_FORWARD_WARMUP_DELAYS_SECS, PORT_FORWARD_WARMUP_TIMEOUT};
@@ -156,7 +156,7 @@ pub(super) async fn ssh_environment(ctx: &AppState, id: &str) -> AppResult<SshEn
 
 fn retryable(error: &AppError) -> bool {
     !error.is_host_key()
-        && error.code != "ssh.no_common_algo"
+        && !matches!(error.code.as_str(), "ssh.no_common_algo" | "port_forward.accept_failed")
         && !matches!(
             error.kind,
             AppErrorKind::Auth | AppErrorKind::Permission | AppErrorKind::Validation
@@ -167,7 +167,7 @@ async fn reconnect(ctx: &AppState, rule: &mut PortForwardRule, shared: &BridgeSh
     shared.pool.warm_up(&shared.environment).await?;
     let mut updated = rule.clone();
     let target = targets::rule_target(ctx, &mut updated).await?;
-    if updated.container_id != rule.container_id || updated.container_name != rule.container_name {
+    if updated != *rule {
         // Stop and replacement hold this lock and cancel the entire supervisor.
         let _guard = ctx.runtime.forward_changes.lock().await;
         store::save(&ctx.db, &updated, true).await?;
@@ -187,10 +187,9 @@ async fn supervise(
     shared: Arc<BridgeShared>,
     host: &str,
 ) {
-    let mut bridges = tokio::task::JoinSet::new();
     let mut attempt = 0usize;
     let mut outcome = tokio::time::timeout(PORT_FORWARD_WARMUP_TIMEOUT, shared.pool.warm_up(&shared.environment)).await;
-    'monitor: loop {
+    loop {
         let result = outcome.unwrap_or_else(|_| {
             Err(AppError::timeout("port_forward.warmup_timeout")
                 .param("host", host)
@@ -223,24 +222,14 @@ async fn supervise(
             let delay = PORT_FORWARD_WARMUP_DELAYS_SECS[attempt.min(PORT_FORWARD_WARMUP_DELAYS_SECS.len() - 1)];
             warn!(target:LOG_TARGET,"port forward retry; env_id={} delay_secs={} code={} detail={}",rule.environment_id,delay,error.code,error_message(&error));
             attempt = attempt.saturating_add(1);
-            let pause = tokio::time::sleep(Duration::from_secs(delay));
-            tokio::pin!(pause);
-            // Coalesce failures from the previous destination into this retry.
-            loop {
-                tokio::select! {
-                    _ = &mut pause => break,
-                    Some(finished) = bridges.join_next(), if !bridges.is_empty() => {
-                        if let Ok(Err(error)) = finished && !retryable(&error) {
-                            outcome = Ok(Err(error));
-                            continue 'monitor;
-                        }
-                    }
-                }
-            }
+            tokio::time::sleep(Duration::from_secs(delay)).await;
             outcome = tokio::time::timeout(PORT_FORWARD_WARMUP_TIMEOUT, reconnect(ctx, rule, &shared)).await;
         } else {
             attempt = 0;
-            outcome = Ok(Err(accept_loop(&listener, &shared, &mut bridges).await));
+            outcome = Ok(Err(accept_loop(&listener, |stream| {
+                bridge_once(stream, shared.clone())
+            })
+            .await));
         }
     }
 }
@@ -248,6 +237,14 @@ async fn supervise(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broken_listener_is_terminal_but_a_new_tunnel_can_be_retried() {
+        assert!(!retryable(&AppError::unavailable("port_forward.accept_failed")));
+        assert!(retryable(
+            &AppError::unavailable("port_forward.remote_unreachable").retryable(true)
+        ));
+    }
 
     #[test]
     fn credentials_and_host_keys_stop_reconnection() {

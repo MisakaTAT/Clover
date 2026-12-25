@@ -486,9 +486,6 @@
         "remote_unreachable": {
           "message": "目标端口不可达"
         },
-        "transfer_failed": {
-          "message": "转发数据失败"
-        },
         "warmup_timeout": {
           "message": "连接 {{host}} 超时",
           "action": "请检查目标主机是否可达，以及安全组或防火墙设置"
@@ -505,9 +502,6 @@
         "no_address": {
           "message": "容器没有可用的 IP 地址或已发布端口"
         },
-        "port_changed": {
-          "message": "所选 TCP 端口已不存在，请重新选择"
-        },
         "rule_changed": {
           "message": "规则或环境已变更，请重新操作"
         },
@@ -518,7 +512,7 @@
           "message": "请输入 1 至 65535 之间的整数"
         },
         "remote_host_invalid": {
-          "message": "请输入远端主机，不能包含空白或控制字符"
+          "message": "请输入有效的 IP 地址或主机名，省略协议和端口"
         },
         "accept_failed": {
           "message": "本地监听端口无法接受连接"
@@ -1608,8 +1602,7 @@
       "create": "新建",
       "starting": "启动中",
       "stopped": "已停止",
-      "failed": "启动失败",
-      "transferFailed": "最近转发失败",
+      "failed": "转发失败",
       "reconnecting": "正在重连",
       "issues": "异常",
       "restart": "重启",

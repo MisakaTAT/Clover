@@ -39,7 +39,6 @@ it.each([
   ['starting', null],
   ['reconnecting', 'issues'],
   ['failed', 'issues'],
-  ['transfer_failed', 'issues'],
   ['stopped', 'stopped'],
 ] as const)('filters the backend state %s without inferring it from auto-start', (status, filter) => {
   const r = rule({ status })

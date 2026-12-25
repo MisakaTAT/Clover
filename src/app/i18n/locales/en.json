@@ -486,9 +486,6 @@
         "remote_unreachable": {
           "message": "The target port is unreachable"
         },
-        "transfer_failed": {
-          "message": "Couldn't transfer port forwarding data"
-        },
         "warmup_timeout": {
           "message": "Timed out connecting to {{host}}",
           "action": "Check that the host is reachable and review firewall or security group rules"
@@ -505,9 +502,6 @@
         "no_address": {
           "message": "The container has no usable IP address or published port."
         },
-        "port_changed": {
-          "message": "The selected TCP port is no longer available. Choose another port."
-        },
         "rule_changed": {
           "message": "The rule or environment changed. Try again."
         },
@@ -518,7 +512,7 @@
           "message": "Enter an integer from 1 to 65535"
         },
         "remote_host_invalid": {
-          "message": "Enter a remote host without whitespace or control characters."
+          "message": "Enter a valid IP address or hostname without a protocol or port."
         },
         "accept_failed": {
           "message": "The local listener could not accept a connection."
@@ -1608,8 +1602,7 @@
       "create": "New",
       "starting": "Starting",
       "stopped": "Stopped",
-      "failed": "Start failed",
-      "transferFailed": "Transfer failed",
+      "failed": "Forwarding failed",
       "reconnecting": "Reconnecting",
       "issues": "Issues",
       "restart": "Restart",

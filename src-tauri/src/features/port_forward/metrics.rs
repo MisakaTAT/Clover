@@ -97,21 +97,14 @@ fn status(state: &PortForwardRuntimeState) -> (ForwardStatus, Option<super::type
             state.last_error.clone(),
         );
     }
-    let error = state.last_error.clone();
-    (
-        if error.is_some() {
-            ForwardStatus::TransferFailed
-        } else {
-            ForwardStatus::Listening
-        },
-        error,
-    )
+    (ForwardStatus::Listening, None)
 }
 
 pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
     let weak = std::sync::Arc::downgrade(&ctx);
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(PORT_FORWARD_SPEED_TICK);
+        let mut had_samples = false;
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
@@ -150,9 +143,11 @@ pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
             if changed {
                 ctx.events.emit(&PortForwardsChanged);
             }
-            if !samples.is_empty() {
+            let has_samples = !samples.is_empty();
+            if has_samples || had_samples {
                 ctx.events.emit(&ForwardTraffic { samples });
             }
+            had_samples = has_samples;
         }
     });
 }
@@ -327,6 +322,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sampler_emits_one_empty_event_after_last_listener_stops() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(AppState::for_test(dir.path(), [1; 32]).await?);
+        let mut events = ctx.events.listen::<ForwardTraffic>();
+        let (state, tx, _) = running_state().await;
+        tx.store(42, Ordering::Relaxed);
+        ctx.runtime.port_forwards.write().unwrap().insert("test".into(), state);
+        spawn_speed_sampler(ctx.clone());
+        let first = tokio::time::timeout(PORT_FORWARD_SPEED_TICK * 3, events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.samples[0].tx_total_bytes, 42);
+        ctx.runtime.port_forwards.write().unwrap().clear();
+        let last = tokio::time::timeout(PORT_FORWARD_SPEED_TICK * 3, events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(last.samples.is_empty());
+        assert!(
+            tokio::time::timeout(PORT_FORWARD_SPEED_TICK * 2, events.recv())
+                .await
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn binding_and_health_are_independent_of_saved_configuration() {
         let (mut state, _, _) = running_state().await;
         let rule = PortForwardRule {
@@ -363,6 +386,10 @@ mod tests {
         ));
         assert_eq!(status(&state).0, ForwardStatus::Reconnecting);
         state.warmup_retrying = false;
-        assert_eq!(status(&state).0, ForwardStatus::TransferFailed);
+        state.handle = None;
+        state.last_error = Some(super::super::types::PortForwardError::now(AppError::unavailable(
+            "port_forward.accept_failed",
+        )));
+        assert_eq!(status(&state).0, ForwardStatus::Failed);
     }
 }

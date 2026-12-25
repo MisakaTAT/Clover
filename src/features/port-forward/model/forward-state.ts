@@ -9,7 +9,6 @@ export const statusLabels = {
   starting: 'ui.portForward.starting',
   stopped: 'ui.portForward.stopped',
   failed: 'ui.portForward.failed',
-  transfer_failed: 'ui.portForward.transferFailed',
   reconnecting: 'ui.portForward.reconnecting',
 } as const
 export const actionLabels = {
@@ -26,7 +25,7 @@ export const filterLabels = {
 } as const
 
 export function matchesStatus(rule: PortForward, filter: ForwardFilter) {
-  if (filter === 'issues') return ['failed', 'transfer_failed', 'reconnecting'].includes(rule.status)
+  if (filter === 'issues') return rule.status === 'failed' || rule.status === 'reconnecting'
   return filter === 'all' || rule.status === filter
 }
 

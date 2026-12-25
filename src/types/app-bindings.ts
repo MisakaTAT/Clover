@@ -864,7 +864,7 @@ export type ForwardSpeed = {
 	rx_total_bytes: number,
 };
 
-export type ForwardStatus = "stopped" | "starting" | "listening" | "reconnecting" | "failed" | "transfer_failed";
+export type ForwardStatus = "stopped" | "starting" | "listening" | "reconnecting" | "failed";
 
 export type ForwardTarget = {
 	container_port: number,

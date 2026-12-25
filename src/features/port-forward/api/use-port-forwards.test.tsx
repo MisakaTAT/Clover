@@ -55,6 +55,8 @@ it('separates traffic from rule invalidation and keeps keyboard focus across sam
     act(() => traffic.mock.calls[0][0](event))
     await vi.advanceTimersByTimeAsync(1000)
     expect(button.textContent).toBe('234')
+    act(() => traffic.mock.calls[0][0]({ ...event, payload: { samples: [] } }))
+    expect(button.textContent).toBe('0')
     expect(document.activeElement).toBe(button)
     expect(refresh).not.toHaveBeenCalled()
     const notify = changes.mock.calls[0][0]

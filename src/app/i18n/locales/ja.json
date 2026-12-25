@@ -486,9 +486,6 @@
         "remote_unreachable": {
           "message": "転送先のポートに到達できません"
         },
-        "transfer_failed": {
-          "message": "ポートフォワードのデータ転送に失敗しました"
-        },
         "warmup_timeout": {
           "message": "{{host}} への接続がタイムアウトしました",
           "action": "ホストに到達できるか、ファイアウォールやセキュリティグループの設定を確認してください"
@@ -505,9 +502,6 @@
         "no_address": {
           "message": "利用できるコンテナ IP または公開ポートがありません。"
         },
-        "port_changed": {
-          "message": "選択した TCP ポートは利用できません。選択し直してください。"
-        },
         "rule_changed": {
           "message": "ルールまたは環境が変更されました。もう一度お試しください。"
         },
@@ -518,7 +512,7 @@
           "message": "1～65535 の整数を入力してください"
         },
         "remote_host_invalid": {
-          "message": "空白や制御文字を含まないリモートホストを入力してください。"
+          "message": "プロトコルやポートを除いた有効な IP アドレスまたはホスト名を入力してください。"
         },
         "accept_failed": {
           "message": "ローカルポートで接続を受け付けられませんでした。"
@@ -1608,8 +1602,7 @@
       "create": "新規",
       "starting": "起動中",
       "stopped": "停止中",
-      "failed": "起動失敗",
-      "transferFailed": "転送失敗",
+      "failed": "転送失敗",
       "reconnecting": "再接続中",
       "issues": "異常",
       "restart": "再起動",

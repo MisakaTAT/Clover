@@ -152,10 +152,9 @@ impl Start {
         ctx.events.emit(&PortForwardsChanged);
         Self { rule, token }
     }
-    async fn run(mut self, ctx: &AppState) -> AppResult<()> {
-        let r = &mut self.rule;
-        let original_id = r.container_id.clone();
-        let resolved = resolve(ctx, r).await;
+    async fn run(self, ctx: &AppState) -> AppResult<()> {
+        let mut r = self.rule.clone();
+        let resolved = resolve(ctx, &mut r).await;
         let _guard = ctx.runtime.forward_changes.lock().await;
         let current = ctx
             .runtime
@@ -171,11 +170,9 @@ impl Start {
         let result = async {
             let (target, environment) = resolved?;
             r.bind_address = resolve_bind_address(Some(&r.bind_address))?;
-            let prepared = runtime::prepare(ctx, r, target, environment).await?;
-            if original_id != r.container_id {
-                store::save(&ctx.db, r, true).await?;
-            }
-            runtime::install(ctx, r, prepared).await;
+            let prepared = runtime::prepare(ctx, &r, target, environment).await?;
+            store::save_resolved(&ctx.db, &self.rule, &r).await?;
+            runtime::install(ctx, &r, prepared).await;
             Ok::<_, AppError>(())
         }
         .await;
@@ -184,10 +181,7 @@ impl Start {
             // an address Docker can reassign to a different container.
             if matches!(
                 error.code.as_str(),
-                "port_forward.container_changed"
-                    | "port_forward.container_stopped"
-                    | "port_forward.port_changed"
-                    | "port_forward.no_address"
+                "port_forward.container_changed" | "port_forward.container_stopped" | "port_forward.no_address"
             ) {
                 runtime::remove(ctx, &r.id).await;
             }

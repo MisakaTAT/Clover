@@ -35,10 +35,10 @@ it('keeps browser navigation, connection details and the latest failure independ
     bind_address: '127.0.0.1',
     auto_start: false,
     target: null,
-    status: 'transfer_failed',
+    status: 'reconnecting',
     last_error: {
       at_ms: at,
-      error: { code: 'port_forward.transfer_failed', kind: 'unavailable', params: {}, detail, retryable: true },
+      error: { code: 'port_forward.remote_unreachable', kind: 'unavailable', params: {}, detail, retryable: true },
     },
   }
   const render = (row: PortForward) =>
@@ -47,6 +47,7 @@ it('keeps browser navigation, connection details and the latest failure independ
     })
   try {
     await render(rule)
+    expect(node.textContent).toContain(i18n.t('ui.portForward.reconnecting'))
     const address = '127.0.0.1:57420'
     const localButton = () => Array.from(node.querySelectorAll('button')).find((b) => b.textContent === address)
     act(() => localButton()!.click())
@@ -56,7 +57,7 @@ it('keeps browser navigation, connection details and the latest failure independ
     const summary = panel.querySelector('summary')!
     expect(panel.open).toBe(false)
     expect(summary.textContent).toContain(i18n.t('ui.portForward.failureInfo'))
-    const message = i18n.t('backend.errors.port_forward.transfer_failed.message')
+    const message = i18n.t('backend.errors.port_forward.remote_unreachable.message')
     expect(summary.textContent).toContain(message)
     summary.click()
     expect(panel.open).toBe(true)
@@ -70,6 +71,7 @@ it('keeps browser navigation, connection details and the latest failure independ
     expect(panel.open).toBe(true)
     expect(node.querySelector('dl')?.parentElement?.textContent).not.toContain(detail)
     await render({ ...rule, status: 'listening', last_error: null })
+    expect(node.textContent).toContain(i18n.t('ui.portForward.statusListening'))
     expect(node.querySelector('details')).toBeNull()
     expect(node.querySelector('dl')).not.toBeNull()
     expect(openUrl).toHaveBeenCalledTimes(1)

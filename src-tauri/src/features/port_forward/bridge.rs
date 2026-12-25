@@ -1,4 +1,4 @@
-use std::io::{self, ErrorKind};
+use std::io::ErrorKind;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
@@ -28,21 +28,6 @@ struct LocalStream<'a, T> {
     inner: T,
     read_counter: &'a AtomicU64,
     write_counter: &'a AtomicU64,
-    client_closed: bool,
-}
-
-impl<T> LocalStream<'_, T> {
-    // copy_bidirectional returns a single error for both streams. Record its
-    // origin here, since the SSH channel can also return BrokenPipe.
-    fn observe<R>(&mut self, result: Poll<io::Result<R>>) -> Poll<io::Result<R>> {
-        if let Poll::Ready(Err(error)) = &result {
-            self.client_closed = matches!(
-                error.kind(),
-                ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted
-            );
-        }
-        result
-    }
 }
 
 impl<T: AsyncRead + Unpin> AsyncRead for LocalStream<'_, T> {
@@ -54,7 +39,7 @@ impl<T: AsyncRead + Unpin> AsyncRead for LocalStream<'_, T> {
                     .fetch_add((buf.filled().len() - before) as u64, Ordering::Relaxed);
                 Poll::Ready(Ok(()))
             }
-            result => self.observe(result),
+            result => result,
         }
     }
 }
@@ -66,23 +51,15 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for LocalStream<'_, T> {
                 self.write_counter.fetch_add(written as u64, Ordering::Relaxed);
                 Poll::Ready(Ok(written))
             }
-            result => self.observe(result),
+            result => result,
         }
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        let result = Pin::new(&mut self.inner).poll_flush(cx);
-        self.observe(result)
+        Pin::new(&mut self.inner).poll_flush(cx)
     }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        let result = Pin::new(&mut self.inner).poll_shutdown(cx);
-        self.observe(result)
+        Pin::new(&mut self.inner).poll_shutdown(cx)
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum TransferEnd {
-    Complete,
-    ClientClosed,
 }
 
 async fn relay(
@@ -90,20 +67,14 @@ async fn relay(
     mut remote: impl AsyncRead + AsyncWrite + Unpin,
     tx_bytes: &AtomicU64,
     rx_bytes: &AtomicU64,
-) -> Result<TransferEnd, AppError> {
+) {
     let mut local = LocalStream {
         inner: local,
         read_counter: tx_bytes,
         write_counter: rx_bytes,
-        client_closed: false,
     };
-    match tokio::io::copy_bidirectional(&mut local, &mut remote).await {
-        Ok(_) => Ok(TransferEnd::Complete),
-        Err(error) if local.client_closed => {
-            log::debug!(target: "clover_lib::features::port_forward", "local client disconnected: {error}");
-            Ok(TransferEnd::ClientClosed)
-        }
-        Err(error) => Err(AppError::internal("port_forward.transfer_failed").with_source(error)),
+    if let Err(error) = tokio::io::copy_bidirectional(&mut local, &mut remote).await {
+        log::debug!(target: "clover_lib::features::port_forward", "forwarded connection closed: {error}");
     }
 }
 
@@ -136,7 +107,7 @@ impl BridgeShared {
     }
 }
 
-async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<BridgeShared>) -> AppResult<()> {
+pub(super) async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<BridgeShared>) -> AppResult<()> {
     if let Err(error) = local_stream.set_nodelay(true) {
         log::warn!("setting TCP_NODELAY on local stream failed: {error}");
     }
@@ -144,17 +115,17 @@ async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<BridgeShared>) ->
     let channel = shared.open(&target).await?;
     shared.active_connections.fetch_add(1, Ordering::Relaxed);
     let _connection = ActiveConnection(&shared.active_connections);
-    relay(local_stream, channel.into_stream(), &shared.tx_bytes, &shared.rx_bytes).await?;
+    relay(local_stream, channel.into_stream(), &shared.tx_bytes, &shared.rx_bytes).await;
     Ok(())
 }
 
-// Return the first failure to the supervisor. It keeps the listener and active
-// bridges alive while new clients wait in the OS backlog for recovery.
-pub(super) async fn accept_loop(
-    listener: &TokioTcpListener,
-    shared: &Arc<BridgeShared>,
-    bridges: &mut JoinSet<AppResult<()>>,
-) -> AppError {
+// Each listening period owns its tasks. Dropping the set aborts old bridges
+// before the supervisor reconnects and discards any late open failures.
+pub(super) async fn accept_loop<F>(listener: &TokioTcpListener, bridge: impl Fn(TokioTcpStream) -> F) -> AppError
+where
+    F: Future<Output = AppResult<()>> + Send + 'static,
+{
+    let mut bridges = JoinSet::new();
     const MAX_ACTIVE_BRIDGES: usize = 64;
     loop {
         tokio::select! {
@@ -162,17 +133,17 @@ pub(super) async fn accept_loop(
                 match result {
                     Ok(Ok(())) => {},
                     Ok(Err(error)) => return error,
-                    Err(error) => return error.into(),
+                    Err(error) => log::warn!("port forward connection task failed: {error}"),
                 }
             }
             accepted = listener.accept(), if bridges.len() < MAX_ACTIVE_BRIDGES => match accepted {
                 Ok((stream, _addr)) => {
-                    bridges.spawn(bridge_once(stream, shared.clone()));
+                    bridges.spawn(bridge(stream));
                 }
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
                     tokio::time::sleep(PORT_FORWARD_ACCEPT_RETRY_DELAY).await;
                 }
-                Err(e) => return AppError::unavailable("port_forward.accept_failed").with_source(e).retryable(true),
+                Err(e) => return AppError::unavailable("port_forward.accept_failed").with_source(e).retryable(false),
             }
         }
     }
@@ -191,42 +162,44 @@ mod tests {
         service.write_all(b"response").await.unwrap();
         drop(client);
         drop(service);
-        let result = relay(local, remote, &AtomicU64::new(0), &AtomicU64::new(0)).await;
-        assert_eq!(result.unwrap(), TransferEnd::ClientClosed);
+        let rx = AtomicU64::new(0);
+        relay(local, remote, &AtomicU64::new(0), &rx).await;
+        assert_eq!(rx.load(Ordering::Relaxed), 0);
     }
 
     #[tokio::test]
-    async fn broken_pipe_on_the_remote_stream_still_reports_a_failure() {
+    async fn remote_disconnect_only_ends_the_established_connection() {
         let (mut client, local) = duplex(64);
         let (remote, service) = duplex(64);
         client.write_all(b"request").await.unwrap();
         drop(service);
         drop(client);
-        let error = relay(local, remote, &AtomicU64::new(0), &AtomicU64::new(0))
-            .await
-            .unwrap_err();
-        assert_eq!(error.code, "port_forward.transfer_failed");
+        let tx = AtomicU64::new(0);
+        relay(local, remote, &tx, &AtomicU64::new(0)).await;
+        assert_eq!(tx.load(Ordering::Relaxed), 7);
     }
 
-    #[test]
-    fn only_expected_local_disconnects_are_ignored() {
-        for (kind, closed) in [
-            (ErrorKind::ConnectionReset, true),
-            (ErrorKind::ConnectionAborted, true),
-            (ErrorKind::BrokenPipe, true),
-            (ErrorKind::TimedOut, false),
-            (ErrorKind::PermissionDenied, false),
-        ] {
-            let mut stream = LocalStream {
-                inner: (),
-                read_counter: &AtomicU64::new(0),
-                write_counter: &AtomicU64::new(0),
-                client_closed: false,
-            };
-            let result = stream.observe::<()>(Poll::Ready(Err(kind.into())));
-            assert!(matches!(result, Poll::Ready(Err(_))));
-            assert_eq!(stream.client_closed, closed);
-        }
+    #[tokio::test]
+    async fn open_failure_cancels_old_connections_before_the_next_accept_loop() {
+        let listener = TokioTcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let mut old = TokioTcpStream::connect(address).await.unwrap();
+        let old_address = old.local_addr().unwrap();
+        let _next = TokioTcpStream::connect(address).await.unwrap();
+        let error = accept_loop(&listener, |mut stream| async move {
+            if stream.peer_addr().unwrap() == old_address {
+                stream.read_u8().await?;
+                return Ok(());
+            }
+            Err(AppError::unavailable("port_forward.remote_unreachable").retryable(true))
+        })
+        .await;
+        assert_eq!(error.code, "port_forward.remote_unreachable");
+        assert!(error.retryable);
+        let eof = tokio::time::timeout(std::time::Duration::from_secs(1), old.read_u8())
+            .await
+            .unwrap();
+        assert_eq!(eof.unwrap_err().kind(), ErrorKind::UnexpectedEof);
     }
 
     #[tokio::test]
@@ -235,7 +208,7 @@ mod tests {
         let (remote, mut service) = duplex(64);
         let tx = AtomicU64::new(0);
         let rx = AtomicU64::new(0);
-        let (result, ()) = tokio::join!(relay(local, remote, &tx, &rx), async {
+        tokio::join!(relay(local, remote, &tx, &rx), async {
             client.write_all(b"request").await.unwrap();
             client.shutdown().await.unwrap();
             let mut buf = Vec::new();
@@ -247,7 +220,6 @@ mod tests {
             client.read_to_end(&mut buf).await.unwrap();
             assert_eq!(buf, b"response");
         });
-        assert_eq!(result.unwrap(), TransferEnd::Complete);
         assert_eq!(tx.load(Ordering::Relaxed), 7);
         assert_eq!(rx.load(Ordering::Relaxed), 8);
     }

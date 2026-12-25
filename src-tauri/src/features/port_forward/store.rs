@@ -18,6 +18,17 @@ pub(super) async fn snapshot(db: impl SqliteExecutor<'_>) -> AppResult<Vec<PortF
     db::list_all(db).await?.into_iter().map(decode).collect()
 }
 
+pub(super) async fn save_resolved(
+    pool: &SqlitePool,
+    original: &PortForwardRule,
+    resolved: &PortForwardRule,
+) -> AppResult<()> {
+    if original != resolved {
+        save(pool, resolved, true).await?;
+    }
+    Ok(())
+}
+
 fn conflicts(rule: &PortForwardRule, other: &PortForwardRule) -> bool {
     if rule.id == other.id || rule.local_port == 0 || rule.local_port != other.local_port {
         return false;
@@ -135,6 +146,23 @@ mod tests {
         Ok(())
     }
     #[tokio::test]
+    async fn resolved_container_rename_survives_restart_with_the_same_id() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let pool = store_in(dir.path()).await?;
+        let original = sample("a", 8080);
+        insert(&pool, &original).await?;
+        let renamed = PortForwardRule {
+            container_name: "renamed".into(),
+            ..original.clone()
+        };
+        save_resolved(&pool, &original, &renamed).await?;
+        pool.close().await;
+        let pool = crate::db::init_pool(dir.path()).await?;
+        assert_eq!(snapshot(&pool).await?, [renamed]);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn invalid_rule_json_returns_an_error() -> AppResult<()> {
         let dir = tempfile::tempdir()?;
         let pool = store_in(dir.path()).await?;
@@ -147,17 +175,31 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn old_rules_default_to_container_targets() -> AppResult<()> {
-        let rule = decode(db::PortForwardRule {
+    #[tokio::test]
+    async fn migration_upgrades_old_rules_on_disk_before_snapshot() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let pool = store_in(dir.path()).await?;
+        let old = db::PortForwardRule {
             id: "old".into(), environment_id: "srv".into(), auto_start: true,
             rule_json: r#"{"container_id":"123456789abc","container_name":"db","container_port":5432,"local_port":0,"bind_address":"127.0.0.1"}"#.into(),
             created_at: now(), updated_at: now(),
-        })?;
+        };
+        db::insert(&pool, &old).await?;
+        assert!(snapshot(&pool).await.is_err());
+        let migration = include_str!("../../../migrations/0004_port_forward_rule_v2.sql");
+        assert_eq!(sqlx::query(migration).execute(&pool).await?.rows_affected(), 1);
+        assert_eq!(sqlx::query(migration).execute(&pool).await?.rows_affected(), 0);
+        let json: serde_json::Value = serde_json::from_str(&db::get(&pool, "old").await?.unwrap().rule_json)?;
+        assert_eq!(json["target_kind"], "container");
+        assert_eq!(json.get("remote_host"), Some(&serde_json::Value::Null));
+        let rule = snapshot(&pool).await?.remove(0);
         assert_eq!(rule.target_kind, super::super::types::ForwardTargetKind::Container);
         assert!(rule.remote_host.is_none());
         assert_eq!(rule.container_port, 5432);
         assert!(rule.auto_start);
+        let mut incomplete = json;
+        incomplete.as_object_mut().unwrap().remove("remote_host");
+        assert!(serde_json::from_value::<PortForwardRule>(incomplete).is_err());
         Ok(())
     }
 }

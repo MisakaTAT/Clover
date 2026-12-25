@@ -2,6 +2,7 @@ import { endpoint } from '@/shared/lib/endpoint'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
+import { z } from 'zod'
 import { ArrowLeftRight, Loader2, TriangleAlert } from 'lucide-react'
 import { useSshEnvironments } from '@/features/environments/api/use-environments'
 import { useContainers } from '@/features/containers/api/use-containers'
@@ -22,6 +23,22 @@ import {
 } from '@/features/port-forward/api/use-port-forwards'
 import { ForwardPath } from '@/features/port-forward/ui/forward-path'
 import { conflicts, type ForwardDraft } from '@/features/port-forward/model/forward-state'
+
+const ipv4 = z.ipv4()
+const ipv6 = z.ipv6()
+const hostname = z.hostname()
+
+function normalizeHost(value: string) {
+  const host = value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1) : value
+  if (host.includes(':') || host !== value) return ipv6.safeParse(host).success ? host.toLowerCase() : null
+  if (/^[0-9.]+$/.test(host) && host.replace(/[.]$/, '').includes('.'))
+    return ipv4.safeParse(host).success ? host : null
+  return hostname.safeParse(host).success ? host.toLowerCase() : null
+}
+
+function containerName(name: string) {
+  return name.replace(/^[/]+/, '')
+}
 
 export function ForwardDialog({
   initial,
@@ -47,13 +64,16 @@ export function ForwardDialog({
   const env = draft.environment_id || (environments.length === 1 ? environments[0].id : '')
   const custom = draft.target_kind === 'custom'
   const host = draft.remote_host ?? ''
-  const invalidHost = custom && /[\s\p{Cc}]/u.test(host)
+  const normalizedHost = custom && host ? normalizeHost(host) : null
+  const invalidHost = custom && !!host && !normalizedHost
   const containers = useContainers(env, !custom)
   const running = containers.data?.filter((c) => c.state === 'running') ?? []
   const existing = rules.find((r) => r.id === initial.id)
   const byName =
-    existing?.container_id === draft.container_id && existing?.environment_id === env
-      ? running.filter((c) => c.name === existing.container_name)
+    existing?.target_kind === 'container' &&
+    existing.container_id === draft.container_id &&
+    existing.environment_id === env
+      ? running.filter((c) => containerName(c.name) === containerName(existing.container_name))
       : []
   const container = custom
     ? undefined
@@ -61,11 +81,12 @@ export function ForwardDialog({
   const targets = useForwardTargets(env, container?.id ?? '')
   const data = targets.data
   const ports = data?.targets ?? []
-  const [remote, setRemote] = useState(initial.container_port?.toString())
-  const portText = remote ?? (!custom && ports.length === 1 ? String(ports[0].container_port) : '')
+  const [containerPort, setContainerPort] = useState(custom ? undefined : initial.container_port?.toString())
+  const [customPort, setCustomPort] = useState(custom ? String(initial.container_port ?? '') : '')
+  const portText = custom ? customPort : (containerPort ?? (ports.length === 1 ? String(ports[0].container_port) : ''))
   const port = Number(portText)
   const invalidRemote = portText !== '' && (!/^\d+$/.test(portText) || port < 1 || port > 65535)
-  const targetName = custom ? host : container?.name || container?.id
+  const targetName = custom ? normalizedHost : container?.name || container?.id
   const bind = draft.bind_address ?? '127.0.0.1'
   const localPort = Number(local)
   const invalid = local !== '' && (!/^\d+$/.test(local) || localPort < 1 || localPort > 65535)
@@ -76,13 +97,14 @@ export function ForwardDialog({
     'port_forward.local_port_conflict'
   )
   const restart = !!existing?.bound_port
-  const duplicate = rules.find(
-    (r) =>
-      r.id !== initial.id &&
-      r.environment_id === env &&
-      (custom ? r.target_kind === 'custom' && r.remote_host === host : r.container_id === data?.container_id) &&
-      r.container_port === port
-  )
+  const duplicate = rules.find((r) => {
+    if (r.id === initial.id || r.environment_id !== env || r.container_port !== port) return false
+    if (custom)
+      return r.target_kind === 'custom' && !!normalizedHost && normalizeHost(r.remote_host ?? '') === normalizedHost
+    if (r.target_kind !== 'container' || !data) return false
+    const name = containerName(data.container_name)
+    return r.container_id === data.container_id || (!!name && containerName(r.container_name) === name)
+  })
   const busy = save.isPending
   const error = custom ? null : (containers.error ?? targets.error)
   const missing = !custom && !!draft.container_id && !container && !containers.isFetching
@@ -91,7 +113,7 @@ export function ForwardDialog({
     !!env &&
     !!port &&
     !invalidRemote &&
-    (custom ? !!host && !invalidHost : !!container && !!data && !error && !targets.isFetching) &&
+    (custom ? !!normalizedHost : !!container && !!data && !error && !targets.isFetching) &&
     !invalid &&
     !conflict &&
     !busy &&
@@ -108,7 +130,7 @@ export function ForwardDialog({
         {
           environment_id: env,
           target_kind: custom ? 'custom' : 'container',
-          remote_host: custom ? host : null,
+          remote_host: normalizedHost,
           container_id: custom ? '' : (data?.container_id ?? ''),
           container_port: port,
           bind_address: bind,
@@ -170,7 +192,7 @@ export function ForwardDialog({
               options={environments.map((e) => ({ value: e.id, label: e.name + ' · ' + e.host }))}
               disabled={busy}
               onValueChange={(environment_id) => {
-                if (!custom) setRemote(undefined)
+                setContainerPort(undefined)
                 update({ environment_id, container_id: undefined })
               }}
             />
@@ -178,7 +200,6 @@ export function ForwardDialog({
           <Tabs
             value={custom ? 'custom' : 'container'}
             onValueChange={(kind) => {
-              setRemote(undefined)
               update({ target_kind: kind === 'custom' ? 'custom' : 'container' })
             }}
           >
@@ -214,7 +235,7 @@ export function ForwardDialog({
                   loading={containers.isFetching && !running.length}
                   placeholder={t('ui.portForward.selectContainer')}
                   onValueChange={(container_id) => {
-                    setRemote(undefined)
+                    setContainerPort(undefined)
                     update({ container_id })
                   }}
                 />
@@ -233,7 +254,8 @@ export function ForwardDialog({
                 aria-invalid={invalidRemote}
                 onChange={(e) => {
                   save.reset()
-                  setRemote(e.target.value)
+                  if (custom) setCustomPort(e.target.value)
+                  else setContainerPort(e.target.value)
                 }}
               />
               {!custom && (

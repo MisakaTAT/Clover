@@ -52,7 +52,7 @@ export function ImagePullProgressPanel({ progress, showPercent }: ImagePullProgr
         {progress.detail && <span className="tabular-nums">{progress.detail}</span>}
       </p>
       {progress.layers.length > 0 && (
-        <div className="max-h-72 divide-y overflow-y-auto">
+        <div className="-mr-3 max-h-72 divide-y overflow-y-auto overscroll-contain pr-3">
           {progress.layers.map((layer) => (
             <LayerRow key={layer.id} layer={layer} />
           ))}

@@ -68,7 +68,11 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
         destructive
         title={t('ui.containers.deleteTitle')}
         description={t('ui.workbench.removeMany', { count: String(deleting.length) })}
-        extra={<p className="max-h-36 overflow-auto text-sm break-all">{deleting.map((c) => c.name).join(', ')}</p>}
+        extra={
+          <p className="-mr-3 max-h-36 overflow-y-auto overscroll-contain pr-3 text-sm break-all">
+            {deleting.map((c) => c.name).join(', ')}
+          </p>
+        }
         confirmText={t('ui.common.delete')}
         onConfirm={() =>
           batch.mutate({

@@ -34,7 +34,10 @@ export function TaskErrorDialog({
           </p>
         )}
         {task.kind === 'transfer' && <p className="font-mono text-xs">{task.path}</p>}
-        <p role="alert" className="max-h-56 overflow-auto whitespace-pre-wrap text-destructive">
+        <p
+          role="alert"
+          className="-mr-3 max-h-56 overflow-y-auto overscroll-contain pr-3 whitespace-pre-wrap text-destructive"
+        >
           {formatAppError(error)}
         </p>
         {error.action && error.action !== error.detail && <p>{error.action}</p>}

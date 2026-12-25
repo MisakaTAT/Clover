@@ -121,7 +121,7 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
                 onChange={changeSearch}
                 placeholder={t('ui.stacks.searchExternal')}
               />
-              <div className="h-32 space-y-1 overflow-y-auto sm:h-[clamp(16rem,80vh-11rem,24rem)]">
+              <div className="-mr-3 h-32 space-y-1 overflow-y-auto overscroll-contain pr-3 sm:h-[clamp(16rem,80vh-11rem,24rem)]">
                 {visible.map(({ project_name, working_dir }, index) => {
                   const active = index === activeIndex
                   return (
@@ -171,7 +171,7 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
                     {t('ui.stacks.servicesCount')}
                     <span className="text-xs text-muted-foreground tabular-nums">{project.services.length}</span>
                   </h4>
-                  <ul className="flex max-h-21 flex-wrap gap-1.5 overflow-y-auto sm:max-h-[clamp(5.25rem,80vh-27rem,10.875rem)]">
+                  <ul className="-mr-3 flex max-h-21 flex-wrap gap-1.5 overflow-y-auto overscroll-contain pr-3 sm:max-h-[clamp(5.25rem,80vh-27rem,10.875rem)]">
                     {project.services.map((service) => (
                       <li
                         key={service}

@@ -75,7 +75,12 @@ function CheckResults({ results }: { results: ImageUpdateCheckResult[] }) {
         return (
           rows.length > 0 && (
             <details key={status}>
-              <summary className={toneText({ tone: updateBadges[status].tone, className: 'cursor-pointer py-2' })}>
+              <summary
+                className={toneText({
+                  tone: updateBadges[status].tone,
+                  className: 'cursor-pointer rounded-sm py-2 focus-visible:-outline-offset-2',
+                })}
+              >
                 {t(updateBadges[status].label)}
                 <span className="float-right tabular-nums">{rows.length}</span>
               </summary>
@@ -111,7 +116,7 @@ function Detail({ task }: { task: ImageTask }) {
           {results ? (
             <>
               <CheckSummary results={results} total={request.images.length} />
-              <div className="max-h-[38vh] divide-y overflow-auto select-text">
+              <div className="-mr-3 max-h-[38vh] divide-y overflow-y-auto overscroll-contain pr-3 select-text">
                 <CheckResults results={results} />
               </div>
             </>

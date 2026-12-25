@@ -313,7 +313,7 @@ export default function PortForwardPage() {
         destructive
         title={t('ui.portForward.deleteTitle', { count: removing.length })}
         description={
-          <span className="block max-h-48 divide-y overflow-auto text-left text-xs">
+          <span className="-mr-3 block max-h-48 divide-y overflow-y-auto overscroll-contain pr-3 text-left text-xs">
             <span className="flex justify-between pb-1">
               <span>{t('ui.portForward.remote')}</span>
               <span>{t('ui.portForward.local')}</span>

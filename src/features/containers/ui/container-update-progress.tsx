@@ -49,7 +49,7 @@ export function ContainerUpdateProgress({ task, close }: { task: UpdateTask; clo
         })}
         {error && (
           <div role="alert" className="space-y-2">
-            <p className="max-h-40 overflow-auto wrap-anywhere whitespace-pre-wrap text-destructive select-text">
+            <p className="-mr-3 max-h-40 overflow-y-auto overscroll-contain pr-3 wrap-anywhere whitespace-pre-wrap text-destructive select-text">
               {formatAppError(error)}
             </p>
             {rollback && (

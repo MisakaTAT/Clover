@@ -105,7 +105,10 @@ export function ComposeEditor({
         />
       </div>
       {warning && (
-        <p role="alert" className="max-h-24 overflow-auto text-xs wrap-anywhere text-destructive select-text">
+        <p
+          role="alert"
+          className="-mr-3 max-h-24 overflow-y-auto overscroll-contain pr-3 text-xs wrap-anywhere text-destructive select-text"
+        >
           {warning}
         </p>
       )}

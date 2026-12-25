@@ -154,7 +154,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
               confirmText={t('ui.dashboard.clean')}
               description={t('ui.dashboard.scope')}
               extra={
-                <div className="max-h-[45vh] space-y-3 overflow-y-auto">
+                <div className="-mr-3 max-h-[45vh] space-y-3 overflow-y-auto overscroll-contain pr-3">
                   <ul className="divide-y rounded-lg border px-3 text-sm tabular-nums">
                     {chosen.map((c) => (
                       <li key={c.key} className="flex justify-between gap-3 py-2">

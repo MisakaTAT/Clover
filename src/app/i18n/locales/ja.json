@@ -1009,7 +1009,12 @@
       "low": "低",
       "unknown": "不明",
       "noMatches": "一致する項目がありません",
-      "more": "さらに表示"
+      "more": "さらに表示",
+      "searchImage": "イメージ参照を検索",
+      "status": "レポートの状態",
+      "allStatuses": "すべての状態",
+      "completed": "完了",
+      "latestPerImage": "イメージごとに最新の完了済みレポートのみ表示"
     },
     "accessGuide": {
       "failedBody": "リモートの Docker サービスに接続できません。サーバーの状態を確認してください。",

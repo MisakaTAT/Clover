@@ -1009,7 +1009,12 @@
       "low": "低危",
       "unknown": "未知",
       "noMatches": "没有符合条件的记录",
-      "more": "显示更多"
+      "more": "显示更多",
+      "searchImage": "搜索镜像引用",
+      "status": "报告状态",
+      "allStatuses": "全部状态",
+      "completed": "已完成",
+      "latestPerImage": "每个镜像仅显示最新完成的报告"
     },
     "accessGuide": {
       "failedBody": "无法连接到远程 Docker 服务，请检查服务器状态。",

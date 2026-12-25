@@ -1009,7 +1009,12 @@
       "low": "Low",
       "unknown": "Unknown",
       "noMatches": "No matching results",
-      "more": "Show more"
+      "more": "Show more",
+      "searchImage": "Search image references",
+      "status": "Report status",
+      "allStatuses": "All statuses",
+      "completed": "Completed",
+      "latestPerImage": "Show only the latest completed report per image"
     },
     "accessGuide": {
       "failedBody": "Couldn't reach the remote Docker service. Check the server's status.",

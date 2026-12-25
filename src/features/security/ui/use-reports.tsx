@@ -2,7 +2,7 @@ import { trackTask } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
-import { commands, type VulnerabilityScanDetail } from '@/types/app-bindings'
+import { commands, type VulnerabilityScanDetail, type VulnerabilityScanQuery } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { ReportDialog } from '@/features/security/ui/report-dialog'
@@ -14,18 +14,10 @@ async function readReport(file: File, imageRef: string, envId: string) {
 
 export const HISTORY_PAGE_SIZE = 50
 
-export function useSecurityScanHistory(envId: string, offset: number, severity: string) {
+export function useSecurityScanHistory(envId: string, filters: VulnerabilityScanQuery) {
   return useQuery({
-    queryKey: [...qk.securityScans(envId), 'history', offset, severity],
-    queryFn: () =>
-      commands.listVulnerabilityScans(envId, {
-        latest_per_image: false,
-        limit: HISTORY_PAGE_SIZE,
-        offset,
-        status: null,
-        severity: severity === 'all' ? null : severity,
-        image_ref: null,
-      }),
+    queryKey: [...qk.securityScans(envId), 'history', filters],
+    queryFn: () => commands.listVulnerabilityScans(envId, { ...filters, limit: HISTORY_PAGE_SIZE }),
     placeholderData: (previous) => previous,
   })
 }

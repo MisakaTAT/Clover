@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient } from '@/shared/api/query-client'
+import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { commands } from '@/types/app-bindings'
 import i18n from '@/app/i18n'
 import { environmentPath, parseEnvironmentPath } from '@/shared/lib/app-router'
@@ -71,7 +72,7 @@ it('saves policy settings, loads a report on demand and filters findings', async
     scanned_at: '2026-01-01',
     error_detail: null,
   }
-  vi.spyOn(commands, 'listVulnerabilityScans').mockResolvedValue({ items: [summary], total: 1 })
+  const list = vi.spyOn(commands, 'listVulnerabilityScans').mockResolvedValue({ items: [summary], total: 51 })
   const detail = vi.spyOn(commands, 'getVulnerabilityScanDetail').mockResolvedValue({
     summary,
     findings: [
@@ -103,6 +104,27 @@ it('saves policy settings, loads a report on demand and filters findings', async
     expect(detail).not.toHaveBeenCalled()
     // Docker can run a manual scan, but Safe-Pull needs a matching report on a Docker-only host.
     expect(node.textContent).toContain('Trivy (Docker)')
+    act(() => node.querySelector<HTMLElement>(`[aria-label="${i18n.t('ui.activity.next')}"]`)!.click())
+    expect(list).toHaveBeenLastCalledWith('dev', expect.objectContaining({ offset: 50 }))
+    act(() => {
+      const search = node.querySelector<HTMLInputElement>('input[data-page-search]')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, ' app: ')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await (await openFilter(i18n.t('ui.security.status'))).choose(i18n.t('ui.security.completed'))
+    const latest = node.querySelector<HTMLElement>(`[aria-label="${i18n.t('ui.security.latestPerImage')}"]`)!
+    act(() => latest.click())
+    expect(list).toHaveBeenLastCalledWith('dev', {
+      offset: 0,
+      limit: 50,
+      image_ref: 'app:',
+      status: 'completed',
+      latest_per_image: true,
+      severity: null,
+    })
+    await (await openFilter(i18n.t('ui.security.status'))).choose(i18n.t('ui.security.failed'))
+    expect(list).toHaveBeenLastCalledWith('dev', expect.objectContaining({ status: 'failed', latest_per_image: false }))
+    expect(latest.getAttribute('aria-checked')).toBe('false')
     const protection = node.querySelector<HTMLElement>('[role="switch"]')!
     expect(node.querySelector('input[type="number"]')).toBeNull()
     act(() => protection.click())

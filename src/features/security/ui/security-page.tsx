@@ -14,15 +14,17 @@ import {
   ToolbarButton,
   RefreshButton,
   FilterSelect,
+  SearchInput,
   StatCard,
   StatusLabel,
   ToneBadge,
   EmptyState,
 } from '@/shared/components'
 import { shortDigest, imageRefLabel } from '@/shared/lib/docker-image-ref'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { getErrorMessage, translateErrorCode } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
+import { Switch } from '@/shared/ui/switch'
 import { ListPagination } from '@/shared/components/list-pagination'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableText } from '@/shared/components/table'
@@ -44,7 +46,7 @@ function ScanFailure({ scan }: { scan: VulnerabilityScanSummary }) {
       <PopoverContent align="end" className="w-96 max-w-(--available-width) p-3">
         <PopoverTitle>{t('ui.security.failed')}</PopoverTitle>
         <p className="max-h-60 overflow-auto text-xs wrap-anywhere whitespace-pre-wrap select-text">
-          {scan.error_detail || scan.image_ref}
+          {scan.error_detail ? translateErrorCode(scan.error_detail) : scan.image_ref}
         </p>
       </PopoverContent>
     </Popover>
@@ -56,7 +58,17 @@ export function SecurityPage({ envId }: { envId: string }) {
   const images = useImages(envId)
   const [offset, setOffset] = useState(0)
   const [severity, setSeverity] = useState('all')
-  const history = useSecurityScanHistory(envId, offset, severity)
+  const [imageRef, setImageRef] = useState('')
+  const [status, setStatus] = useState('all')
+  const [latest, setLatest] = useState(false)
+  const history = useSecurityScanHistory(envId, {
+    offset,
+    severity: severity === 'all' ? null : severity,
+    image_ref: imageRef.trim() || null,
+    status: status === 'all' ? null : status,
+    latest_per_image: latest,
+  })
+  const filtered = offset > 0 || severity !== 'all' || !!imageRef.trim() || status !== 'all' || latest
   const { view, choose, runScan, dialogs, uploading, scanning } = useReportActions(envId)
   const policy = useQuery({ queryKey: qk.securityPolicy(envId), queryFn: () => commands.getSecurityPolicy(envId) })
   const scanners = useQuery({
@@ -147,8 +159,48 @@ export function SecurityPage({ envId }: { envId: string }) {
           <SecurityPolicyForm key={policy.data.updated_at} policy={policy.data} scanners={scanners.data} />
         )}
         <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-semibold">{t('ui.security.history')}</h2>
+            <label className="flex cursor-pointer items-center gap-2 text-xs">
+              <Switch
+                size="sm"
+                aria-label={t('ui.security.latestPerImage')}
+                checked={latest}
+                onCheckedChange={(checked) => {
+                  setLatest(checked)
+                  if (checked && status === 'failed') setStatus('all')
+                  setOffset(0)
+                }}
+              />
+              {t('ui.security.latestPerImage')}
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput
+              pageSearch
+              size="sm"
+              className="min-w-44 flex-1"
+              placeholder={t('ui.security.searchImage')}
+              value={imageRef}
+              onChange={(value) => {
+                setImageRef(value)
+                setOffset(0)
+              }}
+            />
+            <FilterSelect
+              label={t('ui.security.status')}
+              value={status}
+              onValueChange={(value) => {
+                setStatus(value)
+                if (value === 'failed') setLatest(false)
+                setOffset(0)
+              }}
+              options={[
+                { value: 'all', label: t('ui.security.allStatuses') },
+                { value: 'completed', label: t('ui.security.completed') },
+                { value: 'failed', label: t('ui.security.failed') },
+              ]}
+            />
             <FilterSelect
               label={t('ui.security.severity')}
               value={severity}
@@ -238,9 +290,9 @@ export function SecurityPage({ envId }: { envId: string }) {
               ) : (
                 <EmptyState
                   compact
-                  illustration={history.data.total || severity !== 'all' ? 'search' : 'security'}
-                  title={t(history.data.total || severity !== 'all' ? 'ui.security.noMatches' : 'ui.security.empty')}
-                  description={history.data.total || severity !== 'all' ? undefined : t(emptyHint)}
+                  illustration={filtered ? 'search' : 'security'}
+                  title={t(filtered ? 'ui.security.noMatches' : 'ui.security.empty')}
+                  description={filtered ? undefined : t(emptyHint)}
                 />
               )}
             </div>

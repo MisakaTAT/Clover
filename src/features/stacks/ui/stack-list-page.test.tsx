@@ -79,6 +79,19 @@ const detail: StackDetail = {
   compose_yaml: 'services: {}',
   env_vars: [{ key: 'TOKEN', value: 'abc', secret: true }],
 }
+const serviceContainer = {
+  id: 'a',
+  name: 'blue',
+  stack: stack.name,
+  image: 'web:1',
+  ip: '',
+  ports: '',
+  volumes: [],
+  status: '',
+  created_at: '',
+  created_ago: '',
+  state: 'running',
+}
 const external = {
   project_name: 'legacy',
   working_dir: '/srv/legacy',
@@ -102,6 +115,16 @@ function button(text: string) {
 }
 async function click(label: string) {
   await act(async () => button(label).click())
+}
+function rowActions(name: string) {
+  return document.querySelector<HTMLElement>('[role=group][aria-label="' + name + '"]')!
+}
+async function openRowMenu(name: string) {
+  const trigger = rowActions(name).querySelector<HTMLButtonElement>(
+    'button[aria-label="' + i18n.t('ui.common.moreActions') + '"]'
+  )!
+  await act(async () => trigger.click())
+  return Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]'))
 }
 async function settle() {
   await act(async () => {
@@ -415,7 +438,9 @@ it('confirms only the selected service and preserves its deployment scope', asyn
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=services')
   render(<StackDetailPage envId={env.id} stackId={stack.id} />)
   await settle()
-  await click(i18n.t('ui.stacks.updateService'))
+  const items = await openRowMenu('web')
+  expect(items.map((item) => item.textContent)).toEqual([i18n.t('ui.stacks.updateService'), i18n.t('ui.stacks.scale')])
+  await act(async () => items[0].click())
   expect(deploy).not.toHaveBeenCalled()
   expect(document.querySelector('[role=dialog] tbody')?.textContent).not.toContain('db')
   await act(async () =>
@@ -1048,20 +1073,97 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
   expect(down).not.toHaveBeenCalled()
 })
 
+it('keeps single-container actions available when Compose commands are disabled', async () => {
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services')
+  const page = { ...detail, container_services: { a: 'web' }, containers: [serviceContainer] }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), page)
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
+  vi.spyOn(commands, 'detectComposeCli').mockRejectedValue({ ...failure, code: 'stack.compose_cli_missing' })
+  const restart = vi.spyOn(commands, 'restartContainer').mockResolvedValue(null)
+  const { deploy } = stream()
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await settle()
+  const items = await openRowMenu('blue')
+  expect(items.filter((item) => item.hasAttribute('data-disabled')).map((item) => item.textContent)).toEqual([
+    i18n.t('ui.stacks.updateService'),
+    i18n.t('ui.stacks.restartService'),
+    i18n.t('ui.stacks.scale'),
+  ])
+  await act(async () => items.find((item) => item.textContent === i18n.t('ui.stacks.restartContainer'))!.click())
+  expect(restart).toHaveBeenCalledWith('dev', 'a')
+  expect(deploy).not.toHaveBeenCalled()
+})
+
+it('keeps service operations on the group when a search narrows the list to one replica', async () => {
+  editStack()
+  const { deploy } = stream()
+  const restart = vi.spyOn(commands, 'restartContainer').mockResolvedValue(null)
+  const page = {
+    ...detail,
+    container_services: { a: 'web', b: 'web' },
+    containers: [serviceContainer, { ...serviceContainer, id: 'b', name: 'green' }],
+  }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), page)
+  vi.mocked(commands.getStackDetail).mockResolvedValue(page)
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services&q=green')
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  const items = await openRowMenu('green')
+  expect(items.map((item) => item.textContent)).toEqual([
+    i18n.t('ui.containers.stop'),
+    i18n.t('ui.stacks.restartContainer'),
+  ])
+  await act(async () => items[1].click())
+  await settle()
+  expect(restart).toHaveBeenCalledWith('dev', 'b')
+  const groupItems = await openRowMenu('web')
+  await act(async () => groupItems.find((item) => item.textContent === i18n.t('ui.stacks.restartService'))!.click())
+  expect(deploy.mock.calls[0][1]).toEqual({ kind: 'restart', stack_id: 's1', service: 'web' })
+  expect(restart).toHaveBeenCalledOnce()
+})
+
+it('shows containers without service mappings individually and limits them to container commands', async () => {
+  editStack()
+  client.setQueryData(qk.stackDetail(env.id, stack.id), {
+    ...detail,
+    containers: [serviceContainer, { ...serviceContainer, id: 'b', name: 'green', state: 'dead' }],
+  })
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.workspace.tabContainers'))
+  expect(rowActions('web').closest('section')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
+  expect(rowActions('blue').querySelectorAll('button')).toHaveLength(2)
+  const items = await openRowMenu('green')
+  expect(items.map((item) => item.textContent)).toEqual([
+    i18n.t('ui.containers.start'),
+    i18n.t('ui.stacks.restartContainer'),
+  ])
+  expect(items.every((item) => item.hasAttribute('data-disabled'))).toBe(true)
+})
+
+it('shows unknown status instead of empty or stale running counts when the Docker snapshot is unavailable', async () => {
+  editStack()
+  client.setQueryData(qk.stackDetail(env.id, stack.id), {
+    ...detail,
+    summary: { ...stack, status: 'unknown' },
+    services: ['web', 'db', 'worker'],
+    container_services: { a: 'web', b: 'web', c: 'db' },
+    containers: [
+      serviceContainer,
+      { ...serviceContainer, id: 'b', name: 'green' },
+      { ...serviceContainer, id: 'c', name: 'data' },
+    ],
+  })
+  render(<StackDetailPage envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.workspace.tabContainers'))
+  expect(button('web').textContent).toContain(i18n.t('ui.stacks.unknown'))
+  expect(button('web').textContent).not.toContain('2/2')
+  expect(button('data').parentElement?.textContent).toContain(i18n.t('ui.stacks.unknown'))
+  expect(rowActions('worker').closest('section')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
+})
+
 it('groups renamed replicas by Compose label and links to their logs with a return path', async () => {
   editStack()
   const ports = ['0.0.0.0:5700->5700/tcp', '[::]:5700->5700/tcp', '0.0.0.0:5780->5780/tcp', '[::]:5780->5780/tcp']
-  const common = {
-    stack: stack.name,
-    image: 'web:1',
-    ip: '',
-    ports: ports.join(', '),
-    volumes: [],
-    status: '',
-    created_at: '',
-    created_ago: '',
-    state: 'running',
-  }
+  const common = { ...serviceContainer, ports: ports.join(', ') }
   client.setQueryData(qk.stackDetail('dev', 's1'), {
     ...detail,
     services: ['web', 'worker', 'db', 'scheduler'],
@@ -1076,15 +1178,17 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
   })
   render(<StackDetailPage envId="dev" stackId="s1" />)
   await click(i18n.t('ui.workspace.tabContainers'))
-  const group = button('blue').closest('section')!
-  expect(group.querySelector('h3')?.textContent).toBe('web')
-  const running = '1/2 ' + i18n.t('ui.stacks.running')
-  expect(group.querySelector('header span')?.textContent).toBe(running)
-  expect(button('worker-1').closest('section')?.querySelector('header span')?.textContent).toBe(
-    i18n.t('ui.table.containers_other', { count: 2 })
-  )
-  expect(button('postgres').closest('section')?.querySelector('header span')).toBeNull()
-  expect(document.querySelector('h3[title="scheduler"] + span')?.textContent).toBe(i18n.t('ui.stacks.empty'))
+  const group = button('web').closest('section')!
+  const running = i18n.t('ui.stacks.runningReplicas', { running: 1, total: 2 })
+  expect(button('web').textContent).toContain(running)
+  expect(button('web').getAttribute('aria-expanded')).toBe('false')
+  expect(group.textContent).not.toContain('blue')
+  expect(button('worker').textContent).toContain(i18n.t('ui.stacks.runningReplicas', { running: 2, total: 2 }))
+  expect(button('postgres').parentElement?.textContent).toContain('db')
+  expect(rowActions('postgres').querySelectorAll('button')).toHaveLength(2)
+  expect(rowActions('scheduler').closest('section')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
+  await click('web')
+  expect(group.contains(button('blue'))).toBe(true)
   expect(group.contains(button('green'))).toBe(true)
   for (const port of ports) {
     const mapping = group.querySelector('[title="' + port + '"]')!
@@ -1094,9 +1198,12 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
   const search = document.querySelector<HTMLInputElement>(
     'input[placeholder="' + i18n.t('ui.stacks.searchServices') + '"]'
   )!
+  await click('web')
+  expect(group.textContent).not.toContain('green')
   input(search, 'green')
+  expect(button('web').getAttribute('aria-expanded')).toBe('true')
   expect(group.textContent).not.toContain('blue')
-  expect(group.querySelector('header span')?.textContent).toBe(running)
+  expect(button('web').textContent).toContain(running)
   await act(async () =>
     group.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.containers.logs') + '"]')!.click()
   )
@@ -1300,7 +1407,8 @@ it.each([0, 2])('scales a declared service to %i replicas and preserves the serv
   const { deploy } = stream({ type: 'done', payload: failure })
   render(<StackDetailPage envId="dev" stackId="s1" />)
   await click(i18n.t('ui.workspace.tabContainers'))
-  await click(i18n.t('ui.stacks.scale'))
+  const items = await openRowMenu('web')
+  await act(async () => items.find((item) => item.textContent === i18n.t('ui.stacks.scale'))!.click())
   const replicas = document.querySelector<HTMLInputElement>('input[type=number]')!
   input(replicas, '51')
   expect(button(i18n.t('ui.common.confirm')).disabled).toBe(true)

@@ -6,7 +6,7 @@ import { useLocation } from 'wouter'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
-import { skipToken, useIsMutating, useQuery } from '@tanstack/react-query'
+import { useIsMutating, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, FileDiff, Folder, RefreshCw, Save } from 'lucide-react'
 import {
   useComposeCli,
@@ -35,7 +35,7 @@ import { ConfirmDialog, EntityHero, PageShell, PageContent, toast } from '@/shar
 import { Button } from '@/shared/ui/button'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
-import type { GitStackBinding } from '@/types/app-bindings'
+import { commands } from '@/types/app-bindings'
 
 function AppOrigin({ meta }: { meta: unknown }) {
   if (!meta || typeof meta !== 'object') return null
@@ -98,7 +98,11 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const busy = reload.isPending || update.isPending || operation.busy || powerPending || service.isPending || syncing
   const isGit = stack?.source_type === 'git'
   // GitSyncBar keeps this binding current while its tab is mounted.
-  const { data: binding } = useQuery<GitStackBinding>({ queryKey: qk.gitBinding(envId, stackId), queryFn: skipToken })
+  const { data: binding } = useQuery({
+    queryKey: qk.gitBinding(envId, stackId),
+    queryFn: () => commands.getGitStackBinding(envId, stackId),
+    enabled: false,
+  })
   const defaultTab =
     initial === 'logs' || initial === 'env' || initial === 'services' || (initial === 'git' && isGit)
       ? initial

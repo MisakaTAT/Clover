@@ -1336,6 +1336,51 @@ it('opens the Git sync tab from a failed deployment badge and fetches bindings o
   expect(location.pathname + location.search).toBe('/env/dev/stacks/s1?tab=git')
 })
 
+it('refetches the Git binding cleanly after syncing from the Git tab without missing queryFn', async () => {
+  const gitStack = { ...stack, source_type: 'git' as const }
+  const gitDetail = { ...detail, summary: gitStack }
+  const initialBinding = {
+    stack_id: stack.id,
+    repository_id: 'r1',
+    repository_name: 'repo',
+    repository_url: 'https://example.com/repo.git',
+    branch: 'main',
+    compose_path: 'compose.yaml',
+    env_path: null,
+    auto_sync_interval_secs: null,
+    last_commit_sha: '11111111',
+    last_sync_at: '2026-01-01T00:00:00Z',
+    last_sync_status: 'deployed',
+    last_sync_error: null,
+  }
+  const syncedBinding = { ...initialBinding, last_commit_sha: '22222222', last_sync_at: '2026-01-01T00:05:00Z' }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), gitDetail)
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(gitDetail)
+  vi.spyOn(commands, 'detectComposeCli').mockResolvedValue({ binary: 'docker compose', version: 'v2.29.0' })
+  const getBinding = vi
+    .spyOn(commands, 'getGitStackBinding')
+    .mockResolvedValueOnce(initialBinding)
+    .mockResolvedValue(syncedBinding)
+  vi.spyOn(commands, 'syncGitStack').mockResolvedValue({
+    changed: true,
+    deployed: true,
+    op_id: null,
+    stack_id: stack.id,
+    current_commit: '22222222',
+    previous_commit: '11111111',
+    synced_at: syncedBinding.last_sync_at,
+  })
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=git')
+  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  await settle()
+  expect(document.body.textContent).toContain('11111111')
+  await click(i18n.t('ui.gitops.sync'))
+  await settle()
+  expect(getBinding).toHaveBeenCalledTimes(2)
+  expect(document.body.textContent).toContain('22222222')
+  expect(document.body.textContent).not.toContain('Missing queryFn')
+})
+
 it('registers a new stack once and uses the same deployment dialog for immediate deployment', async () => {
   const create = vi.spyOn(commands, 'createStack').mockResolvedValue(stack)
   const { deploy: up } = stream({ type: 'registered', payload: stack.id }, { type: 'done', payload: failure })

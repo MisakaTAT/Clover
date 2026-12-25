@@ -522,6 +522,7 @@ function renderTemplate(
     ],
     readme_en: '',
     readme_zh: '',
+    document: 'https://example.org/docs',
   })
 
   render(
@@ -531,10 +532,42 @@ function renderTemplate(
   )
 }
 
-it('keeps the template readme separate from the installation form', () => {
+it('shows the documentation link without an install action in the readme', () => {
   renderTemplate(env, {}, false, 'readme')
   expect(document.querySelector('#install-app')).toBeNull()
-  expect(document.querySelector('button[form="install-app"]')).toBeNull()
+  expect(
+    Array.from(document.querySelectorAll('button')).some((el) => el.textContent === i18n.t('ui.common.install'))
+  ).toBe(false)
+  expect(document.querySelector('a[href="https://example.org/docs"]')?.textContent).toContain(
+    i18n.t('ui.appstore.document')
+  )
+})
+
+it('generates empty random fields, preserves defaults and submits regenerated values', async () => {
+  const install = installed()
+  const field = { type: 'password', label: {}, random: true, required: true }
+  renderTemplate(env, [
+    { ...field, envKey: 'SECRET' },
+    { ...field, envKey: 'PRESET', default: 'provided' },
+  ])
+  const secret = document.querySelector<HTMLInputElement>('input[name="SECRET"]')!
+  const initial = secret.value
+  expect(initial).toMatch(/^[a-zA-Z0-9]{16}$/)
+  await click(i18n.t('ui.appstore.regenerate'))
+  const regenerated = secret.value
+  expect(regenerated).toMatch(/^[a-zA-Z0-9]{16}$/)
+  expect(regenerated).not.toBe(initial)
+  await click(i18n.t('ui.common.install'))
+  await settle()
+  expect(install).toHaveBeenCalledWith(
+    env.id,
+    expect.objectContaining({
+      input: expect.objectContaining({
+        env_values: expect.objectContaining({ SECRET: regenerated, PRESET: 'provided' }),
+      }),
+    }),
+    expect.anything()
+  )
 })
 
 it('renders short Compose chunks during installation and retains the last one in StrictMode', async () => {

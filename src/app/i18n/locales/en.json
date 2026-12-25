@@ -1052,7 +1052,9 @@
       "stepNetwork": "Network",
       "stepStart": "Containers",
       "syncDone": "Sync complete",
-      "website": "Website"
+      "website": "Website",
+      "document": "Documentation",
+      "regenerate": "Regenerate"
     },
     "appStore": {
       "installed": "Installed",

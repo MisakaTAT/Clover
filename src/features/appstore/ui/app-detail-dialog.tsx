@@ -8,7 +8,7 @@ import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Controller, useForm } from 'react-hook-form'
-import { ChevronDown, FileCode2, Globe, Stone } from 'lucide-react'
+import { BookOpen, ChevronDown, FileCode2, Globe, RefreshCw, Stone } from 'lucide-react'
 import { useAppDetail } from '@/features/appstore/api/use-appstore'
 import { AppTags } from '@/features/appstore/ui/app-tags'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
@@ -26,6 +26,18 @@ import { useTranslation } from 'react-i18next'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
 import { pickFieldLabel, pickAppReadme, pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
+
+function randomFieldValue() {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+  const limit = 256 - (256 % alphabet.length)
+  let value = ''
+  while (value.length < 16) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(16 - value.length))) {
+      if (byte < limit) value += alphabet[byte % alphabet.length]
+    }
+  }
+  return value
+}
 
 function buildDefaultContainerName(appKey: string) {
   const bytes = crypto.getRandomValues(new Uint8Array(4))
@@ -90,7 +102,9 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
     const target = versions.find((item) => item.version === next)
     if (!target || target === selectedVersion) return
     setVersion(next)
-    const defaults = Object.fromEntries(target.form_fields.map((field) => [field.envKey, field.default ?? '']))
+    const defaults = Object.fromEntries(
+      target.form_fields.map((field) => [field.envKey, field.default || (field.random ? randomFieldValue() : '')])
+    )
     defaults.CONTAINER_NAME ||= containerName
     reset(defaults)
   }
@@ -178,7 +192,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
               <AppTags tags={pickAppTags(detail, i18n.language)} />
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {detail.website && (
               <a
                 href={detail.website}
@@ -188,6 +202,17 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
               >
                 <Globe className="size-3.5" />
                 {t('ui.appstore.website')}
+              </a>
+            )}
+            {detail.document?.trim() && (
+              <a
+                href={detail.document.trim()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+              >
+                <BookOpen className="size-3.5" />
+                {t('ui.appstore.document')}
               </a>
             )}
             {detail.github && (
@@ -242,7 +267,9 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
                   field={field}
                   control={control}
                   error={errors[field.envKey]}
-                  defaultValue={field.default || (field.envKey === 'CONTAINER_NAME' ? containerName : '')}
+                  defaultValue={
+                    field.default || (field.envKey === 'CONTAINER_NAME' && !field.random ? containerName : '')
+                  }
                 />
               ))}
             </div>
@@ -316,7 +343,9 @@ function FormFieldInput({
     field.rule === 'runtime'
       ? t(runtimeLabels[field.envKey] ?? 'ui.appstore.runtimeVersion')
       : pickFieldLabel(field, i18n.language)
-  const options = field.type === 'password' ? [] : (field.values ?? []).filter(({ value }) => value.trim() !== '')
+  const [initialValue] = useState(() => defaultValue || (field.random ? randomFieldValue() : ''))
+  const options =
+    field.random || field.type === 'password' ? [] : (field.values ?? []).filter(({ value }) => value.trim() !== '')
   const wide = label.length > 30 || ['CODE_DIR', 'EXEC_SCRIPT', 'CUSTOM_SCRIPT'].includes(field.envKey)
   const id = `template-field-${field.envKey}`
   return (
@@ -330,7 +359,7 @@ function FormFieldInput({
       <Controller
         control={control}
         name={field.envKey}
-        defaultValue={defaultValue}
+        defaultValue={initialValue}
         rules={field.required ? { required: t('ui.appstore.fieldRequired', { label }) } : undefined}
         render={({ field: formField }) =>
           options.length > 0 ? (
@@ -344,19 +373,33 @@ function FormFieldInput({
               options={[{ value: '', label: t('ui.common.selectPlaceholder') }, ...options]}
             />
           ) : (
-            <Input
-              id={id}
-              type={field.type === 'password' ? 'password' : 'text'}
-              {...formField}
-              aria-invalid={!!error}
-              placeholder={
-                field.envKey === 'CONTAINER_NAME'
-                  ? t('ui.appstore.containerNamePlaceholder')
-                  : field.type === 'password'
-                    ? label
-                    : field.default?.trim() || label
-              }
-            />
+            <div className="flex min-w-0 gap-1.5">
+              <Input
+                id={id}
+                type={field.type === 'password' ? 'password' : 'text'}
+                {...formField}
+                aria-invalid={!!error}
+                placeholder={
+                  field.envKey === 'CONTAINER_NAME'
+                    ? t('ui.appstore.containerNamePlaceholder')
+                    : field.type === 'password'
+                      ? label
+                      : field.default?.trim() || label
+                }
+              />
+              {field.random && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  title={t('ui.appstore.regenerate')}
+                  aria-label={t('ui.appstore.regenerate')}
+                  onClick={() => formField.onChange(randomFieldValue())}
+                >
+                  <RefreshCw />
+                </Button>
+              )}
+            </div>
           )
         }
       />

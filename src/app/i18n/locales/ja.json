@@ -1052,7 +1052,9 @@
       "stepNetwork": "ネットワーク",
       "stepStart": "コンテナ起動",
       "syncDone": "同期が完了しました",
-      "website": "公式サイト"
+      "website": "公式サイト",
+      "document": "ドキュメント",
+      "regenerate": "再生成"
     },
     "appStore": {
       "installed": "インストール済み",

@@ -1052,7 +1052,9 @@
       "stepNetwork": "准备网络",
       "stepStart": "启动容器",
       "syncDone": "同步完成",
-      "website": "官网"
+      "website": "官网",
+      "document": "文档",
+      "regenerate": "重新生成"
     },
     "appStore": {
       "installed": "已安装",

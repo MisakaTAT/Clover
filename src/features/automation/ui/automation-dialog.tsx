@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, Clock3 } from 'lucide-react'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
@@ -16,7 +16,13 @@ import { events, jobTypes, intervals, providers, labels } from '@/features/autom
 
 export type Editor = { kind: 'jobs'; row?: ScheduledJob } | { kind: 'channels'; row?: NotificationChannelSummary }
 
-function JobFields({ row }: { row?: ScheduledJob }) {
+function JobFields({
+  row,
+  onInvalidStackChange,
+}: {
+  row?: ScheduledJob
+  onInvalidStackChange: (invalid: boolean) => void
+}) {
   const { t } = useTranslation()
   const { environments, active } = useEnvironmentContext()
   const [kind, setKind] = useState(row?.job_type ?? jobTypes[0])
@@ -26,6 +32,14 @@ function JobFields({ row }: { row?: ScheduledJob }) {
   const [config] = useState(() => JSON.parse(row?.config_json ?? '{}'))
   const [stackId, setStackId] = useState<string>(config.stack_id ?? '')
   const git = useGitStacks(environment, kind === 'git_sync')
+  const stackUnavailable =
+    kind === 'git_sync' &&
+    git.isSuccess &&
+    !!stackId &&
+    !(git.data ?? []).some(({ binding }) => binding.stack_id === stackId)
+  useEffect(() => {
+    onInvalidStackChange(stackUnavailable)
+  }, [onInvalidStackChange, stackUnavailable])
   const changeEnvironment = (next: string) => {
     if (next !== environment) setStackId('')
     setEnvironment(next)
@@ -105,7 +119,10 @@ function JobFields({ row }: { row?: ScheduledJob }) {
             loading={git.isLoading}
             placeholder={t('ui.automation.stackUnavailable')}
             value={stackId}
-            onValueChange={setStackId}
+            onValueChange={(next) => {
+              setStackId(next)
+              onInvalidStackChange(false)
+            }}
             options={[
               { value: '', label: t('ui.automation.allGitStacks') },
               ...(git.data ?? []).map(({ binding, stack_name }) => ({
@@ -116,6 +133,11 @@ function JobFields({ row }: { row?: ScheduledJob }) {
           />
           {/* Keep the saved scope while bindings are loading or unavailable. */}
           <input type="hidden" name="stack_id" value={stackId} />
+          {stackUnavailable && (
+            <p role="alert" className="text-destructive">
+              {t('ui.automation.stackUnavailable')}
+            </p>
+          )}
           {git.error && <p role="alert">{getErrorMessage(git.error)}</p>}
         </div>
       )}
@@ -181,6 +203,7 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
   const id = useId()
   const jobs = editor.kind === 'jobs'
   const { row } = editor
+  const [invalidStack, setInvalidStack] = useState(false)
   const save = useInvalidatingMutation({
     gcTime: 0,
     mutationFn: async (form: FormData) => {
@@ -242,7 +265,7 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
           <Button variant="ghost" disabled={save.isPending} onClick={close}>
             {t('ui.common.cancel')}
           </Button>
-          <Button type="submit" form={id} disabled={save.isPending}>
+          <Button type="submit" form={id} disabled={save.isPending || invalidStack}>
             {t('ui.common.save')}
           </Button>
         </div>
@@ -253,6 +276,7 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
         className="grid gap-4 text-xs [&_label]:space-y-1.5"
         onSubmit={(event) => {
           event.preventDefault()
+          if (invalidStack) return
           save.mutate(new FormData(event.currentTarget))
         }}
       >
@@ -266,7 +290,11 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
             pattern=".*\S.*"
           />
         </label>
-        {editor.kind === 'jobs' ? <JobFields row={editor.row} /> : <ChannelFields row={editor.row} />}
+        {editor.kind === 'jobs' ? (
+          <JobFields row={editor.row} onInvalidStackChange={setInvalidStack} />
+        ) : (
+          <ChannelFields row={editor.row} />
+        )}
       </form>
     </StandardDialog>
   )

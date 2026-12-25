@@ -2674,7 +2674,7 @@
       "allGitStacks": "全部 Git Stack",
       "images": "指定镜像（可选）",
       "imagesPlaceholder": "用逗号或换行分隔，留空检查全部镜像",
-      "stackUnavailable": "原应用栈不可用，请重新选择"
+      "stackUnavailable": "原 Git Stack 不可用，请重新选择"
     },
     "pageSearch": {
       "containers": "搜索容器、镜像或 ID",

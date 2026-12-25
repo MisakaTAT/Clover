@@ -183,6 +183,16 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     return installing
   }
 
+  async function restart() {
+    try {
+      await commands.restartApp()
+    } catch (error) {
+      toast.error(getErrorMessage(error, i18n.t('ui.settings.general.update.restartFailed')), {
+        description: getErrorDescription(error, i18n.t('ui.settings.general.update.restartFailedDesc')),
+      })
+    }
+  }
+
   async function cancel() {
     if (state.updateStatus !== 'downloading') return
     try {
@@ -203,6 +213,7 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     badge: () => (state.updateStatus === 'installed' ? undefined : state.pendingUpdate?.version),
     check: () => request('check'),
     install,
+    restart,
     cancel,
     start(download = false) {
       autoDownload = download
@@ -247,6 +258,7 @@ export function useAppUpdate() {
     currentVersion: APP_VERSION,
     handleCheckUpdate: updater.check,
     handleInstallUpdate: updater.install,
+    handleRestartApp: updater.restart,
     handleCancelUpdate: updater.cancel,
   }
 }

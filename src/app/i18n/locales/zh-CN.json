@@ -1913,6 +1913,9 @@
           "viewRelease": "在 GitHub 查看",
           "toastInstalled": "{{name}} {{version}} 已安装",
           "toastInstalledDesc": "更新包已经安装完成，请重启应用以使用新版本",
+          "restartNow": "立即重启",
+          "restartFailed": "重启应用失败",
+          "restartFailedDesc": "更新已安装，请稍后手动重新打开应用",
           "toastInstallFailed": "安装更新失败",
           "toastInstallFailedDesc": "安装过程中出现问题，请稍后重试",
           "toastLatest": "当前通道暂无可用更新"

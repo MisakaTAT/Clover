@@ -115,6 +115,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::system::commands::update_docker_daemon_settings,
             features::system::commands::restart_docker_daemon,
             features::system::commands::open_devtools,
+            features::system::commands::restart_app,
             features::system::commands::check_app_update,
             features::system::commands::install_app_update,
             features::system::commands::cancel_app_update,

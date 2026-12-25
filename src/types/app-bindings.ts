@@ -113,6 +113,7 @@ export const commands = {
 	updateDockerDaemonSettings: (envId: string, params: DaemonUpdate, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_docker_daemon_settings", { envId, params }, options),
 	restartDockerDaemon: (envId: string, sudoPassword: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_docker_daemon", { envId, sudoPassword }, options),
 	openDevtools: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_devtools", undefined, options),
+	restartApp: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_app", undefined, options),
 	checkAppUpdate: (channel: UpdateChannel, autoDownload: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AppUpdate | null>("check_app_update", { channel, autoDownload }, options),
 	installAppUpdate: (channel: UpdateChannel, version: string, progress: Channel<UpdateProgress>, options?: InvokeOptions) => __TAURI_INVOKE<InstallOutcome>("install_app_update", { channel, version, progress }, options),
 	cancelAppUpdate: (background: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_app_update", { background }, options),
@@ -1666,6 +1667,7 @@ export type MockCommandHandlers = {
     updateDockerDaemonSettings: (args: { envId: string; params: DaemonUpdate }) => null | Promise<null>,
     restartDockerDaemon: (args: { envId: string; sudoPassword: string | null }) => null | Promise<null>,
     openDevtools: () => null | Promise<null>,
+    restartApp: () => null | Promise<null>,
     checkAppUpdate: (args: { channel: UpdateChannel; autoDownload: boolean }) => AppUpdate | null | Promise<AppUpdate | null>,
     installAppUpdate: (args: { channel: UpdateChannel; version: string; progress: Channel<UpdateProgress> }) => InstallOutcome | Promise<InstallOutcome>,
     cancelAppUpdate: (args: { background: boolean }) => null | Promise<null>,
@@ -1902,6 +1904,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "update_docker_daemon_settings": calls.push({ command: "updateDockerDaemonSettings", args }); return mockCommandHandler(mockHandlers.updateDockerDaemonSettings, "update_docker_daemon_settings", args);
             case "restart_docker_daemon": calls.push({ command: "restartDockerDaemon", args }); return mockCommandHandler(mockHandlers.restartDockerDaemon, "restart_docker_daemon", args);
             case "open_devtools": calls.push({ command: "openDevtools", args }); return mockCommandHandler(mockHandlers.openDevtools, "open_devtools", args);
+            case "restart_app": calls.push({ command: "restartApp", args }); return mockCommandHandler(mockHandlers.restartApp, "restart_app", args);
             case "check_app_update": calls.push({ command: "checkAppUpdate", args }); return mockCommandHandler(mockHandlers.checkAppUpdate, "check_app_update", args);
             case "install_app_update": calls.push({ command: "installAppUpdate", args }); return mockCommandHandler(mockHandlers.installAppUpdate, "install_app_update", args);
             case "cancel_app_update": calls.push({ command: "cancelAppUpdate", args }); return mockCommandHandler(mockHandlers.cancelAppUpdate, "cancel_app_update", args);

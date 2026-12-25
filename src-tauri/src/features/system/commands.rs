@@ -71,6 +71,12 @@ pub fn open_devtools(app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub fn restart_app(app: AppHandle) -> AppResult<()> {
+    app.request_restart();
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn check_app_update(
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,

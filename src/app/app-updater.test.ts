@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
   vi.spyOn(commands, 'installAppUpdate').mockResolvedValue({ status: 'installed' })
+  vi.spyOn(commands, 'restartApp').mockResolvedValue(null)
   vi.spyOn(commands, 'cancelAppUpdate').mockResolvedValue(null)
   vi.spyOn(commands, 'checkAppUpdate').mockResolvedValue(null)
 })
@@ -178,6 +179,17 @@ it('requires a new confirmation when Rust reports an updated release', async () 
   expect(createAppUpdater().badge()).toBe('1.2.1')
   expect(commands.installAppUpdate).toHaveBeenCalledOnce()
   expect(toast.info).toHaveBeenCalledOnce()
+})
+
+it('restarts the app after an update has been installed', async () => {
+  const updater = createAppUpdater()
+  vi.mocked(commands.checkAppUpdate).mockResolvedValue(release())
+  await updater.check()
+  await updater.install()
+
+  await updater.restart()
+
+  expect(commands.restartApp).toHaveBeenCalledOnce()
 })
 
 it('prevents cancellation during installation and permits retry after an error', async () => {

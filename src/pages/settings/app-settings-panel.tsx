@@ -100,10 +100,12 @@ export function GeneralSettingsPanel() {
     currentVersion,
     handleCheckUpdate,
     handleInstallUpdate,
+    handleRestartApp,
     handleCancelUpdate,
   } = useAppUpdate()
   const transferring = updateStatus === 'downloading' || updateStatus === 'installing'
   const busy = updateStatus === 'checking' || transferring || updateStatus === 'installed'
+  const actionBusy = updateStatus === 'checking' || transferring
   const notes = pendingUpdate?.body?.trim()
   const releaseUrl = pendingUpdate
     ? REPOSITORY_URL + '/releases/tag/v' + encodeURIComponent(pendingUpdate.version.replace(/^v/, ''))
@@ -264,17 +266,25 @@ export function GeneralSettingsPanel() {
               )}
               <Button
                 variant={pendingUpdate ? 'default' : 'outline'}
-                onClick={() => void (pendingUpdate ? handleInstallUpdate() : handleCheckUpdate())}
-                disabled={busy}
+                onClick={() =>
+                  void (updateStatus === 'installed'
+                    ? handleRestartApp()
+                    : pendingUpdate
+                      ? handleInstallUpdate()
+                      : handleCheckUpdate())
+                }
+                disabled={actionBusy}
               >
                 {updateStatus === 'checking' || transferring ? (
                   <Loader2 className="animate-spin" />
+                ) : updateStatus === 'installed' ? (
+                  <RefreshCw />
                 ) : pendingUpdate ? (
                   <Download />
                 ) : (
                   <RefreshCw />
                 )}
-                {updateStatus === 'installed' ? updateSummary : updateActionLabel}
+                {updateStatus === 'installed' ? t('ui.settings.general.update.restartNow') : updateActionLabel}
               </Button>
             </>
           }

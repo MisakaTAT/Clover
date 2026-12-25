@@ -1913,6 +1913,9 @@
           "viewRelease": "GitHub で見る",
           "toastInstalled": "{{name}} {{version}} をインストールしました",
           "toastInstalledDesc": "インストールが完了しました。アプリを再起動して新しいバージョンをご利用ください",
+          "restartNow": "今すぐ再起動",
+          "restartFailed": "アプリの再起動に失敗しました",
+          "restartFailedDesc": "更新はインストール済みです。新しいバージョンを使うには手動でアプリを再起動してください",
           "toastInstallFailed": "更新のインストールに失敗しました",
           "toastInstallFailedDesc": "インストール中に問題が発生しました。しばらくしてから再試行してください",
           "toastLatest": "このチャンネルには利用可能なアップデートがありません"

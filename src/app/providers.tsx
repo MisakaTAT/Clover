@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { AppSettingsProvider } from '@/app/settings-provider'
 import { ThemeProvider } from 'next-themes'
+import { useTheme } from '@/app/theme'
+import { commands } from '@/types/app-bindings'
 import { Toaster } from '@/shared/ui/sonner'
 import { createQueryClient } from '@/shared/api/query-client'
 import { HostKeyGuard } from '@/features/host-keys/ui/host-key-guard'
@@ -9,6 +11,16 @@ import { useAutoUpdates } from '@/app/app-updater'
 
 function AutoUpdateCheck() {
   useAutoUpdates()
+  return null
+}
+
+export function WindowThemeSync() {
+  const { resolvedTheme } = useTheme()
+  useEffect(() => {
+    if (resolvedTheme === 'dark' || resolvedTheme === 'light') {
+      void commands.updateWindowTheme(resolvedTheme).catch(() => undefined)
+    }
+  }, [resolvedTheme])
   return null
 }
 
@@ -27,6 +39,7 @@ export function AppProviders({ children }: AppProvidersProps) {
       storageKey="clover-theme"
       scriptProps={{ type: 'text/plain' }}
     >
+      <WindowThemeSync />
       <AppSettingsProvider>
         <AutoUpdateCheck />
         <QueryClientProvider client={queryClient}>

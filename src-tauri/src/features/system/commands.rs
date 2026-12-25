@@ -124,6 +124,20 @@ pub fn update_tray_locale(app: AppHandle, locale: String) {
 }
 
 #[tauri::command]
+pub fn update_window_theme(app: AppHandle, theme: String) {
+    let target = match theme.as_str() {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    };
+    if let Some(window) = app.get_webview_window("main")
+        && let Err(error) = window.set_theme(target)
+    {
+        log::warn!("Could not update window theme: {error}");
+    }
+}
+
+#[tauri::command]
 pub fn get_desktop_settings() -> DesktopSettings {
     app_settings::desktop_settings()
 }

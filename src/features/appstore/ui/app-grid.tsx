@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { PackagePlus, Stone, Loader2 } from 'lucide-react'
-import { useAppIcon } from '@/features/appstore/api/use-appstore'
+import { useVisibleAppIcons } from '@/features/appstore/api/use-appstore'
 import { pickAppShortDesc } from '@/features/appstore/model/app-locale'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
@@ -48,6 +48,11 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
     previous.current = apps
   }, [apps, rows])
   const source = apps[0]?.source_id
+  const visibleApps = rows.getVirtualItems().flatMap(({ index }) => apps.slice(index * columns, (index + 1) * columns))
+  const icons = useVisibleAppIcons(
+    source,
+    visibleApps.map((app) => app.key)
+  )
   const installed = useMemo(() => {
     const byKey = new Map<string, StackSummary[]>()
     for (const stack of stacks ?? []) {
@@ -85,6 +90,7 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
               <AppCard
                 key={app.key}
                 app={app}
+                icon={icons.get(app.key) ?? ''}
                 installing={installing === app.key}
                 onOpen={onOpen}
                 installed={installed.get(app.key)}
@@ -100,18 +106,19 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
 
 function AppCard({
   app,
+  icon,
   onOpen,
   installed,
   installing,
   onStack,
 }: Pick<Props, 'onOpen'> & {
   app: AppListItem
+  icon: string
   installing: boolean
   installed?: StackSummary[]
   onStack: (id: string) => void
 }) {
   const { t, i18n } = useTranslation()
-  const icon = useAppIcon(app.source_id, app.key)
   return (
     <div
       className="group cursor-pointer rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/30"
@@ -119,8 +126,8 @@ function AppCard({
     >
       <div className="flex items-start gap-2.5">
         <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
-          {icon.data ? (
-            <img src={`data:image/png;base64,${icon.data}`} alt={app.name} className="size-full object-cover" />
+          {icon ? (
+            <img src={`data:image/png;base64,${icon}`} alt={app.name} className="size-full object-cover" />
           ) : (
             <Stone className="size-5 text-muted-foreground" />
           )}

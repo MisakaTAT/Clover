@@ -1,8 +1,10 @@
 use crate::{AppState, db::kv};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use futures_util::{StreamExt, TryStreamExt};
 use log::debug;
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tokio::fs;
@@ -219,6 +221,34 @@ impl AppstoreRepo {
             return Err(AppError::not_found("appstore.app_not_found").param("app", app_key));
         }
         Ok(self.read_icon_base64(&app_dir).await)
+    }
+
+    pub(crate) async fn get_app_icons(
+        &self,
+        source_id: &str,
+        app_keys: Vec<String>,
+    ) -> AppResult<HashMap<String, String>> {
+        let source = self.source(source_id).await?;
+        for app_key in &app_keys {
+            Self::ensure_safe_component("appstore.app_key_invalid", app_key)?;
+        }
+        let cache_dir = self.cache_dir_for_source(&source);
+        futures_util::stream::iter(app_keys)
+            .map(|app_key| {
+                let cache_dir = cache_dir.clone();
+                async move {
+                    let app_dir = self.app_dir(&cache_dir, &app_key);
+                    let icon = if is_directory(&app_dir).await? {
+                        self.read_icon_base64(&app_dir).await
+                    } else {
+                        String::new()
+                    };
+                    Ok((app_key, icon))
+                }
+            })
+            .buffer_unordered(8)
+            .try_collect()
+            .await
     }
 
     pub(crate) async fn get_app_detail(&self, source_id: &str, app_key: &str) -> AppResult<AppDetail> {
@@ -630,6 +660,35 @@ additionalProperties:
         }
         repo.save_settings(disabled).await?;
         assert!(repo.list_apps(None).await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn batches_app_icons_and_ignores_missing_apps() -> AppResult<()> {
+        let root = tempfile::tempdir()?;
+        let repo = AppstoreRepo {
+            db: crate::db::init_pool(root.path()).await?,
+            cache_root_dir: root.path().join("cache"),
+        };
+        let app = repo
+            .cache_dir_for_source(&repo.source("1panel").await?)
+            .join("apps/demo");
+        fs::create_dir_all(&app).await?;
+        fs::write(app.join("logo.png"), [1_u8, 2, 3]).await?;
+
+        let icons = repo
+            .get_app_icons("1panel", vec!["demo".into(), "missing".into()])
+            .await?;
+
+        assert_eq!(icons.get("demo"), Some(&STANDARD.encode([1_u8, 2, 3])));
+        assert_eq!(icons.get("missing"), Some(&String::new()));
+        assert_eq!(
+            repo.get_app_icons("1panel", vec!["../escape".into()])
+                .await
+                .unwrap_err()
+                .code,
+            "appstore.app_key_invalid"
+        );
         Ok(())
     }
 }

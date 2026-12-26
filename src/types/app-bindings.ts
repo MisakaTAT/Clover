@@ -169,6 +169,7 @@ export const commands = {
 	clearAppstoreCache: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_appstore_cache", undefined, options),
 	getAppDetail: (sourceId: string, appKey: string, options?: InvokeOptions) => __TAURI_INVOKE<AppDetail>("get_app_detail", { sourceId, appKey }, options),
 	getAppIcon: (sourceId: string, appKey: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_app_icon", { sourceId, appKey }, options),
+	getAppIcons: (sourceId: string, appKeys: string[], options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: string }>("get_app_icons", { sourceId, appKeys }, options),
 	exportConfigBackup: (input: ExportBackupInput, options?: InvokeOptions) => __TAURI_INVOKE<ExportBackupResult>("export_config_backup", { input }, options),
 	previewConfigBackup: (filePath: string, passphrase: string, options?: InvokeOptions) => __TAURI_INVOKE<BackupPreview>("preview_config_backup", { filePath, passphrase }, options),
 	importConfigBackup: (input: ImportBackupInput, options?: InvokeOptions) => __TAURI_INVOKE<BackupImportResult>("import_config_backup", { input }, options),
@@ -1851,6 +1852,7 @@ export type MockCommandHandlers = {
     clearAppstoreCache: () => null | Promise<null>,
     getAppDetail: (args: { sourceId: string; appKey: string }) => AppDetail | Promise<AppDetail>,
     getAppIcon: (args: { sourceId: string; appKey: string }) => string | Promise<string>,
+    getAppIcons: (args: { sourceId: string; appKeys: string[] }) => { [key in string]: string } | Promise<{ [key in string]: string }>,
     exportConfigBackup: (args: { input: ExportBackupInput }) => ExportBackupResult | Promise<ExportBackupResult>,
     previewConfigBackup: (args: { filePath: string; passphrase: string }) => BackupPreview | Promise<BackupPreview>,
     importConfigBackup: (args: { input: ImportBackupInput }) => BackupImportResult | Promise<BackupImportResult>,
@@ -2107,6 +2109,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "clear_appstore_cache": calls.push({ command: "clearAppstoreCache", args }); return mockCommandHandler(mockHandlers.clearAppstoreCache, "clear_appstore_cache", args);
             case "get_app_detail": calls.push({ command: "getAppDetail", args }); return mockCommandHandler(mockHandlers.getAppDetail, "get_app_detail", args);
             case "get_app_icon": calls.push({ command: "getAppIcon", args }); return mockCommandHandler(mockHandlers.getAppIcon, "get_app_icon", args);
+            case "get_app_icons": calls.push({ command: "getAppIcons", args }); return mockCommandHandler(mockHandlers.getAppIcons, "get_app_icons", args);
             case "export_config_backup": calls.push({ command: "exportConfigBackup", args }); return mockCommandHandler(mockHandlers.exportConfigBackup, "export_config_backup", args);
             case "preview_config_backup": calls.push({ command: "previewConfigBackup", args }); return mockCommandHandler(mockHandlers.previewConfigBackup, "preview_config_backup", args);
             case "import_config_backup": calls.push({ command: "importConfigBackup", args }); return mockCommandHandler(mockHandlers.importConfigBackup, "import_config_backup", args);

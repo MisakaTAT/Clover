@@ -53,3 +53,12 @@ pub async fn get_app_detail(source_id: String, app_key: String, ctx: State<'_, A
 pub async fn get_app_icon(source_id: String, app_key: String, ctx: State<'_, Arc<AppState>>) -> AppResult<String> {
     super::get_app_icon(ctx.inner(), &source_id, &app_key).await
 }
+
+#[tauri::command]
+pub async fn get_app_icons(
+    source_id: String,
+    app_keys: Vec<String>,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<std::collections::HashMap<String, String>> {
+    super::get_app_icons(ctx.inner(), &source_id, app_keys).await
+}

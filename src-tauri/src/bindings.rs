@@ -171,6 +171,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::appstore::commands::clear_appstore_cache,
             features::appstore::commands::get_app_detail,
             features::appstore::commands::get_app_icon,
+            features::appstore::commands::get_app_icons,
             features::backup::commands::export_config_backup,
             features::backup::commands::preview_config_backup,
             features::backup::commands::import_config_backup,

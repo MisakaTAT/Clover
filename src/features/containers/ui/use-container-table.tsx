@@ -27,6 +27,8 @@ export interface ContainerTableProps {
   selected: Set<string>
   setSelected: Dispatch<SetStateAction<Set<string>>>
   selectedCount: number
+  stackIds: ReadonlyMap<string, string> | undefined
+  onStack: (name: string) => void
 }
 
 export const TableState = createContext<
@@ -170,7 +172,26 @@ export function useContainerTable() {
         accessorKey: 'stack',
         ...flex(84, 1, 260),
         header: t('ui.table.stack'),
-        cell: ({ row }) => (row.original.stack ? <TableText value={row.original.stack} /> : '-'),
+        cell: function Stack({ row }) {
+          const { stackIds, onStack } = useContext(TableState)!
+          const name = row.original.stack
+          if (!name) return '-'
+          if (!stackIds) return <TableText value={name} />
+          const managed = stackIds.has(name)
+          return (
+            <button
+              type="button"
+              className={
+                'block max-w-full cursor-pointer truncate text-left transition-colors hover:text-primary hover:underline ' +
+                (managed ? 'font-medium' : 'text-muted-foreground')
+              }
+              title={name}
+              onClick={() => onStack(name)}
+            >
+              {name}
+            </button>
+          )
+        },
       },
       {
         id: 'ip',

@@ -7,6 +7,7 @@ use crate::utils::formatting::format_bytes_u64;
 use crate::{AppState, transport::HostExecutor};
 use log::{debug, info};
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::{path::Path, sync::Arc};
 use tokio::fs;
 use uuid::Uuid;
@@ -84,6 +85,15 @@ pub async fn get_app_detail(ctx: &AppState, source_id: &str, app_key: &str) -> A
 pub async fn get_app_icon(ctx: &AppState, source_id: &str, app_key: &str) -> AppResult<String> {
     let _read = ctx.runtime.appstore_files.read().await;
     AppstoreRepo::new(ctx).get_app_icon(source_id, app_key).await
+}
+
+pub async fn get_app_icons(
+    ctx: &AppState,
+    source_id: &str,
+    app_keys: Vec<String>,
+) -> AppResult<HashMap<String, String>> {
+    let _read = ctx.runtime.appstore_files.read().await;
+    AppstoreRepo::new(ctx).get_app_icons(source_id, app_keys).await
 }
 
 fn emit_step(step: &str, status: &str, message_code: &str) {

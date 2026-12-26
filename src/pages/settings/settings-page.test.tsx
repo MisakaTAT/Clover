@@ -120,7 +120,7 @@ it('evicts only the changed repository and resets sources from the database defa
   client.setQueryData(qk.appstoreSettings(), saved)
   client.setQueryData(qk.apps('one'), ['old'])
   client.setQueryData(qk.appDetail('one', 'demo'), { version: 'old' })
-  client.setQueryData(qk.appIcon('one', 'demo'), 'old')
+  client.setQueryData(qk.appIcons('one', ['demo']), 'old')
   client.setQueryData(qk.apps('two'), ['other'])
   vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: true, size: '0 B' })
   const update = vi

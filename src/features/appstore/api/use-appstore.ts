@@ -25,7 +25,13 @@ export function useAppStoreSync() {
       }),
     invalidate: ({ data }) => {
       const changed = data.filter((s) => s.phase === 'updated')
-      return changed.length ? [qk.appstoreCacheInfo(), qk.apps(null), ...changed.map((s) => qk.apps(s.source_id))] : []
+      return changed.length
+        ? [
+            qk.appstoreCacheInfo(),
+            qk.apps(null),
+            ...changed.flatMap((s) => [qk.apps(s.source_id), qk.appIcons(s.source_id)]),
+          ]
+        : []
     },
     onSuccess: (data) => {
       const failed = data.filter((s) => s.phase === 'failed')
@@ -58,13 +64,31 @@ export function useAppDetail(sourceId: string, appKey: string) {
   })
 }
 
-export function useAppIcon(sourceId: string, appKey: string) {
-  return useQuery({
-    queryKey: qk.appIcon(sourceId, appKey),
-    queryFn: () => commands.getAppIcon(sourceId, appKey),
+export function useVisibleAppIcons(sourceId: string | undefined, appKeys: string[]) {
+  const client = useQueryClient()
+  const uniqueKeys = [...new Set(appKeys)].sort()
+  const missingKeys = sourceId
+    ? uniqueKeys.filter((key) => client.getQueryData<string>(qk.appIcons(sourceId, [key])) === undefined)
+    : []
+  const batch = useQuery({
+    queryKey: qk.appIcons(sourceId ?? '', missingKeys),
+    queryFn: async () => {
+      const icons = await commands.getAppIcons(sourceId!, missingKeys)
+      for (const [key, icon] of Object.entries(icons)) {
+        client.setQueryData(qk.appIcons(sourceId!, [key]), icon)
+      }
+      return icons
+    },
+    enabled: !!sourceId && missingKeys.length > 0,
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
   })
+  return new Map(
+    uniqueKeys.map((key) => [
+      key,
+      (sourceId ? client.getQueryData<string>(qk.appIcons(sourceId, [key])) : undefined) ?? batch.data?.[key] ?? '',
+    ])
+  )
 }
 
 export function useAppStoreSettings() {
@@ -83,6 +107,7 @@ export function useUpdateAppStoreSettings() {
       for (const source of previous?.sources ?? []) {
         if (!saved.sources.some((next) => next.id === source.id && next.repo_url === source.repo_url)) {
           qc.removeQueries({ queryKey: qk.apps(source.id) })
+          qc.removeQueries({ queryKey: qk.appIcons(source.id) })
         }
       }
       qc.removeQueries({ queryKey: qk.apps(null) })

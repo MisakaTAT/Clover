@@ -6,10 +6,10 @@ import { it, expect, vi } from 'vitest'
 import i18n from '@/app/i18n'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
-import { commands } from '@/types/app-bindings'
+import { commands, type DiscoveredExternalStack, type StackSummary } from '@/types/app-bindings'
 import ContainerPanel from '@/features/containers/ui/container-panel'
 
-async function mountPanel(ports = '') {
+async function mountPanel(ports = '', stackName = '', managedStacks: StackSummary[] = []) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   const node = document.createElement('div')
@@ -18,14 +18,16 @@ async function mountPanel(ports = '') {
   const client = createQueryClient()
   const base = { image: 'web:1', stack: '', ip: '', ports: '', volumes: [], created_at: '', created_ago: '' }
   const rows = [
-    { ...base, id: 'a', name: 'api', ports, state: 'running', status: 'Up (healthy)' },
+    { ...base, id: 'a', name: 'api', stack: stackName, ports, state: 'running', status: 'Up (healthy)' },
     { ...base, id: 'b', name: 'db', state: 'running', status: 'Up (unhealthy)' },
     { ...base, id: 'c', name: 'old', state: 'exited', status: 'Exited (0)' },
     { ...base, id: 'd', name: 'new', state: 'created', status: 'Created' },
     { ...base, id: 'e', name: 'worker', state: 'paused', status: 'Paused' },
   ]
   client.setQueryData(qk.containers('dev'), rows)
+  client.setQueryData(qk.stacks('dev'), managedStacks)
   vi.spyOn(commands, 'listContainers').mockResolvedValue(rows)
+  vi.spyOn(commands, 'listStacks').mockResolvedValue(managedStacks)
   const click = async (label: string) =>
     act(async () =>
       Array.from(node.querySelectorAll('button'))
@@ -52,6 +54,54 @@ async function mountPanel(ports = '') {
   }
   return { node, click, count, close }
 }
+
+it('opens an adopted stack from its container row', async () => {
+  const managed: StackSummary = {
+    id: 'stack-1',
+    environment_id: 'dev',
+    name: 'website',
+    source_type: 'adopted',
+    working_dir: '/srv/site',
+    compose_file: 'compose.yaml',
+    status: 'running',
+    running_containers: 1,
+    total_containers: 1,
+    ports: [],
+    created_at: '',
+    updated_at: '',
+  }
+  const { node, close } = await mountPanel('', 'website', [managed])
+  try {
+    const stack = node.querySelector<HTMLButtonElement>('tbody tr[data-row-id="a"] button[title="website"]')!
+    await act(async () => stack.click())
+    expect(location.pathname).toBe('/env/dev/stacks/stack-1')
+  } finally {
+    close()
+  }
+})
+
+it('opens the adoption dialog for an unmanaged compose project', async () => {
+  const external: DiscoveredExternalStack = {
+    project_name: 'website',
+    working_dir: '/srv/site',
+    compose_file: 'compose.yaml',
+    running_containers: 1,
+    total_containers: 1,
+    services: ['web'],
+  }
+  vi.spyOn(commands, 'discoverExternalStacks').mockResolvedValue([external])
+  const { node, close } = await mountPanel('', 'website')
+  try {
+    const stack = node.querySelector<HTMLButtonElement>('tbody tr[data-row-id="a"] button[title="website"]')!
+    await act(async () => stack.click())
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.stacks.adopt'))
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLInputElement>('[role=dialog] input')?.value).toBe('/srv/site')
+    )
+  } finally {
+    close()
+  }
+})
 
 it('keeps the ID below the name and previews the first published port without reordering the popover', async () => {
   const address = '2001:db8:1234:abcd:ffff:ffff:ffff:1234'

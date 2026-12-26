@@ -17,13 +17,21 @@ import type { DiscoveredExternalStack } from '@/types/app-bindings'
 
 type Paths = { directory: string; file: string }
 
-export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: () => void }) {
+export function AdoptStackDialog({
+  envId,
+  onClose,
+  initialProjectName,
+}: {
+  envId: string
+  onClose: () => void
+  initialProjectName?: string
+}) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const projects = useDiscoverExternalStacks(envId)
   const adopt = useAdoptStack(envId)
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<string>()
+  const [selected, setSelected] = useState(initialProjectName)
   const [drafts, setDrafts] = useState(() => new Map<string, Partial<Paths>>())
   const candidates = projects.data ?? []
   const multiple = candidates.length > 1
@@ -35,10 +43,9 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
         )
       )
     : candidates
-  const activeIndex = Math.max(
-    0,
-    visible.findIndex((p) => p.project_name === selected)
-  )
+  const selectedIndex = visible.findIndex((p) => p.project_name === selected)
+  // Only fall back during search or discovery, never when a requested project is missing.
+  const activeIndex = selected && !query ? selectedIndex : Math.max(0, selectedIndex)
   const project = visible[activeIndex]
   const activeRow = useRef<HTMLButtonElement>(null)
   const draft = project && drafts.get(project.project_name)
@@ -56,6 +63,7 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
   }
 
   function update(patch: Partial<Paths>) {
+    if (!project) return
     setDrafts((prev) => new Map(prev).set(project.project_name, { ...prev.get(project.project_name), ...patch }))
   }
 
@@ -71,7 +79,7 @@ export function AdoptStackDialog({ envId, onClose }: { envId: string; onClose: (
     <StandardDialog
       open
       onOpenChange={onClose}
-      title={t('ui.stacks.discover')}
+      title={t(initialProjectName ? 'ui.stacks.adopt' : 'ui.stacks.discover')}
       icon={ScanSearch}
       widthClassName={multiple ? 'w-[min(960px,95vw)] min-w-0' : 'w-[min(680px,95vw)] min-w-0'}
       disableClose={busy}

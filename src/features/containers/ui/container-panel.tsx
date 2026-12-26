@@ -7,6 +7,7 @@ import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useLocation } from 'wouter'
 import { usePageParam } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
+import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { BatchActions } from '@/features/containers/ui/batch-actions'
 import { selectedContainers } from '@/features/containers/lib/container-workbench'
 import { useMemo, useState } from 'react'
@@ -26,6 +27,8 @@ import {
   RefreshButton,
 } from '@/shared/components'
 import { ContainerActionsMenu } from '@/features/containers/ui/container-actions-menu'
+import { useStacks } from '@/features/stacks/api/use-stacks'
+import { AdoptStackDialog } from '@/features/stacks/ui/adopt-stack-dialog'
 import { isProblemContainer, isActiveContainer, removeContainerPrompt } from '@/features/containers/lib/container-state'
 import {
   useContainerAction,
@@ -49,6 +52,11 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const controls = useContainerTable()
   const { t } = useTranslation()
   const { data: containers = [], isPlaceholderData, isFetching, error, refetch } = useContainers(envId)
+  const stacks = useStacks(envId)
+  const stackIds = useMemo(
+    () => (stacks.data ? new Map(stacks.data.map((stack) => [stack.name, stack.id])) : undefined),
+    [stacks.data]
+  )
   const action = useContainerAction(envId)
   const pruneStoppedContainers = usePruneStoppedContainers(envId)
 
@@ -57,6 +65,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
   const [search, setSearch] = usePageSearch()
   const [removeTarget, setRemoveTarget] = useState<Container | null>(null)
   const [cleanupOpen, setCleanupOpen] = useState(false)
+  const [adopting, setAdopting] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -70,7 +79,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
     })
   }, [containers, search, state])
 
-  const [, navigate] = useLocation()
+  const [location, navigate] = useLocation()
   const position = useListPosition(!isPlaceholderData)
   const openEditor = useOpenContainerEditor(envId, position.capture)
   function openDetails(id: string, tab?: string) {
@@ -80,6 +89,19 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
     position.capture(params)
     if (tab) params.set('tab', tab)
     navigate(environmentPath(envId, 'containers', id) + (params.size ? '?' + params : ''))
+  }
+  function openStack(name: string) {
+    if (!stackIds) return
+    const id = stackIds.get(name)
+    if (id) {
+      const params = new URLSearchParams()
+      if (state !== 'all') params.set('state', state)
+      if (search) params.set('q', search)
+      position.capture(params)
+      navigate(linkedDetailPath(envId, 'stacks', id, location, params))
+    } else {
+      setAdopting(name)
+    }
   }
   const selectState = (next: ContainerStateFilter) => {
     setStateParam(next === 'all' ? '' : next)
@@ -155,6 +177,8 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           selected={selected}
           setSelected={setSelected}
           selectedCount={targets.length}
+          stackIds={stackIds}
+          onStack={openStack}
           onDetails={openDetails}
           renderActions={(c) => (
             <ContainerActionsMenu
@@ -206,6 +230,9 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           pruneStoppedContainers.mutate()
         }}
       />
+      <DialogPresence>
+        {adopting && <AdoptStackDialog envId={envId} initialProjectName={adopting} onClose={() => setAdopting(null)} />}
+      </DialogPresence>
     </PageShell>
   )
 }

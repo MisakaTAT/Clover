@@ -29,7 +29,7 @@ export function EntityHero({
 }: EntityHeroProps) {
   const { t } = useTranslation()
   const hasTabs = tabs != null && tabs !== false
-  const metaIndent = onBack && Icon ? 'pl-22' : Icon ? 'pl-13' : onBack ? 'pl-9' : undefined
+  const metaIndent = onBack && Icon ? 'pl-22' : Icon ? 'pl-13' : onBack ? 'pl-1' : undefined
 
   return (
     <header className={cn('shrink-0 border-b border-border bg-card px-4 pt-3.5', hasTabs ? 'pb-0' : 'pb-3.5')}>

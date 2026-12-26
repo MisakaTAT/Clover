@@ -47,7 +47,7 @@ function TabsList({
         className={cn(
           'pointer-events-none absolute -z-10',
           variant === 'line'
-            ? 'bg-primary group-data-horizontal/tabs:-bottom-0.5 group-data-horizontal/tabs:h-0.5 group-data-vertical/tabs:right-0 group-data-vertical/tabs:w-0.5'
+            ? 'bg-primary group-data-horizontal/tabs:bottom-0 group-data-horizontal/tabs:h-0.5 group-data-vertical/tabs:right-0 group-data-vertical/tabs:w-0.5'
             : 'rounded-md border border-transparent bg-background shadow-sm dark:border-input dark:bg-input/30'
         )}
       />

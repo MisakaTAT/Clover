@@ -215,9 +215,9 @@ function Editor({
           !progress &&
           !cli && (
             <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
-              <TabsList variant="line">
+              <TabsList variant="line" className="gap-4">
                 {tabs.map((key) => (
-                  <TabsTrigger key={key} value={key} className="px-2.5">
+                  <TabsTrigger key={key} value={key} className="px-0">
                     {labels[key]}
                     {invalid.has(key) && <span className="size-1.5 rounded-full bg-destructive" />}
                   </TabsTrigger>

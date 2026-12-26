@@ -163,9 +163,16 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     />
   )
   const tabList = (
-    <TabsList variant="line">
+    <TabsList variant="line" className="gap-4">
       {tabs.map(([id, label, Icon]) => (
-        <TabsTrigger disabled={!d} key={id} value={id} className="px-2.5" title={label} aria-label={label}>
+        <TabsTrigger
+          disabled={!d}
+          key={id}
+          value={id}
+          className="px-0 has-data-[icon=inline-end]:pr-0 has-data-[icon=inline-start]:pl-0"
+          title={label}
+          aria-label={label}
+        >
           <Icon />
           <span className="@max-2xl:hidden">{label}</span>
           {id === 'files' && filesDirty && (

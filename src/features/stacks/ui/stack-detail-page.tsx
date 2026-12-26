@@ -234,22 +234,26 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           tabs={
             (detail.isPending || stack) && (
               <div className="flex w-full min-w-0 flex-wrap-reverse items-center justify-between gap-x-3 gap-y-2">
-                <TabsList variant="line" className="pl-1">
+                <TabsList variant="line" className="gap-4 pl-1">
                   {(['compose', 'env'] as const).map((tab) => (
-                    <TabsTrigger disabled={!stack} key={tab} value={tab} className="first:border-l-0 first:pl-0">
+                    <TabsTrigger disabled={!stack} key={tab} value={tab} className="px-0 first:border-l-0">
                       {t(`ui.stacks.${tab}`)}
                       {dirty[tab] && (
                         <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />
                       )}
                     </TabsTrigger>
                   ))}
-                  <TabsTrigger disabled={!stack} value="services" title={t('ui.stacks.services')}>
+                  <TabsTrigger disabled={!stack} value="services" className="px-0" title={t('ui.stacks.services')}>
                     {t('ui.workspace.tabContainers')}
                   </TabsTrigger>
-                  <TabsTrigger disabled={!stack || cliMissing} value="logs">
+                  <TabsTrigger disabled={!stack || cliMissing} value="logs" className="px-0">
                     {t('ui.containers.logs')}
                   </TabsTrigger>
-                  {isGit && <TabsTrigger value="git">{t('ui.stacks.gitSync')}</TabsTrigger>}
+                  {isGit && (
+                    <TabsTrigger value="git" className="px-0">
+                      {t('ui.stacks.gitSync')}
+                    </TabsTrigger>
+                  )}
                 </TabsList>
                 {(editing || changed) && (
                   <div className="ml-auto flex items-center gap-3 pb-1">

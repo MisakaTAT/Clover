@@ -19,7 +19,7 @@ import {
   Variable,
   type LucideIcon,
 } from 'lucide-react'
-import { ImageIcon, NetworkIcon } from '@/shared/lib/resource-icons'
+import { NetworkIcon } from '@/shared/lib/resource-icons'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { ForwardDialog } from '@/features/port-forward/ui/forward-dialog'
 import { commands, type ContainerDetail } from '@/types/app-bindings'
@@ -216,9 +216,8 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
         )}
       </DialogPresence>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b py-3 text-xs">
-        <div className="flex min-w-0 items-center gap-2">
-          <ImageIcon className="size-4 shrink-0 text-primary" aria-hidden />
-          <span className="sr-only">{t('ui.containers.colImage')}</span>
+        <div className="flex min-w-0 items-center">
+          <span className="mr-1 shrink-0 text-muted-foreground">{t('ui.containers.colImage')}</span>
           <span title={d.image_id} className="font-mono text-[13px] wrap-anywhere select-text">
             {d.image || d.image_id || '-'}
           </span>

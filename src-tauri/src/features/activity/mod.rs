@@ -41,7 +41,13 @@ pub(super) async fn record(
         created_at: db::now(),
     };
     if let Err(error) = activity::insert(&ctx.db, &row).await {
-        log::warn!("activity log write failed: {}", error.code);
+        log::warn!(
+            "activity audit record could not be saved; environment_id={} resource={} action={} code={}",
+            env.unwrap_or("none"),
+            resource,
+            action,
+            error.code
+        );
     }
 }
 

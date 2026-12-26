@@ -182,7 +182,10 @@ pub(super) async fn invalidate_updates(ctx: &AppState, env: &str, image: Option<
     }
     .await;
     if let Err(err) = result {
-        log::warn!("Could not invalidate image update cache: {err}");
+        log::warn!(
+            "Could not invalidate image update cache; env_id={env} image={image:?} code={}",
+            err.code
+        );
     }
 }
 

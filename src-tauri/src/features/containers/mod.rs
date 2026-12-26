@@ -38,10 +38,9 @@ pub(crate) use recreate::update_container;
 pub use stats::{get_container_stats_history, list_containers_inline_stats};
 
 pub async fn list_containers(ctx: &AppState, env_id: &str) -> AppResult<Vec<Container>> {
-    debug!(target: "clover_lib::features::containers", "listing containers; env_id={}", env_id);
     let api = container_summaries(ctx, env_id).await?;
     let containers: Vec<Container> = api.iter().map(api_container_to_dto).collect();
-    info!(target: "clover_lib::features::containers", "listed containers; env_id={} count={}", env_id, containers.len());
+    debug!("listed containers; env_id={} count={}", env_id, containers.len());
     Ok(containers)
 }
 
@@ -78,18 +77,33 @@ async fn audited_container_action(
         Remove { .. } => "remove",
     };
     let result = super::activity::audited(ctx, Some(env_id), "container", Some(id), name, async {
-        info!(target: "clover_lib::features::containers", "container action={action:?} env_id={env_id} container_id={id}");
+        info!("container action={action:?} env_id={env_id} container_id={id}");
         let docker = docker_client(ctx, env_id).await?;
         match action {
-            Start => { docker.start_container(id, None::<StartContainerOptions>).await?; },
-            Stop => { docker.stop_container(id, None::<StopContainerOptions>).await?; },
+            Start => {
+                docker.start_container(id, None::<StartContainerOptions>).await?;
+            }
+            Stop => {
+                docker.stop_container(id, None::<StopContainerOptions>).await?;
+            }
             Pause => docker.pause_container(id).await?,
             Unpause => docker.unpause_container(id).await?,
             Restart => docker.restart_container(id, None::<RestartContainerOptions>).await?,
-            Remove { force } => docker.remove_container(id, Some(RemoveContainerOptions { force, ..Default::default() })).await?,
+            Remove { force } => {
+                docker
+                    .remove_container(
+                        id,
+                        Some(RemoveContainerOptions {
+                            force,
+                            ..Default::default()
+                        }),
+                    )
+                    .await?
+            }
         }
         Ok(())
-    }).await;
+    })
+    .await;
     ctx.runtime.invalidate_container_summaries(env_id);
     result
 }
@@ -105,7 +119,7 @@ pub(super) async fn prune_locked(
     _exclusive: tokio::sync::OwnedRwLockWriteGuard<()>,
 ) -> AppResult<CleanupResult> {
     let result = super::activity::audited(ctx, Some(env_id), "container", None, "prune", async {
-        info!(target: "clover_lib::features::containers", "pruning containers; env_id={}", env_id);
+        info!("pruning containers; env_id={}", env_id);
         let response = docker_client(ctx, env_id)
             .await?
             .prune_containers(None::<PruneContainersOptions>)

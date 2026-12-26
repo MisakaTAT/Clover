@@ -282,7 +282,7 @@ async fn scan(ctx: &Arc<AppState>) -> AppResult<()> {
         let ctx = ctx.clone();
         tokio::spawn(activity::with_actor("scheduler".into(), async move {
             if let Err(e) = run(&ctx, &id, true).await {
-                log::warn!("Scheduler job {id}: {}", e.code)
+                log::warn!("scheduled job execution failed; job_id={id} code={}", e.code)
             }
         }));
     }
@@ -299,13 +299,13 @@ pub fn spawn_scheduler(ctx: Arc<AppState>) {
                 _ = tick.tick() => {}
             }
             if let Err(e) = scan(&ctx).await {
-                log::warn!("Scheduler: {}", e.code)
+                log::warn!("scheduled job scan failed; code={}", e.code)
             }
             if git.as_ref().is_none_or(|t| t.is_finished()) {
                 let ctx = ctx.clone();
                 git = Some(tokio::spawn(async move {
                     if let Err(e) = gitops::poll(&ctx).await {
-                        log::warn!("Git polling failed: {}", e.code)
+                        log::warn!("GitOps polling failed; code={}", e.code)
                     }
                 }));
             }

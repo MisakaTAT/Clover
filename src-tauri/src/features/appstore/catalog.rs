@@ -1,7 +1,6 @@
 use crate::{AppState, db::kv};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use futures_util::{StreamExt, TryStreamExt};
-use log::debug;
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -161,7 +160,6 @@ impl AppstoreRepo {
     async fn list_source(&self, source: &AppstoreSource) -> AppResult<Vec<AppListItem>> {
         let cache_dir = self.cache_dir_for_source(source);
         let apps_dir = self.apps_dir(&cache_dir);
-        debug!(target: "clover_lib::features::appstore_repo", "listing appstore apps; apps_dir={}", apps_dir.display());
         if !is_directory(&apps_dir).await? {
             return Ok(vec![]);
         }

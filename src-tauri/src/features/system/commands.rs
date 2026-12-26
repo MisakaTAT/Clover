@@ -1,6 +1,6 @@
 use crate::AppState;
 use font_kit::source::SystemSource;
-use log::{debug, info};
+use log::debug;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
@@ -14,7 +14,6 @@ use crate::{AppError, AppResult};
 #[tauri::command]
 pub async fn list_system_fonts() -> AppResult<Vec<String>> {
     tokio::task::spawn_blocking(|| {
-        debug!(target: "clover_lib::features::system", "listing system fonts");
         let source = SystemSource::new();
         let mut fonts = if cfg!(target_os = "linux") {
             source.all_fonts().map(|handles| {
@@ -31,7 +30,7 @@ pub async fn list_system_fonts() -> AppResult<Vec<String>> {
         .map_err(|e| AppError::internal("system.fonts_list_failed").with_source(e))?;
         fonts.sort_unstable();
         fonts.dedup();
-        info!(target: "clover_lib::features::system", "listed system fonts; count={}", fonts.len());
+        debug!("listed system fonts; count={}", fonts.len());
         Ok(fonts)
     })
     .await?

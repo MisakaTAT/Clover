@@ -74,12 +74,8 @@ async fn relay(
         write_counter: rx_bytes,
     };
     if let Err(error) = tokio::io::copy_bidirectional(&mut local, &mut remote).await {
-        log::debug!(target: "clover_lib::features::port_forward", "forwarded connection closed: {error}");
+        log::debug!("forwarded connection closed: {error}");
     }
-}
-
-pub(super) fn error_message(error: &AppError) -> String {
-    error.detail.clone().unwrap_or_else(|| error.code.clone())
 }
 
 struct ActiveConnection<'a>(&'a AtomicU32);
@@ -222,17 +218,5 @@ mod tests {
         });
         assert_eq!(tx.load(Ordering::Relaxed), 7);
         assert_eq!(rx.load(Ordering::Relaxed), 8);
-    }
-
-    #[test]
-    fn error_message_prefers_detail_then_code() {
-        assert_eq!(
-            error_message(&AppError::internal("port_forward.read_failed")),
-            "port_forward.read_failed"
-        );
-        assert_eq!(
-            error_message(&AppError::internal("port_forward.read_failed").with_detail("broken pipe")),
-            "broken pipe"
-        );
     }
 }

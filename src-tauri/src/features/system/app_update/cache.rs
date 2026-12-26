@@ -13,7 +13,7 @@ pub(super) async fn clear(path: &Path) {
     if let Err(error) = tokio::fs::remove_file(path).await
         && error.kind() != io::ErrorKind::NotFound
     {
-        log::warn!("Unable to clear update cache: {error}");
+        log::warn!("unable to clear cached update package; error_kind={}", error.kind());
     }
 }
 
@@ -27,8 +27,8 @@ pub(super) async fn read(path: &Path, update: &Update) -> io::Result<Option<Vec<
     let update = update.clone();
     match tokio::task::spawn_blocking(move || update.verify(&bytes).map(|_| bytes)).await? {
         Ok(bytes) => Ok(Some(bytes)),
-        Err(error) => {
-            log::warn!("Invalid cached update signature: {error}");
+        Err(_) => {
+            log::warn!("cached update package signature is invalid");
             clear(path).await;
             Ok(None)
         }

@@ -18,21 +18,27 @@ pub async fn list_containers_inline_stats(
 ) -> AppResult<Vec<ContainerInlineStats>> {
     let env = ctx.environment_context(env_id).await?;
     let mut requests = futures_util::stream::iter(container_ids)
-        .map(|id| env.docker.container_inline_stats(id))
+        .map(|id| async {
+            let result = env.docker.container_inline_stats(id.clone()).await;
+            (id, result)
+        })
         .buffer_unordered(4);
     let mut stats = Vec::new();
     while let Some(result) = requests.next().await {
         match result {
-            Ok(point) => stats.push(point),
-            Err(error)
+            (_, Ok(point)) => stats.push(point),
+            (container_id, Err(error))
                 if matches!(
                     error.kind,
                     crate::AppErrorKind::NotFound | crate::AppErrorKind::Conflict
                 ) || error.code == "container.stats_empty" =>
             {
-                log::warn!("container stats unavailable; env_id={env_id} error={error}");
+                log::debug!(
+                    "container stats unavailable; env_id={env_id} container_id={container_id} code={}",
+                    error.code
+                );
             }
-            Err(error) => return Err(error),
+            (_, Err(error)) => return Err(error),
         }
     }
     Ok(stats)

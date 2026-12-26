@@ -62,7 +62,11 @@ pub(super) async fn forget_pulled_images(ctx: &AppState, row: &Stack, service: O
     let rows = match container_summaries(ctx, env_id).await {
         Ok(rows) => rows,
         Err(error) => {
-            log::warn!("Could not refresh stack images: {error}");
+            log::warn!(
+                "Could not refresh stack images; env_id={env_id} stack={} code={}",
+                row.name,
+                error.code
+            );
             return;
         }
     };
@@ -143,7 +147,10 @@ async fn discover_directories(
             Ok(Some(file)) => file,
             Ok(None) => continue,
             Err(error) => {
-                log::debug!("skipping unreadable stack directory: {}", error.code);
+                log::debug!(
+                    "skipping unreadable stack directory; env_id={env_id} stack={name} code={}",
+                    error.code
+                );
                 continue;
             }
         };
@@ -164,7 +171,7 @@ async fn discover_directories(
 async fn snapshot(ctx: &AppState, env_id: &str) -> Option<Projects> {
     container_summaries(ctx, env_id)
         .await
-        .inspect_err(|err| log::debug!("stack snapshot unavailable: {}", err.code))
+        .inspect_err(|err| log::debug!("stack snapshot unavailable; env_id={env_id} code={}", err.code))
         .ok()
         .map(|rows| group(&rows))
 }

@@ -477,9 +477,6 @@
         "not_found": {
           "message": "Port forwarding rule not found"
         },
-        "read_failed": {
-          "message": "Couldn't read port forwarding data"
-        },
         "remote_unreachable": {
           "message": "The target port is unreachable"
         },

@@ -28,7 +28,6 @@ use crate::utils::formatting::{format_bytes_i64, format_bytes_u64, format_unix_s
 use crate::utils::sort::sort_by_created_desc_then_id;
 
 pub async fn list_images(ctx: &AppState, env_id: &str) -> AppResult<Vec<Image>> {
-    debug!(target: "clover_lib::features::images", "listing images; env_id={}", env_id);
     let docker = docker_client(ctx, env_id).await?;
     let (api_result, containers_result) = tokio::join!(
         docker.list_images(None::<ListImagesOptions>),
@@ -57,12 +56,12 @@ pub async fn list_images(ctx: &AppState, env_id: &str) -> AppResult<Vec<Image>> 
             images.push(api_image_to_dto(&img, reference, count));
         }
     }
-    info!(target: "clover_lib::features::images", "listed images; env_id={} count={}", env_id, images.len());
+    debug!("listed images; env_id={} count={}", env_id, images.len());
     Ok(images)
 }
 
 pub async fn inspect_image(ctx: &AppState, env_id: &str, image_id: &str) -> AppResult<String> {
-    debug!(target: "clover_lib::features::images", "inspecting image; env_id={} image_id={}", env_id, image_id);
+    debug!("inspecting image; env_id={} image_id={}", env_id, image_id);
     let resp: ImageInspect = docker_client(ctx, env_id)
         .await?
         .inspect_image(image_id, None::<bollard::query_parameters::InspectImageOptions>)
@@ -75,7 +74,6 @@ pub async fn get_image_history(
     env_id: &str,
     image_id: &str,
 ) -> AppResult<Vec<crate::features::images::types::ImageLayer>> {
-    debug!(target: "clover_lib::features::images", "fetching image history; env_id={} image_id={}", env_id, image_id);
     let api: Vec<ImageHistoryResponseItem> = docker_client(ctx, env_id).await?.image_history(image_id).await?;
     let layers: Vec<crate::features::images::types::ImageLayer> = api
         .into_iter()
@@ -87,14 +85,23 @@ pub async fn get_image_history(
             comment: l.comment,
         })
         .collect();
-    info!(target: "clover_lib::features::images", "fetched image history; env_id={} image_id={} layers={}", env_id, image_id, layers.len());
+    debug!(
+        "fetched image history; env_id={} image_id={} layers={}",
+        env_id,
+        image_id,
+        layers.len()
+    );
     Ok(layers)
 }
 
 pub async fn remove_image(ctx: &AppState, env_id: &str, image_id: &str, force: bool) -> AppResult<()> {
     super::activity::audited(ctx, Some(env_id), "image", Some(image_id), "remove", async {
-        info!(target: "clover_lib::features::images", "removing image; env_id={} image_id={} force={}", env_id, image_id, force);
-        docker_client(ctx, env_id).await?
+        info!(
+            "removing image; env_id={} image_id={} force={}",
+            env_id, image_id, force
+        );
+        docker_client(ctx, env_id)
+            .await?
             .remove_image(
                 image_id,
                 Some(RemoveImageOptionsBuilder::default().force(force).build()),
@@ -103,7 +110,8 @@ pub async fn remove_image(ctx: &AppState, env_id: &str, image_id: &str, force: b
             .await?;
         forget_update(ctx, env_id, image_id).await;
         Ok(())
-    }).await
+    })
+    .await
 }
 
 pub async fn prune_dangling_images(ctx: &AppState, env_id: &str) -> AppResult<CleanupResult> {
@@ -116,7 +124,7 @@ pub async fn prune_unused_images(ctx: &AppState, env_id: &str) -> AppResult<Clea
 
 pub async fn prune_builder_cache(ctx: &AppState, env_id: &str) -> AppResult<CleanupResult> {
     super::activity::audited(ctx, Some(env_id), "image", None, "prune_builder_cache", async {
-        info!(target: "clover_lib::features::images", "pruning builder cache; env_id={}", env_id);
+        info!("pruning builder cache; env_id={}", env_id);
         let response: BuildPruneResponse = docker_client(ctx, env_id)
             .await?
             .prune_build(Some(PruneBuildOptionsBuilder::default().all(true).build()))
@@ -143,7 +151,7 @@ async fn prune_images(ctx: &AppState, env_id: &str, dangling_only: bool) -> AppR
         },
         async {
             let action = if dangling_only { "dangling" } else { "unused" };
-            info!(target: "clover_lib::features::images", "pruning images; env_id={} action={}", env_id, action);
+            info!("pruning images; env_id={} action={}", env_id, action);
             let docker = docker_client(ctx, env_id).await?;
             let filters = if dangling_only {
                 std::collections::HashMap::from([(String::from("dangling"), vec![String::from("true")])])

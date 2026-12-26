@@ -477,9 +477,6 @@
         "not_found": {
           "message": "ポートフォワードのルールが見つかりません"
         },
-        "read_failed": {
-          "message": "ポートフォワードのデータを読み取れませんでした"
-        },
         "remote_unreachable": {
           "message": "転送先のポートに到達できません"
         },

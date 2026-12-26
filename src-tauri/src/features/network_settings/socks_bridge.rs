@@ -63,7 +63,7 @@ async fn serve(listener: TcpListener, upstream: Arc<SocksProxy>, auth: Arc<str>,
         let (client, _) = match accepted {
             Ok(connection) => connection,
             Err(error) => {
-                log::warn!("Git proxy listener failed: {error}");
+                log::warn!("Git proxy listener accept failed: {error}");
                 break;
             }
         };
@@ -164,7 +164,7 @@ async fn forward(client: TcpStream, upstream: &SocksProxy, auth: &str) -> io::Re
     {
         Ok(stream) => stream,
         Err(error) => {
-            log::warn!("Git SOCKS5 handshake failed: {error}");
+            log::warn!("Git proxy upstream connection failed: {error}");
             return client.write_all(BAD_GATEWAY).await;
         }
     };

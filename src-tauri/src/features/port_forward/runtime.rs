@@ -1,4 +1,4 @@
-use super::bridge::{BridgeShared, accept_loop, bridge_once, error_message};
+use super::bridge::{BridgeShared, accept_loop, bridge_once};
 use super::types::{ForwardTarget, PortForwardError, PortForwardRule};
 use super::{store, targets};
 use crate::config::timeouts::{PORT_FORWARD_WARMUP_DELAYS_SECS, PORT_FORWARD_WARMUP_TIMEOUT};
@@ -12,8 +12,6 @@ use log::warn;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::{net::TcpListener, sync::watch};
-
-const LOG_TARGET: &str = "clover_lib::features::port_forward";
 
 pub(super) async fn stop_runtime_handle(mut handle: PortForwardRuntimeHandle) {
     let _ = handle.stop_tx.send(true);
@@ -220,7 +218,10 @@ async fn supervise(
         }
         if let Err(error) = result {
             let delay = PORT_FORWARD_WARMUP_DELAYS_SECS[attempt.min(PORT_FORWARD_WARMUP_DELAYS_SECS.len() - 1)];
-            warn!(target:LOG_TARGET,"port forward retry; env_id={} delay_secs={} code={} detail={}",rule.environment_id,delay,error.code,error_message(&error));
+            warn!(
+                "port forward retry; env_id={} rule_id={} delay_secs={delay} code={}",
+                rule.environment_id, rule.id, error.code
+            );
             attempt = attempt.saturating_add(1);
             tokio::time::sleep(Duration::from_secs(delay)).await;
             outcome = tokio::time::timeout(PORT_FORWARD_WARMUP_TIMEOUT, reconnect(ctx, rule, &shared)).await;

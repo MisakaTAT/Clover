@@ -353,11 +353,15 @@ pub async fn delete_git_repository(ctx: &AppState, id: &str) -> AppResult<()> {
         if root.is_symlink() {
             return Ok(());
         }
-        let dir = root.join(repo.summary.id);
+        let dir = root.join(&repo.summary.id);
         if let Err(e) = tokio::fs::remove_dir_all(dir).await
             && e.kind() != std::io::ErrorKind::NotFound
         {
-            log::warn!("Git cache cleanup failed: {}", e.kind());
+            log::warn!(
+                "Git cache cleanup failed; repository_id={} error_kind={}",
+                repo.summary.id,
+                e.kind()
+            );
         }
         Ok(())
     })

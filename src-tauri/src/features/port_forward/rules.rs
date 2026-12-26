@@ -18,7 +18,6 @@ pub(super) fn resolve_bind_address(raw: Option<&str>) -> AppResult<String> {
     if !parsed.is_loopback() {
         // 非回环地址会把远端服务暴露到局域网
         log::warn!(
-            target: "clover_lib::features::port_forward",
             "port forward will be reachable beyond localhost; bind_address={}",
             parsed
         );
@@ -304,7 +303,7 @@ pub(crate) async fn restore(ctx: &AppState) {
     }
     .await;
     if let Err(e) = result {
-        log::error!("Cannot restore port forwards: {e}")
+        log::error!("could not restore automatic port forwards; code={}", e.code)
     }
 }
 

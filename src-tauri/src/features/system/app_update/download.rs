@@ -54,7 +54,7 @@ where
             match attempt(index, floor).await {
                 Ok(value) => return Ok(value),
                 Err(error) => {
-                    log::warn!("Update download failed on route {index}: {error}");
+                    log::debug!("update download route failed; route_index={index} code={}", error.code);
                     last_error = error;
                 }
             }

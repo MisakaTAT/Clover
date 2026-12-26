@@ -51,7 +51,8 @@ export function useTerminalSession(envId: string, containerId: string | undefine
     clearBackendResizeSync()
     const id = backendSessionIdRef.current
     backendSessionIdRef.current = null
-    if (id) void commands.closeTerminal(id).catch(console.error)
+    if (id)
+      void commands.closeTerminal(id).catch((error) => console.error('Failed to close terminal session', { id, error }))
   }, [clearBackendResizeSync])
 
   const endSession = useCallback(
@@ -72,7 +73,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
       .then(async () => {
         if (backendSessionIdRef.current === id) await commands.writeTerminal(id, Array.from(encoder.encode(data)))
       })
-      .catch(console.error)
+      .catch((error) => console.error('Failed to write terminal input', { sessionId: id, error }))
   }, [])
   const connect = useCallback(async () => {
     if (connectInFlightRef.current || backendSessionIdRef.current) return
@@ -131,7 +132,9 @@ export function useTerminalSession(envId: string, containerId: string | undefine
           )
         : await commands.openTerminal(envId, cols, rows, output)
       if (isStale()) {
-        void commands.closeTerminal(session).catch(console.error)
+        void commands
+          .closeTerminal(session)
+          .catch((error) => console.error('Failed to close stale terminal session', { sessionId: session, error }))
         return
       }
       backendSessionIdRef.current = session

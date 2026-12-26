@@ -235,11 +235,17 @@ fn dispatch_alert_with_key(
     key: &str,
 ) {
     if !ctx.runtime.claim_notification(key) {
-        log::debug!("Coalescing duplicate notification event={event_type}");
+        log::debug!(
+            "coalesced duplicate notification; event={event_type} env_id={}",
+            env_id.unwrap_or("none")
+        );
         return;
     }
     let Some(slot) = DELIVERY_SLOTS.clone().try_acquire_owned().ok() else {
-        log::warn!("Notification queue is full, dropping event={event_type}");
+        log::warn!(
+            "notification dropped because delivery queue is full; event={event_type} env_id={}",
+            env_id.unwrap_or("none")
+        );
         return;
     };
     let ctx = ctx.clone();
@@ -253,7 +259,10 @@ fn dispatch_alert_with_key(
     tokio::spawn(async move {
         let _slot = slot;
         let targets = repository::subscribed(&ctx.db, &event).await.unwrap_or_else(|error| {
-            log::warn!("Could not read notification subscriptions: {error}");
+            log::warn!(
+                "could not read notification subscriptions; event={event} code={}",
+                error.code
+            );
             Vec::new()
         });
         let notify_desktop = desktop_subscribed(&app_settings::desktop_settings(), &event);
@@ -278,7 +287,7 @@ fn dispatch_alert_with_key(
             if let Some(app) = app {
                 let heading = alert_heading(&title, env.as_deref(), env_name.as_deref());
                 if let Err(error) = app.notification().builder().title(heading).body(&msg).show() {
-                    log::debug!("Could not show desktop notification: {error}");
+                    log::debug!("could not show desktop notification; event={event}: {error}");
                 }
             }
         }
@@ -299,7 +308,13 @@ fn dispatch_alert_with_key(
                 }
                 .await;
                 if let Err(err) = &result {
-                    log::warn!("Notification {} failed: {}", target.id, err.code);
+                    log::warn!(
+                        "notification delivery failed; target_id={} event={} env_id={} code={}",
+                        target.id,
+                        event,
+                        env.as_deref().unwrap_or("none"),
+                        err.code
+                    );
                     activity::audit(
                         &ctx,
                         env.as_deref(),
@@ -363,9 +378,9 @@ async fn refresh_streams(ctx: &Arc<AppState>, settings: &DesktopSettings) -> App
     }
     for id in ids {
         if !old.contains(&id)
-            && let Err(e) = docker_events::subscribe(ctx, id, None).await
+            && let Err(e) = docker_events::subscribe(ctx, id.clone(), None).await
         {
-            log::warn!("Alert stream: {}", e.code)
+            log::warn!("failed to subscribe alert stream; env_id={id} code={}", e.code)
         }
     }
     Ok(())
@@ -393,7 +408,7 @@ pub fn spawn_alert_watcher(ctx: Arc<AppState>) {
         while !ctx.db.is_closed() {
             let settings = desktop.borrow_and_update().clone();
             if let Err(e) = refresh_streams(&ctx, &settings).await {
-                log::warn!("Alert subscriptions: {}", e.code)
+                log::warn!("failed to refresh alert subscriptions; code={}", e.code)
             }
             tokio::select! {
                 _ = ctx.db.close_event() => break,

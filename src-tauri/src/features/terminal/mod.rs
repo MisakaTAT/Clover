@@ -35,12 +35,8 @@ async fn run_terminal_thread(
     rows: u32,
 ) -> AppResult<()> {
     info!(
-        target: "clover_lib::features::terminal",
         "starting ssh terminal session; session_id={} env_id={} cols={} rows={}",
-        session_id,
-        config.id,
-        cols,
-        rows
+        session_id, config.id, cols, rows
     );
 
     let channel = ctx.ssh_pool.open_shell_channel(&config).await?;
@@ -57,11 +53,7 @@ async fn run_terminal_thread(
         return Ok(());
     }
     run_terminal_io_loop(rx, output, channel, cols, rows).await?;
-    info!(
-        target: "clover_lib::features::terminal",
-        "ssh terminal session finished; session_id={}",
-        session_id
-    );
+    info!("ssh terminal session finished; session_id={}", session_id);
     Ok(())
 }
 
@@ -81,13 +73,8 @@ async fn run_container_exec_thread(
         shell,
     } = params;
     info!(
-        target: "clover_lib::features::terminal",
         "starting container exec terminal; session_id={} env_id={} container_id={} cols={} rows={}",
-        session_id,
-        env_id,
-        container_id,
-        cols,
-        rows
+        session_id, env_id, container_id, cols, rows
     );
 
     let docker = env.docker.docker().await?;
@@ -136,11 +123,7 @@ async fn run_container_exec_thread(
         initial_rows: rows,
     })
     .await?;
-    info!(
-        target: "clover_lib::features::terminal",
-        "container exec terminal finished; session_id={}",
-        session_id
-    );
+    info!("container exec terminal finished; session_id={}", session_id);
     Ok(())
 }
 
@@ -211,7 +194,6 @@ async fn run_docker_exec_io_loop(args: DockerExecIoArgs<'_>) -> AppResult<()> {
                     Err(error) => {
                         let _ = hijack.shutdown().await;
                         warn!(
-                            target: "clover_lib::features::terminal",
                             "container exec reader failed; session_id={} exec_id={} error={}",
                             session_id,
                             exec_id,

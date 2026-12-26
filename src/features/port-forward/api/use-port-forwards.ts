@@ -86,7 +86,7 @@ export function useForwardEvents() {
       },
       (error) => {
         if (closed) return
-        console.error('Port forward subscription failed', error)
+        console.error('Port forward change subscription failed; polling every 5 seconds instead', error)
         fallback = setInterval(refresh, 5000)
         refresh()
       }
@@ -110,7 +110,7 @@ export function useForwardTraffic() {
       .listen(({ payload }) => {
         if (!closed && !document.hidden) setSpeeds(new Map(payload.samples.map((sample) => [sample.id, sample])))
       })
-      .catch(console.error)
+      .catch((error) => console.error('Forward traffic subscription failed', error))
     const clear = () => setSpeeds(new Map())
     document.addEventListener('visibilitychange', clear)
     return () => {

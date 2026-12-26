@@ -264,8 +264,8 @@ async fn run_event_stream_task(
                 last_failure = None;
             }
             let failure = match &result {
-                Err(error) => (error.code.clone(), error.detail.clone()),
-                Ok(()) => ("EOF".to_owned(), None),
+                Err(error) => error.code.clone(),
+                Ok(()) => "EOF".to_owned(),
             };
             let level = if last_failure.as_ref() == Some(&failure) {
                 Level::Debug
@@ -274,9 +274,7 @@ async fn run_event_stream_task(
             };
             log!(
                 level,
-                "event stream disconnected; stream_id={stream_id} env_id={env_id} code={} detail={:?}",
-                failure.0,
-                failure.1
+                "event stream disconnected; stream_id={stream_id} env_id={env_id} code={failure}"
             );
             last_failure = Some(failure);
             let retry = result.as_ref().err().is_none_or(can_reconnect);

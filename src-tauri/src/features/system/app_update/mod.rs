@@ -88,11 +88,11 @@ async fn lookup(app: &AppHandle, ctx: &AppState, channel: UpdateChannel) -> AppR
     let feeds = channel_feeds(Config::deserialize(config).map_err(failed)?.endpoints, channel)?;
     let mut last_error = failed(Error::ReleaseNotFound);
     // Check separately so malformed responses from one endpoint cannot block fallback.
-    for (index, feed) in feeds.iter().enumerate() {
+    for (index, _) in feeds.iter().enumerate() {
         match check_feed(app, ctx, &feeds, index).await {
             Ok(offer) => return Ok(offer),
             Err(error) => {
-                log::warn!("Update check failed at {feed}: {error}");
+                log::debug!("update feed check failed; feed_index={index} code={}", error.code);
                 last_error = error;
             }
         }
@@ -191,7 +191,7 @@ pub async fn check(
                 Ok(Some(_)) => return,
                 Ok(None) => (),
                 Err(error) => {
-                    log::warn!("Unable to read update cache: {error}");
+                    log::warn!("unable to read cached update package; error_kind={}", error.kind());
                     return;
                 }
             }
@@ -204,10 +204,12 @@ pub async fn check(
             match result {
                 Ok(bytes) => {
                     if let Err(error) = cache::write(path, bytes).await {
-                        log::warn!("Unable to cache app update: {error}");
+                        log::warn!("unable to cache downloaded update package; error_kind={}", error.kind());
                     }
                 }
-                Err(error) => log::warn!("Background update download failed: {error}"),
+                Err(error) => {
+                    log::debug!("background update prefetch failed; code={}", error.code)
+                }
             }
         });
     }
@@ -251,7 +253,7 @@ impl Updates {
         let path = match cache::path(app) {
             Ok(path) => Some(path),
             Err(error) => {
-                log::warn!("Unable to resolve update cache path: {error}");
+                log::warn!("unable to resolve update cache path: {error}");
                 None
             }
         };
@@ -268,7 +270,7 @@ impl Updates {
             self.progress.send_replace(None);
             let cached = match &path {
                 Some(path) => cache::read(path, &offer.update).await.unwrap_or_else(|error| {
-                    log::warn!("Unable to read update cache: {error}");
+                    log::warn!("unable to read cached update package; error_kind={}", error.kind());
                     None
                 }),
                 None => None,

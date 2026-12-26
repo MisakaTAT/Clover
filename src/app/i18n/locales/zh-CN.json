@@ -477,9 +477,6 @@
         "not_found": {
           "message": "端口转发不存在"
         },
-        "read_failed": {
-          "message": "读取端口转发数据失败"
-        },
         "remote_unreachable": {
           "message": "目标端口不可达"
         },

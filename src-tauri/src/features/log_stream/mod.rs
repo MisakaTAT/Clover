@@ -8,7 +8,7 @@ use crate::{
 use bollard::container::LogOutput;
 use bollard::query_parameters::LogsOptions;
 use futures_util::StreamExt;
-use log::{debug, error, info, warn};
+use log::{error, info, warn};
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tokio::sync::watch;
@@ -29,27 +29,12 @@ async fn run_log_stream_task(
     env: Arc<crate::transport::EnvironmentContext>,
     output: Channel<LogFrame>,
 ) {
-    info!(
-        target: "clover_lib::features::log_stream",
-        "log stream task started; stream_id={} env_id={} container_id={} tail={} timestamps={}",
-        stream_id,
-        env_id,
-        container_id,
-        options.tail,
-        options.timestamps
-    );
     let docker = match env.docker.docker_streaming().await {
         Ok(docker) => docker,
         Err(error) => {
             error!(
-                target: "clover_lib::features::log_stream",
-                "log stream client open failed; stream_id={} env_id={} container_id={} code={} message={} detail={:?}",
-                stream_id,
-                env_id,
-                container_id,
-                error.code,
-                error,
-                error.detail
+                "log stream client open failed; stream_id={} env_id={} container_id={} code={}",
+                stream_id, env_id, container_id, error.code
             );
             let _ = output.send(LogFrame::Data {
                 stream: "stderr".into(),
@@ -91,7 +76,7 @@ async fn run_log_stream_task(
                 None => break,
                 Some(Err(error)) => {
                     let error = AppError::from(error);
-                    warn!("log stream interrupted; stream_id={stream_id} error={error}");
+                    warn!("log stream interrupted; stream_id={stream_id} code={}", error.code);
                     emit(channel, output_buffer.finish());
                     channel = "stderr";
                     emit(channel, output_buffer.push(&format!("\x1b[31m{error}\x1b[0m\r\n")));
@@ -116,24 +101,23 @@ pub async fn start_log_stream_filtered(
     let env = ctx.environment_context(&env_id).await?;
     let stream_id = uuid::Uuid::new_v4().to_string();
     let (stop_tx, stop_rx) = watch::channel(false);
-    info!(target: "clover_lib::features::log_stream", "starting log stream; stream_id={} env_id={} container_id={} tail={} timestamps={}", stream_id, env_id, container_id, options.tail, options.timestamps);
+    info!(
+        "starting log stream; stream_id={} env_id={} container_id={} tail={} timestamps={}",
+        stream_id, env_id, container_id, options.tail, options.timestamps
+    );
 
-    let stream_id = start_managed_stream(
+    Ok(start_managed_stream(
         ctx,
         env_id.clone(),
         stream_id.clone(),
         stop_tx,
         run_log_stream_task(env_id, stream_id, container_id, options, stop_rx, env, output),
-    );
-    debug!(target: "clover_lib::features::log_stream", "log stream registered; stream_id={}", stream_id);
-    Ok(stream_id)
+    ))
 }
 
 pub fn stop_log_stream(ctx: &AppState, stream_id: &str) {
     if ctx.runtime.stop_stream(stream_id) {
-        info!(target: "clover_lib::features::log_stream", "stopping log stream; stream_id={}", stream_id);
-    } else {
-        warn!(target: "clover_lib::features::log_stream", "stop requested for missing log stream; stream_id={}", stream_id);
+        info!("stopping log stream; stream_id={}", stream_id);
     }
 }
 

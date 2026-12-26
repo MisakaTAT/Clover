@@ -55,7 +55,7 @@ impl SecretProvider for KeyringSecretProvider {
                     entry
                         .set_password(&BASE64.encode(key))
                         .map_err(|e| keyring_error("config.keyring_write_failed", e))?;
-                    info!(target: "clover_lib::config::store", "created master key in system keyring");
+                    info!("created master key in system keyring");
                     key
                 }
                 Err(error) => return Err(keyring_error("config.keyring_read_failed", error)),

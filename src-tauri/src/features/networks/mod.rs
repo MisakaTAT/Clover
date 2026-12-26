@@ -52,28 +52,26 @@ fn api_network_to_dto(n: BollardNetwork) -> Network {
 }
 
 pub async fn list_networks(ctx: &AppState, env_id: &str) -> AppResult<Vec<Network>> {
-    debug!(target: "clover_lib::features::networks", "listing networks; env_id={}", env_id);
     let docker = docker_client(ctx, env_id).await?;
     let mut api: Vec<BollardNetwork> = docker.list_networks(None::<ListNetworksOptions>).await?;
     api.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| a.id.cmp(&b.id)));
     let networks = api.into_iter().map(api_network_to_dto).collect::<Vec<_>>();
-    info!(target: "clover_lib::features::networks", "listed networks; env_id={} count={}", env_id, networks.len());
+    debug!("listed networks; env_id={} count={}", env_id, networks.len());
     Ok(networks)
 }
 
 pub async fn remove_network(ctx: &AppState, env_id: &str, network_id: &str) -> AppResult<()> {
     super::activity::audited(ctx, Some(env_id), "network", Some(network_id), "remove", async {
-        info!(target: "clover_lib::features::networks", "removing network; env_id={} network_id={}", env_id, network_id);
-        docker_client(ctx, env_id).await?
-            .remove_network(network_id)
-            .await?;
+        info!("removing network; env_id={} network_id={}", env_id, network_id);
+        docker_client(ctx, env_id).await?.remove_network(network_id).await?;
         Ok(())
-    }).await
+    })
+    .await
 }
 
 pub async fn prune_unused_networks(ctx: &AppState, env_id: &str) -> AppResult<CleanupResult> {
     super::activity::audited(ctx, Some(env_id), "network", None, "prune", async {
-        info!(target: "clover_lib::features::networks", "pruning networks; env_id={}", env_id);
+        info!("pruning networks; env_id={}", env_id);
         let response = docker_client(ctx, env_id)
             .await?
             .prune_networks(None::<PruneNetworksOptions>)
@@ -130,12 +128,16 @@ pub async fn create_network(ctx: &AppState, env_id: &str, params: NetworkCreate)
     let body = create_request(params);
     let name = body.name.clone();
     super::activity::audited(ctx, Some(env_id), "network", Some(&name), "create", async {
-        info!(target: "clover_lib::features::networks", "creating network; env_id={} name={} driver={}", env_id, body.name, body.driver.as_deref().unwrap_or_default());
-        docker_client(ctx, env_id).await?
-            .create_network(body)
-            .await?;
+        info!(
+            "creating network; env_id={} name={} driver={}",
+            env_id,
+            body.name,
+            body.driver.as_deref().unwrap_or_default()
+        );
+        docker_client(ctx, env_id).await?.create_network(body).await?;
         Ok(())
-    }).await
+    })
+    .await
 }
 
 pub async fn get_network_detail(ctx: &AppState, env_id: &str, network_id: &str) -> AppResult<NetworkDetail> {

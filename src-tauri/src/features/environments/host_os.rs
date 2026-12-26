@@ -47,9 +47,18 @@ pub(crate) async fn resolve_and_cache(
                     parse_probe(&output.stdout, &mut signals);
                     detected = detect_host_os(&signals);
                 }
-                Ok(Ok(output)) => log::debug!("OS probe exited with {} for {env_id}", output.exit_code),
-                Ok(Err(error)) => log::debug!("OS probe failed for {env_id}: {}", error.code),
-                Err(_) => log::debug!("OS probe timed out for {env_id}"),
+                Ok(Ok(output)) => {
+                    log::debug!(
+                        "remote host OS probe exited unsuccessfully; env_id={env_id} exit_code={}",
+                        output.exit_code
+                    )
+                }
+                Ok(Err(error)) => {
+                    log::debug!("remote host OS probe failed; env_id={env_id} code={}", error.code)
+                }
+                Err(_) => {
+                    log::debug!("remote host OS probe timed out; env_id={env_id}")
+                }
             }
             cache.probed = true;
         }
@@ -61,7 +70,12 @@ pub(crate) async fn resolve_and_cache(
         if ctx.runtime.owns_host_os_cache(env_id, &slot) {
             match environments::set_host_os(&ctx.db, env_id, detected.as_ref()).await {
                 Ok(()) => cache.persisted.clone_from(&detected),
-                Err(error) => log::warn!("Failed to save OS for {env_id}: {}", error.code),
+                Err(error) => {
+                    log::warn!(
+                        "failed to persist detected host OS; env_id={env_id} code={}",
+                        error.code
+                    )
+                }
             }
         }
     }

@@ -26,7 +26,7 @@ use keyring_provider::KeyringSecretProvider;
 use log::{LevelFilter, error, info, warn};
 use std::sync::Arc;
 use tauri::Manager;
-use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+use tauri_plugin_log::{RotationStrategy, TargetKind};
 
 fn app_context(dev: bool) -> tauri::Context<tauri::Wry> {
     let mut context = tauri::generate_context!();
@@ -54,18 +54,17 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .on_window_event(tray::on_window_event)
         .plugin(
-            tauri_plugin_log::Builder::new()
-                .targets([
-                    Target::new(TargetKind::Stdout),
-                    Target::new(TargetKind::LogDir {
-                        file_name: Some(env!("CARGO_PKG_NAME").into()),
-                    }),
-                ])
-                .level(LevelFilter::Trace)
-                .filter(config::app_settings::log_record_enabled)
-                .rotation_strategy(RotationStrategy::KeepSome(10))
-                .max_file_size(10_000_000)
-                .build(),
+            config::logging::builder(
+                TargetKind::Stdout,
+                TargetKind::LogDir {
+                    file_name: Some(env!("CARGO_PKG_NAME").into()),
+                },
+            )
+            .level(LevelFilter::Trace)
+            .filter(config::app_settings::log_record_enabled)
+            .rotation_strategy(RotationStrategy::KeepSome(10))
+            .max_file_size(10_000_000)
+            .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -96,12 +95,8 @@ pub fn run() {
                 port_forward::restore(&state).await;
             });
             match app.path().app_log_dir() {
-                Ok(log_dir) => info!(target: "clover_lib::app", "app log directory: {}", log_dir.display()),
-                Err(error) => warn!(
-                    target: "clover_lib::app",
-                    "failed to resolve app log directory: {}",
-                    error
-                ),
+                Ok(log_dir) => info!("app log directory: {}", log_dir.display()),
+                Err(error) => warn!("failed to resolve app log directory: {}", error),
             }
             Ok(())
         })
@@ -115,7 +110,7 @@ pub fn run() {
             })
         })
         .unwrap_or_else(|error| {
-            error!(target: "clover_lib::app", "app run failed: {}", error);
+            error!("app run failed: {}", error);
             eprintln!("运行应用时出错: {error}");
         });
 }

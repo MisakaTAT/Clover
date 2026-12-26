@@ -27,7 +27,9 @@ pub(super) async fn failed(pool: &SqlitePool, env: &str, image_ref: &str, scanne
     .execute(pool)
     .await
     {
-        log::warn!("failed to record scan failure for environment {env}: {error}");
+        log::warn!(
+            "failed to persist vulnerability scan failure; environment_id={env} scanner={scanner} error={error}"
+        );
     }
 }
 pub(super) async fn completed(

@@ -43,7 +43,7 @@ pub async fn list_apps(ctx: &AppState, source_id: Option<&str>) -> AppResult<Arc
     }
     let start = std::time::Instant::now();
     let apps = Arc::new(AppstoreRepo::new(ctx).list_apps(source_id).await?);
-    info!(
+    debug!(
         "templates source={} apps={} parse_ms={}",
         cache_key,
         apps.len(),
@@ -349,7 +349,11 @@ async fn copy_data_dir_to_remote(
     local_dir: &Path,
     remote_dir: &str,
 ) -> AppResult<()> {
-    debug!(target: "clover_lib::features::appstore", "measuring data dir for upload; local_dir={} remote_dir={}", local_dir.display(), remote_dir);
+    debug!(
+        "measuring data dir for upload; local_dir={} remote_dir={}",
+        local_dir.display(),
+        remote_dir
+    );
     let total_bytes = deployment::interruptible(measure_dir_size(local_dir)).await?;
     let report_progress = |transferred: u64| {
         let percent = if total_bytes > 0 {
@@ -378,7 +382,7 @@ async fn copy_data_dir_to_remote(
         report_progress(transferred);
     })
     .await?;
-    info!(target: "clover_lib::features::appstore", "data dir uploaded; remote_dir={} bytes={}", remote_dir, uploaded);
+    info!("data dir uploaded; remote_dir={} bytes={}", remote_dir, uploaded);
 
     emit_step_with(
         "deploy",

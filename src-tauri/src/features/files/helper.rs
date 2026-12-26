@@ -16,7 +16,10 @@ async fn remove(docker: &Docker, id: &str) {
             Ok(()) => return,
             Err(e) if e.kind == AppErrorKind::NotFound => return,
             Err(e) if attempt == 2 => {
-                log::warn!("failed to remove volume helper {id}: {e}");
+                log::warn!(
+                    "failed to remove temporary volume helper container; container_id={id} code={}",
+                    e.code
+                );
             }
             Err(_) => tokio::time::sleep(Duration::from_millis(150)).await,
         }

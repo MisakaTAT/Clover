@@ -269,19 +269,23 @@ async fn fetch_docker_engine_info(
 }
 
 pub async fn get_docker_info(ctx: &AppState, env_id: &str) -> AppResult<DockerEngineInfo> {
-    debug!(target: "clover_lib::features::system", "fetching docker info; env_id={}", env_id);
     let env = ctx.environment_context(env_id).await?;
     let info = fetch_docker_engine_info(ctx, env_id, &env).await?;
-    info!(target: "clover_lib::features::system", "fetched docker info; env_id={} version={} containers={} images={}", env_id, info.server_version, info.containers, info.images);
+    debug!(
+        "fetched docker info; env_id={} version={} containers={} images={}",
+        env_id, info.server_version, info.containers, info.images
+    );
     Ok(info)
 }
 
 pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<DockerEngineInfo> {
-    info!(target: "clover_lib::features::system", "checking docker access; env_id={}", env_id);
     let env = ctx.environment_context(env_id).await?;
     match fetch_docker_engine_info(ctx, env_id, &env).await {
         Ok(info) => {
-            info!(target: "clover_lib::features::system", "docker access check succeeded; env_id={} api_version={}", env_id, info.api_version);
+            debug!(
+                "docker access check succeeded; env_id={} api_version={}",
+                env_id, info.api_version
+            );
             Ok(info)
         }
         Err(e) => {
@@ -306,7 +310,10 @@ pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<Dock
                     daemon_endpoint(&raw.stdout)?
                 }
             };
-            warn!(target: "clover_lib::features::system", "docker access check failed; env_id={} code={} message={} detail={:?} endpoint={:?}", env_id, e.code, e, e.detail, endpoint);
+            warn!(
+                "docker access check failed; env_id={} code={} endpoint={:?}",
+                env_id, e.code, endpoint
+            );
             match endpoint {
                 RemoteEndpoint::Unix { path } => {
                     let check = DOCKER_CHECK_SOCKET_SH.replace("__SOCKET_PATH__", &shell_quote(&path));
@@ -345,7 +352,6 @@ fn ensure_daemon_config_supported(host: &dyn HostExecutor) -> AppResult<()> {
 }
 
 pub async fn get_docker_daemon_settings(ctx: &AppState, env_id: &str) -> AppResult<DaemonSettings> {
-    debug!(target: "clover_lib::features::system", "fetching docker daemon settings; env_id={}", env_id);
     let env = ctx.environment_context(env_id).await?;
     ensure_daemon_config_supported(env.executor.as_ref())?;
     let cfg = read_daemon_config(env.executor.as_ref(), None).await?;
@@ -387,22 +393,17 @@ pub async fn get_docker_daemon_settings(ctx: &AppState, env_id: &str) -> AppResu
         cgroup_driver,
         socket_path,
     };
-    info!(target: "clover_lib::features::system", "fetched docker daemon settings; env_id={} mirrors={} live_restore={} log_rotation={} socket_path={}", env_id, settings.mirror_urls.len(), settings.live_restore, settings.log_rotation, settings.socket_path);
+    debug!(
+        "fetched docker daemon settings; env_id={} mirrors={} live_restore={} log_rotation={}",
+        env_id,
+        settings.mirror_urls.len(),
+        settings.live_restore,
+        settings.log_rotation
+    );
     Ok(settings)
 }
 
 pub async fn update_docker_daemon_settings(ctx: &AppState, env_id: &str, params: &DaemonUpdate) -> AppResult<()> {
-    info!(
-        target: "clover_lib::features::system",
-        "updating docker daemon settings; env_id={} mirrors={} live_restore={} log_rotation={} cgroup_driver_set={} socket_path_set={} sudo_password_provided={}",
-        env_id,
-        params.mirror_urls.iter().filter(|s| !s.trim().is_empty()).count(),
-        params.live_restore,
-        params.log_rotation,
-        !params.cgroup_driver.trim().is_empty(),
-        !params.socket_path.trim().is_empty(),
-        params.sudo_password.as_ref().is_some_and(|s| !s.is_empty())
-    );
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
     ensure_daemon_config_supported(env.executor.as_ref())?;
@@ -420,16 +421,19 @@ pub async fn update_docker_daemon_settings(ctx: &AppState, env_id: &str, params:
     let action = SYSTEM_WRITE_DAEMON_FROM_TEMP_SH.replace("__TMP_PATH__", &shell_quote(&remote_tmp_path));
     let result = run_privileged_script(host, &action, params.sudo_password.as_deref()).await;
     if let Err(error) = host.remove_file(&remote_tmp_path).await {
-        warn!("could not remove temporary daemon configuration: {error}");
+        warn!(
+            "could not remove temporary daemon configuration; env_id={env_id} code={}",
+            error.code
+        );
     }
     result?;
     ctx.transports.invalidate(env_id);
-    info!(target: "clover_lib::features::system", "docker daemon settings updated; env_id={}", env_id);
+    info!("docker daemon settings updated; env_id={}", env_id);
     Ok(())
 }
 
 pub async fn restart_docker_daemon(ctx: &AppState, env_id: &str, sudo_password: Option<&str>) -> AppResult<()> {
-    info!(target: "clover_lib::features::system", "restart docker daemon requested; env_id={}", env_id);
+    info!("restart docker daemon requested; env_id={}", env_id);
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
     ensure_daemon_config_supported(env.executor.as_ref())?;

@@ -1,5 +1,9 @@
 use log::{LevelFilter, Metadata};
 use serde::{Deserialize, Serialize};
+use tauri_plugin_log::{
+    Builder, Target, TargetKind,
+    fern::colors::{Color, ColoredLevelConfig},
+};
 
 pub const DEFAULT_LOG_LEVEL: LevelFilter = LevelFilter::Info;
 pub const DEFAULT_DEPENDENCY_LOG_LEVEL: LevelFilter = LevelFilter::Warn;
@@ -7,6 +11,32 @@ pub const DEFAULT_DEPENDENCY_LOG_LEVEL: LevelFilter = LevelFilter::Warn;
 /// Log target prefix shared by every log record emitted by this app; anything
 /// else comes from a dependency.
 const APP_LOG_TARGET_PREFIX: &str = env!("CARGO_CRATE_NAME");
+
+pub fn builder(console: TargetKind, file: TargetKind) -> Builder {
+    let colors = ColoredLevelConfig::default()
+        .info(Color::Green)
+        .debug(Color::Blue)
+        .trace(Color::Cyan);
+
+    // fern passes the formatted message to each target. Only the level differs.
+    Builder::new()
+        .format(|out, message, record| {
+            let now = chrono::Local::now();
+            out.finish(format_args!(
+                "[{}][{}] {message}",
+                now.format("%Y-%m-%d %H:%M:%S"),
+                record.target()
+            ));
+        })
+        .targets([
+            Target::new(console).format(move |out, message, record| {
+                out.finish(format_args!("[{}]{message}", colors.color(record.level())));
+            }),
+            Target::new(file).format(|out, message, record| {
+                out.finish(format_args!("[{}]{message}", record.level()));
+            }),
+        ])
+}
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct AppSettings {
@@ -62,6 +92,47 @@ mod tests {
     use log::Level;
 
     use super::*;
+
+    #[test]
+    fn formats_once_and_colors_only_the_console_level() {
+        let capture = || {
+            let (tx, rx) = std::sync::mpsc::channel::<String>();
+            (
+                TargetKind::Dispatch(tauri_plugin_log::fern::Dispatch::new().chain(tx)),
+                rx,
+            )
+        };
+        let (console, stdout) = capture();
+        let (file, lines) = capture();
+        let app = tauri::test::mock_app();
+        let (_, _, logger) = builder(console, file)
+            .level(LevelFilter::Trace)
+            .split(app.handle())
+            .unwrap();
+        for (level, color) in [
+            (Level::Info, 32),
+            (Level::Warn, 33),
+            (Level::Error, 31),
+            (Level::Debug, 34),
+            (Level::Trace, 36),
+        ] {
+            logger.log(
+                &log::Record::builder()
+                    .level(level)
+                    .target("module")
+                    .args(format_args!("hello"))
+                    .build(),
+            );
+            let line = lines.try_recv().unwrap();
+            let body = line.trim_end().strip_prefix(&format!("[{level}]")).unwrap();
+            let timestamp = body.strip_suffix("[module] hello").unwrap();
+            chrono::NaiveDateTime::parse_from_str(timestamp, "[%Y-%m-%d %H:%M:%S]").unwrap();
+            assert_eq!(
+                stdout.try_recv().unwrap().trim_end(),
+                format!("[\x1b[{color}m{level}\x1b[0m]{body}")
+            );
+        }
+    }
 
     #[test]
     fn normalizes_log_levels() {

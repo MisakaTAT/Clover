@@ -33,7 +33,11 @@ export function useTerminalResize(
       const changed = !lastSent || lastSent.cols !== nextSize.cols || lastSent.rows !== nextSize.rows
       if (!force && !changed) return
 
-      void commands.resizeTerminal(id, nextSize.cols, nextSize.rows).catch(console.error)
+      void commands
+        .resizeTerminal(id, nextSize.cols, nextSize.rows)
+        .catch((error) =>
+          console.error('Failed to resize terminal backend session', { sessionId: id, ...nextSize, error })
+        )
       backendSentSizeRef.current = nextSize
     },
     [backendSessionIdRef]

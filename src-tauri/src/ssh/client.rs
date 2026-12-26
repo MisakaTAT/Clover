@@ -215,7 +215,7 @@ fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
         RusshError::NotAuthenticated => AppError::auth("ssh.not_authenticated"),
         RusshError::IO(io_error) => {
             let base = match io_error.kind() {
-                ErrorKind::ConnectionRefused => AppError::unavailable("ssh.connection_refused"),
+                ErrorKind::ConnectionRefused => AppError::unavailable("ssh.connection_refused").retryable(true),
                 ErrorKind::TimedOut => connect_timeout(host, port),
                 ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::NotConnected => {
                     AppError::unavailable("ssh.connection_interrupted").retryable(true)
@@ -456,6 +456,18 @@ pub(super) async fn connect(connection: &EnvironmentConnection, pool: &SshPool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_ssh_connections_are_retryable() {
+        let error = map_ssh_connect_error(
+            "host",
+            22,
+            RusshError::IO(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)),
+        );
+
+        assert_eq!(error.code, "ssh.connection_refused");
+        assert!(error.retryable);
+    }
 
     #[test]
     fn jumps_use_explicit_then_alias_then_environment_defaults() {

@@ -2327,7 +2327,7 @@
       "success": "Connection successful",
       "online": "Online",
       "offline": "Offline",
-      "checking": "Checking…",
+      "checking": "Checking",
       "ungrouped": "Ungrouped",
       "search": "Search environments",
       "searchAll": "Search names, addresses, groups or tags",

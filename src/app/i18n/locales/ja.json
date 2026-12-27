@@ -2327,7 +2327,7 @@
       "success": "接続に成功しました",
       "online": "オンライン",
       "offline": "オフライン",
-      "checking": "確認中…",
+      "checking": "確認中",
       "ungrouped": "グループなし",
       "search": "環境名を検索",
       "searchAll": "環境名、アドレス、グループ、タグを検索",

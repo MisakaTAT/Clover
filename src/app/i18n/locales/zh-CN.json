@@ -2327,7 +2327,7 @@
       "success": "连接成功",
       "online": "在线",
       "offline": "离线",
-      "checking": "检测中…",
+      "checking": "检测中",
       "ungrouped": "未分组",
       "search": "搜索环境名称",
       "searchAll": "搜索名称、地址、分组或标签",

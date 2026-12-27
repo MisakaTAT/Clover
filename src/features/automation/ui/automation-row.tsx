@@ -29,10 +29,11 @@ const jobIcons: Record<string, LucideIcon> = {
 
 interface AutomationRowProps {
   row: ScheduledJob | NotificationChannelSummary
+  running: boolean
   children: ReactNode
 }
 
-export function AutomationRow({ row, children }: AutomationRowProps) {
+export function AutomationRow({ row, running, children }: AutomationRowProps) {
   const { t } = useTranslation()
   const isJob = 'job_type' in row
   const Icon = isJob ? jobIcons[row.job_type] : row.provider === 'webhook' ? Webhook : Bell
@@ -46,9 +47,12 @@ export function AutomationRow({ row, children }: AutomationRowProps) {
             <Icon className="size-4.5" aria-hidden />
           </span>
           <div className="min-w-0 space-y-1">
-            <h2 className="truncate text-sm font-semibold text-foreground" title={row.name}>
-              {row.name}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-sm font-semibold text-foreground" title={row.name}>
+                {row.name}
+              </h2>
+              {running && <TaskStatus state="running" />}
+            </div>
             <p className="truncate text-xs text-muted-foreground" title={type}>
               {type}
             </p>

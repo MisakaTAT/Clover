@@ -12,6 +12,76 @@ import type { Environment } from '@/features/environments/model/environment-sche
 import { AutomationPage } from '@/features/automation/ui/automation-page'
 import { toast } from '@/shared/components/toast'
 
+it('keeps manual and scheduled runs scoped to their rows across navigation', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const node = document.createElement('div')
+  document.body.append(node)
+  const root = createRoot(node)
+  const client = createQueryClient()
+  const jobs = ['manual', 'scheduled', 'other'].map((id) => ({
+    id,
+    name: id,
+    job_type: 'docker_prune',
+    environment_id: 'prod',
+    enabled: true,
+    running: id === 'scheduled',
+    interval_secs: 3600,
+    config_json: '{}',
+    created_at: '',
+    updated_at: '',
+  }))
+  client.setQueryData(qk.jobs(), jobs)
+  vi.spyOn(commands, 'listScheduledJobs').mockResolvedValue(jobs)
+  let finish!: () => void
+  const run = vi.spyOn(commands, 'runScheduledJobNow').mockImplementation(async () => {
+    await new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    return { status: 'ok', output: 'done', last_run_at: '', next_run_at: null }
+  })
+  const render = async (key: string) =>
+    act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <AutomationPage key={key} />
+        </QueryClientProvider>
+      )
+    })
+  const enabled = () =>
+    Array.from(node.querySelectorAll('[role=switch]'), (item) => !item.hasAttribute('data-disabled'))
+  try {
+    await render('initial')
+    expect(enabled()).toEqual([true, false, true])
+    await act(async () =>
+      node.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.automation.run') + '"]')!.click()
+    )
+    const dialog = document.querySelector('[role=alertdialog]')!
+    expect(dialog.textContent).toContain('prod')
+    expect(dialog.textContent).toContain(i18n.t('ui.automation.pruneNote'))
+    expect(run).not.toHaveBeenCalled()
+    await act(async () =>
+      Array.from(dialog.querySelectorAll('button'))
+        .find((b) => b.textContent === i18n.t('ui.automation.docker_prune'))!
+        .click()
+    )
+    expect(run).toHaveBeenCalledWith('manual')
+    await render('return')
+    expect(enabled()).toEqual([false, false, true])
+    expect(node.querySelectorAll('[aria-busy=true]')).toHaveLength(2)
+    await act(async () => {
+      finish()
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(enabled()).toEqual([true, false, true])
+  } finally {
+    act(() => root.unmount())
+    client.clear()
+    node.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint private', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const node = document.createElement('div')
@@ -23,6 +93,7 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
     name: 'Maintenance',
     job_type: 'activity_cleanup',
     enabled: true,
+    running: false,
     environment_id: null,
     interval_secs: 900,
     config_json: '{"retention_days":10}',
@@ -103,6 +174,11 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
     expect(output.open).toBe(true)
     expect(output.querySelector('pre')?.textContent).toBe(job.last_output)
     await click(i18n.t('ui.automation.run'))
+    const dialog = document.querySelector('[role=alertdialog]')!
+    expect(dialog.textContent).toContain(i18n.t('ui.automation.all'))
+    expect(dialog.textContent).toContain(i18n.t('ui.automation.cleanupNote', { days: 10 }))
+    expect(run).not.toHaveBeenCalled()
+    await click(i18n.t('ui.automation.activity_cleanup'))
     expect(run).toHaveBeenCalledWith('job')
     await click(i18n.t('ui.common.edit'))
     const type = await openFilter(i18n.t('ui.automation.type'))

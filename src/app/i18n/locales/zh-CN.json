@@ -2770,6 +2770,7 @@
       "retention": "保留天数",
       "stack": "Git 应用栈",
       "pruneNote": "将删除已停止的容器、未使用的网络、悬空镜像及未使用的构建缓存。保留存储卷。",
+      "cleanupNote": "将永久删除该范围内 {{days}} 天前的活动日志。",
       "provider": "渠道类型",
       "endpoint": "Webhook 或 Apprise 地址",
       "keep": "留空保留当前地址",

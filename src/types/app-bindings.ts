@@ -1401,6 +1401,7 @@ export type ScheduledJob = {
 	interval_secs: number,
 	config_json: string,
 	enabled: boolean,
+	running: boolean,
 	last_run_at?: string | null,
 	last_status?: string | null,
 	last_output?: string | null,

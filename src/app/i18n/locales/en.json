@@ -2770,6 +2770,7 @@
       "retention": "Retention in days",
       "stack": "Git stack",
       "pruneNote": "Removes stopped containers, unused networks, dangling images and unused build cache. Volumes are kept.",
+      "cleanupNote": "Permanently delete activity logs older than {{days}} days in the selected scope?",
       "provider": "Provider",
       "endpoint": "Webhook or Apprise endpoint",
       "keep": "Leave blank to keep the current URL",

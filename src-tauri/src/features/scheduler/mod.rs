@@ -39,7 +39,11 @@ fn next(enabled: bool, interval: u32) -> Option<String> {
 }
 
 pub async fn list_scheduled_jobs(ctx: &AppState) -> AppResult<Vec<ScheduledJob>> {
-    repository::list(&ctx.db).await
+    let mut jobs = repository::list(&ctx.db).await?;
+    for job in &mut jobs {
+        job.running = ctx.runtime.active_jobs.contains(&job.id);
+    }
+    Ok(jobs)
 }
 
 pub async fn create_scheduled_job(ctx: &AppState, input: CreateScheduledJobInput) -> AppResult<ScheduledJob> {
@@ -246,15 +250,13 @@ async fn run_queued(
     } = report;
     activity::record_status(ctx, env, "scheduled_job", Some(id), "run", status, Some(detail)).await;
     let last_run_at = db::now();
-    let next_run_at = repository::finish(
-        &ctx.db,
-        job,
-        status,
-        &output,
-        &last_run_at,
-        next(job.enabled, job.interval_secs),
-    )
-    .await?;
+    // A manual run only replaces a scheduled occurrence if it was already due by completion.
+    let next_run = if !due_only && job.enabled && job.next_run_at.as_ref().is_some_and(|at| at > &last_run_at) {
+        job.next_run_at.clone()
+    } else {
+        next(job.enabled, job.interval_secs)
+    };
+    let next_run_at = repository::finish(&ctx.db, job, status, &output, &last_run_at, next_run).await?;
     Ok(Some(ScheduledJobRunResult {
         status: status.into(),
         output,
@@ -382,10 +384,19 @@ mod tests {
         )
         .await?;
         assert!(run(&ctx, &job.id, true).await?.is_none());
+        let active = ctx.runtime.active_jobs.begin(job.id.clone()).unwrap();
+        assert!(list_scheduled_jobs(&ctx).await?[0].running);
+        drop(active);
+        sqlx::query("UPDATE scheduled_jobs SET next_run_at='2099-01-01T00:00:00.000Z'")
+            .execute(&ctx.db)
+            .await?;
+        let manual = run_scheduled_job_now(&ctx, &job.id).await?;
+        assert_eq!(manual.next_run_at.as_deref(), Some("2099-01-01T00:00:00.000Z"));
+        assert!(!list_scheduled_jobs(&ctx).await?[0].running);
         sqlx::query("UPDATE activity_logs SET created_at = datetime('now','-60 days')")
             .execute(&ctx.db)
             .await?;
-        sqlx::query("UPDATE scheduled_jobs SET next_run_at=NULL")
+        sqlx::query("UPDATE scheduled_jobs SET next_run_at=NULL,last_status=NULL")
             .execute(&ctx.db)
             .await?;
         scan(&ctx).await?;

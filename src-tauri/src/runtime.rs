@@ -309,6 +309,10 @@ pub(crate) struct OperationGuard<'a, K: Eq + std::hash::Hash> {
 }
 
 impl<K: Eq + std::hash::Hash + Clone> ActiveOperations<K> {
+    pub(crate) fn contains(&self, key: &K) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).contains(key)
+    }
+
     pub(crate) fn begin(&self, key: K) -> Option<OperationGuard<'_, K>> {
         self.0
             .lock()

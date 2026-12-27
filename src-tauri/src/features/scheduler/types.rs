@@ -10,6 +10,8 @@ pub struct ScheduledJob {
     pub interval_secs: u32,
     pub config_json: String,
     pub enabled: bool,
+    #[sqlx(skip)]
+    pub running: bool,
     pub last_run_at: Option<String>,
     pub last_status: Option<String>,
     pub last_output: Option<String>,

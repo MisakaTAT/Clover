@@ -2,8 +2,8 @@ import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
-import { Bell, CircleCheck, CirclePause, Clock3, Loader2, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react'
+import { useMutationState, useQuery } from '@tanstack/react-query'
+import { Bell, CircleCheck, CirclePause, Clock3, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react'
 import { commands, type ScheduledJob, type NotificationChannelSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -15,8 +15,40 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { AutomationDialog, type Editor } from '@/features/automation/ui/automation-dialog'
 import { AutomationRow } from '@/features/automation/ui/automation-row'
 import { jobOutput, jobResult } from '@/features/automation/model/job-result'
+import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 
 type Row = ScheduledJob | NotificationChannelSummary
+type RowAction = { row: Row; op: 'toggle' | 'remove' | 'run' }
+const mutationKey = ['automation', 'action'] as const
+
+function rowKey(row: Row) {
+  return ('job_type' in row ? 'job:' : 'channel:') + row.id
+}
+
+function RunCleanupDialog({ job, close, run }: { job: ScheduledJob; close: () => void; run: () => void }) {
+  const { t } = useTranslation()
+  const { environments } = useEnvironmentContext()
+  const target =
+    environments.find((env) => env.id === job.environment_id)?.name ?? job.environment_id ?? t('ui.automation.all')
+  const prune = job.job_type === 'docker_prune'
+  return (
+    <ConfirmDialog
+      open
+      destructive
+      title={job.name + ' · ' + target}
+      description={
+        prune
+          ? t('ui.automation.pruneNote')
+          : t('ui.automation.cleanupNote', { days: JSON.parse(job.config_json).retention_days ?? 30 })
+      }
+      confirmText={t(prune ? 'ui.automation.docker_prune' : 'ui.automation.activity_cleanup')}
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+      onConfirm={run}
+    />
+  )
+}
 
 function AutomationRowActions({
   row,
@@ -38,7 +70,7 @@ function AutomationRowActions({
   const { t } = useTranslation()
   const job = 'job_type' in row
   const Icon = job ? Play : Zap
-  const label = t(job ? 'ui.automation.run' : 'ui.automation.test')
+  const label = t(running ? 'ui.tasks.running' : job ? 'ui.automation.run' : 'ui.automation.test')
   return (
     <div className="flex shrink-0 items-center gap-1">
       <Switch
@@ -55,11 +87,12 @@ function AutomationRowActions({
         size="icon-sm"
         className="text-muted-foreground hover:text-foreground"
         aria-label={label}
+        aria-busy={running}
         title={label}
         disabled={busy}
         onClick={onRun}
       >
-        {running ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />}
+        <Icon className="size-3.5" />
       </Button>
       <Button
         type="button"
@@ -94,11 +127,13 @@ export function AutomationPage() {
   const [jobs, setJobs] = useState(true)
   const [editor, setEditor] = useState<Editor>()
   const [removing, setRemoving] = useState<Row>()
+  const [cleanup, setCleanup] = useState<ScheduledJob>()
   const scheduled = useQuery({
     queryKey: qk.jobs(),
     queryFn: () => commands.listScheduledJobs(),
     enabled: jobs,
-    refetchInterval: 15000,
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.some((job) => job.running) ? 2000 : 15000),
   })
   const channels = useQuery({
     queryKey: qk.channels(),
@@ -106,8 +141,14 @@ export function AutomationPage() {
     enabled: !jobs,
   })
   const list = jobs ? scheduled : channels
+  const pending = useMutationState({
+    filters: { mutationKey, status: 'pending' },
+    select: (mutation) => mutation.state.variables as RowAction,
+  })
+  const pendingOps = new Map(pending.map(({ row, op }) => [rowKey(row), op]))
   const action = useInvalidatingMutation({
-    mutationFn: async ({ row, op }: { row: Row; op: 'toggle' | 'remove' | 'run' }) => {
+    mutationKey,
+    mutationFn: async ({ row, op }: RowAction) => {
       if ('job_type' in row) {
         if (op === 'run') {
           const { status, output } = await commands.runScheduledJobNow(row.id)
@@ -181,8 +222,18 @@ export function AutomationPage() {
       return keys
     },
   })
-  const busy = action.isPending
-  const runningId = busy && action.variables.op === 'run' ? action.variables.row.id : undefined
+  function run(row: Row) {
+    if ('job_type' in row && (row.job_type === 'docker_prune' || row.job_type === 'activity_cleanup')) {
+      setCleanup(row)
+    } else action.mutate({ row, op: 'run' })
+  }
+  // A background run or edit invalidates the scope that the user is about to confirm.
+  if (
+    cleanup &&
+    !scheduled.data?.some((job) => job.id === cleanup.id && job.updated_at === cleanup.updated_at && !job.running)
+  ) {
+    setCleanup(undefined)
+  }
   const totalCount = list.data?.length ?? 0
   const enabledCount = list.data?.filter((row) => row.enabled).length ?? 0
   const disabledCount = totalCount - enabledCount
@@ -250,24 +301,38 @@ export function AutomationPage() {
           />
         ) : (
           <div className="motion-enter @container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-            {list.data.map((row) => (
-              <AutomationRow key={row.id} row={row}>
-                <AutomationRowActions
-                  row={row}
-                  busy={busy}
-                  running={runningId === row.id}
-                  onToggle={() => action.mutate({ row, op: 'toggle' })}
-                  onRun={() => action.mutate({ row, op: 'run' })}
-                  onEdit={() => setEditor('job_type' in row ? { kind: 'jobs', row } : { kind: 'channels', row })}
-                  onDelete={() => setRemoving(row)}
-                />
-              </AutomationRow>
-            ))}
+            {list.data.map((row) => {
+              const key = rowKey(row)
+              const op = pendingOps.get(key)
+              const running = op === 'run' || ('job_type' in row && row.running)
+              return (
+                <AutomationRow key={key} row={row} running={running}>
+                  <AutomationRowActions
+                    row={row}
+                    busy={!!op || running}
+                    running={running}
+                    onToggle={() => action.mutate({ row, op: 'toggle' })}
+                    onRun={() => run(row)}
+                    onEdit={() => setEditor('job_type' in row ? { kind: 'jobs', row } : { kind: 'channels', row })}
+                    onDelete={() => setRemoving(row)}
+                  />
+                </AutomationRow>
+              )
+            })}
           </div>
         )}
       </PageContent>
       <DialogPresence>
         {editor && <AutomationDialog editor={editor} close={() => setEditor(undefined)} />}
+      </DialogPresence>
+      <DialogPresence>
+        {cleanup && (
+          <RunCleanupDialog
+            job={cleanup}
+            close={() => setCleanup(undefined)}
+            run={() => action.mutate({ row: cleanup, op: 'run' })}
+          />
+        )}
       </DialogPresence>
       <ConfirmDialog
         open={!!removing}

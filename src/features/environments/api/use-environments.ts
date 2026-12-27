@@ -115,6 +115,7 @@ export function useSshConfigHosts(enabled: boolean) {
 
 export interface EnvironmentHealth {
   status: 'online' | 'offline' | 'checking'
+  error?: unknown
   counts?: string
   hostOs?: HostOsInfo | null
 }
@@ -141,12 +142,13 @@ export function useEnvironmentHealth(environments: Environment[], manage = false
     ),
   })
   const health = new Map<string, EnvironmentHealth>()
-  results.forEach(({ data, isError, isPending }, index) => {
+  results.forEach(({ data, isError, isPending, error }, index) => {
     const { id } = environments[index]
     health.set(id, {
       status: isPending ? 'checking' : isError ? 'offline' : 'online',
       hostOs: data?.host_os,
-      counts: isError ? '0 / 0' : data ? `${data.containers_running} / ${data.containers}` : undefined,
+      error,
+      counts: !isError && data ? `${data.containers_running} / ${data.containers}` : undefined,
     })
   })
   return health

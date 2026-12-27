@@ -29,6 +29,16 @@ it('backs off across independent health polls and resets on success', async () =
     probe.mockRejectedValueOnce({ kind: 'auth', code: 'ssh.host_key_unknown' })
     await client.prefetchQuery(options)
     expect(delay()).toBe(false)
+    for (const error of [
+      { kind: 'permission', code: 'docker.permission_denied' },
+      { kind: 'auth', code: 'ssh.public_key_auth_failed' },
+      { kind: 'validation', code: 'docker.socket_path_empty' },
+      { kind: 'unavailable', code: 'ssh.host_key_changed' },
+    ]) {
+      probe.mockRejectedValueOnce(error)
+      await client.prefetchQuery(options)
+      expect(delay()).toBe(false)
+    }
   } finally {
     client.clear()
     vi.useRealTimers()

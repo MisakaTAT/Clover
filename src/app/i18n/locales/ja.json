@@ -1046,6 +1046,7 @@
       "latestPerImage": "イメージごとに最新の完了済みレポートのみ表示"
     },
     "accessGuide": {
+      "retryAt": "{{time}} に自動で再試行します",
       "failedBody": "リモートの Docker サービスに接続できません。サーバーの状態を確認してください。",
       "failedTitle": "Docker に接続できません",
       "notReadyBody": "サーバー上に Docker ソケットが見つかりません。Docker がインストールされ稼働しているか確認してください。",

@@ -8,6 +8,8 @@ import { APP_SETTINGS_STORAGE_KEY } from '@/app/settings-store'
 import { appLocation as router } from '@/shared/lib/app-router'
 
 import { formatHotkeyLabel } from '@/shared/lib/hotkeys'
+import { formatNowTime } from '@/shared/lib/datetime'
+import { getErrorMessage } from '@/shared/lib/errors'
 import TerminalPanel from '@/features/terminal/ui/terminal-panel'
 import { AppSettingsProvider } from '@/app/settings-provider'
 import { createQueryClient } from '@/shared/api/query-client'
@@ -726,6 +728,26 @@ it('imports SSH configuration from the add dialog without creating a test enviro
   )
 })
 
+it('shows the next retry and recovers from an initial workspace connection failure without navigation', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  try {
+    const node = await mount('/env/local/dashboard', [local], [])
+    const next = i18n.t('ui.accessGuide.retryAt', { time: formatNowTime(Date.now() + 30_000) })
+    await vi.waitFor(() => expect(node.textContent).toContain(next))
+    const check = vi.mocked(commands.checkDockerAccess).mockResolvedValue({ containers: '1' } as DockerEngineInfo)
+    await act(async () => vi.advanceTimersByTimeAsync(28_000))
+    expect(check).toHaveBeenCalledTimes(1)
+    await act(async () => vi.advanceTimersByTimeAsync(2_000))
+    await vi.waitFor(() => expect(node.querySelector('[data-dashboard]')).toBeTruthy())
+    expect(node.textContent).not.toContain(next)
+    await act(async () => vi.advanceTimersByTimeAsync(60_000))
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(commands.getDockerInfo).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('keeps the current page mounted but inert until a background access failure recovers', async () => {
   const node = await mount('/env/local/dashboard', [local])
   const dashboard = node.querySelector('[data-dashboard]')!
@@ -753,7 +775,7 @@ it('checks unseen environments when the switcher opens without switching workspa
   await vi.waitFor(async () => {
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)))
     expect(status(ssh)).toBe(i18n.t('ui.env.online'))
-    expect(status(tls)).toBe(i18n.t('ui.env.offline'))
+    expect(status(tls)).toContain(i18n.t('ui.env.offline') + ' · ' + getErrorMessage(new Error('offline')))
   })
   await click('nav', local.name)
   await click('nav', local.name)
@@ -1351,11 +1373,14 @@ it('opens a shell directly from a shell-capable environment card', async () => {
   expect(currentPath().pathname).toBe('/env/ssh/terminal')
 })
 
-it('shows zero container counts for offline environments', async () => {
+it('shows unknown counts and the reason for offline environments', async () => {
   const node = await mount('/environments', [local, ssh], [local])
   await vi.waitFor(async () => {
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)))
-    expect(node.querySelector('article[aria-label="' + ssh.name + '"]')?.textContent).toContain('0 / 0')
+    const row = node.querySelector('article[aria-label="' + ssh.name + '"]')!
+    expect(row.textContent).toContain('—')
+    const reason = getErrorMessage(new Error('Unexpected access check'))
+    expect(Array.from(row.querySelectorAll('span')).some((item) => item.title === reason)).toBe(true)
   })
   expect(node.querySelector('article[aria-label="' + local.name + '"]')?.textContent).toContain('2 / 3')
 })

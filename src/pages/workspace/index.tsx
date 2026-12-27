@@ -10,6 +10,7 @@ import type { Environment } from '@/features/environments/model/environment-sche
 import { useDockerAccess } from '@/features/engine/api/use-docker-access'
 import { useDockerEventInvalidation } from '@/shared/api/events'
 import { getErrorCode } from '@/shared/lib/errors'
+import { formatNowTime } from '@/shared/lib/datetime'
 import { APP_PATHS, environmentPath, type EnvironmentRoute } from '@/shared/lib/app-router'
 import { canOpenSection } from '@/shared/lib/workspace-nav'
 import { EventStatusContext } from '@/pages/workspace/event-status-context'
@@ -103,6 +104,7 @@ function WorkspaceContent({
   if (docker.ok && readyPath !== path) setReadyPath(path)
   if (!docker.ok && readyPath !== null && readyPath !== path) setReadyPath(null)
   const { section, detailId } = route
+  const retryNote = docker.retryAt ? t('ui.accessGuide.retryAt', { time: formatNowTime(docker.retryAt) }) : undefined
   if (section === 'templates') return <AppStore environment={environment} />
   if (docker.status === 'checking') return <LoadingState />
   if (docker.status !== 'ok' && (!docker.info || readyPath !== path)) {
@@ -111,6 +113,7 @@ function WorkspaceContent({
         status={getErrorCode(docker.error).startsWith('ssh.') ? 'ssh_error' : docker.status}
         connection={connection}
         error={docker.error}
+        retryNote={retryNote}
         onRetry={() => void docker.recheck(true)}
         onManage={() => navigate(APP_PATHS.environments)}
         onOpenTerminal={
@@ -124,7 +127,7 @@ function WorkspaceContent({
     <DraftSaveEnabled value={docker.ok}>
       {!docker.ok && (
         <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-sm text-destructive">
-          {t('ui.accessGuide.failedTitle')}
+          <span>{[t('ui.accessGuide.failedTitle'), retryNote].filter(Boolean).join(' · ')}</span>
           <Button variant="outline" size="sm" onClick={() => void docker.recheck(true)}>
             {t('ui.workspace.recheck')}
           </Button>

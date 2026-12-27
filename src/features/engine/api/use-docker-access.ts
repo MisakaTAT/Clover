@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { skipToken, useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
-import { getErrorCode, toastAppError } from '@/shared/lib/errors'
+import { getErrorCode, isPermissionRelatedError, normalizeAppError, toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { qk } from '@/shared/api/query-keys'
 
@@ -14,7 +14,8 @@ const failedProbes = new WeakMap<object, number>()
 export function dockerHealthInterval(query: { state: { error: unknown } }) {
   const { error } = query.state
   if (!error) return 30_000
-  if (getErrorCode(error).startsWith('ssh.host_key')) return false
+  const { code, kind } = normalizeAppError(error)
+  if (code.startsWith('ssh.host_key') || kind === 'validation' || isPermissionRelatedError(error)) return false
   return Math.min(300_000, 30_000 * 2 ** ((failedProbes.get(query) ?? 1) - 1))
 }
 
@@ -41,7 +42,17 @@ export function dockerAccessOptions(envId: string) {
 }
 
 export function useDockerAccess(envId: string, enabled = true) {
-  const query = useQuery({ ...dockerAccessOptions(envId), enabled })
+  const client = useQueryClient()
+  const options = dockerAccessOptions(envId)
+  const query = useQuery({
+    ...options,
+    enabled,
+    refetchInterval: (current) => (current.state.error ? dockerHealthInterval(current) : false),
+  })
+  const failed =
+    enabled && query.error && !query.isFetching && client.getQueryCache().find({ queryKey: options.queryKey })
+  const interval = failed && dockerHealthInterval(failed)
+  const retryAt = interval ? query.errorUpdatedAt + interval : undefined
 
   const check = useCallback(
     async (notify = false) => {
@@ -75,7 +86,7 @@ export function useDockerAccess(envId: string, enabled = true) {
           : 'error'
       : 'ok'
 
-  return { status, recheck: check, ok: status === 'ok', info: query.data, error: query.error }
+  return { status, recheck: check, ok: status === 'ok', info: query.data, error: query.error, retryAt }
 }
 
 export function useDockerDaemonSettings(envId: string, enabled = true) {

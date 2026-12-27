@@ -8,6 +8,7 @@ interface DockerAccessGuideProps {
   status: 'ssh_error' | 'no_permission' | 'no_docker' | 'error'
   connection: Environment['connection']
   error: unknown
+  retryNote?: string
   onRetry: () => void
   onManage: () => void
   onOpenTerminal?: () => void
@@ -17,6 +18,7 @@ export function DockerAccessGuide({
   status,
   connection,
   error,
+  retryNote,
   onRetry,
   onManage,
   onOpenTerminal,
@@ -56,6 +58,7 @@ export function DockerAccessGuide({
         <p className="w-full rounded-lg bg-muted p-3 text-xs break-words select-text" role="alert">
           {getErrorMessage(error)}
         </p>
+        {retryNote && <p className="text-xs text-muted-foreground tabular-nums">{retryNote}</p>}
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" onClick={onManage}>
             <Settings2 />

@@ -1046,6 +1046,7 @@
       "latestPerImage": "Show only the latest completed report per image"
     },
     "accessGuide": {
+      "retryAt": "Retrying automatically at {{time}}",
       "failedBody": "Couldn't reach the remote Docker service. Check the server's status.",
       "failedTitle": "Can't reach Docker",
       "notReadyBody": "No Docker socket found on the server. Make sure Docker is installed and running.",

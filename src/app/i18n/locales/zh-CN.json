@@ -1046,6 +1046,7 @@
       "latestPerImage": "每个镜像仅显示最新完成的报告"
     },
     "accessGuide": {
+      "retryAt": "将在 {{time}} 自动重试",
       "failedBody": "无法连接到远程 Docker 服务，请检查服务器状态。",
       "failedTitle": "无法连接 Docker",
       "notReadyBody": "目标服务器上未找到 Docker socket，请确认 Docker 已安装并正在运行。",

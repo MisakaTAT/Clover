@@ -16,8 +16,9 @@ export function CommandPaletteHost({ children }: { children: ReactNode }) {
   const show = useCallback(() => setOpen(true), [])
 
   useEffect(() => {
+    if (!commandPalette) return
     const handler = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || event.isComposing || !matchHotkey(event, commandPalette)) return
+      if (event.repeat || !matchHotkey(event, commandPalette)) return
       if (!open && document.querySelector('[role="alertdialog"], [role="dialog"]')) return
       event.preventDefault()
       setOpen((value) => !value)

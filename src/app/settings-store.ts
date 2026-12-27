@@ -4,7 +4,7 @@ import { isSupportedLanguage, type LanguageSetting } from '@/app/i18n'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { defaultTerminalFont } from '@/themes/xtermjs/fonts'
 import type { UpdateChannel } from '@/types/app-bindings'
-import { normalizeHotkey } from '@/shared/lib/hotkeys'
+import { DEFAULT_HOTKEYS, normalizeHotkeys, type Hotkeys } from '@/shared/lib/hotkeys'
 
 export const APP_SETTINGS_STORAGE_KEY = 'clover-settings'
 
@@ -18,10 +18,7 @@ interface AppSettings {
   autoDownloadUpdates: boolean
   tables: Record<string, TablePreferences>
   language: LanguageSetting
-  hotkeys: {
-    commandPalette: string | null
-    openTerminalSearch: string | null
-  }
+  hotkeys: Hotkeys
   terminal: {
     frontend: TerminalFrontend
     theme: TerminalThemeName
@@ -42,10 +39,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoDownloadUpdates: false,
   tables: {},
   language: 'system',
-  hotkeys: {
-    commandPalette: 'Mod+K',
-    openTerminalSearch: 'Mod+F',
-  },
+  hotkeys: DEFAULT_HOTKEYS,
   terminal: {
     frontend: 'xterm-webgl',
     theme: 'Dracula',
@@ -118,13 +112,6 @@ function normalizeBoolean(value: unknown, fallback: boolean) {
 }
 
 type RawSection<T> = Partial<Record<keyof T, unknown>>
-
-export function normalizeHotkeys(value?: RawSection<AppSettings['hotkeys']>): AppSettings['hotkeys'] {
-  return {
-    commandPalette: normalizeHotkey(value?.commandPalette) ?? DEFAULT_SETTINGS.hotkeys.commandPalette,
-    openTerminalSearch: normalizeHotkey(value?.openTerminalSearch) ?? DEFAULT_SETTINGS.hotkeys.openTerminalSearch,
-  }
-}
 
 export function normalizeTerminal(value?: RawSection<AppSettings['terminal']>): AppSettings['terminal'] {
   const defaults = DEFAULT_SETTINGS.terminal

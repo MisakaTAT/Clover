@@ -10,7 +10,7 @@ export function CommandPaletteButton({ onClose }: { onClose?: () => void }) {
   const { t } = useTranslation()
   const { settings } = useAppSettings()
   const open = useContext(OpenCommandPalette)
-  const hotkey = formatHotkeyLabel(settings.hotkeys.commandPalette)
+  const hotkey = settings.hotkeys.commandPalette
 
   return (
     <Button
@@ -18,7 +18,7 @@ export function CommandPaletteButton({ onClose }: { onClose?: () => void }) {
       variant="ghost"
       size="icon"
       aria-label={t('ui.palette.title')}
-      title={t('ui.palette.buttonTitle', { hotkey })}
+      title={hotkey ? t('ui.palette.buttonTitle', { hotkey: formatHotkeyLabel(hotkey) }) : t('ui.palette.title')}
       onClick={() => {
         onClose?.()
         open()

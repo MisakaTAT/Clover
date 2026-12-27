@@ -1,4 +1,17 @@
-const MODIFIER_ORDER = ['Mod', 'Shift', 'Alt'] as const
+export const DEFAULT_HOTKEYS = {
+  commandPalette: 'Mod+K',
+  openTerminalSearch: 'Mod+F',
+  pageSearch: 'Mod+F',
+  saveFile: 'Mod+S',
+}
+
+export type HotkeyAction = keyof typeof DEFAULT_HOTKEYS
+export type Hotkeys = Record<HotkeyAction, string | null>
+export const HOTKEY_ACTIONS = Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]
+
+const MODIFIER_ORDER = ['Mod', 'Shift', 'Alt', 'Ctrl', 'Meta']
+const FUNCTION_KEY = /^F([1-9]|1\d|2[0-4])$/
+const IGNORED_KEYS = new Set(['Escape', 'Dead', 'Process', 'Unidentified', 'AltGraph'])
 
 function isMacPlatform() {
   return /Mac|iPhone|iPad|iPod/.test(navigator.platform)
@@ -15,45 +28,70 @@ function normalizeKeyToken(token: string): string {
   if (lower === 'shift') return 'Shift'
   if (lower === 'esc') return 'Escape'
   if (lower === 'space') return 'Space'
+  if (lower === 'plus') return 'Plus'
   return trimmed[0].toUpperCase() + trimmed.slice(1)
+}
+
+function splitHotkey(value: string, primary?: string) {
+  const tokens = value.split('+').map((token) => {
+    const key = normalizeKeyToken(token)
+    return key === primary ? 'Mod' : key
+  })
+  const modifiers = MODIFIER_ORDER.filter((modifier) => tokens.includes(modifier))
+  const keys = tokens.filter((token) => !MODIFIER_ORDER.includes(token))
+  return { modifiers, keys }
 }
 
 export function normalizeHotkey(value: unknown): string | null {
   if (typeof value !== 'string') return null
+  const { modifiers, keys } = splitHotkey(value, isMacPlatform() ? 'Meta' : 'Ctrl')
+  const key = keys[0]
+  if (keys.length !== 1 || !key || IGNORED_KEYS.has(key)) return null
+  if (!modifiers.length && !FUNCTION_KEY.test(key)) return null
+  return [...modifiers, key].join('+')
+}
 
-  const tokens = value.split('+').map(normalizeKeyToken).filter(Boolean)
+export function findHotkeyConflict(hotkeys: Partial<Hotkeys>, action: HotkeyAction, shortcut: string) {
+  // Terminal search consumes the event before page search in a visible terminal.
+  return HOTKEY_ACTIONS.find((other) => {
+    if (other === action || hotkeys[other] !== shortcut) return false
+    return !(
+      (action === 'pageSearch' && other === 'openTerminalSearch') ||
+      (action === 'openTerminalSearch' && other === 'pageSearch')
+    )
+  })
+}
 
-  if (!tokens.length) return null
-
-  const modifiers: string[] = MODIFIER_ORDER.filter((modifier) => tokens.includes(modifier))
-  const ctrlMeta = tokens.find((token) => token === 'Ctrl' || token === 'Meta')
-  const mainKey = tokens.find(
-    (token) => token !== 'Mod' && token !== 'Shift' && token !== 'Alt' && token !== 'Ctrl' && token !== 'Meta'
-  )
-
-  const ordered = [...modifiers]
-  if (ctrlMeta) ordered.push(ctrlMeta)
-  if (mainKey) ordered.push(mainKey)
-
-  return ordered.length ? ordered.join('+') : null
+export function normalizeHotkeys(value?: Partial<Record<HotkeyAction, unknown>>): Hotkeys {
+  const result: Partial<Hotkeys> = {}
+  // Keep saved bindings ahead of defaults added in later versions. Null means explicitly cleared.
+  for (const action of HOTKEY_ACTIONS) {
+    const saved = value?.[action]
+    const shortcut = normalizeHotkey(saved)
+    if (saved === null || (shortcut && !findHotkeyConflict(result, action, shortcut))) result[action] = shortcut
+  }
+  for (const action of HOTKEY_ACTIONS) {
+    if (action in result) continue
+    const fallback = DEFAULT_HOTKEYS[action]
+    result[action] = findHotkeyConflict(result, action, fallback) ? null : fallback
+  }
+  return result as Hotkeys
 }
 
 /**
  * 纯函数拿不到 t()，未设置时的文案由调用方传入；默认给一个语言无关的破折号。
  */
 export function formatHotkeyLabel(value: string | null | undefined, unsetLabel = '-') {
-  const normalized = normalizeHotkey(value)
-  if (!normalized) return unsetLabel
+  if (!value) return unsetLabel
+  const { modifiers, keys } = splitHotkey(value)
 
   const symbols: Record<string, string> = isMacPlatform()
     ? { Mod: '\u2318', Meta: '\u2318', Ctrl: '\u2303', Alt: '\u2325', Shift: '\u21e7' }
     : { Mod: 'Ctrl', Meta: 'Win', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' }
   const separator = isMacPlatform() ? '' : '+'
 
-  return normalized
-    .split('+')
-    .map((token) => symbols[token] ?? token)
-    .join(separator)
+  symbols.Plus = '+'
+  return [...modifiers, ...keys].map((token) => symbols[token] ?? token).join(separator)
 }
 
 /**
@@ -67,52 +105,29 @@ export function setHotkeyCapturing(value: boolean) {
 }
 
 export function matchHotkey(event: KeyboardEvent, hotkey: string | null | undefined) {
-  if (capturing) return false
-
-  const normalized = normalizeHotkey(hotkey)
-  if (!normalized) return false
-
-  const tokens = normalized.split('+')
-  const mainKey = tokens[tokens.length - 1]
-  const modifiers = new Set(tokens.slice(0, -1))
-  const expectsMod = modifiers.has('Mod')
-  const expectsShift = modifiers.has('Shift')
-  const expectsAlt = modifiers.has('Alt')
-  const expectsCtrl = modifiers.has('Ctrl')
-  const expectsMeta = modifiers.has('Meta')
-
-  const platformIsMac = isMacPlatform()
-  const modPressed = platformIsMac ? event.metaKey : event.ctrlKey
-
-  if (expectsMod !== modPressed) return false
-  if (expectsShift !== event.shiftKey) return false
-  if (expectsAlt !== event.altKey) return false
-
-  const ctrlSatisfiedByMod = !platformIsMac && expectsMod
-  const metaSatisfiedByMod = platformIsMac && expectsMod
-
-  if (expectsCtrl && !event.ctrlKey) return false
-  if (expectsMeta && !event.metaKey) return false
-  if (!expectsCtrl && event.ctrlKey && !ctrlSatisfiedByMod) return false
-  if (!expectsMeta && event.metaKey && !metaSatisfiedByMod) return false
-
-  const eventKey = event.key === ' ' ? 'Space' : event.key
-  return normalizeKeyToken(eventKey) === mainKey
+  if (!hotkey || capturing || event.isComposing || event.defaultPrevented) return false
+  if (hotkey !== hotkeyFromKeyboardEvent(event)) return false
+  // Allow existing Shift+letter shortcuts without swallowing uppercase text in editors.
+  if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
+    return !document.activeElement?.closest('input, textarea, [contenteditable=true], .monaco-editor, .xterm')
+  }
+  return true
 }
 
 export function hotkeyFromKeyboardEvent(event: KeyboardEvent): string | null {
-  const key = normalizeKeyToken(event.key === ' ' ? 'Space' : event.key)
-  if (!key || key === 'Ctrl' || key === 'Shift' || key === 'Alt' || key === 'Meta') return null
+  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    return FUNCTION_KEY.test(event.key) ? event.key : null
+  }
+  const key = normalizeKeyToken(event.key === ' ' ? 'Space' : event.key === '+' ? 'Plus' : event.key)
+  if (!key || MODIFIER_ORDER.includes(key) || IGNORED_KEYS.has(key)) return null
 
   const tokens: string[] = []
-  const platformIsMac = isMacPlatform()
-
-  if (platformIsMac ? event.metaKey : event.ctrlKey) tokens.push('Mod')
+  const mac = isMacPlatform()
+  if (mac ? event.metaKey : event.ctrlKey) tokens.push('Mod')
   if (event.shiftKey) tokens.push('Shift')
   if (event.altKey) tokens.push('Alt')
-  if (platformIsMac && event.ctrlKey) tokens.push('Ctrl')
-  if (!platformIsMac && event.metaKey) tokens.push('Meta')
+  if (mac && event.ctrlKey) tokens.push('Ctrl')
+  if (!mac && event.metaKey) tokens.push('Meta')
   tokens.push(key)
-
   return tokens.join('+')
 }

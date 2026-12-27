@@ -6,6 +6,7 @@ import { AppRouter } from '@/shared/components/app-router'
 import { useTranslation } from 'react-i18next'
 import Sider from '@/layouts/sider/sider'
 import { usePageFind } from '@/shared/hooks/use-page-find'
+import { useAppSettings } from '@/app/settings-store'
 import { PLATFORM_NAV } from '@/shared/lib/navigation'
 import { NavigationDrawer } from '@/layouts/sider/navigation-drawer'
 import { ForwardStatus } from '@/layouts/topbar/status-pills'
@@ -46,7 +47,8 @@ export default function Layout() {
 
 function GlobalShell() {
   const { t } = useTranslation()
-  usePageFind()
+  const { settings } = useAppSettings()
+  usePageFind(settings.hotkeys.pageSearch)
   useForwardEvents()
   const [location, navigate] = useLocation()
   const [lastId, setLastId] = useStoredPreference('clover.activeEnvironmentId')

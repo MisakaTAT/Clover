@@ -10,7 +10,7 @@ import { toast } from '@/shared/components/toast'
 import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, loadSettings, normalizeTerminal } from '@/app/settings-store'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
-import { matchHotkey } from '@/shared/lib/hotkeys'
+import { formatHotkeyLabel, matchHotkey } from '@/shared/lib/hotkeys'
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
 import { commands, type DesktopSettings, type NetworkSettings, type ProxyScope } from '@/types/app-bindings'
 import SettingsPage from '@/pages/settings'
@@ -158,6 +158,49 @@ it('does not disable or delete the only remaining source', async () => {
       .disabled
   ).toBe(true)
   expect(update).not.toHaveBeenCalled()
+})
+
+it('rejects typing keys and conflicts, then lets the user clear and reuse a shortcut', () => {
+  const warn = vi.spyOn(toast, 'warning').mockReturnValue(1)
+  render('hotkeys')
+  const [palette, terminal] = document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+  const press = (key: string, options: KeyboardEventInit = {}) =>
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, ...options }))
+    })
+  const mod = /Mac/.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true }
+  act(() => terminal.click())
+  press('j')
+  expect(warn).toHaveBeenCalledWith(i18n.t('ui.settings.hotkeys.toast.invalid'))
+  press('k', mod)
+  const action = i18n.t('ui.settings.hotkeys.commandPalette.title')
+  expect(warn).toHaveBeenCalledWith(
+    i18n.t('ui.settings.hotkeys.toast.conflict', {
+      action,
+      hotkey: formatHotkeyLabel('Mod+K'),
+    })
+  )
+  expect(loadSettings().hotkeys).toEqual(DEFAULT_SETTINGS.hotkeys)
+  expect(terminal.getAttribute('aria-pressed')).toBe('true')
+  press('Escape')
+  const clear = i18n.t('ui.settings.hotkeys.clear', { action })
+  expect(document.querySelector('button[aria-label="' + clear + '"]')).toBeNull()
+  act(() => palette.click())
+  const clearButton = document.querySelector<HTMLButtonElement>('button[aria-label="' + clear + '"]')!
+  act(() => clearButton.focus())
+  act(() => clearButton.click())
+  expect(document.activeElement).toBe(palette)
+  expect(palette.textContent).toBe(i18n.t('ui.settings.hotkeys.unset'))
+  act(() => terminal.click())
+  press('k', mod)
+  expect(loadSettings().hotkeys).toEqual({
+    ...DEFAULT_SETTINGS.hotkeys,
+    commandPalette: null,
+    openTerminalSearch: 'Mod+K',
+  })
+  act(() => terminal.click())
+  press('Backspace')
+  expect(loadSettings().hotkeys.openTerminalSearch).toBeNull()
 })
 
 it('cancels shortcut capture on Escape or blur and confirms before restoring defaults', async () => {

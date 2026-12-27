@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { it, expect, vi } from 'vitest'
 import i18n from '@/app/i18n'
+import { AppSettingsProvider } from '@/app/settings-provider'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type ContainerDetail } from '@/types/app-bindings'
@@ -113,7 +114,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
   const id = '1234567890abcdef'
   client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], { ...detail, id })
   const writeText = vi.fn().mockResolvedValue(undefined)
-  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  vi.stubGlobal('navigator', { languages: navigator.languages, platform: navigator.platform, clipboard: { writeText } })
   const files = vi.spyOn(commands, 'listFiles').mockResolvedValue([])
   const points = [
     {
@@ -159,7 +160,9 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <ContainerDetailPage environment={environment} containerId="c1" />
+          <AppSettingsProvider>
+            <ContainerDetailPage environment={environment} containerId="c1" />
+          </AppSettingsProvider>
         </QueryClientProvider>
       )
     )

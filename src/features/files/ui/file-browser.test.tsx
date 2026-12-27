@@ -7,6 +7,8 @@ import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
+import { AppSettingsProvider } from '@/app/settings-provider'
+import { APP_SETTINGS_STORAGE_KEY } from '@/app/settings-store'
 import { commands, type FileEntry, type FileTarget } from '@/types/app-bindings'
 import { createQueryClient } from '@/shared/api/query-client'
 import { FileBrowser } from '@/features/files/ui/file-browser'
@@ -28,6 +30,7 @@ const cleanup: Array<() => void> = []
 afterEach(() => {
   cleanup.splice(0).forEach((fn) => fn())
   discardTasks('dev')
+  localStorage.removeItem(APP_SETTINGS_STORAGE_KEY)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -50,7 +53,9 @@ async function mount(target: FileTarget = containerTarget, client = createQueryC
     root.render(
       <QueryClientProvider client={client}>
         <AppRouter>
-          <FileBrowser envId="dev" target={target} />
+          <AppSettingsProvider>
+            <FileBrowser envId="dev" target={target} />
+          </AppSettingsProvider>
         </AppRouter>
       </QueryClientProvider>
     )
@@ -116,7 +121,8 @@ it('validates folder names on form submission even when the create button is byp
   expect(mkdir).toHaveBeenCalledWith('dev', containerTarget, '/docs')
 })
 
-it('navigates to a folder, edits a text file and saves with Ctrl+S', async () => {
+it.each([false, true])('saves edited files with the configured shortcut (custom=%s)', async (custom) => {
+  if (custom) localStorage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify({ hotkeys: { saveFile: 'Mod+Shift+S' } }))
   const list = vi
     .spyOn(commands, 'listFiles')
     .mockImplementation(async (_, __, path) => (path === '/' ? [entry('/etc', 'directory')] : [entry('/etc/app.yml')]))
@@ -139,11 +145,15 @@ it('navigates to a folder, edits a text file and saves with Ctrl+S', async () =>
   await toggle(i18n.t('ui.files.showList'))
   expect(el.querySelector('table')?.closest('[hidden]')).toBeNull()
   expect(el.textContent).toContain(i18n.t('ui.files.dirty'))
-  await act(async () => {
-    el.querySelector('[data-language]')!.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true })
-    )
-  })
+  const pressSave = (shiftKey: boolean) =>
+    act(async () => {
+      el.querySelector('[data-language]')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 's', ctrlKey: true, shiftKey, bubbles: true })
+      )
+    })
+  await pressSave(!custom)
+  expect(write).not.toHaveBeenCalled()
+  await pressSave(custom)
   expect(write).toHaveBeenCalledWith('dev', containerTarget, { path: '/etc/app.yml', content: 'edited' })
   expect(el.textContent).not.toContain(i18n.t('ui.files.dirty'))
 })

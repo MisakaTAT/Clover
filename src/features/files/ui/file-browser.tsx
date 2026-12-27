@@ -7,6 +7,8 @@ import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@
 import { qk } from '@/shared/api/query-keys'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAppSettings } from '@/app/settings-store'
+import { formatHotkeyLabel, matchHotkey } from '@/shared/lib/hotkeys'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight,
@@ -170,6 +172,8 @@ function FileEditor({ file, busy, onChange }: { file: OpenFile; busy: boolean; o
 
 export function FileBrowser({ active = true, envId, target, onDirtyChange }: Props) {
   const { t } = useTranslation()
+  const { settings } = useAppSettings()
+  const saveHotkey = settings.hotkeys.saveFile
   const [dir, setDir] = useState('/')
   const [input, setInput] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
@@ -277,7 +281,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
       className="@container flex h-full min-h-0 min-w-0 flex-col text-sm"
       aria-busy={busy || list.isFetching}
       onKeyDownCapture={(e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        if (active && matchHotkey(e.nativeEvent, saveHotkey)) {
           e.preventDefault()
           e.stopPropagation()
           save()
@@ -450,7 +454,12 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
               </span>
               {dirty && <Badge variant="secondary">{t('ui.files.dirty')}</Badge>}
               {editable && (
-                <Button size="sm" onClick={() => void save()} disabled={busy || !dirty} title="⌘ / Ctrl + S">
+                <Button
+                  size="sm"
+                  onClick={() => void save()}
+                  disabled={busy || !dirty}
+                  title={saveHotkey ? formatHotkeyLabel(saveHotkey) : undefined}
+                >
                   <Save />
                   {t('ui.common.save')}
                 </Button>

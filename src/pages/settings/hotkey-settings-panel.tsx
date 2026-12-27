@@ -1,117 +1,174 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppSettings } from '@/app/settings-store'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { toast } from '@/shared/components/toast'
-import { formatHotkeyLabel, hotkeyFromKeyboardEvent, setHotkeyCapturing } from '@/shared/lib/hotkeys'
-import { Command, Terminal } from 'lucide-react'
+import {
+  findHotkeyConflict,
+  formatHotkeyLabel,
+  HOTKEY_ACTIONS,
+  hotkeyFromKeyboardEvent,
+  setHotkeyCapturing,
+  type HotkeyAction,
+} from '@/shared/lib/hotkeys'
+import { Command, Save, Search, Terminal } from 'lucide-react'
 import { Kbd, KbdGroup } from '@/shared/ui/kbd'
 import { Button } from '@/shared/ui/button'
+
+const actions = {
+  commandPalette: {
+    icon: Command,
+    title: 'ui.settings.hotkeys.commandPalette.title',
+    description: 'ui.settings.hotkeys.commandPalette.description',
+  },
+  openTerminalSearch: {
+    icon: Terminal,
+    title: 'ui.settings.hotkeys.terminalSearch.title',
+    description: 'ui.settings.hotkeys.terminalSearch.description',
+  },
+  pageSearch: {
+    icon: Search,
+    title: 'ui.settings.hotkeys.pageSearch.title',
+    description: 'ui.settings.hotkeys.pageSearch.description',
+  },
+  saveFile: {
+    icon: Save,
+    title: 'ui.settings.hotkeys.saveFile.title',
+    description: 'ui.settings.hotkeys.saveFile.description',
+  },
+} as const
 
 export function HotkeySettingsPanel() {
   const { t } = useTranslation()
   const {
-    settings: {
-      hotkeys: { commandPalette, openTerminalSearch },
-    },
+    settings: { hotkeys },
     updateHotkeySettings,
     resetHotkeySettings,
   } = useAppSettings()
-  const [recordingHotkey, setRecordingHotkey] = useState<'commandPalette' | 'openTerminalSearch' | null>(null)
+  const [recordingHotkey, setRecordingHotkey] = useState<HotkeyAction | null>(null)
+  const recorder = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!recordingHotkey) return
     setHotkeyCapturing(true)
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.repeat || event.key === 'Control') return
+      if (event.isComposing || ['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'].includes(event.key)) return
+      const modified = event.ctrlKey || event.metaKey || event.altKey
+      if (event.key === 'Tab' && !modified) return
+      if (document.activeElement !== recorder.current && event.key !== 'Escape') return
+      event.preventDefault()
+      if (event.repeat) return
       if (event.key === 'Escape') {
-        event.preventDefault()
+        recorder.current?.focus()
+        setRecordingHotkey(null)
+        return
+      }
+      if (!modified && !event.shiftKey && (event.key === 'Backspace' || event.key === 'Delete')) {
+        updateHotkeySettings({ [recordingHotkey]: null })
         setRecordingHotkey(null)
         return
       }
 
       const nextHotkey = hotkeyFromKeyboardEvent(event)
-      if (!nextHotkey) return
+      if (!nextHotkey) {
+        toast.warning(t('ui.settings.hotkeys.toast.invalid'))
+        return
+      }
 
-      event.preventDefault()
+      const conflict = findHotkeyConflict(hotkeys, recordingHotkey, nextHotkey)
+      if (conflict) {
+        toast.warning(
+          t('ui.settings.hotkeys.toast.conflict', {
+            hotkey: formatHotkeyLabel(nextHotkey),
+            action: t(actions[conflict].title),
+          })
+        )
+        return
+      }
       updateHotkeySettings({ [recordingHotkey]: nextHotkey })
       setRecordingHotkey(null)
       toast.success(t('ui.settings.hotkeys.toast.updated', { hotkey: formatHotkeyLabel(nextHotkey) }))
     }
 
-    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, true)
     return () => {
       setHotkeyCapturing(false)
-      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keydown', handleKeyDown, true)
     }
-  }, [recordingHotkey, updateHotkeySettings, t])
+  }, [hotkeys, recordingHotkey, updateHotkeySettings, t])
 
   return (
     <>
       <SettingsGroup>
-        {(
-          [
-            [
-              'commandPalette',
-              commandPalette,
-              Command,
-              t('ui.settings.hotkeys.commandPalette.title'),
-              t('ui.settings.hotkeys.commandPalette.description'),
-            ],
-            [
-              'openTerminalSearch',
-              openTerminalSearch,
-              Terminal,
-              t('ui.settings.hotkeys.terminalSearch.title'),
-              t('ui.settings.hotkeys.terminalSearch.description'),
-            ],
-          ] as const
-        ).map(([key, value, Icon, title, description]) => {
+        {HOTKEY_ACTIONS.map((key) => {
+          const action = actions[key]
+          const value = hotkeys[key]
+          const title = t(action.title)
           const recording = recordingHotkey === key
+          const label = recording
+            ? t('ui.settings.hotkeys.recording')
+            : formatHotkeyLabel(value, t('ui.settings.hotkeys.unset'))
           return (
             <SettingsActionRow
               key={key}
-              icon={Icon}
+              icon={action.icon}
               title={title}
-              description={description}
+              description={t(action.description)}
               action={
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-pressed={recording}
-                  aria-label={
-                    title + ' · ' + (recording ? t('ui.settings.hotkeys.recording') : formatHotkeyLabel(value))
-                  }
-                  className="gap-3 aria-pressed:border-primary aria-pressed:text-primary"
-                  onBlur={() => {
-                    if (recording) setRecordingHotkey(null)
-                  }}
-                  onClick={(event) => {
-                    event.currentTarget.focus()
-                    setRecordingHotkey(recording ? null : key)
+                <div
+                  className="flex items-center rounded-lg has-aria-pressed:bg-primary/8"
+                  onBlur={(event) => {
+                    if (recording && !event.currentTarget.contains(event.relatedTarget)) setRecordingHotkey(null)
                   }}
                 >
-                  {recording ? (
-                    <>
-                      {t('ui.settings.hotkeys.recording')}
-                      <Kbd className="font-hotkey">Esc</Kbd>
-                    </>
-                  ) : (
-                    <KbdGroup>
-                      {value
-                        ? value.split('+').map((key) => (
-                            <Kbd
-                              key={key}
-                              className="h-6 min-w-6 border border-b-2 bg-background px-1.5 font-hotkey text-sm text-foreground"
-                            >
-                              {formatHotkeyLabel(key)}
-                            </Kbd>
-                          ))
-                        : t('ui.settings.hotkeys.unset')}
-                    </KbdGroup>
+                  <Button
+                    ref={recording ? recorder : undefined}
+                    type="button"
+                    variant="ghost"
+                    aria-pressed={recording}
+                    aria-label={title + ' · ' + label}
+                    className="h-9 cursor-pointer gap-2 px-1 text-muted-foreground hover:bg-transparent hover:text-primary aria-pressed:px-2.5 aria-pressed:text-primary"
+                    onClick={(event) => {
+                      event.currentTarget.focus()
+                      setRecordingHotkey(recording ? null : key)
+                    }}
+                  >
+                    {value && !recording ? (
+                      <KbdGroup className="gap-1.5">
+                        {value.split('+').map((token) => (
+                          <Kbd
+                            key={token}
+                            className="h-7 min-w-7 rounded-md border bg-surface-subtle px-2 font-hotkey text-sm text-foreground shadow-[0_1px_0_var(--border)] transition-colors group-hover/button:border-primary/35 group-hover/button:bg-primary/5 group-hover/button:text-primary"
+                          >
+                            {formatHotkeyLabel(token)}
+                          </Kbd>
+                        ))}
+                      </KbdGroup>
+                    ) : (
+                      <>
+                        {label}
+                        {recording && <Kbd className="bg-card font-hotkey text-primary">Esc</Kbd>}
+                      </>
+                    )}
+                  </Button>
+                  {recording && value && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="order-first h-5 cursor-pointer rounded-none border-r-primary/20 text-xs text-muted-foreground hover:bg-transparent hover:text-destructive"
+                      aria-label={t('ui.settings.hotkeys.clear', { action: title })}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        recorder.current?.focus()
+                        setRecordingHotkey(null)
+                        updateHotkeySettings({ [key]: null })
+                      }}
+                    >
+                      {t('ui.settings.hotkeys.clearButton')}
+                    </Button>
                   )}
-                </Button>
+                </div>
               }
             />
           )

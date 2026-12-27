@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { applyLanguage } from '@/app/i18n'
 import { useTheme } from '@/app/theme'
+import { normalizeHotkeys } from '@/shared/lib/hotkeys'
 import {
   APP_SETTINGS_STORAGE_KEY,
   AppSettingsContext,
   DEFAULT_SETTINGS,
-  normalizeHotkeys,
   normalizeSettings,
   normalizeTerminal,
   loadSettings,

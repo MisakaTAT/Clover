@@ -91,10 +91,10 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
     void connect()
   }
   useEffect(() => {
-    if (phase !== 'connected') return
+    if (phase !== 'connected' || !hotkeys.openTerminalSearch) return
     const handler = (event: KeyboardEvent) => {
-      if (!terminalMountRef.current?.getClientRects().length) return
       if (!matchHotkey(event, hotkeys.openTerminalSearch)) return
+      if (!terminalMountRef.current?.getClientRects().length) return
 
       const active = document.activeElement
       const tag = active?.tagName

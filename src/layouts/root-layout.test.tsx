@@ -963,6 +963,20 @@ it('prioritizes exact page names and supports aliases and arrow navigation', asy
   expect(currentPath().pathname).toBe('/env/local/containers')
 })
 
+it('honors a cleared palette shortcut and a reassigned page search shortcut', async () => {
+  localStorage.setItem(
+    APP_SETTINGS_STORAGE_KEY,
+    JSON.stringify({ hotkeys: { commandPalette: null, pageSearch: 'Mod+K' } })
+  )
+  const node = await mount('/settings?tab=ssh-security', [])
+  const input = node.querySelector<HTMLInputElement>('main input[data-page-search]')!
+  expect(labeled(rail, i18n.t('ui.palette.title'))!.title).toBe(i18n.t('ui.palette.title'))
+  await keyDown('f', mod)
+  expect(document.activeElement).not.toBe(input)
+  await keyDown('k', mod)
+  expect(document.activeElement).toBe(input)
+})
+
 it('keeps page find editable, preserves other query params and leaves dialog focus alone', async () => {
   const node = await mount('/settings?tab=ssh-security&q=alpha', [])
   const input = node.querySelector<HTMLInputElement>('main input[data-page-search]')!

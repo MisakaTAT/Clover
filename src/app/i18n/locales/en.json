@@ -2005,17 +2005,29 @@
         }
       },
       "hotkeys": {
+        "clear": "Clear shortcut for {{action}}",
+        "clearButton": "Clear",
         "commandPalette": {
           "description": "Navigate to pages, switch environments or run quick actions",
           "title": "Command palette"
         },
+        "pageSearch": {
+          "description": "Focus the search field on the current page and select its text",
+          "title": "Page search"
+        },
         "recording": "Press a shortcut…",
         "resetDesc": "Restore hotkey settings to defaults",
+        "saveFile": {
+          "description": "Save the file being edited in the file browser",
+          "title": "Save file"
+        },
         "terminalSearch": {
           "description": "Show the in-terminal search bar and focus the input",
           "title": "Terminal search"
         },
         "toast": {
+          "conflict": "{{hotkey}} is already assigned to {{action}}. Choose another shortcut.",
+          "invalid": "Use a modifier key with another key, or press F1–F24.",
           "reset": "Shortcuts restored to defaults",
           "updated": "Shortcut changed to {{hotkey}}"
         },

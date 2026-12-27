@@ -2005,17 +2005,29 @@
         }
       },
       "hotkeys": {
+        "clear": "「{{action}}」のショートカットを解除",
+        "clearButton": "解除",
         "commandPalette": {
           "description": "ページの移動、環境の切り替え、クイック操作を実行",
           "title": "コマンドパレット"
         },
+        "pageSearch": {
+          "description": "現在のページの検索欄にフォーカスしてテキストを選択します",
+          "title": "ページ内検索"
+        },
         "recording": "キーを押してください…",
         "resetDesc": "ホットキー設定を初期値に戻します",
+        "saveFile": {
+          "description": "ファイルマネージャーで編集中のファイルを保存します",
+          "title": "ファイルを保存"
+        },
         "terminalSearch": {
           "description": "ターミナル内の検索バーを表示して入力欄にフォーカスします",
           "title": "ターミナル内検索"
         },
         "toast": {
+          "conflict": "{{hotkey}} は「{{action}}」で使用中です。別のキーを選んでください",
+          "invalid": "修飾キーを含む組み合わせか F1～F24 を使用してください",
           "reset": "ショートカットをデフォルトに戻しました",
           "updated": "ショートカットを {{hotkey}} に変更しました"
         },

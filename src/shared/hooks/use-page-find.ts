@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { matchHotkey } from '@/shared/lib/hotkeys'
 
-export function usePageFind() {
+export function usePageFind(hotkey: string | null) {
   useEffect(() => {
+    if (!hotkey) return
     const find = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || !matchHotkey(event, 'Mod+F')) return
+      if (!matchHotkey(event, hotkey)) return
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
       const focused = document.activeElement
       if (focused?.closest('.monaco-editor, .xterm, [contenteditable=true], textarea')) return
@@ -16,5 +17,5 @@ export function usePageFind() {
     }
     window.addEventListener('keydown', find)
     return () => window.removeEventListener('keydown', find)
-  }, [])
+  }, [hotkey])
 }

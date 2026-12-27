@@ -2005,17 +2005,29 @@
         }
       },
       "hotkeys": {
+        "clear": "清除“{{action}}”的快捷键",
+        "clearButton": "清除",
         "commandPalette": {
           "description": "跳转到页面、切换环境或执行快捷操作",
           "title": "命令面板"
         },
+        "pageSearch": {
+          "description": "聚焦当前页面的搜索框并选中搜索内容",
+          "title": "页面搜索"
+        },
         "recording": "按下快捷键…",
         "resetDesc": "将热键设置恢复为默认值",
+        "saveFile": {
+          "description": "保存文件管理器中正在编辑的文件",
+          "title": "保存文件"
+        },
         "terminalSearch": {
           "description": "显示终端内搜索工具条并聚焦输入框",
           "title": "终端搜索"
         },
         "toast": {
+          "conflict": "{{hotkey}} 已用于“{{action}}”，请换一个组合键",
+          "invalid": "请使用带修饰键的组合键或 F1–F24 功能键",
           "reset": "热键设置已恢复默认",
           "updated": "热键已更新为 {{hotkey}}"
         },

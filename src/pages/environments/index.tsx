@@ -183,19 +183,11 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
             <EmptyState
               illustration="search"
               title={t('ui.common.noMatch')}
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setSearch('')
-                    setKind('')
-                    setStatus('all')
-                  }}
-                >
-                  {t('ui.filter.clear')}
-                </Button>
-              }
+              onClearFilters={() => {
+                setSearch('')
+                setKind('')
+                setStatus('all')
+              }}
             />
           )}
           {Array.from(groups, ([group, items]) => (

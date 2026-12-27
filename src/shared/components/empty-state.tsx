@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/shared/ui/button'
 import { EmptyIllustration, type IllustrationName } from '@/shared/components/empty-illustrations'
 import { cn } from '@/shared/lib/utils'
 
@@ -7,6 +9,7 @@ export interface EmptyStateProps {
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
+  onClearFilters?: () => void
   secondaryActions?: ReactNode
   compact?: boolean
 }
@@ -16,9 +19,11 @@ export function EmptyState({
   title,
   description,
   action,
+  onClearFilters,
   secondaryActions,
   compact = false,
 }: EmptyStateProps) {
+  const { t } = useTranslation()
   const Heading = compact ? 'h2' : 'h1'
 
   return (
@@ -45,8 +50,15 @@ export function EmptyState({
           {description}
         </p>
       )}
-      {action && (
-        <div className={cn('flex max-w-full flex-wrap justify-center gap-2', compact ? 'mt-4' : 'mt-5')}>{action}</div>
+      {(action || onClearFilters) && (
+        <div className={cn('flex max-w-full flex-wrap justify-center gap-2', compact ? 'mt-4' : 'mt-5')}>
+          {action}
+          {onClearFilters && (
+            <Button type="button" variant="outline" size="sm" onClick={onClearFilters}>
+              {t('ui.filter.clear')}
+            </Button>
+          )}
+        </div>
       )}
       {secondaryActions && (
         <div className="w-full grow basis-0">

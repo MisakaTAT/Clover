@@ -164,7 +164,18 @@ export function StackListPage({ environment }: { environment: Environment }) {
             secondaryActions={otherActions}
           />
         ) : (
-          !visible.length && <EmptyState illustration="search" title={t('ui.common.noMatch')} />
+          !visible.length && (
+            <EmptyState
+              illustration="search"
+              title={t('ui.common.noMatch')}
+              onClearFilters={() => {
+                setSearch('')
+                setStatus('all')
+                setSource('all')
+                navigate(environmentPath(envId, 'stacks'), { replace: true })
+              }}
+            />
+          )
         )}
         {visible.map((stack) => {
           const binding = bindings.get(stack.id)

@@ -294,8 +294,15 @@ export default function EventPanel({
           getRowId={(ev) => ev.event_id}
           onRowClick={setSelectedEvent}
           empty={
-            displayedEvents.length
-              ? { illustration: 'search', title: t('ui.events.noMatch') }
+            search.trim() || typeFilter !== 'all'
+              ? {
+                  illustration: 'search',
+                  title: t('ui.events.noMatch'),
+                  onClearFilters: () => {
+                    setSearch('')
+                    navigate(location, { replace: true })
+                  },
+                }
               : { illustration: 'events', title: t('ui.workspace.tabEvents'), description: t('ui.events.waiting') }
           }
         />

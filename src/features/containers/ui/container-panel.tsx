@@ -208,6 +208,10 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
               ? {
                   illustration: 'search',
                   title: search ? t('ui.containers.noMatch', { query: search }) : t('ui.common.noMatch'),
+                  onClearFilters: () => {
+                    setSearch('')
+                    navigate(location, { replace: true })
+                  },
                 }
               : {
                   illustration: 'containers',

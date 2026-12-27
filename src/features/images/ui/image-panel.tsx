@@ -253,7 +253,11 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
           }}
           empty={
             filtering
-              ? { illustration: 'search', title: t('ui.images.noMatch', { query: search }) }
+              ? {
+                  illustration: 'search',
+                  title: t('ui.images.noMatch', { query: search }),
+                  onClearFilters: () => setSearch(''),
+                }
               : {
                   illustration: 'images',
                   title: t('ui.images.empty'),

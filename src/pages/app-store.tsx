@@ -186,7 +186,15 @@ export default function AppStorePage({ environment }: { environment: Environment
             }
           />
         ) : filtered.length === 0 ? (
-          <EmptyState illustration="search" title={t('ui.appStore.noMatch')} />
+          <EmptyState
+            illustration="search"
+            title={t('ui.appStore.noMatch')}
+            onClearFilters={() => {
+              setSearch('')
+              setSelectedTags(new Set())
+              navigate(location, { replace: true })
+            }}
+          />
         ) : (
           <AppGrid
             key={activeSourceId}

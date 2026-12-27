@@ -102,6 +102,21 @@ it('pauses table updates, counts buffered events and resumes with the latest his
   }
 })
 
+it('clears the event search and type together without discarding history', () => {
+  appLocation.navigate('/env/dev/events?type=image&q=missing')
+  const view = mount([event('api')])
+  try {
+    const clear = Array.from(view.container.querySelectorAll('button')).find(
+      (b) => b.textContent === i18n.t('ui.filter.clear')
+    )!
+    act(() => clear.click())
+    expect(view.container.querySelector('tbody tr')?.textContent).toContain('api')
+    expect(view.container.querySelector('[data-route]')?.textContent).toBe('/env/dev/events?')
+  } finally {
+    view.close()
+  }
+})
+
 it('opens full event details and follows a container while keeping the event filter for return', () => {
   appLocation.navigate('/env/dev/events?q=api&type=container')
   const view = mount([event('api')])

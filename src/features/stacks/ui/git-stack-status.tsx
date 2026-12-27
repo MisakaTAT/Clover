@@ -8,7 +8,7 @@ export function GitStackStatus({ binding }: { binding: GitStackBinding }) {
   const status = binding.last_sync_status
   const failed = syncFailed(status)
   const pending = status === 'deploying'
-  const label = status && statusLabels[status]
+  const label = status ? statusLabels.get(status) : undefined
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
       <code className="truncate text-xs text-muted-foreground" title={binding.branch}>
@@ -18,9 +18,9 @@ export function GitStackStatus({ binding }: { binding: GitStackBinding }) {
         className="max-w-full"
         dot
         pulse={pending}
-        tone={failed ? 'danger' : pending ? 'pending' : status ? 'success' : 'muted'}
+        tone={failed ? 'danger' : pending ? 'pending' : label ? 'success' : 'muted'}
       >
-        {label ? t(label, { defaultValue: status }) : status || t('ui.stacks.gitSync')}
+        {label ? t(label) : status || t('ui.stacks.gitSync')}
       </ToneBadge>
     </span>
   )

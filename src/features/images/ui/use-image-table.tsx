@@ -75,7 +75,7 @@ export function useImageTable(envId: string) {
             <span
               title={
                 result.error
-                  ? (result.error_detail ?? translateErrorCode(result.error))
+                  ? translateErrorCode(result.error_detail ?? result.error)
                   : t(badge.label) + (result.checked_at ? ' · ' + result.checked_at : '')
               }
             >

@@ -8,6 +8,8 @@ export interface ResolvedAppError extends AppError {
   action: string | null
 }
 
+const UNSTRUCTURED_ERROR_CODE = 'internal.error'
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -16,9 +18,15 @@ function isAppError(value: unknown): value is AppError {
   return isObject(value) && typeof value.code === 'string' && typeof value.kind === 'string'
 }
 
+function errorTranslation(key: string, params?: AppError['params']) {
+  if (!i18n.exists(key, { fallbackLng: false })) return undefined
+  const text = String(i18n.t(key, { ...params, fallbackLng: false, defaultValue: '' }))
+  return text.trim() && !text.includes('{{') ? text : undefined
+}
+
 function emptyError(fallbackMessage?: string): AppError {
   return {
-    code: 'internal.error',
+    code: UNSTRUCTURED_ERROR_CODE,
     kind: 'internal',
     params: {},
     detail: fallbackMessage ?? null,
@@ -55,22 +63,23 @@ export function normalizeAppError(error: unknown): AppError {
 
 export function resolveAppError(error: unknown, fallback?: string): ResolvedAppError {
   const normalized = normalizeAppError(error)
-  const base = `backend.errors.${normalized.code}`
-  const hasEntry = i18n.exists(`${base}.message`)
-
-  const message = hasEntry
-    ? i18n.t(`${base}.message`, { ...normalized.params, defaultValue: normalized.code })
-    : (fallback ?? normalized.detail ?? i18n.t('backend.errors.unknown.message'))
-
-  const action = i18n.exists(`${base}.action`)
-    ? i18n.t(`${base}.action`, { ...normalized.params, defaultValue: '' })
-    : null
+  const code = normalized.code.trim()
+  const base = 'backend.errors.' + code
+  const detail = normalized.detail?.trim() || null
+  const reportedCode = code && code !== UNSTRUCTURED_ERROR_CODE ? code : undefined
+  const message =
+    errorTranslation(base + '.message', normalized.params) ??
+    reportedCode ??
+    fallback ??
+    detail ??
+    i18n.t('backend.errors.unknown.message')
+  const action = errorTranslation(base + '.action', normalized.params) ?? null
 
   return {
     ...normalized,
     message,
     action,
-    detail: hasEntry ? normalized.detail : (normalized.detail ?? normalized.code),
+    detail: detail === code ? null : detail,
   }
 }
 
@@ -80,15 +89,7 @@ export function getErrorMessage(error: unknown, fallback?: string) {
 
 export function getErrorDescription(error: unknown, fallback?: string) {
   const resolved = resolveAppError(error, fallback)
-  const detail = resolved.detail?.trim()
-  if (
-    detail &&
-    detail !== resolved.message &&
-    detail !== resolved.code &&
-    !i18n.exists('backend.errors.' + detail + '.message')
-  ) {
-    return detail
-  }
+  if (resolved.detail && resolved.detail !== resolved.message) return resolved.detail
   const action = resolved.action?.trim()
   return action && action !== resolved.message ? action : undefined
 }
@@ -127,14 +128,12 @@ export function toastAppError(error: unknown, fallback?: string) {
 }
 
 export function translateErrorCode(code: string): string {
-  const key = 'backend.errors.' + code + '.message'
-  if (!i18n.exists(key)) return code
-  const message = i18n.t(key, { defaultValue: code })
-  return message.includes('{{') ? code : message
+  return errorTranslation('backend.errors.' + code.trim() + '.message') ?? code
 }
 
 export function formatAppError(resolved: Pick<ResolvedAppError, 'message' | 'detail'>, detail = resolved.detail) {
-  return detail && detail !== resolved.message ? resolved.message + '\n' + detail : resolved.message
+  const text = detail?.trim()
+  return text && text !== resolved.message ? resolved.message + '\n' + text : resolved.message
 }
 
 export function openExternalUrl(url: string) {

@@ -29,7 +29,7 @@ function ResultRows({ results }: { results: ImageUpdateCheckResult[] }) {
                 : 'shrink-0 text-xs font-medium ' + updateBadges[row.status].textClass
             }
           >
-            {row.error ? (row.error_detail ?? translateErrorCode(row.error)) : t(updateBadges[row.status].label)}
+            {row.error ? translateErrorCode(row.error_detail ?? row.error) : t(updateBadges[row.status].label)}
           </span>
         </div>
       ))}

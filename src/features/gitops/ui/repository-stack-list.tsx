@@ -78,7 +78,8 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
   const timestamp = Date.parse(last_sync_at ?? '')
   const action = t(syncing ? 'ui.gitops.syncing' : failed ? 'ui.gitops.retrySync' : 'ui.gitops.sync')
   const SyncIcon = failed && !syncing ? RotateCcw : RefreshCw
-  const statusText = status ? t(statusLabels[status] ?? status, { defaultValue: status }) : t('ui.gitops.error')
+  const statusLabel = status ? statusLabels.get(status) : undefined
+  const statusText = statusLabel ? t(statusLabel) : status || t('ui.gitops.error')
   return (
     <TableRow>
       <TableCell className="max-w-0 pl-4">
@@ -115,7 +116,7 @@ function StackRow({ entry, envId, busy, syncing, onSync, onSettings, onForce }: 
             </PopoverContent>
           </Popover>
         ) : status ? (
-          <ToneBadge dot tone={failed ? 'danger' : status === 'deploying' ? 'info' : 'success'}>
+          <ToneBadge dot tone={failed ? 'danger' : status === 'deploying' ? 'info' : statusLabel ? 'success' : 'muted'}>
             {statusText}
           </ToneBadge>
         ) : (

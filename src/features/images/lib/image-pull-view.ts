@@ -3,7 +3,7 @@ import type { ImagePullProgress } from '@/types/app-bindings'
 
 /**
  * summary 这条通道混了两种来源：Docker API 原样透传的英文状态，
- * 以及我们自己写入的 image_pull.* 词条 key。命中词条就翻译，否则原样显示。
+ * 以及我们自己写入的 image_pull.* 词条 key。
  */
 
 const PREPARING = 'image_pull.preparing'
@@ -11,8 +11,8 @@ const DONE = 'image_pull.done'
 
 function localizePullStatus(value: string | null | undefined): string {
   if (!value) return ''
-  const key = `backend.${value}`
-  return value.startsWith('image_pull.') && i18n.exists(key) ? i18n.t(key, { defaultValue: value }) : value
+  if (!value.startsWith('image_pull.')) return value
+  return i18n.t('backend.' + value, { fallbackLng: false, defaultValue: value })
 }
 
 interface ImagePullLayerViewModel {

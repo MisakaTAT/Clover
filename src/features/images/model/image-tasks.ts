@@ -137,7 +137,9 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
         }
         const first = results.find((row) => row.status === 'error')
         notify(i18n.t(state === 'partial' ? 'ui.tasks.checkPartial' : 'ui.images.checkFailed'), {
-          description: first?.error_detail ?? (first?.error && translateErrorCode(first.error)),
+          description: first?.error_detail
+            ? translateErrorCode(first.error_detail)
+            : first?.error && translateErrorCode(first.error),
         })
         return
       }

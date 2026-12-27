@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Eraser, Activity } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
 import { DialogPresence } from '@/shared/components/dialog-presence'
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
 import {
   ConfirmDialog,
@@ -39,6 +40,7 @@ import {
 
 interface ContainerPanelProps {
   envId: string
+  canManageStacks: boolean
 }
 
 type ContainerStateFilter = 'all' | 'running' | 'stopped' | 'problem'
@@ -48,14 +50,15 @@ function parseStateFilter(raw: string | null): ContainerStateFilter {
   return 'all'
 }
 
-export default function ContainerPanel({ envId }: ContainerPanelProps) {
+export default function ContainerPanel({ envId, canManageStacks }: ContainerPanelProps) {
   const controls = useContainerTable()
   const { t } = useTranslation()
   const { data: containers = [], isPlaceholderData, isFetching, error, refetch } = useContainers(envId)
-  const stacks = useStacks(envId)
+  const showStacks = canManageStacks && controls.view.visibility.stack !== false && containers.some((c) => c.stack)
+  const stacks = useStacks(envId, showStacks)
   const stackIds = useMemo(
-    () => (stacks.data ? new Map(stacks.data.map((stack) => [stack.name, stack.id])) : undefined),
-    [stacks.data]
+    () => (showStacks && stacks.isSuccess ? new Map(stacks.data.map((stack) => [stack.name, stack.id])) : undefined),
+    [showStacks, stacks.data, stacks.isSuccess]
   )
   const action = useContainerAction(envId)
   const pruneStoppedContainers = usePruneStoppedContainers(envId)
@@ -166,6 +169,16 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           ))}
         </ToolbarFilters>
       </PageToolbar>
+      {showStacks && stacks.isError && (
+        <QueryErrorAlert
+          compact
+          className="border-b px-4 py-2"
+          label={t('ui.containers.stackLookupFailed')}
+          error={stacks.error}
+          busy={stacks.isFetching}
+          onRetry={() => void stacks.refetch()}
+        />
+      )}
       <BatchActions envId={envId} rows={targets} setSelected={setSelected} />
       <PageContent ref={position.ref} bleed>
         <ContainerTable

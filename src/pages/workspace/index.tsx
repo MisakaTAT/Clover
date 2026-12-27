@@ -158,7 +158,7 @@ function WorkspaceContent({
           ) : detailId ? (
             <ContainerDetailPage key={id + ':' + detailId} environment={environment} containerId={detailId} />
           ) : (
-            <ContainerPanel envId={id} />
+            <ContainerPanel envId={id} canManageStacks={capabilities.host_shell} />
           ))}
         {section === 'images' && <ImagePanel key={id} envId={id} />}
         {section === 'security' && <SecurityPage key={id} envId={id} />}

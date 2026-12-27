@@ -178,6 +178,7 @@ export function useContainerTable() {
           if (!name) return '-'
           if (!stackIds) return <TableText value={name} />
           const managed = stackIds.has(name)
+          const label = t(managed ? 'ui.containers.viewStack' : 'ui.containers.adoptStack', { name })
           return (
             <button
               type="button"
@@ -185,7 +186,8 @@ export function useContainerTable() {
                 'block max-w-full cursor-pointer truncate text-left transition-colors hover:text-primary hover:underline ' +
                 (managed ? 'font-medium' : 'text-muted-foreground')
               }
-              title={name}
+              title={label}
+              aria-label={label}
               onClick={() => onStack(name)}
             >
               {name}

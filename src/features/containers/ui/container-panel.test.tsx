@@ -16,6 +16,7 @@ async function mountPanel(ports = '', stackName = '', managedStacks: StackSummar
   document.body.append(node)
   const root = createRoot(node)
   const client = createQueryClient()
+  client.setQueryDefaults(qk.stacks('dev'), { retry: false })
   const base = { image: 'web:1', stack: '', ip: '', ports: '', volumes: [], created_at: '', created_ago: '' }
   const rows = [
     { ...base, id: 'a', name: 'api', stack: stackName, ports, state: 'running', status: 'Up (healthy)' },
@@ -39,7 +40,7 @@ async function mountPanel(ports = '', stackName = '', managedStacks: StackSummar
     root.render(
       <QueryClientProvider client={client}>
         <AppSettingsProvider>
-          <ContainerPanel envId="dev" />
+          <ContainerPanel envId="dev" canManageStacks />
         </AppSettingsProvider>
       </QueryClientProvider>
     )
@@ -52,7 +53,7 @@ async function mountPanel(ports = '', stackName = '', managedStacks: StackSummar
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }
-  return { node, click, count, close }
+  return { node, click, count, close, client }
 }
 
 it('opens an adopted stack from its container row', async () => {
@@ -72,9 +73,28 @@ it('opens an adopted stack from its container row', async () => {
   }
   const { node, close } = await mountPanel('', 'website', [managed])
   try {
-    const stack = node.querySelector<HTMLButtonElement>('tbody tr[data-row-id="a"] button[title="website"]')!
+    const stack = node.querySelector<HTMLButtonElement>('tbody tr[data-row-id="a"] button[title*="website"]')!
+    expect(stack.title).toBe(i18n.t('ui.containers.viewStack', { name: 'website' }))
     await act(async () => stack.click())
     expect(location.pathname).toBe('/env/dev/stacks/stack-1')
+  } finally {
+    close()
+  }
+})
+
+it('blocks stale adoption links and allows retry when the stack lookup fails', async () => {
+  const { node, click, client, close } = await mountPanel('', 'website')
+  const link = () => node.querySelector('tbody tr[data-row-id="a"] button[title*="website"]')
+  try {
+    vi.mocked(commands.listStacks).mockRejectedValueOnce(new Error('offline'))
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: qk.stacks('dev') })
+    })
+    await vi.waitFor(() => expect(node.textContent).toContain(i18n.t('ui.containers.stackLookupFailed')))
+    expect(link()).toBeNull()
+    await click(i18n.t('ui.common.retry'))
+    await vi.waitFor(() => expect(link()).not.toBeNull())
+    expect(node.textContent).not.toContain(i18n.t('ui.containers.stackLookupFailed'))
   } finally {
     close()
   }
@@ -92,7 +112,8 @@ it('opens the adoption dialog for an unmanaged compose project', async () => {
   vi.spyOn(commands, 'discoverExternalStacks').mockResolvedValue([external])
   const { node, close } = await mountPanel('', 'website')
   try {
-    const stack = node.querySelector<HTMLButtonElement>('tbody tr[data-row-id="a"] button[title="website"]')!
+    const stack = node.querySelector<HTMLButtonElement>('tbody tr[data-row-id="a"] button[title*="website"]')!
+    expect(stack.title).toBe(i18n.t('ui.containers.adoptStack', { name: 'website' }))
     await act(async () => stack.click())
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.stacks.adopt'))
     await vi.waitFor(() =>

@@ -63,7 +63,7 @@ export function useUpdateEnvironment() {
     onSuccess: (changed, { id }) => {
       if (!changed) return
       discardTasks(id)
-      void client.resetQueries({ queryKey: qk.environment(id), refetchType: 'none' })
+      return client.invalidateQueries({ queryKey: qk.environment(id), refetchType: 'none' })
     },
   })
 }

@@ -1,5 +1,8 @@
 {
   "backend": {
+    "notifications": {
+      "batch_failed": "共 {{total}} 项，失败 {{failed}} 项"
+    },
     "appstore": {
       "unnamed_source": "未命名源"
     },

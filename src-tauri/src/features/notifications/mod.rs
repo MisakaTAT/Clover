@@ -1,4 +1,6 @@
 pub(crate) mod commands;
+#[cfg(desktop)]
+mod desktop;
 mod repository;
 pub(crate) mod types;
 use super::{
@@ -9,14 +11,15 @@ use crate::config::app_settings::{self, DesktopSettings};
 #[cfg(desktop)]
 use crate::state::AppEvents;
 use crate::{AppError, AppResult, AppState, crypto, events::DockerEvent, features::notifications::types::*};
+#[cfg(desktop)]
+pub(crate) use desktop::set_locale as set_desktop_locale;
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     sync::{Arc, LazyLock},
     time::Duration,
 };
-#[cfg(desktop)]
-use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Semaphore;
 
 const MAX_PENDING_DELIVERIES: usize = 64;
@@ -208,17 +211,76 @@ fn container_dedupe_key(event_type: &str, env_id: &str, actor_id: &str, fallback
     }
 }
 
+#[derive(Clone)]
+pub(super) enum AlertFailure {
+    Error {
+        code: String,
+        params: BTreeMap<String, String>,
+    },
+    Batch {
+        failed: usize,
+        total: u64,
+        reasons: BTreeMap<String, usize>,
+    },
+}
+
+impl From<AppError> for AlertFailure {
+    fn from(error: AppError) -> Self {
+        Self::Error {
+            code: error.code,
+            params: error.params,
+        }
+    }
+}
+
+pub(super) enum AlertBody {
+    Text(String),
+    Failure {
+        name: Option<String>,
+        failure: AlertFailure,
+    },
+}
+
+fn with_subject(subject: Option<&str>, message: String) -> String {
+    match subject {
+        Some(name) => format!("{name} · {message}"),
+        None => message,
+    }
+}
+
+impl AlertBody {
+    fn provider_message(&self) -> String {
+        match self {
+            Self::Text(message) => message.clone(),
+            Self::Failure { name, failure } => {
+                let message = match failure {
+                    AlertFailure::Error { code, .. } => code.clone(),
+                    AlertFailure::Batch { failed, total, reasons } => {
+                        let reasons = reasons
+                            .iter()
+                            .map(|(code, count)| format!("{code} × {count}"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        format!("{failed} of {total} failed · {reasons}")
+                    }
+                };
+                with_subject(name.as_deref(), message)
+            }
+        }
+    }
+}
+
 /// Enqueue delivery so provider latency and outages never delay the originating operation.
-pub fn dispatch_alert(
+pub(super) fn dispatch_alert(
     ctx: &AppState,
     event_type: &str,
     title: &str,
-    message: &str,
+    body: AlertBody,
     env_id: Option<&str>,
     severity: &str,
 ) {
-    let key = dedupe_key(event_type, title, message, env_id, severity);
-    dispatch_alert_with_key(ctx, event_type, title, message, env_id, severity, &key);
+    let key = dedupe_key(event_type, title, &body.provider_message(), env_id, severity);
+    dispatch_alert_with_key(ctx, event_type, title, body, env_id, severity, &key);
 }
 
 fn desktop_subscribed(settings: &DesktopSettings, event: &str) -> bool {
@@ -229,7 +291,7 @@ fn dispatch_alert_with_key(
     ctx: &AppState,
     event_type: &str,
     title: &str,
-    message: &str,
+    body: AlertBody,
     env_id: Option<&str>,
     severity: &str,
     key: &str,
@@ -249,10 +311,9 @@ fn dispatch_alert_with_key(
         return;
     };
     let ctx = ctx.clone();
-    let (event, title, msg, env, severity) = (
+    let (event, title, env, severity) = (
         event_type.to_owned(),
         title.to_owned(),
-        message.to_owned(),
         env_id.map(str::to_owned),
         severity.to_owned(),
     );
@@ -285,12 +346,12 @@ fn dispatch_alert_with_key(
                 AppEvents::Mock(_) => None,
             };
             if let Some(app) = app {
-                let heading = alert_heading(&title, env.as_deref(), env_name.as_deref());
-                if let Err(error) = app.notification().builder().title(heading).body(&msg).show() {
+                if let Err(error) = desktop::show(app, &event, &title, &body, env.as_deref(), env_name.as_deref()) {
                     log::debug!("could not show desktop notification; event={event}: {error}");
                 }
             }
         }
+        let msg = body.provider_message();
         stream::iter(targets)
             .for_each_concurrent(8, |target| async {
                 let target = target;
@@ -398,7 +459,15 @@ pub(super) fn notify_container_event(ctx: &AppState, environment_id: &str, event
         // Keying by actor_id preserves concurrent crashes of distinct containers while coalescing
         // the follow-up die event into the OOM alert.
         let key = container_dedupe_key(kind, environment_id, &event.actor_id, &message);
-        dispatch_alert_with_key(ctx, kind, title, &message, Some(environment_id), "error", &key);
+        dispatch_alert_with_key(
+            ctx,
+            kind,
+            title,
+            AlertBody::Text(message),
+            Some(environment_id),
+            "error",
+            &key,
+        );
     }
 }
 

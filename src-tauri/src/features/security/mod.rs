@@ -352,7 +352,7 @@ pub(super) async fn safe_pull(
             ctx,
             "safe_pull_blocked",
             "Safe-Pull blocked",
-            image,
+            super::notifications::AlertBody::Text(image.to_owned()),
             Some(env),
             "warning",
         );

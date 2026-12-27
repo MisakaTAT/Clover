@@ -7,6 +7,7 @@ use crate::{
             self,
             types::{ImageUpdateCheckResult, ImageUpdateStatus},
         },
+        notifications::AlertFailure,
     },
 };
 use serde_json::{Value, json};
@@ -16,7 +17,7 @@ pub(super) struct Report {
     pub status: &'static str,
     pub output: String,
     pub detail: String,
-    failure_summary: String,
+    failure: Option<AlertFailure>,
 }
 
 impl Report {
@@ -25,7 +26,7 @@ impl Report {
             status: "error",
             output: err.code.clone(),
             detail: err.code.clone(),
-            failure_summary: err.code,
+            failure: Some(err.into()),
         }
     }
 
@@ -35,7 +36,7 @@ impl Report {
             status: "ok",
             detail: output.clone(),
             output,
-            failure_summary: String::new(),
+            failure: None,
         }
     }
 
@@ -98,22 +99,18 @@ impl Report {
     fn batch(status: &'static str, mut summary: Value, errors: Vec<(String, String)>, updates: &[String]) -> Self {
         let mut reasons = BTreeMap::new();
         for (_, code) in &errors {
-            *reasons.entry(code).or_insert(0usize) += 1;
+            *reasons.entry(code.clone()).or_insert(0usize) += 1;
         }
-        let failure_summary = if errors.is_empty() {
-            String::new()
-        } else {
-            let codes = reasons
-                .iter()
-                .map(|(code, n)| format!("{code} × {n}"))
-                .collect::<Vec<_>>();
-            format!("{} of {} failed · {}", errors.len(), summary["total"], codes.join(", "))
-        };
         // The activity log gets counts and stable error codes only, never registry or Git error details.
         let mut audit = summary.clone();
         if !reasons.is_empty() {
             audit["errors"] = json!(reasons);
         }
+        let failure = (!errors.is_empty()).then_some(AlertFailure::Batch {
+            failed: errors.len(),
+            total: summary["total"].as_u64().unwrap_or_default(),
+            reasons,
+        });
         // Fit complete entries in the existing output limit. Keep failures ahead of available updates.
         summary["errors"] = json!([]);
         summary["available"] = json!([]);
@@ -138,14 +135,15 @@ impl Report {
             status,
             output: summary.to_string(),
             detail: audit.to_string(),
-            failure_summary,
+            failure,
         }
     }
 
-    pub fn alert(&self) -> Option<(&'static str, &'static str, &str)> {
+    pub fn alert(&self) -> Option<(&'static str, &'static str, &AlertFailure)> {
+        let failure = self.failure.as_ref()?;
         match self.status {
-            "partial" => Some(("Scheduled job partially succeeded", "warning", &self.failure_summary)),
-            "error" => Some(("Scheduled job failed", "error", &self.failure_summary)),
+            "partial" => Some(("Scheduled job partially succeeded", "warning", failure)),
+            "error" => Some(("Scheduled job failed", "error", failure)),
             _ => None,
         }
     }

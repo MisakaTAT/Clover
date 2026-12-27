@@ -3,7 +3,11 @@ mod report;
 mod repository;
 pub(crate) mod types;
 use self::report::Report;
-use super::{activity, containers, gitops, images, networks, notifications::dispatch_alert, support::docker_client};
+use super::{
+    activity, containers, gitops, images, networks,
+    notifications::{AlertBody, dispatch_alert},
+    support::docker_client,
+};
 use crate::{AppError, AppResult, AppState, db, features::scheduler::types::*};
 use chrono::{SecondsFormat, Utc};
 use serde::Deserialize;
@@ -170,7 +174,7 @@ async fn execute(
                     ctx,
                     "image_update",
                     "Image updates available",
-                    &updates.join(", "),
+                    AlertBody::Text(updates.join(", ")),
                     env,
                     "info",
                 )
@@ -235,12 +239,15 @@ async fn run_queued(
         return Ok(None);
     }
     let report = execute(ctx, job, prune).await.unwrap_or_else(Report::failed);
-    if let Some((title, severity, message)) = report.alert() {
+    if let Some((title, severity, failure)) = report.alert() {
         dispatch_alert(
             ctx,
             "scheduled_job_failed",
             title,
-            &format!("{} · {message}", job.name),
+            AlertBody::Failure {
+                name: Some(job.name.clone()),
+                failure: failure.clone(),
+            },
             env,
             severity,
         );

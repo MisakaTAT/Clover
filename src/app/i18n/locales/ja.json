@@ -1,5 +1,8 @@
 {
   "backend": {
+    "notifications": {
+      "batch_failed": "{{total}} 件中 {{failed}} 件失敗"
+    },
     "appstore": {
       "unnamed_source": "名称未設定のソース"
     },

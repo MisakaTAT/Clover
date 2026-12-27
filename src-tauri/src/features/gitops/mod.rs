@@ -182,15 +182,15 @@ async fn sync_head(ctx: &AppState, env_id: &str, stack_id: &str, force_redeploy:
     )
     .await;
     if let Err(e) = &result {
-        let message = match stacks::load(ctx, env_id, stack_id).await {
-            Ok(stack) => format!("{} · {}", stack.name, e.code),
-            Err(_) => e.code.to_string(),
-        };
+        let name = stacks::load(ctx, env_id, stack_id).await.ok().map(|stack| stack.name);
         super::notifications::dispatch_alert(
             ctx,
             "git_sync_failed",
             "Git sync failed",
-            &message,
+            super::notifications::AlertBody::Failure {
+                name,
+                failure: e.clone().into(),
+            },
             Some(env_id),
             "error",
         );

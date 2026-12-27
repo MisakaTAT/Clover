@@ -1047,6 +1047,8 @@
     },
     "accessGuide": {
       "retryAt": "将在 {{time}} 自动重试",
+      "retryIn": "将在 {{seconds}} 秒后自动重试",
+      "checkingTimeout": "重试进行中，超时倒计时 {{seconds}} 秒",
       "failedBody": "无法连接到远程 Docker 服务，请检查服务器状态。",
       "failedTitle": "无法连接 Docker",
       "notReadyBody": "目标服务器上未找到 Docker socket，请确认 Docker 已安装并正在运行。",

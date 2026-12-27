@@ -1,4 +1,5 @@
 import { RefreshCw, ServerCrash, ShieldAlert, Terminal, Settings2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -8,17 +9,48 @@ interface DockerAccessGuideProps {
   status: 'ssh_error' | 'no_permission' | 'no_docker' | 'error'
   connection: Environment['connection']
   error: unknown
-  retryNote?: string
+  retryAt?: number
+  retrying: boolean
+  timeoutSeconds: number
   onRetry: () => void
   onManage: () => void
   onOpenTerminal?: () => void
+}
+
+function RetryCountdown({
+  retryAt,
+  retrying,
+  timeoutSeconds,
+}: {
+  retryAt?: number
+  retrying: boolean
+  timeoutSeconds: number
+}) {
+  const { t } = useTranslation()
+  const [now, setNow] = useState(Date.now)
+  const [checkStartedAt, setCheckStartedAt] = useState<number | undefined>()
+  useEffect(() => {
+    if (retrying) setCheckStartedAt(Date.now())
+    else setCheckStartedAt(undefined)
+  }, [retrying])
+  useEffect(() => {
+    if (!retryAt && !retrying) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [retryAt, retrying])
+  const deadline = retrying ? (checkStartedAt ?? Date.now()) + timeoutSeconds * 1000 : retryAt
+  const seconds = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : undefined
+  if (seconds == null) return null
+  return retrying ? t('ui.accessGuide.checkingTimeout', { seconds }) : t('ui.accessGuide.retryIn', { seconds })
 }
 
 export function DockerAccessGuide({
   status,
   connection,
   error,
-  retryNote,
+  retryAt,
+  retrying,
+  timeoutSeconds,
   onRetry,
   onManage,
   onOpenTerminal,
@@ -58,7 +90,16 @@ export function DockerAccessGuide({
         <p className="w-full rounded-lg bg-muted p-3 text-xs break-words select-text" role="alert">
           {getErrorMessage(error)}
         </p>
-        {retryNote && <p className="text-xs text-muted-foreground tabular-nums">{retryNote}</p>}
+        {(retryAt != null || retrying) && (
+          <p role="timer" className="text-xs text-muted-foreground tabular-nums">
+            <RetryCountdown
+              key={retrying ? 'checking' : retryAt}
+              retryAt={retryAt}
+              retrying={retrying}
+              timeoutSeconds={timeoutSeconds}
+            />
+          </p>
+        )}
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" onClick={onManage}>
             <Settings2 />

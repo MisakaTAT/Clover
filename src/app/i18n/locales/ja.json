@@ -1047,6 +1047,8 @@
     },
     "accessGuide": {
       "retryAt": "{{time}} に自動で再試行します",
+      "retryIn": "{{seconds}} 秒後に自動で再試行します",
+      "checkingTimeout": "再試行中、{{seconds}} 秒でタイムアウトします",
       "failedBody": "リモートの Docker サービスに接続できません。サーバーの状態を確認してください。",
       "failedTitle": "Docker に接続できません",
       "notReadyBody": "サーバー上に Docker ソケットが見つかりません。Docker がインストールされ稼働しているか確認してください。",

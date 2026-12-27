@@ -104,8 +104,25 @@ function WorkspaceContent({
   if (docker.ok && readyPath !== path) setReadyPath(path)
   if (!docker.ok && readyPath !== null && readyPath !== path) setReadyPath(null)
   const { section, detailId } = route
-  const retryNote = docker.retryAt ? t('ui.accessGuide.retryAt', { time: formatNowTime(docker.retryAt) }) : undefined
   if (section === 'templates') return <AppStore environment={environment} />
+  if (docker.status === 'checking') return <LoadingState />
+  if (docker.status !== 'ok' && (section === 'dashboard' || !docker.info || readyPath !== path)) {
+    return (
+      <DockerAccessGuide
+        status={getErrorCode(docker.error).startsWith('ssh.') ? 'ssh_error' : docker.status}
+        connection={connection}
+        error={docker.error}
+        retryAt={docker.retryAt}
+        retrying={docker.retrying}
+        timeoutSeconds={docker.timeoutSeconds}
+        onRetry={() => void docker.recheck(true)}
+        onManage={() => navigate(APP_PATHS.environments)}
+        onOpenTerminal={
+          canOpenSection('terminal', environment) ? () => navigate(environmentPath(id, 'terminal')) : undefined
+        }
+      />
+    )
+  }
   if (section === 'dashboard') {
     return (
       <EnvironmentOverview
@@ -115,23 +132,8 @@ function WorkspaceContent({
       />
     )
   }
-  if (docker.status === 'checking') return <LoadingState />
-  if (docker.status !== 'ok' && (!docker.info || readyPath !== path)) {
-    return (
-      <DockerAccessGuide
-        status={getErrorCode(docker.error).startsWith('ssh.') ? 'ssh_error' : docker.status}
-        connection={connection}
-        error={docker.error}
-        retryNote={retryNote}
-        onRetry={() => void docker.recheck(true)}
-        onManage={() => navigate(APP_PATHS.environments)}
-        onOpenTerminal={
-          canOpenSection('terminal', environment) ? () => navigate(environmentPath(id, 'terminal')) : undefined
-        }
-      />
-    )
-  }
   // Keep the editor and its navigation guard mounted through a failed background probe.
+  const retryNote = docker.retryAt ? t('ui.accessGuide.retryAt', { time: formatNowTime(docker.retryAt) }) : undefined
   return (
     <DraftSaveEnabled value={docker.ok}>
       {!docker.ok && (

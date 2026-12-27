@@ -1047,6 +1047,8 @@
     },
     "accessGuide": {
       "retryAt": "Retrying automatically at {{time}}",
+      "retryIn": "Retrying automatically in {{seconds}} seconds",
+      "checkingTimeout": "Retry in progress, timing out in {{seconds}} seconds",
       "failedBody": "Couldn't reach the remote Docker service. Check the server's status.",
       "failedTitle": "Can't reach Docker",
       "notReadyBody": "No Docker socket found on the server. Make sure Docker is installed and running.",

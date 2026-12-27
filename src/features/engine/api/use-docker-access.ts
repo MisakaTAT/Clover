@@ -8,15 +8,15 @@ import { qk } from '@/shared/api/query-keys'
 
 type DockerStatus = 'checking' | 'ok' | 'no_permission' | 'no_docker' | 'error'
 
-// TanStack resets fetchFailureCount on each new poll. Keep the streak for the lifetime of this query.
-const failedProbes = new WeakMap<object, number>()
+// A new poll resets fetchFailureCount and clears the error when there's no cached data.
+const failedProbes = new WeakMap<object, { count: number; error: unknown }>()
 
 export function dockerHealthInterval(query: { state: { error: unknown } }) {
   const { error } = query.state
   if (!error) return 30_000
   const { code, kind } = normalizeAppError(error)
   if (code.startsWith('ssh.host_key') || kind === 'validation' || isPermissionRelatedError(error)) return false
-  return Math.min(300_000, 30_000 * 2 ** ((failedProbes.get(query) ?? 1) - 1))
+  return Math.min(300_000, 30_000 * 2 ** ((failedProbes.get(query)?.count ?? 1) - 1))
 }
 
 // Initial checks and recovery run full diagnostics. Healthy probes reuse the pooled transport.
@@ -26,13 +26,14 @@ export function dockerAccessOptions(envId: string) {
     queryFn: async ({ client, queryKey }) => {
       const query = client.getQueryCache().find({ queryKey })!
       if (!query.state.errorUpdateCount || query.state.status === 'success') failedProbes.delete(query)
+      const previous = failedProbes.get(query)
       const check = query.state.status === 'success' ? commands.getDockerInfo : commands.checkDockerAccess
       try {
         const info = await check(envId)
         failedProbes.delete(query)
         return info
       } catch (error) {
-        failedProbes.set(query, (failedProbes.get(query) ?? 0) + 1)
+        failedProbes.set(query, { count: (previous?.count ?? 0) + 1, error })
         throw error
       }
     },
@@ -49,9 +50,13 @@ export function useDockerAccess(envId: string, enabled = true) {
     enabled,
     refetchInterval: (current) => (current.state.error ? dockerHealthInterval(current) : false),
   })
-  const failed =
-    enabled && query.error && !query.isFetching && client.getQueryCache().find({ queryKey: options.queryKey })
-  const interval = failed && dockerHealthInterval(failed)
+  const current = client.getQueryCache().find({ queryKey: options.queryKey })
+  const failure = current && failedProbes.get(current)
+  const error = query.error ?? (query.isPending ? failure?.error : null)
+  const retrying = query.isFetching && !!error
+  // Match SSH_CONNECT_TIMEOUT and DOCKER_HTTP_REQUEST_TIMEOUT_SECS in the backend.
+  const timeoutSeconds = getErrorCode(error) === 'ssh.connect_timeout' ? 12 : 90
+  const interval = enabled && query.error && !query.isFetching && current && dockerHealthInterval(current)
   const retryAt = interval ? query.errorUpdatedAt + interval : undefined
 
   const check = useCallback(
@@ -76,17 +81,18 @@ export function useDockerAccess(envId: string, enabled = true) {
     [query]
   )
 
-  const status: DockerStatus = query.isLoading
-    ? 'checking'
-    : query.error
-      ? getErrorCode(query.error) === 'docker.permission_denied'
-        ? 'no_permission'
-        : getErrorCode(query.error) === 'docker.unavailable'
-          ? 'no_docker'
-          : 'error'
-      : 'ok'
+  const status: DockerStatus =
+    query.isLoading && !error
+      ? 'checking'
+      : error
+        ? getErrorCode(error) === 'docker.permission_denied'
+          ? 'no_permission'
+          : getErrorCode(error) === 'docker.unavailable'
+            ? 'no_docker'
+            : 'error'
+        : 'ok'
 
-  return { status, recheck: check, ok: status === 'ok', info: query.data, error: query.error, retryAt }
+  return { status, recheck: check, ok: status === 'ok', info: query.data, error, retryAt, retrying, timeoutSeconds }
 }
 
 export function useDockerDaemonSettings(envId: string, enabled = true) {

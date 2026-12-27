@@ -6,13 +6,13 @@ import { usePageParam } from '@/shared/hooks/use-page-params'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Eraser } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
-import { formatBytes } from '@/shared/lib/format'
+import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
 import type { DockerDiskUsage } from '@/types/app-bindings'
 import { diskCategories } from '@/features/engine/model/disk-cleanup'
 import { DiskCleanupDialog } from '@/features/engine/ui/disk-cleanup-dialog'
 
 function displaySize(bytes?: number) {
-  return bytes == null ? '-' : formatBytes(bytes)
+  return bytes == null ? MISSING_VALUE : formatBytes(bytes)
 }
 
 export function DiskUsage({
@@ -128,7 +128,7 @@ function UsageBreakdown({ usage, open }: { usage?: DockerDiskUsage; open: (key: 
                 </TableCell>
                 <TableCell>{displaySize(item?.size_bytes)}</TableCell>
                 <TableCell>{displaySize(item?.reclaimable_bytes)}</TableCell>
-                <TableCell>{item?.count ?? '-'}</TableCell>
+                <TableCell>{item?.count ?? MISSING_VALUE}</TableCell>
                 <TableCell pinned className="text-right">
                   <Button
                     variant="ghost"

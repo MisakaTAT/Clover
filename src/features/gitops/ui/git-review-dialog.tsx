@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -87,7 +88,7 @@ export function GitReviewDialog({ mode, envId, binding, disabled, onClose, onApp
               {binding.repository_name} / <code className="text-foreground">{branch}</code>
             </span>
             <span>
-              {t('ui.gitops.current')} {last_commit_sha ? <code>{last_commit_sha.slice(0, 8)}</code> : '-'}
+              {t('ui.gitops.current')} {last_commit_sha ? <code>{last_commit_sha.slice(0, 8)}</code> : MISSING_VALUE}
             </span>
           </div>
           {data.length === 0 ? (
@@ -189,7 +190,7 @@ function SyncPreview({ preview }: { preview: GitSyncPreview }) {
           {preview.current_commit ? (
             <code title={preview.current_commit}>{preview.current_commit.slice(0, 8)}</code>
           ) : (
-            '-'
+            MISSING_VALUE
           )}
         </span>
         {preview.env_changed && <span className="font-medium text-primary">{t('ui.gitops.envChanged')}</span>}

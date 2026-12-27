@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { normalizeRegistryHost } from '@/shared/lib/docker-image-ref'
 import { copyText } from '@/shared/lib/clipboard'
 import { useTranslation } from 'react-i18next'
@@ -94,7 +95,7 @@ export function RegistryCard({ row, busy, testing, onDefault, onTest, onEdit, on
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span className="sr-only">{t('ui.registries.user')}</span>
           <span className={row.username ? 'truncate font-mono select-text' : 'truncate'} title={row.username}>
-            {row.username || '-'}
+            {row.username || MISSING_VALUE}
           </span>
         </div>
         <div

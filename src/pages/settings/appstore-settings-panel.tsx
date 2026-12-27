@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -196,7 +197,9 @@ export function AppStoreSettingsPanel() {
               {loading ? (
                 <Loader2 className="size-3.5 animate-spin" />
               ) : (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-xs tabular-nums">{cacheInfo?.size ?? '-'}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5 text-xs tabular-nums">
+                  {cacheInfo?.size ?? MISSING_VALUE}
+                </span>
               )}
             </span>
           }
@@ -206,7 +209,7 @@ export function AppStoreSettingsPanel() {
                 {cacheInfo.cache_dir}
               </code>
             ) : (
-              '-'
+              MISSING_VALUE
             )
           }
           action={

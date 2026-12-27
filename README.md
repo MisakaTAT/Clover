@@ -60,7 +60,7 @@ Clover unifies multi-container applications under the **Stack** abstraction, sup
 
 ### Image Security, Scheduling, and Alerts
 
-- **Vulnerability scanning and Safe-Pull**: Automatically uses `Trivy` / `Grype` CLIs on the target host and falls back to the `aquasec/trivy` container when not installed; pure TCP or offline environments can import JSON reports (up to 16 MB). Configure per-environment blocking baselines and count thresholds such as `Critical` / `High` - image updates that fail the policy are blocked without affecting running containers.
+- **Vulnerability scanning and Safe-Pull**: Automatically uses `Trivy` / `Grype` CLIs on the target host and falls back to the `aquasec/trivy` container when not installed; pure TCP or offline environments can import JSON reports (up to 16 MB). Configure per-environment blocking baselines and count thresholds such as `Critical` / `High` — image updates that fail the policy are blocked without affecting running containers.
 - **Scheduled tasks and alert auditing**: Run resource cleanup, image update checks, GitOPS sync, and log cleanup on a schedule or on demand. Built-in notification channels include `Webhook`, `Slack`, `Discord`, `Feishu`, `DingTalk`, `WeCom`, and `Apprise`, subscribing to abnormal container exits, unhealthy checks, available image updates, sync/task failures, and Safe-Pull blocks, with a full audit log.
 
 ## Download and Installation

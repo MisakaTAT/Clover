@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest'
-import { formatMetric, formatSpeed } from '@/shared/lib/format'
+import { formatMetric, formatSpeed, MISSING_VALUE } from '@/shared/lib/format'
 
 it.each([
-  [NaN, '0 B/s'],
-  [-20, '0 B/s'],
+  [NaN, MISSING_VALUE],
+  [-20, MISSING_VALUE],
   [0, '0 B/s'],
   [123, '123 B/s'],
   [856000, '856 KB/s'],
@@ -14,8 +14,8 @@ it.each([
 ] as const)('formats %s B/s', (input, expected) => expect(formatSpeed(input)).toBe(expected))
 
 it('distinguishes missing readings from measured zeroes', () => {
-  expect(formatMetric(undefined, '%')).toBe('-')
-  expect(formatMetric(null, 'B/s')).toBe('-')
+  expect(formatMetric(undefined, '%')).toBe(MISSING_VALUE)
+  expect(formatMetric(null, 'B/s')).toBe(MISSING_VALUE)
   expect(formatMetric(0, '%')).toBe('0.0%')
   expect(formatMetric(0, 'B/s')).toBe('0 B/s')
 })

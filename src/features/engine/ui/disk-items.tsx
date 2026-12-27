@@ -6,7 +6,7 @@ import { SearchInput } from '@/shared/components'
 import { DataTable, TableText, flex, fixed, type ColumnDef } from '@/shared/components/data-table'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { environmentPath } from '@/shared/lib/app-router'
-import { formatBytes } from '@/shared/lib/format'
+import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
 import { linkedDetailPath, resourcePath } from '@/shared/lib/workspace-nav'
 import type { DiskUsageItem } from '@/types/app-bindings'
 import type { DiskCategory } from '@/features/engine/model/disk-cleanup'
@@ -98,7 +98,7 @@ export function DiskItems({
         sortFn: 'basic',
         cell: ({ row }) => (
           <span className="tabular-nums">
-            {row.original.size_bytes == null ? '-' : formatBytes(row.original.size_bytes)}
+            {row.original.size_bytes == null ? MISSING_VALUE : formatBytes(row.original.size_bytes)}
           </span>
         ),
       },

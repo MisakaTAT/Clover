@@ -9,7 +9,7 @@ import { ImageIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
 import { useLocation } from 'wouter'
 import type { DockerDiskUsage, DockerEngineInfo } from '@/types/app-bindings'
 import { environmentPath } from '@/shared/lib/app-router'
-import { formatBytes } from '@/shared/lib/format'
+import { formatBytes, formatValue, hasValue, MISSING_VALUE } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { PageShell, RefreshButton, PageContent } from '@/shared/components'
 import { DialogPresence } from '@/shared/components/dialog-presence'
@@ -58,11 +58,11 @@ export default function EnvironmentOverview({
         ? new URL(connection.endpoint).hostname
         : active?.name
   const hostOs = info?.host_os ?? active?.host_os
-  const hostOsName = hostOs?.name || info?.os
+  const hostOsName = hasValue(hostOs?.name) ? hostOs.name : hasValue(info?.os) ? info.os : undefined
   const hostMeta = [
-    hostOsName && { key: 'os', text: hostOsName, title: hostOsName },
-    info?.architecture && { key: 'arch', text: info.architecture, title: info.architecture },
-    info?.kernel_version && {
+    hasValue(hostOsName) && { key: 'os', text: hostOsName, title: hostOsName },
+    hasValue(info?.architecture) && { key: 'arch', text: info.architecture, title: info.architecture },
+    hasValue(info?.kernel_version) && {
       key: 'kernel',
       text: info.kernel_version,
       title: info.kernel_version,
@@ -88,7 +88,7 @@ export default function EnvironmentOverview({
             </span>
             <div className="min-h-9.5 min-w-0">
               <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
-                {info?.name || savedHost || t('ui.nav.dashboard')}
+                {hasValue(info?.name) ? info.name : savedHost || t('ui.nav.dashboard')}
               </h1>
               {hostMeta.length > 0 && (
                 <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted-foreground tabular-nums">
@@ -116,7 +116,7 @@ export default function EnvironmentOverview({
                   <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.uptime')}</dt>
                   <dd className="mt-0.5 text-xs leading-tight font-medium text-foreground">
                     {uptime == null
-                      ? '-'
+                      ? MISSING_VALUE
                       : t('ui.dashboard.duration', {
                           days: Math.floor(uptime / 86400),
                           hours: Math.floor(uptime / 3600) % 24,
@@ -132,7 +132,7 @@ export default function EnvironmentOverview({
                       <span key={idx} className="inline-flex items-baseline gap-1">
                         {idx > 0 && <span className="text-muted-foreground/45">/</span>}
                         <span className={idx === 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}>
-                          {n?.toFixed(2) ?? '-'}
+                          {n?.toFixed(2) ?? MISSING_VALUE}
                         </span>
                       </span>
                     ))}
@@ -250,7 +250,7 @@ function WorkloadOverview({
       section: 'images',
       icon: ImageIcon,
       label: t('ui.overview.images'),
-      count: info?.images || '-',
+      count: info?.images ?? MISSING_VALUE,
       size: usage?.images.size_bytes,
     },
     {
@@ -278,7 +278,9 @@ function WorkloadOverview({
           <ChevronRight className="size-4 text-muted-foreground" />
         </span>
         <span className="flex items-baseline gap-2">
-          <span className="text-3xl font-semibold tracking-tight tabular-nums">{info?.containers_running || '-'}</span>
+          <span className="text-3xl font-semibold tracking-tight tabular-nums">
+            {info?.containers_running ?? MISSING_VALUE}
+          </span>
           <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
         </span>
         <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
@@ -294,7 +296,7 @@ function WorkloadOverview({
             <span key={label} className="inline-flex items-center gap-1">
               <span aria-hidden className={cn('size-1.5 rounded-full', color)} />
               <span>{label}</span>
-              <strong className="font-medium text-foreground">{count || '-'}</strong>
+              <strong className="font-medium text-foreground">{count ?? MISSING_VALUE}</strong>
             </span>
           ))}
         </span>
@@ -315,9 +317,11 @@ function WorkloadOverview({
               </span>
               <span className="flex items-center gap-2 tabular-nums">
                 {section !== 'stacks' && (
-                  <span className="text-xs text-muted-foreground">{size == null ? '-' : formatBytes(size)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {size == null ? MISSING_VALUE : formatBytes(size)}
+                  </span>
                 )}
-                <strong className="min-w-7 text-right font-medium">{count ?? '-'}</strong>
+                <strong className="min-w-7 text-right font-medium">{count ?? MISSING_VALUE}</strong>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </span>
             </button>
@@ -386,7 +390,7 @@ function EngineInfo({
 function EngineSpecs({ info, showCapacity }: { info?: DockerEngineInfo; showCapacity: boolean }) {
   const { t } = useTranslation()
   const cgroup = [info?.cgroup_driver, info?.cgroup_version && 'v' + info.cgroup_version].filter(Boolean).join(' ')
-  const directory = info?.docker_root_dir
+  const directory = hasValue(info?.docker_root_dir) ? info.docker_root_dir : undefined
   const liveRestore = info?.live_restore_enabled
   const specs: Array<[string, string | undefined, boolean?]> = [
     [t('ui.dashboard.version'), info?.server_version, true],
@@ -404,7 +408,7 @@ function EngineSpecs({ info, showCapacity }: { info?: DockerEngineInfo; showCapa
         <div key={label}>
           <dt className="shrink-0 text-muted-foreground">{label}</dt>
           <dd className={cn('min-w-0 truncate text-right select-text', mono && value && 'font-mono')} title={value}>
-            {value || '-'}
+            {formatValue(value)}
           </dd>
         </div>
       ))}
@@ -426,14 +430,14 @@ function EngineSpecs({ info, showCapacity }: { info?: DockerEngineInfo; showCapa
               <span className="truncate font-mono">{directory}</span>
             </button>
           ) : (
-            '-'
+            MISSING_VALUE
           )}
         </dd>
       </div>
       <div>
         <dt className="text-muted-foreground">Live Restore</dt>
         <dd className={liveRestore ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>
-          {liveRestore == null ? '-' : t(liveRestore ? 'ui.common.enabled' : 'ui.common.notEnabled')}
+          {liveRestore == null ? MISSING_VALUE : t(liveRestore ? 'ui.common.enabled' : 'ui.common.notEnabled')}
         </dd>
       </div>
     </dl>

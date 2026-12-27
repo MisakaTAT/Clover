@@ -1,10 +1,11 @@
 import dayjs from 'dayjs'
+import { MISSING_VALUE } from '@/shared/lib/format'
 
 const DISPLAY = 'YYYY/MM/DD HH:mm:ss'
 
 export function formatDateTimeString(raw: string): string {
   const s = raw.trim()
-  if (!s) return '-'
+  if (!s) return MISSING_VALUE
   const d = dayjs(s)
   return d.isValid() ? d.format(DISPLAY) : s
 }

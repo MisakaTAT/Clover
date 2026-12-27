@@ -1,3 +1,5 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
+
 export const DEFAULT_HOTKEYS = {
   commandPalette: 'Mod+K',
   openTerminalSearch: 'Mod+F',
@@ -81,7 +83,7 @@ export function normalizeHotkeys(value?: Partial<Record<HotkeyAction, unknown>>)
 /**
  * 纯函数拿不到 t()，未设置时的文案由调用方传入；默认给一个语言无关的破折号。
  */
-export function formatHotkeyLabel(value: string | null | undefined, unsetLabel = '-') {
+export function formatHotkeyLabel(value: string | null | undefined, unsetLabel = MISSING_VALUE) {
   if (!value) return unsetLabel
   const { modifiers, keys } = splitHotkey(value)
 

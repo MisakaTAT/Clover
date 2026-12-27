@@ -145,7 +145,7 @@ it('keeps the ID below the name and previews the first published port without re
         Array.from(row.querySelectorAll('td'), (cell) => cell.textContent)
       )
     ).toEqual([
-      ['UDP', '-', '-', '53'],
+      ['UDP', '—', '—', '53'],
       ['TCP', address, '65000', '443'],
       ['TCP', '127.0.0.1', '8080', '80'],
     ])
@@ -155,7 +155,7 @@ it('keeps the ID below the name and previews the first published port without re
 })
 
 it.each([
-  ['53/udp', '-'],
+  ['53/udp', '—'],
   ['[::]:8053->53/udp', '8053/UDP'],
   ['0.0.0.0:8053->53/udp, 80/tcp', '8053/UDP+1'],
 ])('opens %s from the host port cell and leaves empty rows without a trigger', async (ports, preview) => {
@@ -163,7 +163,7 @@ it.each([
   try {
     const index = node.querySelector<HTMLTableCellElement>('th[data-column="ports"]')!.cellIndex
     const empty = node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[index]
-    expect(empty.textContent).toBe('-')
+    expect(empty.textContent).toBe('—')
     expect(empty.querySelector('button')).toBeNull()
     await click(preview)
     expect(document.querySelector('[data-slot=popover-content] tbody')?.textContent).toContain('UDP')

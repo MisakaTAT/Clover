@@ -30,7 +30,7 @@ import {
 import { OutputDetails } from '@/shared/components/output-details'
 import { cn } from '@/shared/lib/utils'
 import { formatAppError, resolveAppError, openExternalUrl } from '@/shared/lib/errors'
-import { formatBytes } from '@/shared/lib/format'
+import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
 import { formatNowTime } from '@/shared/lib/datetime'
 import {
   duplicateDraft,
@@ -260,7 +260,9 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             {t(statusLabels[r.status])}
           </span>
         </div>
-        <div className="hidden w-46 shrink-0 justify-end text-muted-foreground @4xl:flex">{active ? rates : '-'}</div>
+        <div className="hidden w-46 shrink-0 justify-end text-muted-foreground @4xl:flex">
+          {active ? rates : MISSING_VALUE}
+        </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <Button
             variant="ghost"
@@ -348,12 +350,16 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             </div>
             <div>
               <dt>{t('ui.portForward.method')}</dt>
-              <dd>{custom || r.target ? method : '-'}</dd>
+              <dd>{custom || r.target ? method : MISSING_VALUE}</dd>
             </div>
             <div>
               <dt>{t('ui.portForward.remoteAddress')}</dt>
               <dd className="font-mono">
-                {custom ? endpoint(name, r.container_port) : r.target ? endpoint(r.target.host, r.target.port) : '-'}
+                {custom
+                  ? endpoint(name, r.container_port)
+                  : r.target
+                    ? endpoint(r.target.host, r.target.port)
+                    : MISSING_VALUE}
               </dd>
             </div>
             <div>

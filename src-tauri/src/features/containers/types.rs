@@ -11,7 +11,7 @@ pub struct Container {
     pub status: String,
     pub state: String,
     pub stack: String,
-    pub ip: String,
+    pub ip: Option<String>,
     pub ports: String,
     pub created_at: String,
     pub created_ago: String,

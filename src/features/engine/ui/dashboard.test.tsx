@@ -258,19 +258,19 @@ it('centers one loader per cold card and keeps workload navigation available wit
   try {
     expect(node.querySelector('h1')?.textContent).toBe('lab.example')
     expect(node.querySelector('header p')?.textContent).toBe('Linux')
-    expect([...node.querySelectorAll('header dd')].map((dd) => dd.textContent)).toEqual(['-', '-/-/-'])
+    expect([...node.querySelectorAll('header dd')].map((dd) => dd.textContent)).toEqual(['—', '—/—/—'])
     const panels = node.querySelectorAll('section')
     expect(panels).toHaveLength(4)
     expect(panels[0].querySelector('[data-slot=loading-state] [role=status]')?.getAttribute('aria-label')).toBe(
       i18n.t('ui.overview.loadingHost')
     )
     expect(node.querySelector('header [data-slot=loading-state], header .animate-spin')).toBeNull()
-    expect(panels[2].querySelector('h2 strong')?.textContent).toBe('-')
+    expect(panels[2].querySelector('h2 strong')?.textContent).toBe('—')
     expect(panels[2].querySelectorAll('tbody tr')).toHaveLength(4)
     expect(panels[2].querySelector('button:enabled')).toBeNull()
     expect(panels[2].textContent).not.toContain('0 B')
     expect(panels[3].querySelector('h2')?.textContent).toBe(i18n.t('ui.overview.engine'))
-    expect([...panels[3].querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual(Array(9).fill('-'))
+    expect([...panels[3].querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual(Array(9).fill('—'))
     for (const panel of panels) {
       const loaders = panel.querySelectorAll('[data-slot=loading-state]')
       expect(loaders).toHaveLength(1)
@@ -279,7 +279,7 @@ it('centers one loader per cold card and keeps workload navigation available wit
     const cards = panels[1].querySelectorAll('button')
     expect(cards).toHaveLength(4)
     for (const [index, section] of ['containers', 'stacks', 'images', 'volumes'].entries()) {
-      expect(cards[index].querySelector('strong')?.textContent).toBe('-')
+      expect(cards[index].querySelector('strong')?.textContent).toBe('—')
       act(() => cards[index].click())
       expect(location.pathname).toBe('/env/lab%2F1/' + section)
     }
@@ -521,7 +521,7 @@ it('shows searchable engine details and copies the complete JSON on a read-only 
     const getValue = (key: string) => dialog.querySelector('dt[title="' + key + '"]')?.nextElementSibling?.textContent
     for (const key of Object.keys(info)) expect(getValue(key), key).toBeDefined()
     expect(getValue('network_plugins')).toBe('bridge\noverlay')
-    expect(getValue('firewall_info')).toBe('-')
+    expect(getValue('firewall_info')).toBe('—')
     expect(getValue('containers_running_percent')).toBe('75.00%')
     expect(getValue('debug')).toBe('false')
     expect(getValue('warning_details')).toBe('Engine notice')
@@ -795,7 +795,7 @@ it('keeps cached values visible while pending disk queries settle independently'
     const loading = '[data-slot=loading-state]'
     expect(host.textContent).toContain('50.0%')
     expect(host.querySelector(loading)).toBeNull()
-    expect(host.querySelector('dl > div:last-child dt + dd')?.textContent).toBe('-')
+    expect(host.querySelector('dl > div:last-child dt + dd')?.textContent).toBe('—')
     expect(workload.querySelector(loading)).toBeNull()
     expect(workload.querySelectorAll('button')[2].textContent).toContain('18')
     expect(disk.querySelector(loading)).not.toBeNull()
@@ -811,7 +811,7 @@ it('keeps cached values visible while pending disk queries settle independently'
     expect(disk.querySelector(loading)).toBeNull()
     expect(disk.querySelector('tbody tr:last-child td:nth-child(4)')?.textContent).toBe('0')
     expect(workload.querySelector(loading)).toBeNull()
-    expect(workload.querySelectorAll('button')[1].querySelector('strong')?.textContent).toBe('-')
+    expect(workload.querySelectorAll('button')[1].querySelector('strong')?.textContent).toBe('—')
   } finally {
     close()
   }
@@ -883,10 +883,10 @@ it('backs off after unavailable host readings, then resumes at 2s without showin
     await act(async () => vi.dynamicImportSettled())
     expect(host).toHaveBeenCalledTimes(3)
     expect(node.querySelector(visibleError)).toBeNull()
-    expect(cpu()?.textContent).toBe('-')
+    expect(cpu()?.textContent).toBe('—')
     expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
     const speeds = () => [...node.querySelector('section')!.querySelectorAll('strong')].map((el) => el.textContent)
-    expect(speeds()).toEqual(['-', '-'])
+    expect(speeds()).toEqual(['—', '—'])
     expectNetworkBaseline(node, true)
     await advance(400)
     expect(host).toHaveBeenCalledTimes(3)
@@ -984,7 +984,7 @@ it('remembers a manual interface per environment and falls back when it disappea
     expect(other.node.querySelector('button')?.textContent).toBe('ens3')
     other.close()
     const pending = mount(<HostNetwork envId="dev" />)
-    expect([...pending.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['-', '-'])
+    expect([...pending.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['—', '—'])
     expect(info).not.toHaveBeenCalled()
     pending.close()
     const again = show('dev')
@@ -1015,7 +1015,7 @@ it('asks for a choice with ambiguous routes and keeps unknown rates distinct fro
   ambiguous.close()
   for (const history of [[], metrics.interfaces[0].history.slice(0, 1)]) {
     const first = mount(<HostNetwork envId="test" interfaces={[{ ...metrics.interfaces[0], history }]} />)
-    expect([...first.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['-', '-'])
+    expect([...first.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['—', '—'])
     expectNetworkBaseline(first.node, true)
     first.close()
   }

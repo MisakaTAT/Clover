@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { RowAction } from '@/features/resources/ui/row-actions'
 import { actions, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
@@ -119,21 +120,25 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               <TableText value={getValue<string>()} />
             </button>
           ) : (
-            '-'
+            MISSING_VALUE
           ),
       },
       {
         accessorKey: 'stack',
         ...flex(104, 1, 260),
         header: t('ui.table.stack'),
-        cell: ({ row }) => (row.original.stack ? <TableText value={row.original.stack} /> : '-'),
+        cell: ({ row }) => (row.original.stack ? <TableText value={row.original.stack} /> : MISSING_VALUE),
       },
       {
         accessorKey: 'mountpoint',
         ...flex(184, 4),
         header: t('ui.table.mountpoint'),
         cell: ({ row }) =>
-          row.original.mountpoint ? <TableText value={row.original.mountpoint} className="font-mono text-xs" /> : '-',
+          row.original.mountpoint ? (
+            <TableText value={row.original.mountpoint} className="font-mono text-xs" />
+          ) : (
+            MISSING_VALUE
+          ),
       },
       ...driverColumns<Volume>(t),
       createdColumn<Volume>(t),

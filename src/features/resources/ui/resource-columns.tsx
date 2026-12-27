@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { compact } from '@/shared/components/data-table'
 import type { TFunction } from 'i18next'
 import type { ColumnDef } from '@/shared/components/data-table'
@@ -9,7 +10,7 @@ export function createdColumn<T extends { created_at: string; created_ago: strin
     header: t('ui.common.created'),
     cell: ({ row }) => (
       <span className="tabular-nums" title={row.original.created_at || undefined}>
-        {row.original.created_ago || '-'}
+        {row.original.created_ago || MISSING_VALUE}
       </span>
     ),
   }
@@ -21,13 +22,13 @@ export function driverColumns<T extends { driver: string; scope: string }>(t: TF
       accessorKey: 'driver',
       ...compact('driver'),
       header: t('ui.table.driver'),
-      cell: ({ row }) => <span title={row.original.driver}>{row.original.driver || '-'}</span>,
+      cell: ({ row }) => <span title={row.original.driver}>{row.original.driver || MISSING_VALUE}</span>,
     },
     {
       accessorKey: 'scope',
       ...compact('scope'),
       header: t('ui.table.scope'),
-      cell: ({ row }) => <span title={row.original.scope}>{row.original.scope || '-'}</span>,
+      cell: ({ row }) => <span title={row.original.scope}>{row.original.scope || MISSING_VALUE}</span>,
     },
   ]
 }

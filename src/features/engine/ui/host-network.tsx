@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { ChevronDown } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -40,7 +41,7 @@ export function HostNetwork({ envId, interfaces }: HostNetworkProps) {
           <h3 className="text-sm font-semibold">{t('ui.stats.traffic')}</h3>
           {!interfaces || interfaces.length === 1 ? (
             <span className="truncate font-mono text-xs text-muted-foreground" title={active?.address ?? undefined}>
-              {active?.name || '-'}
+              {active?.name || MISSING_VALUE}
             </span>
           ) : (
             <DropdownMenu>

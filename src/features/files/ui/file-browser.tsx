@@ -36,7 +36,7 @@ import { CodeViewer } from '@/shared/components/code-viewer'
 import { toast } from '@/shared/components/toast'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { formatDateTimeString } from '@/shared/lib/datetime'
-import { formatBytes } from '@/shared/lib/format'
+import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
 import { SearchInput } from '@/shared/components/search-input'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
@@ -393,9 +393,9 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                         </span>
                       </button>
                     </TableCell>
-                    <TableCell className="tabular-nums">{folder ? '-' : formatBytes(entry.size)}</TableCell>
+                    <TableCell className="tabular-nums">{folder ? MISSING_VALUE : formatBytes(entry.size)}</TableCell>
                     <TableCell className="text-muted-foreground tabular-nums @max-xl:hidden">
-                      {entry.modified_at ? formatDateTimeString(entry.modified_at) : '-'}
+                      {entry.modified_at ? formatDateTimeString(entry.modified_at) : MISSING_VALUE}
                     </TableCell>
                     <TableCell className="font-mono text-muted-foreground @max-md:hidden">{entry.mode}</TableCell>
                     <TableCell pinned>

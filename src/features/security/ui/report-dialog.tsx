@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
@@ -126,7 +127,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
               {row.original.fixed_version}
             </span>
           ) : (
-            '-'
+            MISSING_VALUE
           ),
       },
       {
@@ -135,7 +136,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         header: t('ui.security.title'),
         cell: ({ row }) => (
           <span className="line-clamp-3 whitespace-normal" title={row.original.title ?? undefined}>
-            {row.original.title || '-'}
+            {row.original.title || MISSING_VALUE}
           </span>
         ),
       },

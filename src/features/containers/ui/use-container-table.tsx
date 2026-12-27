@@ -8,7 +8,7 @@ import type { ColumnDef } from '@/shared/components'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
 import { HeartCrack, HeartPulse } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
-import { formatMetric } from '@/shared/lib/format'
+import { formatMetric, MISSING_VALUE } from '@/shared/lib/format'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
@@ -126,7 +126,7 @@ export function useContainerTable() {
             <div className="flex items-center gap-1.5 text-xs" title={c.status}>
               {health === 'healthy' && <HeartPulse className="size-4 shrink-0 text-chart-3" />}
               {health === 'unhealthy' && <HeartCrack className="size-4 shrink-0 text-destructive" />}
-              <span className="truncate">{c.status || '-'}</span>
+              <span className="truncate">{c.status || MISSING_VALUE}</span>
             </div>
           )
         },
@@ -157,7 +157,7 @@ export function useContainerTable() {
               <ProgressBar className="mt-1 h-1" value={Math.min(100, Math.max(0, s.mem_percent ?? 0))} />
             </div>
           ) : (
-            '-'
+            MISSING_VALUE
           )
         },
       },
@@ -175,7 +175,7 @@ export function useContainerTable() {
         cell: function Stack({ row }) {
           const { stackIds, onStack } = useContext(TableState)!
           const name = row.original.stack
-          if (!name) return '-'
+          if (!name) return MISSING_VALUE
           if (!stackIds) return <TableText value={name} />
           const managed = stackIds.has(name)
           const label = t(managed ? 'ui.containers.viewStack' : 'ui.containers.adoptStack', { name })
@@ -200,11 +200,7 @@ export function useContainerTable() {
         ...content(104),
         header: 'IP',
         cell: ({ row }) =>
-          row.original.ip && row.original.ip !== '-' ? (
-            <span className="font-mono text-xs">{row.original.ip}</span>
-          ) : (
-            '-'
-          ),
+          row.original.ip ? <span className="font-mono text-xs">{row.original.ip}</span> : MISSING_VALUE,
       },
       {
         id: 'ports',

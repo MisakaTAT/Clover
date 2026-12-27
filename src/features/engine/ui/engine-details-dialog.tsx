@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { copyText } from '@/shared/lib/clipboard'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -188,7 +189,7 @@ export function EngineDetailsDialog({ info, onClose }: { info: DockerEngineInfo;
                         values.length > 0 && monoFields.has(key) && 'font-mono'
                       )}
                     >
-                      {values.length ? values.join('\n') : '-'}
+                      {values.length ? values.join('\n') : MISSING_VALUE}
                     </dd>
                   </div>
                 ))}

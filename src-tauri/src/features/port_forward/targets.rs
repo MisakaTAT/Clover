@@ -345,7 +345,7 @@ mod tests {
             image_id: None,
             status: String::new(),
             stack: String::new(),
-            ip: String::new(),
+            ip: None,
             ports: String::new(),
             created_at: String::new(),
             created_ago: String::new(),

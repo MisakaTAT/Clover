@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { shortDigest } from '@/shared/lib/docker-image-ref'
 import { Details } from '@/shared/components/expandable'
 import { LoadingState } from '@/shared/components/loading-state'
@@ -37,7 +38,7 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
               <div className="space-y-2">
                 {layers.map((l, idx) => {
                   const n = layers.length - idx
-                  const shortId = shortDigest(l.id) || '-'
+                  const shortId = shortDigest(l.id) || MISSING_VALUE
                   return (
                     <Details key={`${l.id}-${idx}`} className="rounded-lg border bg-background/50 px-3 py-2">
                       <summary className="cursor-pointer list-none">
@@ -49,7 +50,7 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
                           <span className="text-xs text-muted-foreground">{l.size}</span>
                         </div>
                         <div className="mt-1 line-clamp-1 font-mono text-xs text-muted-foreground">
-                          {l.command || '-'}
+                          {l.command || MISSING_VALUE}
                         </div>
                       </summary>
                       <div className="mt-2 grid gap-2 text-xs">
@@ -63,7 +64,7 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
                         </div>
                         <div className="grid grid-cols-[6rem_1fr] gap-2">
                           <div className="text-muted-foreground">{t('ui.images.layerCommand')}</div>
-                          <div className="font-mono break-all">{l.command || '-'}</div>
+                          <div className="font-mono break-all">{l.command || MISSING_VALUE}</div>
                         </div>
                         {l.comment ? (
                           <div className="grid grid-cols-[6rem_1fr] gap-2">

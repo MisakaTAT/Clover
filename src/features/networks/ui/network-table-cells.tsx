@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { Tags } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/table'
@@ -27,7 +28,7 @@ export function NetworkSubnets({ network }: { network: Network }) {
   const label = t('ui.networks.colSubnets')
   return (
     <div className="flex w-max items-center gap-1.5">
-      {subnets[0] ? <span className="font-mono text-xs text-foreground select-text">{subnets[0]}</span> : '-'}
+      {subnets[0] ? <span className="font-mono text-xs text-foreground select-text">{subnets[0]}</span> : MISSING_VALUE}
       {subnets.length > 1 && (
         <Popover>
           <PopoverTrigger
@@ -48,8 +49,8 @@ export function NetworkSubnets({ network }: { network: Network }) {
               <TableBody className="bg-popover font-mono">
                 {subnets.map((subnet, index) => (
                   <TableRow key={index}>
-                    <TableCell>{subnet || '-'}</TableCell>
-                    <TableCell>{gateways[index] || '-'}</TableCell>
+                    <TableCell>{subnet || MISSING_VALUE}</TableCell>
+                    <TableCell>{gateways[index] || MISSING_VALUE}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -63,7 +64,7 @@ export function NetworkSubnets({ network }: { network: Network }) {
 
 export function NetworkLabels({ labels }: { labels: string[] }) {
   const { t } = useTranslation()
-  if (!labels.length) return '-'
+  if (!labels.length) return MISSING_VALUE
   const title = t('ui.common.labels')
   return (
     <Popover>

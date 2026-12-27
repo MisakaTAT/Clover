@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -43,7 +44,7 @@ export function ResourceSummary({
 export function ContainerLink({ envId, id, name }: { envId: string; id: string; name: string }) {
   const [location, navigate] = useLocation()
   const params = usePageParams()
-  if (!id) return name || '-'
+  if (!id) return name || MISSING_VALUE
   return (
     <button
       type="button"

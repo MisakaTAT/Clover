@@ -1,6 +1,6 @@
 import { HostNetwork } from '@/features/engine/ui/host-network'
 import { useTranslation } from 'react-i18next'
-import { formatBytes, formatMetric } from '@/shared/lib/format'
+import { formatBytes, formatMetric, MISSING_VALUE } from '@/shared/lib/format'
 import type { HostMetrics, HostDiskUsage } from '@/types/app-bindings'
 
 const capacity = (used: number, total: number) => formatBytes(used) + ' / ' + formatBytes(total)
@@ -19,21 +19,22 @@ export default function HostResources({ envId, metrics: m, disk, ncpu }: HostRes
       value: m?.cpu_percent,
       name: 'CPU',
       stroke: 'var(--chart-1)',
-      meta: ncpu
-        ? t(ncpu === '1' ? 'ui.dashboard.cores_one' : 'ui.dashboard.cores_other', { count: Number(ncpu) })
-        : '-',
+      meta:
+        ncpu && ncpu !== MISSING_VALUE
+          ? t(ncpu === '1' ? 'ui.dashboard.cores_one' : 'ui.dashboard.cores_other', { count: Number(ncpu) })
+          : MISSING_VALUE,
     },
     {
       value: m?.mem_percent,
       name: t('ui.overview.memory'),
       stroke: 'var(--chart-2)',
-      meta: m ? capacity(m.mem_used_bytes, m.mem_total_bytes) : '-',
+      meta: m ? capacity(m.mem_used_bytes, m.mem_total_bytes) : MISSING_VALUE,
     },
     {
       value: disk?.percent,
       name: t('ui.dashboard.disk'),
       stroke: 'var(--chart-3)',
-      meta: disk ? capacity(disk.used_bytes, disk.total_bytes) : '-',
+      meta: disk ? capacity(disk.used_bytes, disk.total_bytes) : MISSING_VALUE,
     },
   ] as const
 

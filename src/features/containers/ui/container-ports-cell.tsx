@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { useTranslation } from 'react-i18next'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/table'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
@@ -34,8 +35,8 @@ function PortBindingsTable({ bindings }: { bindings: PortBinding[] }) {
         {bindings.map((binding) => (
           <TableRow key={binding.raw}>
             <TableCell>{binding.protocol}</TableCell>
-            <TableCell>{binding.address ?? '-'}</TableCell>
-            <TableCell>{binding.hostPort ?? '-'}</TableCell>
+            <TableCell>{binding.address ?? MISSING_VALUE}</TableCell>
+            <TableCell>{binding.hostPort ?? MISSING_VALUE}</TableCell>
             <TableCell>{binding.containerPort}</TableCell>
           </TableRow>
         ))}
@@ -44,7 +45,7 @@ function PortBindingsTable({ bindings }: { bindings: PortBinding[] }) {
   )
 }
 
-const emptyHostPort = '-'
+const emptyHostPort = MISSING_VALUE
 
 export function ContainerPortsCell({ ports }: { ports: string }) {
   const { t } = useTranslation()

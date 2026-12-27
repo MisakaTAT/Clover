@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { useWatch, type Control } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { DaemonSettings } from '@/types/app-bindings'
@@ -79,10 +80,10 @@ export function DaemonChanges({
                   'px-3 py-2 whitespace-pre-wrap text-muted-foreground select-text ' + (valueClass(from, format) ?? '')
                 }
               >
-                {from || '-'}
+                {from || MISSING_VALUE}
               </td>
               <td className={'px-3 py-2 whitespace-pre-wrap select-text ' + (valueClass(to, format) ?? '')}>
-                {to || '-'}
+                {to || MISSING_VALUE}
               </td>
             </tr>
           ))}

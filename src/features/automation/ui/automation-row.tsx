@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { jobOutput, jobResult } from '@/features/automation/model/job-result'
 import { TaskStatus } from '@/features/tasks/ui/task-status'
 import type { ReactNode } from 'react'
@@ -114,7 +115,7 @@ function JobSchedule({ job }: { job: ScheduledJob }) {
             {formatDateTimeString(job.next_run_at)}
           </time>
         ) : (
-          <p className="text-muted-foreground">{job.enabled ? '-' : t('ui.common.disabled')}</p>
+          <p className="text-muted-foreground">{job.enabled ? MISSING_VALUE : t('ui.common.disabled')}</p>
         )}
       </div>
     </div>

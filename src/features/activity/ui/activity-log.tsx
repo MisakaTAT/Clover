@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { translateErrorCode } from '@/shared/lib/errors'
 import { copyText } from '@/shared/lib/clipboard'
 import type { ReactNode } from 'react'
@@ -53,7 +54,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
     ],
     [t('ui.activity.resource'), resource],
     [t('ui.activity.action'), action],
-    [t('ui.activity.resourceId'), entry.resource_id ? <code>{entry.resource_id}</code> : '-'],
+    [t('ui.activity.resourceId'), entry.resource_id ? <code>{entry.resource_id}</code> : MISSING_VALUE],
   ]
   return (
     <Details className="group/entry open:bg-surface-subtle/50">

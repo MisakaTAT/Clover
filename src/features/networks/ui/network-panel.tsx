@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { RowAction } from '@/features/resources/ui/row-actions'
 import { actions, content, compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
@@ -113,7 +114,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         accessorFn: networkStack,
         ...flex(96, 2, 320),
         header: t('ui.table.stack'),
-        cell: ({ getValue }) => <TableText value={getValue<string>() || '-'} />,
+        cell: ({ getValue }) => <TableText value={getValue<string>() || MISSING_VALUE} />,
       },
       {
         id: 'subnets',
@@ -130,7 +131,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         header: t('ui.networks.colGateways'),
         cell: ({ getValue }) => {
           const gateway = getValue<string>()
-          return gateway ? <span className="font-mono text-xs select-text">{gateway}</span> : '-'
+          return gateway ? <span className="font-mono text-xs select-text">{gateway}</span> : MISSING_VALUE
         },
       },
       ...driverColumns<Network>(t),
@@ -138,7 +139,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         id: 'attrs',
         ...content(92),
         header: t('ui.networks.colAttrs'),
-        cell: ({ row }) => <NetworkAttributes network={row.original} empty="-" />,
+        cell: ({ row }) => <NetworkAttributes network={row.original} empty={MISSING_VALUE} />,
       },
       {
         id: 'labels',

@@ -21,7 +21,7 @@ use crate::scripts::{
     DOCKER_CHECK_SOCKET_SH, DOCKER_CHECK_TCP_SH, DOCKER_READ_DAEMON_CONFIG_SH, SYSTEM_PRIVILEGED_SH, SYSTEM_RESTART_SH,
     SYSTEM_WRITE_DAEMON_FROM_TEMP_SH, shell_quote, sudo_stdin,
 };
-use crate::utils::formatting::format_bytes_i64;
+use crate::utils::formatting::{format_optional_bytes_i64, format_optional_i64, missing_string};
 use uuid::Uuid;
 
 const ERR_BAD_SUDO_PASSWORD: &str = "__ERR_BAD_SUDO_PASSWORD__";
@@ -185,21 +185,23 @@ async fn fetch_docker_engine_info(
             })
             .collect()
     };
-    let containers = v.containers.unwrap_or(0);
-    let containers_running = v.containers_running.unwrap_or(0);
-    let containers_paused = v.containers_paused.unwrap_or(0);
-    let containers_stopped = v.containers_stopped.unwrap_or(0);
-    let images = v.images.unwrap_or(0);
-    let ncpu = v.ncpu.unwrap_or(0);
+    let containers = v.containers;
+    let containers_running = v.containers_running;
+    let containers_paused = v.containers_paused;
+    let containers_stopped = v.containers_stopped;
+    let images = v.images;
+    let ncpu = v.ncpu;
     let warning_details = v.warnings.unwrap_or_default();
     let plugins = v.plugins.unwrap_or_default();
     let firewall = v.firewall_backend.unwrap_or_default();
-    let total = containers.max(0) as f64;
-    let pct = |value: i64| {
+    let total = containers.map(|value| value.max(0) as f64);
+    let pct = |value: Option<i64>| {
+        let value = value?;
+        let total = total?;
         if total <= 0.0 {
-            0.0
+            Some(0.0)
         } else {
-            ((value.max(0) as f64 / total) * 100.0).clamp(0.0, 100.0)
+            Some(((value.max(0) as f64 / total) * 100.0).clamp(0.0, 100.0))
         }
     };
     Ok(DockerEngineInfo {
@@ -213,42 +215,42 @@ async fn fetch_docker_engine_info(
             v.kernel_version.as_deref().unwrap_or_default(),
         )
         .await,
-        containers: containers.to_string(),
-        containers_running: containers_running.to_string(),
-        containers_paused: containers_paused.to_string(),
-        containers_stopped: containers_stopped.to_string(),
-        images: images.to_string(),
+        containers: format_optional_i64(containers),
+        containers_running: format_optional_i64(containers_running),
+        containers_paused: format_optional_i64(containers_paused),
+        containers_stopped: format_optional_i64(containers_stopped),
+        images: format_optional_i64(images),
         containers_running_percent: pct(containers_running),
         containers_paused_percent: pct(containers_paused),
         containers_stopped_percent: pct(containers_stopped),
-        server_version: v.server_version.unwrap_or_default(),
+        server_version: missing_string(v.server_version),
         api_version,
-        name: v.name.unwrap_or_default(),
-        ncpu: ncpu.to_string(),
-        mem_total: format_bytes_i64(v.mem_total.unwrap_or(0)),
-        os: v.operating_system.unwrap_or_default(),
-        os_version: v.os_version.unwrap_or_default(),
-        kernel_version: v.kernel_version.unwrap_or_default(),
-        architecture: v.architecture.unwrap_or_default(),
-        storage_driver: v.driver.unwrap_or_default(),
+        name: missing_string(v.name),
+        ncpu: format_optional_i64(ncpu),
+        mem_total: format_optional_bytes_i64(v.mem_total),
+        os: missing_string(v.operating_system),
+        os_version: missing_string(v.os_version),
+        kernel_version: missing_string(v.kernel_version),
+        architecture: missing_string(v.architecture),
+        storage_driver: missing_string(v.driver),
         warnings: warning_details.len().to_string(),
         warning_details,
-        docker_root_dir: v.docker_root_dir.unwrap_or_default(),
-        logging_driver: v.logging_driver.unwrap_or_default(),
-        cgroup_driver: v.cgroup_driver.map(|value| value.to_string()).unwrap_or_default(),
-        cgroup_version: v.cgroup_version.map(|value| value.to_string()).unwrap_or_default(),
-        os_type: v.os_type.unwrap_or_default(),
-        system_time: v.system_time.unwrap_or_default(),
-        default_runtime: v.default_runtime.unwrap_or_default(),
+        docker_root_dir: missing_string(v.docker_root_dir),
+        logging_driver: missing_string(v.logging_driver),
+        cgroup_driver: missing_string(v.cgroup_driver.map(|value| value.to_string())),
+        cgroup_version: missing_string(v.cgroup_version.map(|value| value.to_string())),
+        os_type: missing_string(v.os_type),
+        system_time: missing_string(v.system_time),
+        default_runtime: missing_string(v.default_runtime),
         runtimes: v.runtimes.map(|value| value.into_keys().collect()).unwrap_or_default(),
         security_options: v.security_options.unwrap_or_default(),
         live_restore_enabled: v.live_restore_enabled.unwrap_or(false),
         experimental_build: v.experimental_build.unwrap_or(false),
         debug: v.debug.unwrap_or(false),
         ipv4_forwarding: v.ipv4_forwarding.unwrap_or(false),
-        http_proxy: v.http_proxy.unwrap_or_default(),
-        https_proxy: v.https_proxy.unwrap_or_default(),
-        no_proxy: v.no_proxy.unwrap_or_default(),
+        http_proxy: missing_string(v.http_proxy),
+        https_proxy: missing_string(v.https_proxy),
+        no_proxy: missing_string(v.no_proxy),
         memory_limit: v.memory_limit.unwrap_or(false),
         swap_limit: v.swap_limit.unwrap_or(false),
         cpu_cfs_period: v.cpu_cfs_period.unwrap_or(false),
@@ -263,7 +265,7 @@ async fn fetch_docker_engine_info(
         network_plugins: plugins.network.unwrap_or_default(),
         authorization_plugins: plugins.authorization.unwrap_or_default(),
         log_plugins: plugins.log.unwrap_or_default(),
-        firewall_driver: firewall.driver.unwrap_or_default(),
+        firewall_driver: missing_string(firewall.driver),
         firewall_info: flatten_pairs(firewall.info),
     })
 }

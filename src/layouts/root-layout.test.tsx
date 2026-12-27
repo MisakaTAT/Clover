@@ -1494,7 +1494,7 @@ it('shows unknown counts and the reason for offline environments', async () => {
   await vi.waitFor(async () => {
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)))
     const row = node.querySelector('article[aria-label="' + ssh.name + '"]')!
-    expect(row.textContent).toContain('-')
+    expect(row.textContent).toContain('—')
     const reason = getErrorMessage(new Error('Unexpected access check'))
     expect(Array.from(row.querySelectorAll('span')).some((item) => item.title === reason)).toBe(true)
   })

@@ -70,8 +70,7 @@ pub fn api_container_to_dto(c: &ContainerSummary) -> Container {
         .flat_map(|networks| networks.values())
         .filter_map(|n| n.ip_address.as_deref())
         .find(|ip| !ip.is_empty())
-        .unwrap_or("-")
-        .to_string();
+        .map(str::to_owned);
 
     let mut volumes: Vec<String> = c
         .mounts

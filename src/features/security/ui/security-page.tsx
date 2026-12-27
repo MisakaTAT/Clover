@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { severities, labels } from '@/features/security/model/findings'
 import { useMemo, useState } from 'react'
@@ -145,7 +146,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                 icon={icon}
                 tone={tone}
                 label={t(labels[key])}
-                value={overview.data ? overview.data[`${key}_count`] : '-'}
+                value={overview.data ? overview.data[`${key}_count`] : MISSING_VALUE}
                 className={severity === key ? 'ring-1 ring-primary' : undefined}
                 onClick={() => {
                   setSeverity(severity === key ? 'all' : key)

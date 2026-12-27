@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { translateErrorCode } from '@/shared/lib/errors'
 import type { ImageTask } from '@/features/images/model/image-tasks'
 import { ImageTaskStatus } from '@/features/images/ui/image-task-status'
@@ -69,7 +70,7 @@ export function useImageTable(envId: string) {
           const task = active.get(key)
           if (task) return <ImageTaskStatus task={task} open={openTask} />
           const result = updates?.get(key)
-          if (!result) return '-'
+          if (!result) return MISSING_VALUE
           const badge = updateBadges[result.status]
           return (
             <span
@@ -93,7 +94,7 @@ export function useImageTable(envId: string) {
         cell: function Security({ row }) {
           const { latest, view } = useContext(TableState)!
           const scan = latest.get(row.original.id)
-          return scan ? <ScanBadges scan={scan} onView={() => view(scan.id)} /> : '-'
+          return scan ? <ScanBadges scan={scan} onView={() => view(scan.id)} /> : MISSING_VALUE
         },
       },
       {

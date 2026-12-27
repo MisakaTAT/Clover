@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { eventGroup, eventResource, resources } from '@/features/events/ui/event-resource'
 import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
@@ -128,7 +129,7 @@ export default function EventPanel({
         ...compact('clock'),
         enableHiding: false,
         header: t('ui.events.colTime'),
-        cell: ({ row }) => <span className="tabular-nums">{row.original.time || '-'}</span>,
+        cell: ({ row }) => <span className="tabular-nums">{row.original.time || MISSING_VALUE}</span>,
       },
       {
         id: 'type',
@@ -155,7 +156,7 @@ export default function EventPanel({
             title={row.original.action}
             className={`block truncate ${toneText({ tone: row.original.action_tone as BadgeTone })}`}
           >
-            {row.original.action || '-'}
+            {row.original.action || MISSING_VALUE}
           </span>
         ),
       },
@@ -168,7 +169,7 @@ export default function EventPanel({
           row.original.actor_name ? (
             <TableText value={row.original.actor_name} className="font-medium text-foreground" />
           ) : (
-            '-'
+            MISSING_VALUE
           ),
       },
       {
@@ -177,14 +178,18 @@ export default function EventPanel({
         ...flex(164, 2),
         header: t('ui.events.colImage'),
         cell: ({ row }) =>
-          row.original.actor_image ? <TableText value={row.original.actor_image} className="font-mono text-xs" /> : '-',
+          row.original.actor_image ? (
+            <TableText value={row.original.actor_image} className="font-mono text-xs" />
+          ) : (
+            MISSING_VALUE
+          ),
       },
       {
         id: 'detail',
         accessorFn: (row) => row.detail,
         ...flex(196, 4),
         header: t('ui.events.colDetail'),
-        cell: ({ row }) => (row.original.detail ? <TableText value={row.original.detail} /> : '-'),
+        cell: ({ row }) => (row.original.detail ? <TableText value={row.original.detail} /> : MISSING_VALUE),
       },
       {
         id: 'id',
@@ -197,7 +202,7 @@ export default function EventPanel({
               {row.original.actor_id.slice(0, 12)}
             </span>
           ) : (
-            '-'
+            MISSING_VALUE
           ),
       },
       {
@@ -205,7 +210,7 @@ export default function EventPanel({
         accessorFn: (row) => row.scope,
         ...flex(160, 2),
         header: t('ui.events.scope'),
-        cell: ({ row }) => (row.original.scope ? <TableText value={row.original.scope} /> : '-'),
+        cell: ({ row }) => (row.original.scope ? <TableText value={row.original.scope} /> : MISSING_VALUE),
       },
     ],
     [t]

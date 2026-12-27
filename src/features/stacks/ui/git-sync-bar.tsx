@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { copyText } from '@/shared/lib/clipboard'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
@@ -85,7 +86,7 @@ export function GitSyncBar({
     },
     {
       label: t('ui.gitops.envPath'),
-      value: env_path ? <code className="truncate select-all">{env_path}</code> : '-',
+      value: env_path ? <code className="truncate select-all">{env_path}</code> : MISSING_VALUE,
       title: env_path ?? undefined,
     },
     { label: t('ui.gitops.schedule'), value: <span className="tabular-nums">{schedule}</span> },
@@ -96,7 +97,7 @@ export function GitSyncBar({
           {last_commit_sha.slice(0, 8)}
         </code>
       ) : (
-        '-'
+        MISSING_VALUE
       ),
     },
     {
@@ -106,7 +107,7 @@ export function GitSyncBar({
           {formatDateTimeString(last_sync_at)}
         </time>
       ) : (
-        '-'
+        MISSING_VALUE
       ),
     },
   ]

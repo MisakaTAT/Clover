@@ -1,3 +1,4 @@
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, Loader2, Pencil, Star, Terminal, Trash2, Zap } from 'lucide-react'
 import { ContainerIcon } from '@/shared/lib/resource-icons'
@@ -105,7 +106,7 @@ export function EnvironmentRow({
         <span className="hidden @sm:inline" aria-hidden>
           {t('ui.workspace.tabContainers')}
         </span>
-        <span className="font-medium text-foreground">{status?.counts ?? '-'}</span>
+        <span className="font-medium text-foreground">{status?.counts ?? MISSING_VALUE}</span>
       </div>
       <div className="col-start-2 row-start-1 justify-self-end @4xl:col-auto @4xl:row-auto @4xl:justify-self-start">
         <EnvironmentStatus environment={env} />

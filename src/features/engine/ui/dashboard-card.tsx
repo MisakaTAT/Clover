@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
+import { LoadingState } from '@/shared/components/loading-state'
 import { endpoint } from '@/shared/lib/endpoint'
 import { getErrorDescription, resolveAppError } from '@/shared/lib/errors'
 import { prefersReducedMotion } from '@/shared/lib/motion'
@@ -11,10 +12,12 @@ interface DashboardCardProps {
   label: string
   className: string
   error?: Error | null
-  children: ReactNode
+  loading?: boolean
+  loadingLabel?: string
+  children?: ReactNode
 }
 
-export function DashboardCard({ label, className, error, children }: DashboardCardProps) {
+export function DashboardCard({ label, className, error, loading, loadingLabel, children }: DashboardCardProps) {
   const blocked = !!error
   // Fade the message out with the glass, but release input as soon as the query recovers.
   const [lastError, setLastError] = useState(error)
@@ -30,6 +33,12 @@ export function DashboardCard({ label, className, error, children }: DashboardCa
       <fieldset className="isolate flex min-w-0 grow flex-col justify-center" disabled={blocked} inert={blocked}>
         {children}
       </fieldset>
+      {loading && !blocked && (
+        <LoadingState
+          className="pointer-events-none absolute inset-0 z-1 bg-card/60 [&_svg]:motion-reduce:animate-none"
+          label={loadingLabel}
+        />
+      )}
       <div
         data-slot="dashboard-error"
         role={blocked ? 'status' : undefined}
@@ -53,13 +62,10 @@ function ErrorMessage({ error }: { error: Error }) {
   const { active } = useEnvironmentContext()
   const { code, detail, message, params } = resolveAppError(error, t('ui.dashboard.loadFailed'))
   const connection = active?.connection
-  const title = code === 'ssh.connect_timeout' ? t('ui.dashboard.connectionTimeout') : message
+  const title = code === 'ssh.connect_timeout' && message !== code ? t('ui.dashboard.connectionTimeout') : message
   let technical = getErrorDescription(error, t('ui.dashboard.loadFailed'))
   let hasTechnicalDetail = !!detail?.trim() && technical === detail.trim()
-  if (
-    (!detail?.trim() || technical === title) &&
-    (code === 'ssh.connect_timeout' || code === 'environment.metrics_timeout')
-  ) {
+  if (code === 'ssh.connect_timeout' || (code === 'environment.metrics_timeout' && !detail)) {
     const ssh = params.host && params.port ? params : connection?.kind === 'ssh' ? connection : null
     if (ssh) {
       technical = t('ui.dashboard.sshTimeout', { endpoint: endpoint(ssh.host, ssh.port) })

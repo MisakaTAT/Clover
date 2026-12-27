@@ -11,7 +11,7 @@ import type { DockerDiskUsage, DockerEngineInfo } from '@/types/app-bindings'
 import { environmentPath } from '@/shared/lib/app-router'
 import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
-import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/components'
+import { PageShell, RefreshButton, PageContent } from '@/shared/components'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { DashboardCard } from '@/features/engine/ui/dashboard-card'
 import { EngineDetailsDialog } from '@/features/engine/ui/engine-details-dialog'
@@ -39,9 +39,8 @@ export default function EnvironmentOverview({
     usage,
     loadingSummary,
     loadingHost,
-    awaitingDelta,
-    loadingHostDisk,
     loadingUsage,
+    loadingEngine,
     hostError,
     summaryError,
     usageError,
@@ -70,7 +69,12 @@ export default function EnvironmentOverview({
     },
   ].filter((item): item is { key: string; text: string; title: string } => Boolean(item))
   const uptime = metrics?.uptime_secs
-  const hostLoader = <LoadingState label={t('ui.overview.loadingHost')} />
+  const hostCard = {
+    label: t('ui.dashboard.host'),
+    error: hostError,
+    loadingLabel: t('ui.overview.loadingHost'),
+    className: 'max-sm:min-h-124 xl:col-span-8',
+  }
   return (
     <PageShell>
       <PageContent innerClassName="flex min-h-full flex-col gap-4 text-sm">
@@ -141,24 +145,11 @@ export default function EnvironmentOverview({
         </header>
         <div className="grid grow grid-cols-1 gap-4 xl:auto-rows-[1fr] xl:grid-cols-12">
           {canMonitorHost && (
-            <DashboardCard label={t('ui.dashboard.host')} error={hostError} className="max-sm:min-h-124 xl:col-span-8">
-              <Suspense fallback={hostLoader}>
-                {loadingHost ? (
-                  hostLoader
-                ) : (
-                  <HostResources
-                    key={envId}
-                    envId={envId}
-                    metrics={metrics}
-                    awaitingDelta={awaitingDelta}
-                    disk={hostDisk}
-                    loadingDisk={loadingHostDisk}
-                    ncpu={info?.ncpu}
-                    loadingCores={!info && loadingSummary}
-                  />
-                )}
-              </Suspense>
-            </DashboardCard>
+            <Suspense fallback={<DashboardCard {...hostCard} loading />}>
+              <DashboardCard {...hostCard} loading={loadingHost}>
+                <HostResources key={envId} envId={envId} metrics={metrics} disk={hostDisk} ncpu={info?.ncpu} />
+              </DashboardCard>
+            </Suspense>
           )}
           <OverviewPanels
             envId={envId}
@@ -172,6 +163,7 @@ export default function EnvironmentOverview({
             stackCount={data?.stack_count}
             loadingSummary={loadingSummary}
             loadingUsage={loadingUsage}
+            loadingEngine={loadingEngine}
             canConfigureEngine={canConfigureEngine}
           />
         </div>
@@ -188,13 +180,14 @@ interface WorkloadProps {
   canMonitorHost: boolean
   stackCount?: number
   loadingSummary: boolean
-  loadingUsage: boolean
 }
 
 interface OverviewPanelsProps extends WorkloadProps {
   engine?: DockerEngineInfo
   engineError: Error | null
   usageError: Error | null
+  loadingUsage: boolean
+  loadingEngine: boolean
   canConfigureEngine: boolean
 }
 
@@ -204,6 +197,8 @@ const OverviewPanels = memo(function OverviewPanels({
   engine,
   engineError,
   usageError,
+  loadingUsage,
+  loadingEngine,
   ...workload
 }: OverviewPanelsProps) {
   const { envId, usage, canMonitorHost } = workload
@@ -212,6 +207,7 @@ const OverviewPanels = memo(function OverviewPanels({
       envId={envId}
       info={engine}
       error={engineError}
+      loading={loadingEngine}
       canConfigureEngine={canConfigureEngine}
       showCapacity={!canMonitorHost}
     />
@@ -220,7 +216,7 @@ const OverviewPanels = memo(function OverviewPanels({
     <>
       <WorkloadOverview {...workload} />
       {!canMonitorHost && engineInfo}
-      <DiskUsage envId={envId} usage={usage} error={usageError} fullWidth={!canMonitorHost} />
+      <DiskUsage envId={envId} usage={usage} error={usageError} loading={loadingUsage} fullWidth={!canMonitorHost} />
       {canMonitorHost && engineInfo}
     </>
   )
@@ -233,15 +229,14 @@ function WorkloadOverview({
   stackCount,
   canMonitorHost,
   loadingSummary,
-  loadingUsage,
   summaryError,
 }: WorkloadProps) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const statuses = [
-    { label: t('ui.overview.running'), count: Number(info?.containers_running), color: 'bg-emerald-500' },
-    { label: t('ui.overview.paused'), count: Number(info?.containers_paused), color: 'bg-amber-400' },
-    { label: t('ui.overview.stopped'), count: Number(info?.containers_stopped), color: 'bg-muted-foreground/30' },
+    { label: t('ui.overview.running'), count: info?.containers_running, color: 'bg-emerald-500' },
+    { label: t('ui.overview.paused'), count: info?.containers_paused, color: 'bg-amber-400' },
+    { label: t('ui.overview.stopped'), count: info?.containers_stopped, color: 'bg-muted-foreground/30' },
   ]
   const rows = [
     {
@@ -250,15 +245,13 @@ function WorkloadOverview({
       label: t('ui.nav.stacks'),
       count: stackCount,
       size: undefined,
-      loading: loadingSummary,
     },
     {
       section: 'images',
       icon: ImageIcon,
       label: t('ui.overview.images'),
-      count: info?.images,
+      count: info?.images || '-',
       size: usage?.images.size_bytes,
-      loading: (!info && loadingSummary) || loadingUsage,
     },
     {
       section: 'volumes',
@@ -266,13 +259,13 @@ function WorkloadOverview({
       label: t('ui.workspace.tabVolumes'),
       count: usage?.volumes.count,
       size: usage?.volumes.size_bytes,
-      loading: loadingUsage,
     },
   ] as const
   return (
     <DashboardCard
       label={t('ui.overview.containers')}
       error={summaryError}
+      loading={loadingSummary && !info}
       className={canMonitorHost ? 'xl:col-span-4' : 'xl:col-span-6'}
     >
       <button
@@ -284,39 +277,32 @@ function WorkloadOverview({
           {t('ui.overview.containers')}
           <ChevronRight className="size-4 text-muted-foreground" />
         </span>
-        {!info && loadingSummary ? (
-          <LoadingState className="min-h-21" />
-        ) : (
-          <>
-            <span className="flex items-baseline gap-2">
-              <span className="text-3xl font-semibold tracking-tight tabular-nums">
-                {info?.containers_running ?? '-'}
-              </span>
-              <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
+        <span className="flex items-baseline gap-2">
+          <span className="text-3xl font-semibold tracking-tight tabular-nums">{info?.containers_running || '-'}</span>
+          <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
+        </span>
+        <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
+          {statuses.map(({ label, count, color }) => {
+            const value = Number(count)
+            return Number.isFinite(value) && value > 0 ? (
+              <span key={label} className={color} style={{ flexGrow: value }} />
+            ) : null
+          })}
+        </span>
+        <span className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          {statuses.map(({ count, label, color }) => (
+            <span key={label} className="inline-flex items-center gap-1">
+              <span aria-hidden className={cn('size-1.5 rounded-full', color)} />
+              <span>{label}</span>
+              <strong className="font-medium text-foreground">{count || '-'}</strong>
             </span>
-            <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
-              {statuses.map(({ label, count, color }) =>
-                Number.isFinite(count) && count > 0 ? (
-                  <span key={label} className={color} style={{ flexGrow: count }} />
-                ) : null
-              )}
-            </span>
-            <span className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
-              {statuses.map(({ count, label, color }) => (
-                <span key={label} className="inline-flex items-center gap-1">
-                  <span aria-hidden className={cn('size-1.5 rounded-full', color)} />
-                  <span>{label}</span>
-                  <strong className="font-medium text-foreground">{Number.isFinite(count) ? count : '-'}</strong>
-                </span>
-              ))}
-            </span>
-          </>
-        )}
+          ))}
+        </span>
       </button>
       <div className="mt-4 grid grow auto-rows-fr divide-y divide-border border-t border-border">
         {rows
           .filter((row) => canMonitorHost || row.section !== 'stacks')
-          .map(({ section, icon: Icon, label, count, size, loading }) => (
+          .map(({ section, icon: Icon, label, count, size }) => (
             <button
               type="button"
               key={section}
@@ -328,11 +314,10 @@ function WorkloadOverview({
                 {label}
               </span>
               <span className="flex items-center gap-2 tabular-nums">
-                {size != null && <span className="text-xs text-muted-foreground">{formatBytes(size)}</span>}
-                {loading && <LoadingState compact className="size-4" label={label} />}
-                {(count != null || !loading) && (
-                  <strong className="min-w-7 text-right font-medium">{count ?? '-'}</strong>
+                {section !== 'stacks' && (
+                  <span className="text-xs text-muted-foreground">{size == null ? '-' : formatBytes(size)}</span>
                 )}
+                <strong className="min-w-7 text-right font-medium">{count ?? '-'}</strong>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </span>
             </button>
@@ -346,12 +331,14 @@ function EngineInfo({
   envId,
   info,
   error,
+  loading,
   canConfigureEngine,
   showCapacity,
 }: {
   envId: string
   info?: DockerEngineInfo
   error: Error | null
+  loading: boolean
   canConfigureEngine: boolean
   showCapacity: boolean
 }) {
@@ -363,6 +350,7 @@ function EngineInfo({
     <DashboardCard
       label={t('ui.overview.engine')}
       error={error}
+      loading={loading && !info}
       className={showCapacity ? 'xl:col-span-6' : 'xl:col-span-5'}
     >
       <div className="flex items-center justify-between gap-3">
@@ -390,24 +378,26 @@ function EngineInfo({
           {detailsOpen && info && <EngineDetailsDialog key={envId} info={info} onClose={() => setDetailsOpen(false)} />}
         </DialogPresence>
       )}
-      {info ? <EngineSpecs info={info} showCapacity={showCapacity} /> : <LoadingState className="min-h-56" />}
+      <EngineSpecs info={info} showCapacity={showCapacity} />
     </DashboardCard>
   )
 }
 
-function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapacity: boolean }) {
+function EngineSpecs({ info, showCapacity }: { info?: DockerEngineInfo; showCapacity: boolean }) {
   const { t } = useTranslation()
-  const cgroup = [info.cgroup_driver, info.cgroup_version && 'v' + info.cgroup_version].filter(Boolean).join(' ')
+  const cgroup = [info?.cgroup_driver, info?.cgroup_version && 'v' + info.cgroup_version].filter(Boolean).join(' ')
+  const directory = info?.docker_root_dir
+  const liveRestore = info?.live_restore_enabled
   const specs: Array<[string, string | undefined, boolean?]> = [
-    [t('ui.dashboard.version'), info.server_version, true],
-    [t('ui.dashboard.apiVersion'), info.api_version, true],
-    [t('ui.overview.kernel'), info.kernel_version, true],
-    [t('ui.overview.defaultRuntime'), info.default_runtime, true],
-    [t('ui.overview.storageDriver'), info.storage_driver, true],
-    [t('ui.run.logDriver'), info.logging_driver, true],
+    [t('ui.dashboard.version'), info?.server_version, true],
+    [t('ui.dashboard.apiVersion'), info?.api_version, true],
+    [t('ui.overview.kernel'), info?.kernel_version, true],
+    [t('ui.overview.defaultRuntime'), info?.default_runtime, true],
+    [t('ui.overview.storageDriver'), info?.storage_driver, true],
+    [t('ui.run.logDriver'), info?.logging_driver, true],
     [t('ui.overview.cgroupDriver'), cgroup, true],
   ]
-  if (showCapacity) specs.push(['CPU', info.ncpu], [t('ui.overview.memory'), info.mem_total])
+  if (showCapacity) specs.push(['CPU', info?.ncpu], [t('ui.overview.memory'), info?.mem_total])
   return (
     <dl className="mt-2 grid grow auto-rows-fr divide-y divide-border text-xs tabular-nums *:flex *:min-w-0 *:items-center *:justify-between *:gap-4 *:py-0.5">
       {specs.map(([label, value, mono]) => (
@@ -421,19 +411,19 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
       <div>
         <dt className="shrink-0 text-muted-foreground">{t('ui.overview.dataDirectory')}</dt>
         <dd className="min-w-0">
-          {info.docker_root_dir ? (
+          {directory ? (
             <button
               type="button"
               className="group flex max-w-full items-center gap-1.5 hover:text-primary"
-              title={info.docker_root_dir}
+              title={directory}
               aria-label={t('ui.overview.copyDirectory')}
-              onClick={() => void copyText(info.docker_root_dir, t('ui.overview.directoryCopied'))}
+              onClick={() => void copyText(directory, t('ui.overview.directoryCopied'))}
             >
               <Copy
                 aria-hidden
                 className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
               />
-              <span className="truncate font-mono">{info.docker_root_dir}</span>
+              <span className="truncate font-mono">{directory}</span>
             </button>
           ) : (
             '-'
@@ -442,8 +432,8 @@ function EngineSpecs({ info, showCapacity }: { info: DockerEngineInfo; showCapac
       </div>
       <div>
         <dt className="text-muted-foreground">Live Restore</dt>
-        <dd className={info.live_restore_enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>
-          {t(info.live_restore_enabled ? 'ui.common.enabled' : 'ui.common.notEnabled')}
+        <dd className={liveRestore ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>
+          {liveRestore == null ? '-' : t(liveRestore ? 'ui.common.enabled' : 'ui.common.notEnabled')}
         </dd>
       </div>
     </dl>

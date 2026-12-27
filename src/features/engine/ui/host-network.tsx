@@ -16,36 +16,31 @@ import type { HostNetworkInterface } from '@/types/app-bindings'
 
 interface HostNetworkProps {
   envId: string
-  interfaces: HostNetworkInterface[]
-  awaitingDelta?: boolean
+  interfaces?: HostNetworkInterface[]
 }
 
-export function HostNetwork({ envId, interfaces, awaitingDelta }: HostNetworkProps) {
+export function HostNetwork({ envId, interfaces }: HostNetworkProps) {
   const { t } = useTranslation()
   const [preferred, setPreferred] = useStoredPreference('clover.networkInterface.' + envId)
-  const manual = interfaces.find((net) => net.name === preferred)
-  const automatic = interfaces.length === 1 ? interfaces[0] : interfaces.find((net) => net.is_default)
+  const manual = interfaces?.find((net) => net.name === preferred)
+  const automatic = interfaces?.length === 1 ? interfaces[0] : interfaces?.find((net) => net.is_default)
   const active = manual ?? automatic
-  const missing = !!preferred && !manual
+  const missing = !!interfaces && !!preferred && !manual
   useEffect(() => {
     if (!missing) return
     setPreferred('')
     toast.info(t('ui.dashboard.interfaceUnavailable', { name: preferred }), { id: 'network-interface-' + envId })
   }, [envId, missing, preferred, setPreferred, t])
 
-  if (!interfaces.length) return null
+  if (interfaces?.length === 0) return null
   return (
     <div className="mt-4 grid grow grid-rows-[auto_minmax(7.5rem,1fr)] border-t border-border pt-3">
-      <NetworkTraffic
-        interfaceName={active?.name}
-        samples={active?.history ?? []}
-        awaitingDelta={!!active && awaitingDelta}
-      >
+      <NetworkTraffic interfaceName={active?.name} samples={active?.history ?? []}>
         <div className="flex h-6 min-w-0 items-center gap-2">
           <h3 className="text-sm font-semibold">{t('ui.stats.traffic')}</h3>
-          {interfaces.length === 1 ? (
+          {!interfaces || interfaces.length === 1 ? (
             <span className="truncate font-mono text-xs text-muted-foreground" title={active?.address ?? undefined}>
-              {active?.name}
+              {active?.name || '-'}
             </span>
           ) : (
             <DropdownMenu>

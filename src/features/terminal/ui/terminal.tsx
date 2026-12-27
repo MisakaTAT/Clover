@@ -1,10 +1,9 @@
-import { Expandable } from '@/shared/components/expandable'
+import { ErrorDetails } from '@/shared/components/error-details'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useEffect, useRef, useState } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { useTranslation } from 'react-i18next'
 import {
-  ChevronDown,
   ClipboardPaste,
   Copy,
   Eraser,
@@ -298,7 +297,11 @@ export default function Terminal({ envId, containerId, onSessionChange }: Termin
                 ) : null}
               </div>
 
-              {session.terminalError.detail ? <ErrorDetails detail={session.terminalError.detail} /> : null}
+              {session.terminalError.detail &&
+                session.terminalError.detail !== session.terminalError.message &&
+                session.terminalError.detail !== session.terminalError.action && (
+                  <ErrorDetails key={session.terminalError.detail} detail={session.terminalError.detail} />
+                )}
 
               <div className="flex items-center justify-center gap-3">
                 <Button type="button" variant="outline" onClick={() => endSession()}>
@@ -313,29 +316,6 @@ export default function Terminal({ envId, containerId, onSessionChange }: Termin
           )}
         </div>
       </div>
-    </div>
-  )
-}
-
-function ErrorDetails({ detail }: { detail: string }) {
-  const { t } = useTranslation()
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <div className="flex w-full flex-col items-center">
-      <button
-        type="button"
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-      >
-        {t('ui.common.details')}
-        <ChevronDown className={cn('transition-transform duration-200', expanded && 'rotate-180')} />
-      </button>
-      <Expandable open={expanded} className="w-full">
-        <p className="mt-3 max-h-36 w-full overflow-y-auto text-center text-xs leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
-          {detail}
-        </p>
-      </Expandable>
     </div>
   )
 }

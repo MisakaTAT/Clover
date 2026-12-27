@@ -1,10 +1,8 @@
-import { ChevronDown, RefreshCw, ServerCrash, ShieldAlert, Terminal, Settings2 } from 'lucide-react'
+import { RefreshCw, ServerCrash, ShieldAlert, Terminal, Settings2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import i18n from '@/app/i18n'
 import { Button } from '@/shared/ui/button'
-import { Expandable } from '@/shared/components/expandable'
-import { cn } from '@/shared/lib/utils'
+import { ErrorDetails } from '@/shared/components/error-details'
 import { resolveAppError } from '@/shared/lib/errors'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
@@ -88,17 +86,10 @@ export function DockerAccessGuide({
         ? t('ui.env.tlsHint')
         : sshHint[status]
   const description = resolvedError.action?.trim() || connectionHint
-  const rawDetail = resolvedError.detail?.trim()
-  const detail =
-    rawDetail &&
-    rawDetail !== resolvedError.message &&
-    rawDetail !== resolvedError.code &&
-    !i18n.exists('backend.errors.' + rawDetail + '.message')
-      ? rawDetail
-      : undefined
+  const { detail } = resolvedError
   return (
-    <div className="flex flex-1 items-center justify-center overflow-auto p-6">
-      <div className="flex w-full max-w-lg flex-col items-center gap-4 text-center text-sm">
+    <div className="flex flex-1 overflow-auto p-6">
+      <div className="m-auto flex w-full max-w-lg flex-col items-center gap-4 text-center text-sm">
         <div role="alert" className="flex flex-col items-center gap-3 text-center">
           {status === 'no_permission' ? (
             <ShieldAlert className="size-9 text-amber-500" />
@@ -111,7 +102,9 @@ export function DockerAccessGuide({
         {status === 'no_permission' && connection.kind === 'ssh' && connection.elevation?.mode !== 'sudo' && (
           <p className="text-muted-foreground">{t('ui.accessGuide.sudoHint')}</p>
         )}
-        {detail && detail !== resolvedError.message && <ErrorDetails detail={detail} />}
+        {detail && detail !== resolvedError.message && detail !== description && (
+          <ErrorDetails key={detail} detail={detail} />
+        )}
         {(retryAt != null || retrying) && (
           <p role="timer" className="text-xs text-muted-foreground tabular-nums">
             <RetryCountdown
@@ -144,29 +137,6 @@ export function DockerAccessGuide({
           </Button>
         </div>
       </div>
-    </div>
-  )
-}
-
-function ErrorDetails({ detail }: { detail: string }) {
-  const { t } = useTranslation()
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <div className="flex w-full flex-col items-center">
-      <button
-        type="button"
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => setExpanded((current) => !current)}
-        aria-expanded={expanded}
-      >
-        {t('ui.common.details')}
-        <ChevronDown className={cn('transition-transform duration-200', expanded && 'rotate-180')} />
-      </button>
-      <Expandable open={expanded} className="w-full">
-        <p className="mt-3 max-h-36 w-full overflow-y-auto text-center text-xs leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
-          {detail}
-        </p>
-      </Expandable>
     </div>
   )
 }

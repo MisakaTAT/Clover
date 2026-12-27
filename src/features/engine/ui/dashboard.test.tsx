@@ -233,7 +233,7 @@ it('blocks volumes during backup and categories with incomplete details', async 
   }
 })
 
-it('uses a static header and routes all four workload buttons while metrics load', () => {
+it('centers one loader per cold card and keeps workload navigation available with placeholder values', () => {
   vi.mocked(commands.checkDockerAccess).mockImplementation(() => new Promise(() => {}))
   vi.spyOn(commands, 'getDashboardSummary').mockImplementation(() => new Promise(() => {}))
   vi.spyOn(commands, 'getHostMetrics').mockImplementation(() => new Promise(() => {}))
@@ -265,13 +265,21 @@ it('uses a static header and routes all four workload buttons while metrics load
       i18n.t('ui.overview.loadingHost')
     )
     expect(node.querySelector('header [data-slot=loading-state], header .animate-spin')).toBeNull()
-    expect(panels[2].querySelector('h2')?.textContent).toBe(i18n.t('ui.dashboard.usage'))
+    expect(panels[2].querySelector('h2 strong')?.textContent).toBe('-')
+    expect(panels[2].querySelectorAll('tbody tr')).toHaveLength(4)
+    expect(panels[2].querySelector('button:enabled')).toBeNull()
+    expect(panels[2].textContent).not.toContain('0 B')
     expect(panels[3].querySelector('h2')?.textContent).toBe(i18n.t('ui.overview.engine'))
-    for (const panel of panels) expect(panel.querySelector('[data-slot=loading-state]')).not.toBeNull()
-    const cards = node.querySelectorAll<HTMLButtonElement>('button:not(header button)')
+    expect([...panels[3].querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual(Array(9).fill('-'))
+    for (const panel of panels) {
+      const loaders = panel.querySelectorAll('[data-slot=loading-state]')
+      expect(loaders).toHaveLength(1)
+      expect(loaders[0].parentElement).toBe(panel)
+    }
+    const cards = panels[1].querySelectorAll('button')
     expect(cards).toHaveLength(4)
     for (const [index, section] of ['containers', 'stacks', 'images', 'volumes'].entries()) {
-      expect(cards[index].querySelector('[data-slot=loading-state]')).not.toBeNull()
+      expect(cards[index].querySelector('strong')?.textContent).toBe('-')
       act(() => cards[index].click())
       expect(location.pathname).toBe('/env/lab%2F1/' + section)
     }
@@ -663,6 +671,17 @@ it('masks failed cards independently, keeps cached values and releases each card
     expect(sshDetail).toContain(i18n.t('backend.errors.ssh.auth_incomplete.action'))
     expect(sshDetail).not.toContain('ssh.auth_incomplete')
 
+    host.mockRejectedValueOnce({
+      code: 'ssh.connect_timeout',
+      kind: 'timeout',
+      params: { host: '192.0.2.4', port: '22' },
+      detail: 'deadline has elapsed',
+    })
+    await refresh()
+    expect(cards[0].querySelector(visibleError + ' .font-mono')?.textContent).toBe(
+      i18n.t('ui.dashboard.sshTimeout', { endpoint: '192.0.2.4:22' })
+    )
+
     systemDisk.mockRejectedValueOnce(new Error('root disk offline'))
     space.mockRejectedValueOnce(new Error('disk offline'))
     workload.mockRejectedValueOnce(new Error('summary offline'))
@@ -713,12 +732,14 @@ it('keeps the cold grid covered during pending retries until data arrives', asyn
     await advance(10)
     await act(async () => vi.dynamicImportSettled())
     expect(node.querySelectorAll(visibleError)).toHaveLength(4)
+    expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
     expect(node.querySelector('[role=alert]')).toBeNull()
     for (const card of cards) expect(card.isConnected).toBe(true)
     await act(async () => node.querySelector<HTMLButtonElement>('header button')!.click())
     await advance(10)
     expect(node.querySelector('header button .animate-spin')).not.toBeNull()
     expect(cards[2].querySelector(visibleError)).not.toBeNull()
+    expect(cards[2].querySelector('[data-slot=loading-state]')).toBeNull()
     expect(cards[3].querySelector(visibleError)).toBeNull()
     resolveUsage(usage)
     await advance(10)
@@ -773,7 +794,9 @@ it('keeps cached values visible while pending disk queries settle independently'
     const [host, workload, disk, engine] = node.querySelectorAll('section')
     const loading = '[data-slot=loading-state]'
     expect(host.textContent).toContain('50.0%')
-    expect(host.querySelector('dl > div:last-child ' + loading)).not.toBeNull()
+    expect(host.querySelector(loading)).toBeNull()
+    expect(host.querySelector('dl > div:last-child dt + dd')?.textContent).toBe('-')
+    expect(workload.querySelector(loading)).toBeNull()
     expect(workload.querySelectorAll('button')[2].textContent).toContain('18')
     expect(disk.querySelector(loading)).not.toBeNull()
     expect(engine.querySelector(loading)).toBeNull()
@@ -785,8 +808,10 @@ it('keeps cached values visible while pending disk queries settle independently'
     client.setQueryData(qk.dockerDiskUsage('dev'), usage)
     await advance(10)
     expect(disk.querySelectorAll('tbody tr')).toHaveLength(4)
-    expect(workload.querySelectorAll(loading)).toHaveLength(1)
-    expect(workload.querySelectorAll('button')[1].querySelector(loading)).not.toBeNull()
+    expect(disk.querySelector(loading)).toBeNull()
+    expect(disk.querySelector('tbody tr:last-child td:nth-child(4)')?.textContent).toBe('0')
+    expect(workload.querySelector(loading)).toBeNull()
+    expect(workload.querySelectorAll('button')[1].querySelector('strong')?.textContent).toBe('-')
   } finally {
     close()
   }
@@ -858,14 +883,17 @@ it('backs off after unavailable host readings, then resumes at 2s without showin
     await act(async () => vi.dynamicImportSettled())
     expect(host).toHaveBeenCalledTimes(3)
     expect(node.querySelector(visibleError)).toBeNull()
-    expect(cpu()?.querySelector('[data-slot=loading-state]')).not.toBeNull()
-    expect(node.querySelectorAll('strong [data-slot=loading-state]')).toHaveLength(2)
+    expect(cpu()?.textContent).toBe('-')
+    expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
+    const speeds = () => [...node.querySelector('section')!.querySelectorAll('strong')].map((el) => el.textContent)
+    expect(speeds()).toEqual(['-', '-'])
     expectNetworkBaseline(node, true)
     await advance(400)
     expect(host).toHaveBeenCalledTimes(3)
     await advance(10)
     expect(host).toHaveBeenCalledTimes(4)
     expect(cpu()?.textContent).toBe('12.5%')
+    expect(speeds()).toEqual(['12.4 MB/s', '856 KB/s'])
     expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
   } finally {
     close()
@@ -955,6 +983,10 @@ it('remembers a manual interface per environment and falls back when it disappea
     const other = show('other')
     expect(other.node.querySelector('button')?.textContent).toBe('ens3')
     other.close()
+    const pending = mount(<HostNetwork envId="dev" />)
+    expect([...pending.node.querySelectorAll('strong')].map((el) => el.textContent)).toEqual(['-', '-'])
+    expect(info).not.toHaveBeenCalled()
+    pending.close()
     const again = show('dev')
     expect(again.node.querySelector('button')?.textContent).toBe('wg0')
     again.close()

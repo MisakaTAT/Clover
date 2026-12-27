@@ -803,7 +803,7 @@ it('returns to Docker Access when a background probe fails and restores the dash
   expect(currentPath().pathname).toBe('/env/local/dashboard')
 })
 
-it('shows the SSH error detail on the Docker Access page', async () => {
+it('collapses the Docker Access details by default and when the SSH error changes', async () => {
   const node = await mount('/env/ssh/dashboard', [ssh], [])
   vi.mocked(commands.checkDockerAccess).mockRejectedValue({
     kind: 'timeout',
@@ -818,17 +818,24 @@ it('shows the SSH error detail on the Docker Access page', async () => {
       i18n.t('backend.errors.ssh.connect_timeout.message', { host: 'host.test', port: 22 })
     )
   )
+  const details = () => node.querySelector('details')!
+  expect(details().open).toBe(false)
+  await act(async () => details().querySelector('summary')!.click())
+  expect(details().open).toBe(true)
+  expect(details().querySelector('pre')?.textContent).toBe('SSH handshake did not respond')
   expect(node.textContent).not.toContain(i18n.t('ui.accessGuide.sshTitle'))
   vi.mocked(commands.checkDockerAccess).mockRejectedValue({
     kind: 'auth',
     code: 'ssh.auth_incomplete',
     params: {},
-    detail: null,
+    detail: 'SSH authentication incomplete (partial success: false, remaining methods: [publickey])',
     retryable: false,
   })
   await act(async () => button(i18n.t('ui.workspace.recheck')).click())
   const alert = () => node.querySelector('[role=alert]')?.textContent ?? ''
   await vi.waitFor(() => expect(alert()).toContain(i18n.t('backend.errors.ssh.auth_incomplete.action')))
+  expect(details().open).toBe(false)
+  expect(details().querySelector('pre')?.textContent).toContain('remaining methods: [publickey]')
   expect(alert()).not.toContain('ssh.auth_incomplete')
   let finish!: (info: DockerEngineInfo) => void
   vi.mocked(commands.checkDockerAccess).mockImplementation(

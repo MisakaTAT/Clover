@@ -43,11 +43,12 @@ vi.mock('@/features/terminal/ui/use-terminal-renderer', () => ({
   },
 }))
 
-async function mountTerminal(containerId?: string) {
+async function mountTerminal(containerId?: string, openError?: unknown) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.spyOn(commands, 'resizeTerminal').mockResolvedValue(null)
   vi.spyOn(commands, 'openTerminal').mockImplementation(async (_env, _cols, _rows, output) => {
+    if (openError) throw openError
     output.onmessage({ type: 'ready' })
     return 'ssh-session'
   })
@@ -88,10 +89,35 @@ async function mountTerminal(containerId?: string) {
     await act(async () => item(label).click())
   }
   await connect()
-  expect(node.querySelector('button')).toBeNull()
-  expect(node.querySelector('[aria-haspopup=menu]')).toBe(mount)
+  if (!openError) {
+    expect(node.querySelector('button')).toBeNull()
+    expect(node.querySelector('[aria-haspopup=menu]')).toBe(mount)
+  }
   return { choose, openMenu, node, close, save, connect, rects, onSessionChange }
 }
+
+it('expands raw SSH error details on demand on the terminal connection screen', async () => {
+  const detail = 'server rejected the configured authentication method'
+  const { node } = await mountTerminal(undefined, {
+    code: 'ssh.password_auth_failed',
+    kind: 'auth',
+    params: {},
+    detail,
+    retryable: false,
+  })
+
+  expect(node.textContent).toContain(i18n.t('backend.errors.ssh.password_auth_failed.message'))
+  const details = node.querySelector('details')!
+  expect(details.open).toBe(false)
+  const toggle = details.querySelector('summary')!
+  expect(toggle.textContent).toBe(i18n.t('ui.common.details'))
+  await act(async () => toggle.click())
+  expect(details.open).toBe(true)
+  expect(details.querySelector('pre')?.textContent).toBe(detail)
+  await act(async () => toggle.click())
+  expect(details.open).toBe(false)
+  expect(node.textContent).not.toContain('ssh.password_auth_failed')
+})
 
 it.each([
   { containerId: undefined, sessionId: 'ssh-session' },

@@ -2550,7 +2550,7 @@
     "dashboard": {
       "loadFailed": "Could not load data",
       "connectionTimeout": "Connection timed out",
-      "sshTimeout": "No response from SSH {{endpoint}}",
+      "sshTimeout": "Host {{endpoint}} did not respond",
       "autoInterface": "Automatic",
       "selectInterface": "Select interface",
       "interfaceUnavailable": "{{name}} is unavailable. Switched to automatic selection.",

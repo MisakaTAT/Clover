@@ -8,6 +8,7 @@ import i18n from '@/app/i18n'
 import type { DockerEvent } from '@/types/app-bindings'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { appLocation } from '@/shared/lib/app-router'
+import { createEventHistory, MAX_EVENTS } from '@/shared/api/events/event-history'
 import { useLocation, useSearch } from 'wouter'
 
 function CurrentRoute() {
@@ -41,16 +42,9 @@ function mount(initial: DockerEvent[]) {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
-  let latest = initial
-  let paused = false
-  const pauseHistory = () => {
-    paused = true
-  }
-  const resumeHistory = () => {
-    paused = false
-  }
-  const render = (events = initial) => {
-    latest = events
+  const history = createEventHistory()
+  const render = (events: DockerEvent[]) => {
+    history.prepend(events.slice().reverse())
     act(() =>
       root.render(
         <AppSettingsProvider>
@@ -58,21 +52,19 @@ function mount(initial: DockerEvent[]) {
             <CurrentRoute />
             <EventPanel
               envId="dev"
-              events={paused ? initial : events}
+              events={history.getSnapshot()}
               status="connected"
-              onClear={() => {
-                latest = []
-              }}
-              onPause={pauseHistory}
-              onResume={resumeHistory}
-              getLatestEvents={() => latest}
+              onClear={history.clear}
+              onPause={history.pause}
+              onResume={history.resume}
+              getUnseenCount={history.getUnseenCount}
             />
           </AppRouter>
         </AppSettingsProvider>
       )
     )
   }
-  render()
+  render(initial)
   const close = () => {
     act(() => root.unmount())
     container.remove()
@@ -97,13 +89,14 @@ it('pauses table updates, counts buffered events and resumes with the latest his
     const resume = view.container.querySelector<HTMLButtonElement>(
       'button[aria-label="' + i18n.t('ui.events.resume') + '"]'
     )!
-    view.render([...Array.from({ length: 123 }, (_, i) => event('worker-' + i)), first])
-    expect(resume.textContent).toBe('+123')
-    expect(resume.getAttribute('aria-description')).toBe('+123')
+    view.render(Array.from({ length: MAX_EVENTS }, (_, i) => event('worker-' + i)))
+    expect(resume.textContent).toBe('+' + (MAX_EVENTS + 1))
+    expect(resume.getAttribute('aria-description')).toBe(resume.textContent)
+    expect(view.container.textContent).toContain(i18n.t('ui.events.historyLimit', { limit: MAX_EVENTS }))
+    expect(view.container.querySelectorAll('tbody tr')).toHaveLength(1)
     act(() => resume.click())
-    expect(view.container.textContent).not.toContain('+123')
-    view.render([event('worker'), first])
-    expect(view.container.querySelectorAll('tbody tr')).toHaveLength(2)
+    expect(view.container.textContent).not.toContain('+' + (MAX_EVENTS + 1))
+    expect(view.container.querySelector('table')?.getAttribute('aria-rowcount')).toBe(String(MAX_EVENTS + 1))
   } finally {
     view.close()
   }

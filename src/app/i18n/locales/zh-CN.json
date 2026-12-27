@@ -1270,6 +1270,7 @@
       "streamFailed": "Docker 事件流连接失败",
       "typeFilter": "类型过滤",
       "waiting": "等待 Docker 事件…",
+      "historyLimit": "仅保留最近 {{limit}} 条事件",
       "pause": "暂停事件更新",
       "resume": "恢复事件更新",
       "scope": "范围",

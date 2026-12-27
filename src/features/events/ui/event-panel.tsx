@@ -2,6 +2,7 @@ import { eventGroup, eventResource, resources } from '@/features/events/ui/event
 import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
+import { MAX_EVENTS } from '@/shared/api/events/event-history'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Activity, Pause, Play, Trash2 } from 'lucide-react'
@@ -31,7 +32,7 @@ interface EventPanelProps {
   onClear: () => void
   onPause: () => void
   onResume: () => void
-  getLatestEvents: () => DockerEvent[]
+  getUnseenCount: () => number
 }
 
 const TYPE_FILTERS = [
@@ -53,7 +54,7 @@ export default function EventPanel({
   onClear,
   onPause,
   onResume,
-  getLatestEvents,
+  getUnseenCount,
 }: EventPanelProps) {
   const { t } = useTranslation()
   const [location, navigate] = useLocation()
@@ -66,9 +67,8 @@ export default function EventPanel({
   const [, setTick] = useState(0)
 
   const displayedEvents = paused ? snapshot : events
-  const snapshotIds = useMemo(() => new Set(snapshot.map((event) => event.event_id)), [snapshot])
-  const unseen = paused ? getLatestEvents().filter((event) => !snapshotIds.has(event.event_id)).length : 0
-  const unseenLabel = unseen > 999 ? '999+' : unseen > 0 ? '+' + unseen : undefined
+  const unseen = paused ? getUnseenCount() : 0
+  const unseenLabel = unseen > 0 ? '+' + unseen : undefined
 
   useEffect(() => {
     if (!paused) return
@@ -216,9 +216,16 @@ export default function EventPanel({
     <PageShell>
       <PageToolbar
         right={
-          <StatusLabel tone={streamStatus[status].tone}>
-            {t(paused ? 'ui.events.paused' : streamStatus[status].label)}
-          </StatusLabel>
+          <>
+            {(paused || events.length >= MAX_EVENTS) && (
+              <span className="text-xs text-muted-foreground">
+                {t('ui.events.historyLimit', { limit: MAX_EVENTS })}
+              </span>
+            )}
+            <StatusLabel tone={streamStatus[status].tone}>
+              {t(paused ? 'ui.events.paused' : streamStatus[status].label)}
+            </StatusLabel>
+          </>
         }
         tools={
           <>

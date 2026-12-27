@@ -6,6 +6,7 @@ export function createEventHistory() {
   let snapshot: DockerEvent[] = []
   const listeners = new Set<() => void>()
   let paused = false
+  let unseen = 0
 
   function publish(next: DockerEvent[]) {
     snapshot = next
@@ -18,27 +19,32 @@ export function createEventHistory() {
       return () => listeners.delete(notify)
     },
     getSnapshot: () => snapshot,
+    getUnseenCount: () => unseen,
     prepend(batch: DockerEvent[]) {
       const seen = new Set<string>()
-      publish(
-        batch
-          .slice()
-          .reverse()
-          .concat(snapshot)
-          .filter((event) => {
-            if (seen.has(event.event_id)) return false
-            seen.add(event.event_id)
-            return true
-          })
-          .slice(0, MAX_EVENTS)
-      )
+      const next = batch
+        .slice()
+        .reverse()
+        .concat(snapshot)
+        .filter(({ event_id }) => {
+          if (seen.has(event_id)) return false
+          seen.add(event_id)
+          return true
+        })
+      // Count additions before the rolling history drops older entries.
+      if (paused) unseen += next.length - snapshot.length
+      publish(next.slice(0, MAX_EVENTS))
     },
-    clear: () => publish([]),
+    clear() {
+      unseen = 0
+      publish([])
+    },
     pause: () => {
       paused = true
     },
     resume: () => {
       paused = false
+      unseen = 0
       listeners.forEach((notify) => notify())
     },
   }

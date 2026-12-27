@@ -1270,6 +1270,7 @@
       "streamFailed": "Docker イベントストリームに接続できません",
       "typeFilter": "種類で絞り込み",
       "waiting": "Docker イベントを待機中…",
+      "historyLimit": "最新の {{limit}} 件のイベントのみ保持",
       "pause": "イベント更新を一時停止",
       "resume": "イベント更新を再開",
       "scope": "スコープ",

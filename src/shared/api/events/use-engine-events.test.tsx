@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { commands, events, type DockerStreamFrame, type EventSubscription } from '@/types/app-bindings'
 import { refreshKeys, useDockerEventInvalidation } from '@/shared/api/events'
 import { useEngineEvents } from '@/shared/api/events/use-engine-events'
+import { MAX_EVENTS } from '@/shared/api/events/event-history'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
 import * as errors from '@/shared/lib/errors'
@@ -230,6 +231,12 @@ it('keeps flushed and pending events across disabled periods and resets on clear
     expect(stream.history.getSnapshot()).toEqual([])
     send('4')
     vi.advanceTimersByTime(100)
+    stream.history.pause()
+    for (let i = 0; i < MAX_EVENTS + 2; i++) send('burst-' + i)
+    vi.advanceTimersByTime(100)
+    expect(stream.history.getUnseenCount()).toBe(MAX_EVENTS + 2)
+    expect(stream.history.getSnapshot()).toHaveLength(MAX_EVENTS)
+    stream.history.resume()
     await render(true, 'prod')
     expect(stream.history.getSnapshot()).toEqual([])
   } finally {

@@ -1270,6 +1270,7 @@
       "streamFailed": "Docker event stream failed",
       "typeFilter": "Filter by type",
       "waiting": "Waiting for Docker events…",
+      "historyLimit": "Only the latest {{limit}} events are kept",
       "pause": "Pause event updates",
       "resume": "Resume event updates",
       "scope": "Scope",

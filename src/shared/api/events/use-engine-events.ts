@@ -84,11 +84,9 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
           if (pendingEventIdsRef.current.has(payload.event_id)) return
           pendingEventIdsRef.current.add(payload.event_id)
           pendingEventsRef.current.push(payload)
-          if (pendingEventsRef.current.length > MAX_EVENTS) {
-            const oldest = pendingEventsRef.current.shift()!
-            pendingEventIdsRef.current.delete(oldest.event_id)
-          }
-          if (flushTimerRef.current === null) {
+          if (pendingEventsRef.current.length >= MAX_EVENTS) {
+            flushEvents()
+          } else if (flushTimerRef.current === null) {
             flushTimerRef.current = setTimeout(flushEvents, EVENT_FLUSH_INTERVAL_MS)
           }
           return

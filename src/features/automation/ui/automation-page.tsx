@@ -14,6 +14,7 @@ import { Switch } from '@/shared/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { AutomationDialog, type Editor } from '@/features/automation/ui/automation-dialog'
 import { AutomationRow } from '@/features/automation/ui/automation-row'
+import { jobOutput, jobResult } from '@/features/automation/model/job-result'
 
 type Row = ScheduledJob | NotificationChannelSummary
 
@@ -108,7 +109,13 @@ export function AutomationPage() {
   const action = useInvalidatingMutation({
     mutationFn: async ({ row, op }: { row: Row; op: 'toggle' | 'remove' | 'run' }) => {
       if ('job_type' in row) {
-        if (op === 'run') await commands.runScheduledJobNow(row.id)
+        if (op === 'run') {
+          const { status, output } = await commands.runScheduledJobNow(row.id)
+          const result = jobResult(status)
+          toast[result.level](row.name + ' · ' + t(result.label), {
+            description: jobOutput(output, status).split('\n')[0],
+          })
+        }
         if (op === 'remove') await commands.deleteScheduledJob(row.id)
         if (op === 'toggle') {
           const { name, job_type, environment_id, interval_secs, config_json } = row
@@ -137,7 +144,42 @@ export function AutomationPage() {
           })
       }
     },
-    invalidate: ({ variables: { row } }) => ['job_type' in row ? qk.jobs() : qk.channels()],
+    invalidate: ({ variables: { row, op } }) => {
+      if (!('job_type' in row)) return [qk.channels()]
+      if (op !== 'run') return [qk.jobs()]
+      const keys: (readonly string[])[] = [qk.jobs(), qk.activity()]
+      if (row.environment_id) {
+        if (row.job_type === 'image_update_check') keys.push(qk.imageUpdates(row.environment_id))
+        if (row.job_type === 'git_sync') {
+          keys.push(
+            qk.stacks(row.environment_id),
+            qk.containers(row.environment_id),
+            qk.images(row.environment_id),
+            qk.volumes(row.environment_id),
+            qk.networks(row.environment_id),
+            qk.externalStacks(row.environment_id),
+            qk.dashboard(row.environment_id),
+            qk.topology(row.environment_id)
+          )
+        }
+        if (row.job_type === 'docker_prune') {
+          keys.push(
+            qk.containers(row.environment_id),
+            qk.images(row.environment_id),
+            qk.volumes(row.environment_id),
+            qk.networks(row.environment_id),
+            qk.stacks(row.environment_id),
+            qk.externalStacks(row.environment_id),
+            qk.dashboard(row.environment_id),
+            qk.topology(row.environment_id),
+            qk.dockerDiskUsage(row.environment_id),
+            qk.dockerDiskDetails(row.environment_id),
+            qk.hostDiskUsage(row.environment_id)
+          )
+        }
+      }
+      return keys
+    },
   })
   const busy = action.isPending
   const runningId = busy && action.variables.op === 'run' ? action.variables.row.id : undefined

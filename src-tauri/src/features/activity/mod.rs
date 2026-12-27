@@ -20,6 +20,23 @@ pub(crate) fn actor() -> String {
     ACTOR.try_with(Clone::clone).unwrap_or_else(|_| "local".into())
 }
 
+pub(super) fn batch_status(successes: usize, failures: usize, skipped: usize) -> &'static str {
+    match (successes, failures, skipped) {
+        (0, 0, 1..) => "skipped",
+        (_, 0, _) => "ok",
+        (0, _, _) => "error",
+        _ => "partial",
+    }
+}
+
+pub(super) fn result_status<T>(result: &AppResult<T>) -> &'static str {
+    match result {
+        Ok(_) => "ok",
+        Err(err) if matches!(err.code.as_str(), "image.task_cancelled" | "stack.cancelled") => "cancelled",
+        Err(_) => "error",
+    }
+}
+
 pub(super) async fn record(
     ctx: &AppState,
     env: Option<&str>,
@@ -29,6 +46,18 @@ pub(super) async fn record(
     ok: bool,
     detail: Option<String>,
 ) {
+    record_status(ctx, env, resource, id, action, if ok { "ok" } else { "error" }, detail).await;
+}
+
+pub(super) async fn record_status(
+    ctx: &AppState,
+    env: Option<&str>,
+    resource: &str,
+    id: Option<&str>,
+    action: &str,
+    status: &str,
+    detail: Option<String>,
+) {
     let row = ActivityLog {
         id: 0,
         environment_id: env.map(str::to_owned),
@@ -36,7 +65,7 @@ pub(super) async fn record(
         resource_type: resource.into(),
         resource_id: id.map(str::to_owned),
         action: action.into(),
-        status: if ok { "ok" } else { "error" }.into(),
+        status: status.into(),
         detail,
         created_at: db::now(),
     };
@@ -60,13 +89,13 @@ pub(super) async fn audit<T>(
     action: &str,
     result: &AppResult<T>,
 ) {
-    record(
+    record_status(
         ctx,
         env,
         resource,
         id,
         action,
-        result.is_ok(),
+        result_status(result),
         result.as_ref().err().map(|e| e.code.clone()),
     )
     .await;

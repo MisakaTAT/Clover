@@ -44,10 +44,10 @@ pub(super) async fn delete(pool: &SqlitePool, id: &str) -> AppResult<Option<Stri
     Ok(env)
 }
 
-pub(super) async fn git_stacks(pool: &SqlitePool, id: &str, stack: Option<&str>) -> AppResult<Vec<String>> {
-    let stacks: Vec<String> = sqlx::query_scalar(
-        "SELECT stack_id FROM git_stack_bindings JOIN stacks ON stacks.id=stack_id
-                WHERE environment_id=? AND (? IS NULL OR stack_id=?2)",
+pub(super) async fn git_stacks(pool: &SqlitePool, id: &str, stack: Option<&str>) -> AppResult<Vec<(String, String)>> {
+    let stacks = sqlx::query_as(
+        "SELECT stack_id, stacks.name FROM git_stack_bindings JOIN stacks ON stacks.id=stack_id
+                WHERE environment_id=? AND (? IS NULL OR stack_id=?2) ORDER BY stacks.name, stack_id",
     )
     .bind(id)
     .bind(stack)

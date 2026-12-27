@@ -1,10 +1,10 @@
 pub(crate) mod commands;
+mod report;
 mod repository;
 pub(crate) mod types;
+use self::report::Report;
 use super::{activity, containers, gitops, images, networks, notifications::dispatch_alert, support::docker_client};
-use crate::{
-    AppError, AppResult, AppState, db, features::images::types::ImageUpdateStatus, features::scheduler::types::*,
-};
+use crate::{AppError, AppResult, AppState, db, features::scheduler::types::*};
 use chrono::{SecondsFormat, Utc};
 use serde::Deserialize;
 use std::{
@@ -106,44 +106,40 @@ async fn execute(
     ctx: &Arc<AppState>,
     job: &ScheduledJob,
     prune: Option<tokio::sync::OwnedRwLockWriteGuard<()>>,
-) -> AppResult<String> {
+) -> AppResult<Report> {
     let config = parse(&job.config_json)?;
     let env = job.environment_id.as_deref();
     let target = || env.ok_or_else(invalid);
     match job.job_type.as_str() {
         "activity_cleanup" => {
             let deleted = db::activity::clear(&ctx.db, Some(config.retention_days.unwrap_or(30)), env).await?;
-            Ok(format!("Deleted {deleted} records"))
+            Ok(Report::cleanup(deleted))
         }
         "docker_prune" => {
             let id = target()?;
-            let containers = containers::prune_locked(ctx, id, prune.ok_or_else(invalid)?).await?;
-            let networks = networks::prune_unused_networks(ctx, id).await?;
-            let images = images::prune_dangling_images(ctx, id).await?;
-            let cache = images::prune_builder_cache(ctx, id).await?;
-            Ok(format!(
-                "Containers {}, networks {}, images {}, build cache {}",
-                containers.deleted_count, networks.deleted_count, images.deleted_count, cache.reclaimed
-            ))
+            let guard = prune.ok_or_else(invalid)?;
+            Ok(Report::prune([
+                ("containers", containers::prune_locked(ctx, id, guard).await),
+                ("networks", networks::prune_unused_networks(ctx, id).await),
+                ("images", images::prune_dangling_images(ctx, id).await),
+                ("build_cache", images::prune_builder_cache(ctx, id).await),
+            ]))
         }
         "git_sync" => {
             let id = target()?;
             let stacks = repository::git_stacks(&ctx.db, id, config.stack_id.as_deref()).await?;
-            if stacks.is_empty() {
+            if stacks.is_empty() && config.stack_id.is_some() {
                 return Err(AppError::not_found("stack.not_found"));
             }
             let mut deployed = 0;
-            let mut failure = None;
-            for stack in &stacks {
+            let mut failures = Vec::new();
+            for (stack, name) in &stacks {
                 match gitops::sync_git_stack(ctx, id, stack, false).await {
                     Ok(r) => deployed += usize::from(r.deployed),
-                    Err(e) => failure = Some(e),
+                    Err(e) => failures.push((name.clone(), e.code)),
                 }
             }
-            if let Some(e) = failure {
-                return Err(e);
-            }
-            Ok(format!("Synced {} stacks, deployed {deployed}", stacks.len()))
+            Ok(Report::git(stacks.len(), deployed, failures))
         }
         "image_update_check" => {
             let id = target()?;
@@ -158,12 +154,13 @@ async fn execute(
                     .filter(|s| !s.contains("<none>"))
                     .collect(),
             };
-            let rows = images::check_image_updates(ctx, id, refs, |_| {}).await?;
-            let updates = rows
-                .iter()
-                .filter(|r| r.status == ImageUpdateStatus::UpdateAvailable)
-                .map(|r| r.image.as_str())
-                .collect::<Vec<_>>();
+            let total = refs.len();
+            let rows = if refs.is_empty() {
+                Vec::new()
+            } else {
+                images::check_image_updates(ctx, id, refs, |_| {}).await?
+            };
+            let (report, updates) = Report::images(rows, total);
             if !updates.is_empty() {
                 dispatch_alert(
                     ctx,
@@ -174,15 +171,7 @@ async fn execute(
                     "info",
                 )
             }
-            if let Some(code) = rows.iter().find_map(|r| r.error.clone()) {
-                return Err(AppError::unavailable(code));
-            }
-            Ok(format!(
-                "Checked {} images, {} updates: {}",
-                rows.len(),
-                updates.len(),
-                updates.join(", ")
-            ))
+            Ok(report)
         }
         _ => Err(invalid()),
     }
@@ -241,23 +230,21 @@ async fn run_queued(
     {
         return Ok(None);
     }
-    let result = execute(ctx, job, prune).await;
-    activity::audit(ctx, env, "scheduled_job", Some(id), "run", &result).await;
-    let (status, output) = match result {
-        Ok(output) => ("ok", output),
-        Err(err) => {
-            dispatch_alert(
-                ctx,
-                "scheduled_job_failed",
-                "Scheduled job failed",
-                &format!("{} · {}", job.name, err.code),
-                env,
-                "error",
-            );
-            ("error", err.code)
-        }
-    };
-    let output: String = output.chars().take(4096).collect();
+    let report = execute(ctx, job, prune).await.unwrap_or_else(Report::failed);
+    if let Some((title, severity, message)) = report.alert() {
+        dispatch_alert(
+            ctx,
+            "scheduled_job_failed",
+            title,
+            &format!("{} · {message}", job.name),
+            env,
+            severity,
+        );
+    }
+    let Report {
+        status, output, detail, ..
+    } = report;
+    activity::record_status(ctx, env, "scheduled_job", Some(id), "run", status, Some(detail)).await;
     let last_run_at = db::now();
     let next_run_at = repository::finish(
         &ctx.db,

@@ -1,9 +1,25 @@
 import type { ReactNode } from 'react'
-import { CircleCheckIcon, InfoIcon, Loader2Icon, CircleAlertIcon, TriangleAlertIcon } from 'lucide-react'
+import {
+  CircleCheckIcon,
+  CircleMinusIcon,
+  InfoIcon,
+  Loader2Icon,
+  CircleAlertIcon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 import { toast as sonnerToast, type ExternalToast } from 'sonner'
 import { cn } from '@/shared/lib/utils'
 
-type ToastKind = 'success' | 'error' | 'warning' | 'info' | 'loading'
+const icons = {
+  success: CircleCheckIcon,
+  error: CircleAlertIcon,
+  warning: TriangleAlertIcon,
+  info: InfoIcon,
+  loading: Loader2Icon,
+  neutral: CircleMinusIcon,
+}
+
+type ToastKind = keyof typeof icons
 
 const TOAST_KIND_STYLES: Record<ToastKind, string> = {
   success:
@@ -14,26 +30,16 @@ const TOAST_KIND_STYLES: Record<ToastKind, string> = {
     'border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-100 [&_[data-toast-icon]]:text-amber-600 dark:[&_[data-toast-icon]]:text-amber-300',
   info: 'border-sky-500/25 bg-sky-500/10 text-sky-950 dark:text-sky-100 [&_[data-toast-icon]]:text-sky-600 dark:[&_[data-toast-icon]]:text-sky-300',
   loading: 'border-primary/20 bg-primary/8 text-foreground [&_[data-toast-icon]]:text-primary',
+  neutral: 'border-border bg-muted text-foreground [&_[data-toast-icon]]:text-muted-foreground',
 }
 
 function renderIcon(kind: ToastKind) {
   const iconClassName = kind === 'loading' ? 'size-4 animate-spin' : 'size-4'
-  const icon =
-    kind === 'success' ? (
-      <CircleCheckIcon className={iconClassName} />
-    ) : kind === 'error' ? (
-      <CircleAlertIcon className={iconClassName} />
-    ) : kind === 'warning' ? (
-      <TriangleAlertIcon className={iconClassName} />
-    ) : kind === 'info' ? (
-      <InfoIcon className={iconClassName} />
-    ) : (
-      <Loader2Icon className={iconClassName} />
-    )
+  const Icon = icons[kind]
 
   return (
     <span data-toast-icon className="inline-flex size-5 shrink-0 items-center justify-center">
-      {icon}
+      <Icon className={iconClassName} />
     </span>
   )
 }
@@ -48,7 +54,7 @@ function buildOptions(kind: ToastKind, options?: ExternalToast): ExternalToast {
 }
 
 function show(kind: ToastKind, message: ReactNode, options?: ExternalToast) {
-  return sonnerToast[kind](message, buildOptions(kind, options))
+  return sonnerToast[kind === 'neutral' ? 'message' : kind](message, buildOptions(kind, options))
 }
 
 export const toast = {
@@ -56,6 +62,7 @@ export const toast = {
   error: (message: ReactNode, options?: ExternalToast) => show('error', message, options),
   warning: (message: ReactNode, options?: ExternalToast) => show('warning', message, options),
   info: (message: ReactNode, options?: ExternalToast) => show('info', message, options),
+  neutral: (message: ReactNode, options?: ExternalToast) => show('neutral', message, options),
   loading: (message: ReactNode, options?: ExternalToast) => show('loading', message, options),
   dismiss: sonnerToast.dismiss,
 }

@@ -1,11 +1,10 @@
-import { translateErrorCode } from '@/shared/lib/errors'
+import { jobOutput, jobResult } from '@/features/automation/model/job-result'
+import { TaskStatus } from '@/features/tasks/ui/task-status'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Bell,
   Eraser,
-  CircleCheck,
-  CircleX,
   GitBranch,
   History,
   PackageSearch,
@@ -75,8 +74,7 @@ function JobSchedule({ job }: { job: ScheduledJob }) {
   const { environments } = useEnvironmentContext()
   const env = environments.find((item) => item.id === job.environment_id)
   const target = env?.name ?? job.environment_id ?? t('ui.automation.all')
-  const failed = job.last_status === 'error'
-  const ResultIcon = failed ? CircleX : CircleCheck
+  const result = jobResult(job.last_status)
 
   return (
     <div className="grid grid-cols-2 items-center gap-x-4 gap-y-3 tabular-nums @2xl:grid-cols-3">
@@ -95,19 +93,7 @@ function JobSchedule({ job }: { job: ScheduledJob }) {
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
           {t('ui.automation.last')}
-          {job.last_run_at && (
-            <span
-              className={cn(
-                'inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs leading-none font-medium',
-                failed
-                  ? 'bg-destructive/10 text-destructive'
-                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-              )}
-            >
-              <ResultIcon className="size-3 shrink-0" aria-hidden />
-              <span>{t(failed ? 'ui.automation.failed' : 'ui.automation.ok')}</span>
-            </span>
-          )}
+          {job.last_run_at && <TaskStatus state={result.state} label={t(result.label)} />}
         </div>
         {job.last_run_at ? (
           <time className="block" dateTime={job.last_run_at}>
@@ -135,7 +121,7 @@ function JobOutput({ job }: { job: ScheduledJob }) {
   const { t } = useTranslation()
   if (!job.last_output) return null
   const failed = job.last_status === 'error'
-  const output = failed ? translateErrorCode(job.last_output) : job.last_output
+  const output = jobOutput(job.last_output, job.last_status)
 
   return <OutputDetails label={t('ui.automation.output')} output={output} failed={failed} />
 }

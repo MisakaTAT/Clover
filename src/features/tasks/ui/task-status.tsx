@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Ban, CheckCircle2, CircleAlert, Loader2 } from 'lucide-react'
+import { Ban, CheckCircle2, CircleAlert, CircleMinus, Loader2 } from 'lucide-react'
 import { taskStateLabels, type TaskState } from '@/features/tasks/model/tasks'
 
 const styles = {
@@ -8,6 +8,7 @@ const styles = {
   completed: [CheckCircle2, 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', ''],
   failed: [CircleAlert, 'bg-destructive/10 text-destructive', ''],
   partial: [CircleAlert, 'bg-amber-500/10 text-amber-700 dark:text-amber-400', ''],
+  skipped: [CircleMinus, 'bg-muted text-muted-foreground', ''],
   cancelled: [Ban, 'bg-muted text-muted-foreground', ''],
 } as const
 

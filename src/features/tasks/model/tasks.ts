@@ -3,9 +3,10 @@ import type { ParseKeys } from 'i18next'
 import type { Deployment } from '@/features/stacks/model/deployment'
 import type { ImageTask } from '@/features/images/model/image-tasks'
 import type { CleanupStep } from '@/features/engine/api/use-disk-cleanup'
+import type { BatchState } from '@/shared/lib/batch-state'
 import type { AppstoreSyncProgress, ContainerUpdateStep, GitSyncResult } from '@/types/app-bindings'
 
-export type TaskState = 'running' | 'cancelling' | 'cancelled' | 'failed' | 'partial' | 'completed'
+export type TaskState = 'running' | 'cancelling' | 'cancelled' | BatchState
 export const taskStateLabels = {
   running: 'ui.tasks.running',
   cancelling: 'ui.tasks.cancelling',
@@ -13,11 +14,8 @@ export const taskStateLabels = {
   failed: 'ui.tasks.failed',
   completed: 'ui.tasks.completed',
   partial: 'ui.tasks.partial',
+  skipped: 'ui.tasks.skippedStatus',
 } as const
-
-export function batchState(successes: number, failures: number) {
-  return failures === 0 ? 'completed' : successes > 0 ? 'partial' : 'failed'
-}
 
 export function isActive(task: { state: TaskState }) {
   return task.state === 'running' || task.state === 'cancelling'

@@ -10,6 +10,7 @@ import { commands } from '@/types/app-bindings'
 import { EnvironmentContext } from '@/features/environments/model/environment-context'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { AutomationPage } from '@/features/automation/ui/automation-page'
+import { toast } from '@/shared/components/toast'
 
 it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint private', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -159,12 +160,38 @@ it('runs and edits maintenance jobs, tests channels and keeps a blank endpoint p
       job_type: 'image_update_check',
       environment_id: 'prod',
       config_json: '{"images":["db:1","web:2"]}',
+      last_status: 'partial',
+      last_output: JSON.stringify({
+        kind: 'image_update_check',
+        total: 2,
+        updates: 1,
+        current: 0,
+        failed: 1,
+        skipped: 0,
+        available: ['web:2'],
+        errors: [['db:1', 'image.invalid_reference']],
+        omitted: 0,
+      }),
     }
     vi.mocked(commands.listScheduledJobs).mockResolvedValue([imageJob])
     await act(async () => {
       client.setQueryData(qk.jobs(), [imageJob])
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
+    expect(node.textContent).toContain(i18n.t('ui.tasks.partial'))
+    expect(node.querySelector('pre')?.textContent).toContain('web:2')
+    expect(node.querySelector('pre')?.textContent).toContain(
+      'db:1 · ' + i18n.t('backend.errors.image.invalid_reference.message')
+    )
+    const warning = vi.spyOn(toast, 'warning').mockReturnValue(1)
+    run.mockResolvedValueOnce({ status: 'partial', output: imageJob.last_output, last_run_at: '', next_run_at: null })
+    await click(i18n.t('ui.automation.run'))
+    expect(warning).toHaveBeenCalledWith(
+      job.name + ' · ' + i18n.t('ui.tasks.partial'),
+      expect.objectContaining({
+        description: i18n.t('ui.automation.imageSummary', { total: 2, updates: 1, current: 0, failed: 1, skipped: 0 }),
+      })
+    )
     await click(i18n.t('ui.common.edit'))
     const images = document.querySelector<HTMLTextAreaElement>('textarea[name=images]')!
     expect(images.value).toBe('db:1\nweb:2')

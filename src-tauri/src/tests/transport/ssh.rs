@@ -268,6 +268,17 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
     );
     assert_eq!(state.logins.load(Ordering::SeqCst), 0);
     hosts.trust(host, port, &fingerprint).await?;
+    let mut rejected = env.clone();
+    if let EnvironmentConnection::Ssh { auth, .. } = &mut rejected.connection {
+        *auth = SshAuthMethod::Password {
+            password: Some("wrong".into()),
+        };
+    }
+    let error = test_environment_connection(&ctx, &rejected).await.unwrap_err();
+    assert_eq!(error.code, "ssh.auth_incomplete");
+    let detail = error.detail.as_deref().unwrap_or_default();
+    assert!(detail.contains("partial success: false"));
+    assert!(detail.contains("remaining methods:"));
     let chunks = Arc::new(std::sync::Mutex::new(String::new()));
     let sink = chunks.clone();
     let output = remote

@@ -350,9 +350,9 @@ async fn check_docker_access_inner(ctx: &AppState, env_id: &str) -> AppResult<Do
                     }
                 }
             }
-            Err(AppError::unavailable("docker.connect_failed")
-                .with_detail(e.detail.unwrap_or(e.code))
-                .retryable(true))
+            let mut error = AppError::unavailable("docker.connect_failed").retryable(true);
+            error.detail = e.detail;
+            Err(error)
         }
     }
 }

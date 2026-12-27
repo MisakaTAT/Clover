@@ -96,7 +96,11 @@ impl DockerConnector for TcpConnector {
     async fn connect(&self) -> AppResult<BoxedHijackIo> {
         tokio::time::timeout(DOCKER_TCP_CONNECT_TIMEOUT, self.open())
             .await
-            .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
+            .map_err(|error| {
+                AppError::timeout("docker.request_timeout")
+                    .with_source(error)
+                    .retryable(true)
+            })?
     }
 
     fn authority(&self) -> &str {

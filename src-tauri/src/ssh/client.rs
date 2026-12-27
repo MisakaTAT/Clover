@@ -187,10 +187,10 @@ fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
     use std::io::ErrorKind;
 
     match error {
-        RusshError::ConnectionTimeout => connect_timeout(host, port),
-        RusshError::KeepaliveTimeout | RusshError::InactivityTimeout => {
-            AppError::timeout("ssh.connection_lost").retryable(true)
-        }
+        RusshError::ConnectionTimeout => connect_timeout(host, port).with_source(error),
+        RusshError::KeepaliveTimeout | RusshError::InactivityTimeout => AppError::timeout("ssh.connection_lost")
+            .with_source(error)
+            .retryable(true),
         RusshError::NoCommonAlgo { kind, ours, theirs } => AppError::unavailable("ssh.no_common_algo").with_detail(
             format!("{kind:?} - client: {}; server: {}", ours.join(", "), theirs.join(", ")),
         ),
@@ -263,7 +263,7 @@ pub async fn probe_host_key(
     };
     match timeout(CONNECT_TIMEOUT, probe)
         .await
-        .map_err(|_| connect_timeout(host, port))??
+        .map_err(|error| connect_timeout(host, port).with_source(error))??
     {
         Err(HandshakeError::Rejected(fingerprint)) => Ok(fingerprint),
         Err(HandshakeError::Protocol(e)) => Err(map_ssh_connect_error(host, port, e)),
@@ -298,7 +298,7 @@ async fn rsa_hash(handle: &Handle, key: &PublicKey) -> AppResult<Option<HashAlg>
         .map_err(|e| AppError::internal("ssh.rsa_probe_failed").with_source(e))
 }
 
-async fn agent_auth(handle: &mut Handle, user: &str) -> AppResult<bool> {
+async fn agent_auth(handle: &mut Handle, user: &str) -> AppResult<client::AuthResult> {
     #[cfg(unix)]
     let agent = AgentClient::connect_env().await;
     #[cfg(windows)]
@@ -314,11 +314,12 @@ async fn authenticate_identities(
     handle: &mut Handle,
     user: &str,
     agent: &mut AgentClient<impl keys::agent::client::AgentStream + Unpin + Send>,
-) -> AppResult<bool> {
+) -> AppResult<client::AuthResult> {
     let identities = agent
         .request_identities()
         .await
         .map_err(|e| AppError::unavailable("ssh.agent_unavailable").with_source(e))?;
+    let mut last_result = None;
     for identity in identities {
         let hash = rsa_hash(handle, &identity.public_key()).await?;
         let result = match identity {
@@ -331,19 +332,19 @@ async fn authenticate_identities(
         }
         .map_err(|e| AppError::auth("ssh.public_key_auth_failed").with_source(e))?;
         if result.success() {
-            return Ok(true);
+            return Ok(result);
         }
+        last_result = Some(result);
     }
-    Ok(false)
+    last_result.ok_or_else(|| AppError::auth("ssh.auth_incomplete").with_detail("SSH agent returned no identities"))
 }
 
 async fn authenticate(handle: &mut Handle, user: &str, auth: SshAuthMethod) -> AppResult<()> {
-    let success = match auth {
+    let result = match auth {
         SshAuthMethod::Password { password } => handle
             .authenticate_password(user, password.unwrap_or_default())
             .await
-            .map_err(|e| AppError::auth("ssh.password_auth_failed").with_source(e))?
-            .success(),
+            .map_err(|e| AppError::auth("ssh.password_auth_failed").with_source(e))?,
         SshAuthMethod::KeyFile {
             key_path, passphrase, ..
         } => {
@@ -353,12 +354,19 @@ async fn authenticate(handle: &mut Handle, user: &str, auth: SshAuthMethod) -> A
                 .authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
                 .await
                 .map_err(|e| AppError::auth("ssh.public_key_auth_failed").with_source(e))?
-                .success()
         }
         SshAuthMethod::Agent => agent_auth(handle, user).await?,
     };
-    if !success {
-        return Err(AppError::auth("ssh.auth_incomplete"));
+    if let client::AuthResult::Failure {
+        remaining_methods,
+        partial_success,
+    } = result
+    {
+        let methods: Vec<&str> = remaining_methods.iter().map(Into::into).collect();
+        return Err(AppError::auth("ssh.auth_incomplete").with_detail(format!(
+            "SSH authentication incomplete (partial success: {partial_success}, remaining methods: [{}])",
+            methods.join(", ")
+        )));
     }
     Ok(())
 }
@@ -409,7 +417,7 @@ async fn connect_hop(target: Target, route: &Route<'_>) -> AppResult<Handle> {
     };
     timeout(CONNECT_TIMEOUT, handshake)
         .await
-        .map_err(|_| connect_timeout(&host, port))?
+        .map_err(|error| connect_timeout(&host, port).with_source(error))?
 }
 
 async fn prepare_route<'a>(connection: &'a EnvironmentConnection, pool: &'a SshPool) -> AppResult<(Target, Route<'a>)> {
@@ -467,6 +475,13 @@ mod tests {
 
         assert_eq!(error.code, "ssh.connection_refused");
         assert!(error.retryable);
+    }
+
+    #[test]
+    fn ssh_timeout_preserves_the_protocol_error() {
+        let error = map_ssh_connect_error("host", 22, RusshError::ConnectionTimeout);
+        assert_eq!(error.code, "ssh.connect_timeout");
+        assert_eq!(error.detail, Some(RusshError::ConnectionTimeout.to_string()));
     }
 
     #[test]
@@ -589,7 +604,11 @@ mod tests {
             known_hosts: Arc::new(hosts),
         };
         let mut handle = client::connect_stream(Arc::default(), socket, handler).await.unwrap();
-        assert!(authenticate_identities(&mut handle, "user", &mut agent).await?);
+        assert!(
+            authenticate_identities(&mut handle, "user", &mut agent)
+                .await?
+                .success()
+        );
         Ok(())
     }
 

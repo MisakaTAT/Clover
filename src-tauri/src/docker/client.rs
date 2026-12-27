@@ -160,7 +160,9 @@ impl From<BollardError> for AppError {
             BollardError::DockerResponseServerError { status_code, message } => {
                 docker_api_error(status_code, (!message.trim().is_empty()).then_some(message))
             }
-            BollardError::RequestTimeoutError => AppError::timeout("docker.request_timeout").retryable(true),
+            BollardError::RequestTimeoutError => AppError::timeout("docker.request_timeout")
+                .with_source(error)
+                .retryable(true),
             BollardError::DockerStreamError { error } => AppError::unavailable("docker.stream_error")
                 .with_detail(error)
                 .retryable(true),

@@ -10,7 +10,8 @@ import { useGitStacks, useGitStackSync } from '@/features/gitops/api/use-git-sta
 import { RepositoryStackList } from '@/features/gitops/ui/repository-stack-list'
 import { BindingDialog } from '@/features/stacks/ui/binding-dialog'
 import { CreateGitStackDialog } from '@/features/stacks/ui/create-git-stack-dialog'
-import { LoadingState, ConfirmDialog, EmptyState, FilterSelect, toast } from '@/shared/components'
+import { ForceRecreateDialog } from '@/features/stacks/ui/force-recreate-dialog'
+import { LoadingState, EmptyState, FilterSelect, toast } from '@/shared/components'
 import { APP_PATHS } from '@/shared/lib/app-router'
 import { Button } from '@/shared/ui/button'
 import type { GitRepositorySummary, GitStackEntry } from '@/types/app-bindings'
@@ -138,19 +139,11 @@ export function RepositoryStacks({
       </DialogPresence>
       <DialogPresence>
         {env && supported && dialog?.kind === 'force' && (
-          <ConfirmDialog
-            open
-            onOpenChange={(open) => {
-              if (!open) close()
-            }}
-            destructive
-            title={t('ui.gitops.force')}
-            description={t('ui.gitops.confirmForce', {
-              env: env.name,
-              stack: dialog.entry.stack_name,
-              branch: dialog.entry.binding.branch,
-            })}
-            confirmText={t('ui.gitops.force')}
+          <ForceRecreateDialog
+            envId={env.id}
+            stack={dialog.entry.stack_name}
+            branch={dialog.entry.binding.branch}
+            onClose={close}
             onConfirm={() => run(dialog.entry, true)}
           />
         )}

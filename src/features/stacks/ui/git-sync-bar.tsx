@@ -10,16 +10,27 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, FileDiff, GitBranch, History, RefreshCw, Settings2 } from 'lucide-react'
 import { GitReviewDialog } from '@/features/gitops/ui/git-review-dialog'
 import { BindingDialog } from '@/features/stacks/ui/binding-dialog'
+import { ForceRecreateDialog } from '@/features/stacks/ui/force-recreate-dialog'
 import { Button } from '@/shared/ui/button'
 import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { commands, type GitStackBinding } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useGitStackSync } from '@/features/gitops/api/use-git-stacks'
 
-export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackId: string; disabled?: boolean }) {
+export function GitSyncBar({
+  envId,
+  stackId,
+  stackName,
+  disabled,
+}: {
+  envId: string
+  stackId: string
+  stackName: string
+  disabled?: boolean
+}) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const [dialog, setDialog] = useState<'settings' | 'check' | 'history'>()
+  const [dialog, setDialog] = useState<'settings' | 'check' | 'history' | 'force'>()
   const close = () => setDialog(undefined)
   const query = useQuery({
     queryKey: qk.gitBinding(envId, stackId),
@@ -136,12 +147,7 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
             <RefreshCw className={sync.pendingId === stackId ? 'animate-spin' : ''} />
             {t('ui.gitops.sync')}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={disabled || sync.busy}
-            onClick={() => sync.run({ stackId, target: repository_name, force: true })}
-          >
+          <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('force')}>
             {t('ui.gitops.force')}
           </Button>
           <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('check')}>
@@ -176,6 +182,19 @@ export function GitSyncBar({ envId, stackId, disabled }: { envId: string; stackI
           </div>
         ))}
       </dl>
+      <DialogPresence>
+        {dialog === 'force' && (
+          <ForceRecreateDialog
+            envId={envId}
+            stack={stackName}
+            branch={branch}
+            onClose={close}
+            onConfirm={() => {
+              if (!disabled && !sync.busy) sync.run({ stackId, target: stackName, force: true })
+            }}
+          />
+        )}
+      </DialogPresence>
       <DialogPresence>
         {dialog === 'settings' && <BindingDialog envId={envId} binding={binding} onClose={close} />}
       </DialogPresence>

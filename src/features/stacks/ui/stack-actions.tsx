@@ -41,6 +41,7 @@ import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { batchToast } from '@/shared/lib/batch-state'
 import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
+import { ForceRecreateDialog } from '@/features/stacks/ui/force-recreate-dialog'
 import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 
 export function StackStatus({ stack }: { stack: StackSummary }) {
@@ -90,7 +91,7 @@ export function StackActions({
 }) {
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState(false)
-  const [dialog, setDialog] = useState<'build' | 'down'>()
+  const [dialog, setDialog] = useState<'build' | 'down' | 'force'>()
   const [checked, setChecked] = useState(false)
   const { current, run, setOpen } = operation
   const envId = stack.environment_id
@@ -177,7 +178,7 @@ export function StackActions({
           {t('ui.stacks.pull')}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem disabled={composeBusy} onClick={() => void run(stack, { kind: 'force_up' })}>
+      <DropdownMenuItem disabled={composeBusy} onClick={() => setDialog('force')}>
         <RefreshCw />
         {t('ui.stacks.forceUp')}
       </DropdownMenuItem>
@@ -369,7 +370,17 @@ export function StackActions({
           </ButtonGroup>
         </>
       )}
-      {dialog && (
+      {dialog === 'force' && (
+        <ForceRecreateDialog
+          envId={envId}
+          stack={stack.name}
+          onClose={() => setDialog(undefined)}
+          onConfirm={() => {
+            if (!composeBusy && !onSaveAndDeploy) run(stack, { kind: 'force_up' })
+          }}
+        />
+      )}
+      {(dialog === 'build' || dialog === 'down') && (
         <ConfirmDialog
           open
           onOpenChange={(open) => {

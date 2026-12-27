@@ -2422,6 +2422,7 @@
       "allServices": "All services",
       "go": "Go to stack details",
       "forceUp": "Force recreate",
+      "confirmForceUp": "Recreate all service containers for “{{stack}}” in “{{env}}” and remove containers for services dropped from the configuration? Services may be briefly interrupted.",
       "build": "Build images",
       "noCache": "Build without cache",
       "buildUp": "Build and deploy",

@@ -238,10 +238,16 @@ it('syncs, forces redeployment, edits polling', async () => {
     previous_commit: 'abc',
     synced_at: '',
   })
-  render(<GitSyncBar envId="dev" stackId="s1" />)
+  render(<GitSyncBar envId="dev" stackId="s1" stackName="Web" />)
   expect(document.body.textContent).toContain('12345678')
   await click(i18n.t('ui.gitops.sync'))
   await click(i18n.t('ui.gitops.force'))
+  const dialog = document.querySelector('[role=alertdialog]')!
+  expect(dialog.textContent).toContain(
+    i18n.t('ui.gitops.confirmForce', { env: 'dev', stack: 'Web', branch: binding.branch })
+  )
+  expect(sync).toHaveBeenCalledTimes(1)
+  await click(i18n.t('ui.gitops.force'), dialog)
   expect(sync.mock.calls).toEqual([
     ['dev', 's1', false],
     ['dev', 's1', true],
@@ -267,7 +273,7 @@ it('omits the Compose panel for env-only changes and shows empty history', async
     remote_compose_yaml: 'identical',
   })
   vi.spyOn(commands, 'listGitStackCommits').mockResolvedValue([])
-  render(<GitSyncBar envId="dev" stackId="s1" />)
+  render(<GitSyncBar envId="dev" stackId="s1" stackName="Web" />)
   await click(i18n.t('ui.gitops.check'))
   const preview = document.querySelector('[role=dialog]')!
   expect(preview.textContent).toContain(i18n.t('ui.gitops.envChanged'))
@@ -318,7 +324,7 @@ it.each([true, false])(
     const sync = vi.spyOn(commands, 'syncGitStack').mockResolvedValue(result)
     const rollback = vi.spyOn(commands, 'rollbackGitStack').mockResolvedValue(result)
     const detach = vi.spyOn(commands, 'detachGitStackBinding').mockResolvedValue(null)
-    render(<GitSyncBar envId="dev" stackId="s1" />)
+    render(<GitSyncBar envId="dev" stackId="s1" stackName="Web" />)
     await click(i18n.t('ui.gitops.check'))
     const preview = document.querySelector('[role=dialog]')!
     expect(preview.textContent).toContain('Upgrade')
@@ -336,9 +342,9 @@ it.each([true, false])(
     const checkbox = confirm.querySelector<HTMLElement>('[role=checkbox]')!
     expect(checkbox.getAttribute('aria-checked')).toBe('true')
     if (!pause) act(() => checkbox.click())
-    render(<GitSyncBar envId="dev" stackId="s1" disabled />)
+    render(<GitSyncBar envId="dev" stackId="s1" stackName="Web" disabled />)
     expect(button(i18n.t('ui.gitops.rollback'), confirm).disabled).toBe(true)
-    render(<GitSyncBar envId="dev" stackId="s1" />)
+    render(<GitSyncBar envId="dev" stackId="s1" stackName="Web" />)
     await click(i18n.t('ui.gitops.rollback'), confirm)
     expect(rollback).toHaveBeenCalledWith('dev', 's1', sha, pause)
     await click(i18n.t('ui.gitops.settings'))

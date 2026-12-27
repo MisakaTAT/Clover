@@ -459,6 +459,17 @@ it('confirms only the selected service and preserves its deployment scope', asyn
   expect(deploy.mock.calls[0][1]).toEqual({ kind: 'pull', stack_id: stack.id, service: 'web' })
 })
 
+it('confirms the target before forcing a stack recreation', async () => {
+  const deploy = installed()
+  render(<StackListPage environment={env} />)
+  await clickMenuItem(i18n.t('ui.stacks.forceUp'))
+  const dialog = document.querySelector('[role=alertdialog]')!
+  expect(dialog.textContent).toContain(i18n.t('ui.stacks.confirmForceUp', { env: env.id, stack: stack.name }))
+  expect(deploy).not.toHaveBeenCalled()
+  await click(i18n.t('ui.stacks.forceUp'))
+  expect(deploy.mock.calls[0][1]).toEqual({ kind: 'force_up', stack_id: stack.id })
+})
+
 it('keeps stack removal in the actions menu and opens the confirmation before deleting', async () => {
   const remove = vi.spyOn(commands, 'deleteStack')
   const down = vi.spyOn(commands, 'startDeployment')

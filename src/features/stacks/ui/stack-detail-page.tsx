@@ -388,7 +388,13 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
               </TabsContent>
               {isGit && (
                 <TabsContent value="git" keepMounted className="min-h-0 overflow-auto p-5">
-                  <GitSyncBar disabled={changed || busy} key={stackId} envId={envId} stackId={stackId} />
+                  <GitSyncBar
+                    disabled={changed || busy}
+                    key={stackId}
+                    envId={envId}
+                    stackId={stackId}
+                    stackName={stack.name}
+                  />
                 </TabsContent>
               )}
             </>

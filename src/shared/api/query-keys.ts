@@ -72,5 +72,7 @@ export const qk = {
   apps: (sourceId: string | null) => ['appstore', sourceId, 'apps'] as const,
   appDetail: (sourceId: string | null, appKey: string | null) =>
     ['appstore', sourceId, 'apps', appKey, 'detail'] as const,
-  appIcons: (sourceId: string, appKeys: string[] = []) => ['appstore', sourceId, 'icons', appKeys] as const,
+  appIcons: (sourceId: string) => ['appstore', sourceId, 'icons'] as const,
+  appIcon: (sourceId: string, key: string) => ['appstore', sourceId, 'icons', key] as const,
+  appIconBatch: (sourceId: string, keys: string[]) => ['appstore', sourceId, 'icons', keys] as const,
 } as const

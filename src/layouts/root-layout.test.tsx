@@ -1580,6 +1580,39 @@ it('opens historical task output in the read-only deployment dialog', async () =
   }
 })
 
+it('reports partial template sync as a warning and preserves the successful source', async () => {
+  const { clearFinished, getTasks } = await import('@/features/tasks/model/tasks')
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue(1)
+  const sources = ['Primary', 'Mirror'].map((name) => ({
+    id: name.toLowerCase(),
+    name,
+    repo_url: 'https://example.org/' + name + '.git',
+    enabled: true,
+  }))
+  mockCommands({
+    getAppstoreSettings: () => ({ sources }),
+    listApps: () => [],
+    syncAppstore: () => [
+      { source_id: 'primary', source_name: 'Primary', phase: 'updated' },
+      { source_id: 'mirror', source_name: 'Mirror', phase: 'failed' },
+    ],
+  })
+  await mount('/env/local/templates', [local])
+  try {
+    await waitForButton(i18n.t('ui.appStore.syncNow'))
+    await act(async () => button(i18n.t('ui.appStore.syncNow')).click())
+    expect(getTasks().find((task) => task.kind === 'templates')).toMatchObject({
+      state: 'partial',
+      sync: [{ phase: 'updated' }, { phase: 'failed' }],
+    })
+    expect(warning).toHaveBeenCalledWith(i18n.t('ui.appStore.sourcesFailed', { names: 'Mirror' }), {
+      description: i18n.t('ui.workbench.results', { ok: 1, total: 2 }),
+    })
+  } finally {
+    act(() => clearFinished())
+  }
+})
+
 it('shares template sync progress across page changes without opening another popover', async () => {
   const { clearFinished, getTasks } = await import('@/features/tasks/model/tasks')
   vi.spyOn(toast, 'success').mockReturnValue(1)

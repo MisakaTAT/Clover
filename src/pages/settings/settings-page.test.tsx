@@ -86,6 +86,30 @@ async function settle() {
   })
 }
 
+it('continues cleaning orphan fingerprints after an error and refreshes the remaining hosts', async () => {
+  const entries = ['broken', 'gone', 'removed'].map((host) => ({ host, port: 22, fingerprint: host }))
+  client.setQueryData(qk.environments(), [])
+  client.setQueryData(qk.knownHosts(), entries)
+  vi.spyOn(commands, 'listKnownHosts').mockResolvedValue([entries[0]])
+  const forget = vi
+    .spyOn(commands, 'forgetHostKey')
+    .mockRejectedValueOnce({ code: 'db.not_found', kind: 'not_found' })
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true)
+  const warn = vi.spyOn(toast, 'warning').mockReturnValue(1)
+  render('ssh-security')
+  const clean = i18n.t('ui.hostKeys.cleanUp')
+  await act(async () => button(clean).click())
+  await act(async () => button(clean, document.querySelector('[role=alertdialog]')!).click())
+  await settle()
+  expect(forget.mock.calls).toEqual(entries.map(({ host, port }) => [host, port]))
+  expect(client.getQueryData(qk.knownHosts())).toEqual([entries[0]])
+  expect(warn).toHaveBeenCalledWith(
+    i18n.t('ui.hostKeys.cleaned', { removed: 1, skipped: 1, failed: 1 }),
+    expect.objectContaining({ description: 'broken:22 · ' + i18n.t('backend.errors.db.not_found.message') })
+  )
+})
+
 it('keeps the source form local across focus changes and saves the complete source together', async () => {
   let saved = templateSettings()
   vi.spyOn(commands, 'getAppstoreSettings').mockImplementation(async () => saved)
@@ -120,7 +144,7 @@ it('evicts only the changed repository and resets sources from the database defa
   client.setQueryData(qk.appstoreSettings(), saved)
   client.setQueryData(qk.apps('one'), ['old'])
   client.setQueryData(qk.appDetail('one', 'demo'), { version: 'old' })
-  client.setQueryData(qk.appIcons('one', ['demo']), 'old')
+  client.setQueryData(qk.appIcon('one', 'demo'), 'old')
   client.setQueryData(qk.apps('two'), ['other'])
   vi.spyOn(commands, 'getAppstoreCacheInfo').mockResolvedValue({ cache_dir: '/cache', exists: true, size: '0 B' })
   const update = vi
@@ -134,6 +158,7 @@ it('evicts only the changed repository and resets sources from the database defa
   await act(async () => button(i18n.t('ui.common.save')).click())
   await settle()
   expect(client.getQueriesData({ queryKey: qk.apps('one') })).toEqual([])
+  expect(client.getQueriesData({ queryKey: qk.appIcons('one') })).toEqual([])
   expect(client.getQueryData(qk.apps('two'))).toEqual(['other'])
   const reset = i18n.t('ui.common.restoreDefaults')
   await act(async () => button(reset).click())

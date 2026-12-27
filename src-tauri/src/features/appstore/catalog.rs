@@ -1,6 +1,6 @@
 use crate::{AppState, db::kv};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use futures_util::{StreamExt, TryStreamExt};
+use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -231,22 +231,26 @@ impl AppstoreRepo {
             Self::ensure_safe_component("appstore.app_key_invalid", app_key)?;
         }
         let cache_dir = self.cache_dir_for_source(&source);
-        futures_util::stream::iter(app_keys)
+        let icons = futures_util::stream::iter(app_keys)
             .map(|app_key| {
                 let cache_dir = cache_dir.clone();
                 async move {
                     let app_dir = self.app_dir(&cache_dir, &app_key);
-                    let icon = if is_directory(&app_dir).await? {
-                        self.read_icon_base64(&app_dir).await
-                    } else {
-                        String::new()
+                    let icon = match is_directory(&app_dir).await {
+                        Ok(true) => self.read_icon_base64(&app_dir).await,
+                        Ok(false) => String::new(),
+                        Err(error) => {
+                            log::warn!("cannot inspect icon directory {}: {error}", app_dir.display());
+                            String::new()
+                        }
                     };
-                    Ok((app_key, icon))
+                    (app_key, icon)
                 }
             })
             .buffer_unordered(8)
-            .try_collect()
-            .await
+            .collect()
+            .await;
+        Ok(icons)
     }
 
     pub(crate) async fn get_app_detail(&self, source_id: &str, app_key: &str) -> AppResult<AppDetail> {
@@ -674,12 +678,15 @@ additionalProperties:
         fs::create_dir_all(&app).await?;
         fs::write(app.join("logo.png"), [1_u8, 2, 3]).await?;
 
+        // An oversized path component fails metadata lookup even for privileged test runners.
+        let oversized = "a".repeat(4096);
         let icons = repo
-            .get_app_icons("1panel", vec!["demo".into(), "missing".into()])
+            .get_app_icons("1panel", vec!["demo".into(), "missing".into(), oversized.clone()])
             .await?;
 
         assert_eq!(icons.get("demo"), Some(&STANDARD.encode([1_u8, 2, 3])));
         assert_eq!(icons.get("missing"), Some(&String::new()));
+        assert_eq!(icons.get(&oversized), Some(&String::new()));
         assert_eq!(
             repo.get_app_icons("1panel", vec!["../escape".into()])
                 .await

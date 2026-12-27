@@ -1,5 +1,6 @@
 import { Channel } from '@tauri-apps/api/core'
-import { batchState, trackTask, useTask } from '@/features/tasks/model/tasks'
+import { trackTask, useTask } from '@/features/tasks/model/tasks'
+import { batchState, batchToast } from '@/shared/lib/batch-state'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type AppstoreSyncProgress, type AppstoreSettings } from '@/types/app-bindings'
@@ -37,7 +38,11 @@ export function useAppStoreSync() {
       const failed = data.filter((s) => s.phase === 'failed')
       if (failed.length) {
         const names = failed.map((s) => s.source_name).join(', ')
-        toast.error(i18n.t('ui.appStore.sourcesFailed', { names }))
+        const succeeded = data.length - failed.length
+        const notify = batchToast(succeeded, failed.length)
+        notify(i18n.t('ui.appStore.sourcesFailed', { names }), {
+          description: i18n.t('ui.workbench.results', { ok: succeeded, total: data.length }),
+        })
       } else
         toast.success(
           i18n.t(data.some((s) => s.phase === 'updated') ? 'ui.appstore.syncDone' : 'ui.appStore.unchanged')
@@ -67,28 +72,29 @@ export function useAppDetail(sourceId: string, appKey: string) {
 export function useVisibleAppIcons(sourceId: string | undefined, appKeys: string[]) {
   const client = useQueryClient()
   const uniqueKeys = [...new Set(appKeys)].sort()
-  const missingKeys = sourceId
-    ? uniqueKeys.filter((key) => client.getQueryData<string>(qk.appIcons(sourceId, [key])) === undefined)
-    : []
+  const source = sourceId ?? ''
+  const cached = () =>
+    new Map(uniqueKeys.map((key) => [key, client.getQueryData<string>(qk.appIcon(source, key)) ?? '']))
   const batch = useQuery({
-    queryKey: qk.appIcons(sourceId ?? '', missingKeys),
-    queryFn: async () => {
-      const icons = await commands.getAppIcons(sourceId!, missingKeys)
-      for (const [key, icon] of Object.entries(icons)) {
-        client.setQueryData(qk.appIcons(sourceId!, [key]), icon)
+    queryKey: qk.appIconBatch(source, uniqueKeys),
+    queryFn: async ({ signal }) => {
+      const missing = uniqueKeys.filter((key) => {
+        const state = client.getQueryState(qk.appIcon(source, key))
+        return state?.data === undefined || state.isInvalidated
+      })
+      if (missing.length) {
+        const icons = await commands.getAppIcons(source, missing)
+        signal.throwIfAborted()
+        for (const [key, icon] of Object.entries(icons)) client.setQueryData(qk.appIcon(source, key), icon)
       }
-      return icons
+      return cached()
     },
-    enabled: !!sourceId && missingKeys.length > 0,
+    enabled: !!source && uniqueKeys.length > 0,
+    placeholderData: cached,
     staleTime: 10 * 60_000,
-    gcTime: 30 * 60_000,
+    gcTime: 0,
   })
-  return new Map(
-    uniqueKeys.map((key) => [
-      key,
-      (sourceId ? client.getQueryData<string>(qk.appIcons(sourceId, [key])) : undefined) ?? batch.data?.[key] ?? '',
-    ])
-  )
+  return batch.data ?? cached()
 }
 
 export function useAppStoreSettings() {

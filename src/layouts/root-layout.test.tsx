@@ -803,6 +803,75 @@ it('returns to Docker Access when a background probe fails and restores the dash
   expect(currentPath().pathname).toBe('/env/local/dashboard')
 })
 
+it('shows the SSH error detail on the Docker Access page', async () => {
+  const node = await mount('/env/ssh/dashboard', [ssh], [])
+  vi.mocked(commands.checkDockerAccess).mockRejectedValue({
+    kind: 'timeout',
+    code: 'ssh.connect_timeout',
+    params: { host: 'host.test', port: 22 },
+    detail: 'SSH handshake did not respond',
+    retryable: true,
+  })
+  await act(async () => button(i18n.t('ui.workspace.recheck')).click())
+  await vi.waitFor(() =>
+    expect(node.querySelector('[role=alert]')?.textContent).toContain(
+      i18n.t('backend.errors.ssh.connect_timeout.message', { host: 'host.test', port: 22 })
+    )
+  )
+  expect(node.textContent).not.toContain(i18n.t('ui.accessGuide.sshTitle'))
+  vi.mocked(commands.checkDockerAccess).mockRejectedValue({
+    kind: 'auth',
+    code: 'ssh.auth_incomplete',
+    params: {},
+    detail: null,
+    retryable: false,
+  })
+  await act(async () => button(i18n.t('ui.workspace.recheck')).click())
+  const alert = () => node.querySelector('[role=alert]')?.textContent ?? ''
+  await vi.waitFor(() => expect(alert()).toContain(i18n.t('backend.errors.ssh.auth_incomplete.action')))
+  expect(alert()).not.toContain('ssh.auth_incomplete')
+  let finish!: (info: DockerEngineInfo) => void
+  vi.mocked(commands.checkDockerAccess).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+  )
+  await act(async () => button(i18n.t('ui.workspace.recheck')).click())
+  await vi.waitFor(() =>
+    expect(node.querySelector('[role=timer]')?.textContent).toBe(
+      i18n.t('ui.accessGuide.checkingTimeout', { seconds: 12 })
+    )
+  )
+  expect(button(i18n.t('ui.workspace.recheck')).disabled).toBe(false)
+  await act(async () => finish({ containers: '1' } as DockerEngineInfo))
+  await vi.waitFor(() => expect(node.querySelector('[data-dashboard]')).toBeTruthy())
+})
+
+it('restarts an in-flight access check and ignores its cancelled result', async () => {
+  const node = await mount('/env/local/dashboard', [local], [])
+  const pending: Array<(info: DockerEngineInfo) => void> = []
+  const check = vi.mocked(commands.checkDockerAccess).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        pending.push(resolve)
+      })
+  )
+
+  const initialCalls = check.mock.calls.length
+  await act(async () => button(i18n.t('ui.workspace.recheck')).click())
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(initialCalls + 1))
+  const recheck = button(i18n.t('ui.workspace.recheck'))
+  expect(recheck.disabled).toBe(false)
+
+  await act(async () => recheck.click())
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(initialCalls + 2))
+  await act(async () => pending[1]({ containers: '2' } as DockerEngineInfo))
+  await vi.waitFor(() => expect(node.querySelector('[data-dashboard]')).toBeTruthy())
+  await act(async () => pending[0]({ containers: '1' } as DockerEngineInfo))
+  expect(client.getQueryData<DockerEngineInfo>(qk.dockerAccess(local.id))?.containers).toBe('2')
+})
+
 it('checks unseen environments when the switcher opens without switching workspaces', async () => {
   await mount('/env/local/dashboard', [local, ssh, tls], [local])
   const check = vi.mocked(commands.checkDockerAccess).mockImplementation(async (id) => {

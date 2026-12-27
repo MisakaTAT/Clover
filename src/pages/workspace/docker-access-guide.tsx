@@ -15,6 +15,8 @@ interface DockerAccessGuideProps {
   retryAt?: number
   retrying: boolean
   timeoutSeconds: number
+  manualRetry: number
+  onRestartRetry: () => void
   onRetry: () => void
   onManage: () => void
   onOpenTerminal?: () => void
@@ -33,15 +35,20 @@ function RetryCountdown({
   const [now, setNow] = useState(Date.now)
   const [checkStartedAt, setCheckStartedAt] = useState<number | undefined>()
   useEffect(() => {
-    if (retrying) setCheckStartedAt(Date.now())
-    else setCheckStartedAt(undefined)
+    if (retrying) {
+      const startedAt = Date.now()
+      setNow(startedAt)
+      setCheckStartedAt(startedAt)
+    } else {
+      setCheckStartedAt(undefined)
+    }
   }, [retrying])
   useEffect(() => {
     if (!retryAt && !retrying) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [retryAt, retrying])
-  const deadline = retrying ? (checkStartedAt ?? Date.now()) + timeoutSeconds * 1000 : retryAt
+  const deadline = retrying ? (checkStartedAt ?? now) + timeoutSeconds * 1000 : retryAt
   const seconds = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : undefined
   if (seconds == null) return null
   return retrying ? t('ui.accessGuide.checkingTimeout', { seconds }) : t('ui.accessGuide.retryIn', { seconds })
@@ -54,6 +61,8 @@ export function DockerAccessGuide({
   retryAt,
   retrying,
   timeoutSeconds,
+  manualRetry,
+  onRestartRetry,
   onRetry,
   onManage,
   onOpenTerminal,
@@ -106,7 +115,7 @@ export function DockerAccessGuide({
         {(retryAt != null || retrying) && (
           <p role="timer" className="text-xs text-muted-foreground tabular-nums">
             <RetryCountdown
-              key={retrying ? 'checking' : retryAt}
+              key={manualRetry + ':' + (retrying ? 'checking' : retryAt)}
               retryAt={retryAt}
               retrying={retrying}
               timeoutSeconds={timeoutSeconds}
@@ -124,7 +133,12 @@ export function DockerAccessGuide({
               {t('ui.workspace.openTerminal')}
             </Button>
           )}
-          <Button onClick={onRetry}>
+          <Button
+            onClick={() => {
+              onRestartRetry()
+              onRetry()
+            }}
+          >
             <RefreshCw />
             {t('ui.workspace.recheck')}
           </Button>

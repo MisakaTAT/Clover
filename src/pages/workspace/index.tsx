@@ -115,6 +115,8 @@ function WorkspaceContent({
         retryAt={docker.retryAt}
         retrying={docker.retrying}
         timeoutSeconds={docker.timeoutSeconds}
+        manualRetry={docker.manualRetry}
+        onRestartRetry={docker.restartRetry}
         onRetry={() => void docker.recheck(true)}
         onManage={() => navigate(APP_PATHS.environments)}
         onOpenTerminal={

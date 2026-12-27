@@ -293,6 +293,17 @@ fn should_diagnose_remote_docker_failure(error: &AppError) -> bool {
 }
 
 pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<DockerEngineInfo> {
+    let (generation, cancellation) = ctx.runtime.begin_docker_access_check(env_id);
+    let result = tokio::select! {
+        biased;
+        _ = cancellation.cancelled() => Err(AppError::conflict("stack.cancelled")),
+        result = check_docker_access_inner(ctx, env_id) => result,
+    };
+    ctx.runtime.finish_docker_access_check(env_id, generation);
+    result
+}
+
+async fn check_docker_access_inner(ctx: &AppState, env_id: &str) -> AppResult<DockerEngineInfo> {
     let env = ctx.environment_context(env_id).await?;
     match fetch_docker_engine_info(ctx, env_id, &env).await {
         Ok(info) => {

@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import { skipToken, useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
+import { useCallback, useState } from 'react'
+import { isCancelledError, skipToken, useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { getErrorCode, isPermissionRelatedError, normalizeAppError, toastAppError } from '@/shared/lib/errors'
@@ -23,7 +23,7 @@ export function dockerHealthInterval(query: { state: { error: unknown } }) {
 export function dockerAccessOptions(envId: string) {
   return queryOptions({
     queryKey: qk.dockerAccess(envId),
-    queryFn: async ({ client, queryKey }) => {
+    queryFn: async ({ client, queryKey, signal }) => {
       const query = client.getQueryCache().find({ queryKey })!
       if (!query.state.errorUpdateCount || query.state.status === 'success') failedProbes.delete(query)
       const previous = failedProbes.get(query)
@@ -33,7 +33,7 @@ export function dockerAccessOptions(envId: string) {
         failedProbes.delete(query)
         return info
       } catch (error) {
-        failedProbes.set(query, { count: (previous?.count ?? 0) + 1, error })
+        if (!signal.aborted) failedProbes.set(query, { count: (previous?.count ?? 0) + 1, error })
         throw error
       }
     },
@@ -54,14 +54,18 @@ export function useDockerAccess(envId: string, enabled = true) {
   const failure = current && failedProbes.get(current)
   const error = query.error ?? (query.isPending ? failure?.error : null)
   const retrying = query.isFetching && !!error
-  // Match SSH_CONNECT_TIMEOUT and DOCKER_HTTP_REQUEST_TIMEOUT_SECS in the backend.
-  const timeoutSeconds = getErrorCode(error) === 'ssh.connect_timeout' ? 12 : 90
+  // SSH handshakes use 12s. SSH socket I/O and Docker HTTP requests use 90s.
+  const errorCode = getErrorCode(error)
+  const timeoutSeconds = errorCode.startsWith('ssh.') && errorCode !== 'ssh.connection_lost' ? 12 : 90
   const interval = enabled && query.error && !query.isFetching && current && dockerHealthInterval(current)
   const retryAt = interval ? query.errorUpdatedAt + interval : undefined
+  const [manualRetry, setManualRetry] = useState(0)
 
   const check = useCallback(
     async (notify = false) => {
+      await client.cancelQueries({ queryKey: options.queryKey, exact: true })
       const result = await query.refetch()
+      if (isCancelledError(result.error)) return
       if (!result.error) {
         if (notify) toast.success(i18n.t('ui.dockerAccess.ok'))
         return
@@ -78,7 +82,7 @@ export function useDockerAccess(envId: string, enabled = true) {
         }
       }
     },
-    [query]
+    [client, options.queryKey, query]
   )
 
   const status: DockerStatus =
@@ -92,7 +96,18 @@ export function useDockerAccess(envId: string, enabled = true) {
             : 'error'
         : 'ok'
 
-  return { status, recheck: check, ok: status === 'ok', info: query.data, error, retryAt, retrying, timeoutSeconds }
+  return {
+    status,
+    recheck: check,
+    restartRetry: () => setManualRetry((current) => current + 1),
+    manualRetry,
+    ok: status === 'ok',
+    info: query.data,
+    error,
+    retryAt,
+    retrying,
+    timeoutSeconds,
+  }
 }
 
 export function useDockerDaemonSettings(envId: string, enabled = true) {

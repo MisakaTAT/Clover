@@ -63,6 +63,7 @@ export function useUpdateEnvironment() {
     onSuccess: (changed, { id }) => {
       if (!changed) return
       discardTasks(id)
+      void client.resetQueries({ queryKey: qk.dockerAccess(id), exact: true })
       return client.invalidateQueries({ queryKey: qk.environment(id), refetchType: 'none' })
     },
   })

@@ -1,8 +1,12 @@
 use crate::{AppError, AppResult};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, RwLock, atomic::AtomicU64};
+use std::sync::{
+    Arc, Mutex, RwLock,
+    atomic::{AtomicU64, Ordering},
+};
 use std::time::Duration;
 use std::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 use crate::events::EventStreamStatus;
 use crate::features::appstore::types::AppListItem;
@@ -56,6 +60,8 @@ struct ConnectionState {
 #[derive(Default)]
 pub struct RuntimeRegistry {
     connections: Mutex<HashMap<String, ConnectionState>>,
+    access_checks: Mutex<HashMap<String, (u64, CancellationToken)>>,
+    next_access_check_id: AtomicU64,
     pub(crate) updates: crate::features::system::app_update::Updates,
     pub(crate) image_changes: crate::features::images::ImageChanges,
     pub(crate) active_jobs: ActiveOperations<String>,
@@ -244,6 +250,34 @@ impl RuntimeRegistry {
             .unwrap_or_default()
     }
 
+    pub(crate) fn begin_docker_access_check(&self, id: &str) -> (u64, CancellationToken) {
+        let generation = self.next_access_check_id.fetch_add(1, Ordering::Relaxed);
+        let token = CancellationToken::new();
+        let previous = self
+            .access_checks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_owned(), (generation, token.clone()));
+        if let Some((_, previous)) = previous {
+            previous.cancel();
+        }
+        (generation, token)
+    }
+
+    pub(crate) fn finish_docker_access_check(&self, id: &str, generation: u64) {
+        let mut checks = self.access_checks.lock().unwrap_or_else(|e| e.into_inner());
+        if checks.get(id).is_some_and(|(active, _)| *active == generation) {
+            checks.remove(id);
+        }
+    }
+
+    fn cancel_docker_access_check(&self, id: &str) {
+        let current = self.access_checks.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        if let Some((_, token)) = current {
+            token.cancel();
+        }
+    }
+
     pub(crate) fn host_os_cache(&self, id: &str) -> Arc<tokio::sync::Mutex<HostOsCache>> {
         self.connections
             .lock()
@@ -263,6 +297,7 @@ impl RuntimeRegistry {
     }
 
     pub(crate) fn connection_changed(&self, id: &str) {
+        self.cancel_docker_access_check(id);
         {
             let mut connections = self.connections.lock().unwrap_or_else(|e| e.into_inner());
             let state = connections.entry(id.to_owned()).or_default();
@@ -273,6 +308,7 @@ impl RuntimeRegistry {
     }
 
     pub(crate) fn environment_deleted(&self, id: &str) {
+        self.cancel_docker_access_check(id);
         self.connections.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
         self.close_sessions(id);
     }
@@ -379,6 +415,20 @@ mod tests {
         assert!(matches!(second.try_recv(), Ok(TerminalMsg::Data(_))));
         assert_eq!(runtime.connection_revision("b"), 0);
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn replacing_or_changing_a_docker_access_check_cancels_the_active_check() {
+        let runtime = RuntimeRegistry::default();
+        let (old_generation, old_token) = runtime.begin_docker_access_check("a");
+        let (new_generation, new_token) = runtime.begin_docker_access_check("a");
+        assert!(old_token.is_cancelled());
+        assert!(!new_token.is_cancelled());
+
+        runtime.finish_docker_access_check("a", old_generation);
+        runtime.connection_changed("a");
+        assert!(new_token.is_cancelled());
+        runtime.finish_docker_access_check("a", new_generation);
     }
 
     #[tokio::test]

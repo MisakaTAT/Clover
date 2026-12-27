@@ -17,7 +17,7 @@ import {
   ShieldAlert,
   Terminal as TerminalIcon,
 } from 'lucide-react'
-import { useTerminalSession } from '@/features/terminal/ui/use-terminal-session'
+import { useTerminalSession, type ActiveTerminalPhase } from '@/features/terminal/ui/use-terminal-session'
 import { useTerminalRenderer } from '@/features/terminal/ui/use-terminal-renderer'
 import { TerminalSearch } from '@/features/terminal/ui/terminal-search'
 import { useAppSettings } from '@/app/settings-store'
@@ -37,12 +37,13 @@ import { Input } from '@/shared/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { cn } from '@/shared/lib/utils'
 
-interface TerminalProps {
+export interface TerminalProps {
   envId: string
   containerId?: string
+  onSessionChange?: (envId: string, phase?: ActiveTerminalPhase) => void
 }
 
-export default function Terminal({ envId, containerId }: TerminalProps) {
+export default function Terminal({ envId, containerId, onSessionChange }: TerminalProps) {
   const { t } = useTranslation()
 
   const {
@@ -60,6 +61,12 @@ export default function Terminal({ envId, containerId }: TerminalProps) {
   const { phase, wasEverConnected, connect, endSession, termFocus, terminalMountRef, xtermRef, pasteClipboard } =
     session
   const { terminalThemeBackground, searchAddonRef, serializeAddonRef } = useTerminalRenderer(session)
+  useEffect(() => {
+    if (!onSessionChange || (phase !== 'connecting' && phase !== 'connected')) return
+    onSessionChange(envId, phase)
+    return () => onSessionChange(envId)
+  }, [envId, onSessionChange, phase])
+
   async function exportTerminal(format: 'txt' | 'html') {
     try {
       const addon = serializeAddonRef.current

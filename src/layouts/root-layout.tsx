@@ -1,6 +1,6 @@
 import { LoadingState } from '@/shared/components/loading-state'
 import { useForwardEvents } from '@/features/port-forward/api/use-port-forwards'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'wouter'
 import { AppRouter } from '@/shared/components/app-router'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +14,7 @@ import { Topbar } from '@/layouts/topbar/topbar'
 import { CommandPaletteHost } from '@/features/command-palette/ui/command-palette-host'
 import { EnvironmentContext } from '@/features/environments/model/environment-context'
 import { useEnvironments, useEnvironmentHealth } from '@/features/environments/api/use-environments'
+import type { ActiveTerminalPhase } from '@/features/terminal/ui/use-terminal-session'
 import { APP_PATHS, environmentPath, parseEnvironmentPath } from '@/shared/lib/app-router'
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
 import { canOpenSection } from '@/shared/lib/workspace-nav'
@@ -55,6 +56,16 @@ function GlobalShell() {
   const [defaultId, setDefaultId] = useStoredPreference('clover.defaultEnvironmentId')
   const [mode, setMode] = useStoredPreference('clover.sidebarCollapsed', '0')
   const [terminalHistory, setTerminalHistory] = useState<string[]>([])
+  // Evicting a mounted terminal also closes its SSH session. Pin it from the start of the handshake.
+  const [terminalSessions, setTerminalSessions] = useState(() => new Map<string, ActiveTerminalPhase>())
+  const onSessionChange = useCallback((envId: string, phase?: ActiveTerminalPhase) => {
+    setTerminalSessions((current) => {
+      const next = new Map(current)
+      if (phase) next.set(envId, phase)
+      else next.delete(envId)
+      return next
+    })
+  }, [])
   const collapsed = mode === '1'
   const list = useEnvironments()
   const environments = list.data ?? []
@@ -91,7 +102,7 @@ function GlobalShell() {
     ) : null
 
   return (
-    <EnvironmentContext.Provider value={{ active, environments, health }}>
+    <EnvironmentContext.Provider value={{ active, environments, health, terminalSessions }}>
       <CommandPaletteHost>
         <div className="flex h-screen overflow-hidden bg-background text-foreground">
           <Sider collapsed={collapsed} />
@@ -137,7 +148,11 @@ function GlobalShell() {
               ) : null}
             </Suspense>
             {environments
-              .filter((e) => canOpenSection('terminal', e) && (terminalHistory.includes(e.id) || route?.envId === e.id))
+              .filter(
+                (e) =>
+                  canOpenSection('terminal', e) &&
+                  (terminalSessions.has(e.id) || terminalHistory.includes(e.id) || route?.envId === e.id)
+              )
               .map((e) => (
                 <KeepAlive
                   key={e.id + e.connection_revision}
@@ -146,7 +161,7 @@ function GlobalShell() {
                   className="motion-enter min-h-0 flex-1 overflow-hidden bg-background"
                 >
                   <Suspense fallback={<LoadingState />}>
-                    <TerminalPanel envId={e.id} />
+                    <TerminalPanel envId={e.id} onSessionChange={onSessionChange} />
                   </Suspense>
                 </KeepAlive>
               ))}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
-import { Check, ChevronsUpDown, Plus, Settings2 } from 'lucide-react'
+import { Check, ChevronsUpDown, Plus, Settings2, Terminal } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { SearchInput } from '@/shared/components/search-input'
 import { Button } from '@/shared/ui/button'
@@ -14,6 +14,19 @@ import { useEnvironmentContext } from '@/features/environments/model/environment
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { EnvironmentStatus, EnvironmentType } from '@/features/environments/ui/environment-status'
 import { HostOsIcon } from '@/features/environments/ui/host-os-icon'
+import type { ActiveTerminalPhase } from '@/features/terminal/ui/use-terminal-session'
+
+function TerminalStatus({ phase }: { phase?: ActiveTerminalPhase }) {
+  const { t } = useTranslation()
+  if (!phase) return null
+  const label = t(phase === 'connected' ? 'ui.terminal.connected' : 'ui.terminal.connectingRemote')
+  return (
+    <span className={phase === 'connected' ? 'shrink-0 text-primary' : 'shrink-0 text-muted-foreground'} title={label}>
+      <Terminal className="size-3.5" />
+      <span className="sr-only">{label}</span>
+    </span>
+  )
+}
 
 interface EnvironmentSwitcherProps {
   variant?: 'sidebar' | 'topbar'
@@ -24,7 +37,7 @@ export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: Environ
   const { t } = useTranslation()
   const client = useQueryClient()
   const [location, navigate] = useLocation()
-  const { environments, active, health } = useEnvironmentContext()
+  const { environments, active, health, terminalSessions } = useEnvironmentContext()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   if (!active) return null
@@ -102,6 +115,7 @@ export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: Environ
                     className="size-4 shrink-0 text-muted-foreground"
                   />
                   <span className="min-w-0 flex-1 truncate text-left">{env.name}</span>
+                  <TerminalStatus phase={terminalSessions?.get(env.id)} />
                   <EnvironmentType environment={env} />
                   <span className="size-4">{env.id === active.id && <Check className="size-4 text-primary" />}</span>
                 </button>

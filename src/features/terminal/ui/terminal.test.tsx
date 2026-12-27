@@ -67,7 +67,12 @@ async function mountTerminal(containerId?: string) {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
-  act(() => root.render(<Terminal envId="dev" containerId={containerId} />))
+  const onSessionChange = vi.fn()
+  act(() =>
+    root.render(
+      <Terminal envId="dev" containerId={containerId} onSessionChange={containerId ? undefined : onSessionChange} />
+    )
+  )
   const mount = node.querySelector<HTMLElement>('[aria-haspopup=menu]')!
   const rects = vi.spyOn(mount, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
   const connect = () => act(async () => node.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
@@ -85,14 +90,15 @@ async function mountTerminal(containerId?: string) {
   await connect()
   expect(node.querySelector('button')).toBeNull()
   expect(node.querySelector('[aria-haspopup=menu]')).toBe(mount)
-  return { choose, openMenu, node, close, save, connect, rects }
+  return { choose, openMenu, node, close, save, connect, rects, onSessionChange }
 }
 
 it.each([
   { containerId: undefined, sessionId: 'ssh-session' },
   { containerId: 'container', sessionId: 'exec-session' },
 ])('opens search and export and disconnects $sessionId from the context menu', async ({ containerId, sessionId }) => {
-  const { choose, node, close, save } = await mountTerminal(containerId)
+  const { choose, node, close, save, onSessionChange } = await mountTerminal(containerId)
+  if (!containerId) expect(onSessionChange).toHaveBeenLastCalledWith('dev', 'connected')
   await choose(i18n.t('ui.terminal.exportTxt'))
   expect(save).toHaveBeenCalledWith('terminal.txt', 'demo')
   await choose(i18n.t('ui.terminal.exportHtml'))
@@ -122,6 +128,7 @@ it.each([
   expect(node.querySelector('[role=search]')).toBeNull()
   await choose(i18n.t('ui.workbench.disconnect'))
   expect(close).toHaveBeenCalledWith(sessionId)
+  if (!containerId) expect(onSessionChange).toHaveBeenLastCalledWith('dev')
   expect(node.textContent).toContain(i18n.t('ui.terminal.reconnect'))
   expect(node.querySelector('input[name=terminal-search]')).toBeNull()
 })

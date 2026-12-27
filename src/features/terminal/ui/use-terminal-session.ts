@@ -8,8 +8,8 @@ import { Channel } from '@tauri-apps/api/core'
 import { resolveAppError, toastAppError, type ResolvedAppError } from '@/shared/lib/errors'
 
 const encoder = new TextEncoder()
-type Connection =
-  { phase: 'disconnected' | 'connecting' | 'connected' } | { phase: 'error'; terminalError: ResolvedAppError }
+export type ActiveTerminalPhase = 'connecting' | 'connected'
+type Connection = { phase: 'disconnected' | ActiveTerminalPhase } | { phase: 'error'; terminalError: ResolvedAppError }
 
 export function useTerminalSession(envId: string, containerId: string | undefined, shell: string, execUser: string) {
   const xtermRef = useRef<XTerm | null>(null)

@@ -2158,6 +2158,7 @@
       "connect": "连接终端",
       "connectingExec": "正在启动容器终端并建立连接，请稍候",
       "connectingRemote": "正在连接远程终端，请稍候",
+      "connected": "终端已连接",
       "copied": "已复制所选内容",
       "customShell": "自定义 Shell",
       "customShellPlaceholder": "示例 /busybox/sh",

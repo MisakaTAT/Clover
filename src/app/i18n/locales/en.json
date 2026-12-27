@@ -2158,6 +2158,7 @@
       "connect": "Connect",
       "connectingExec": "Starting the container terminal and connecting…",
       "connectingRemote": "Connecting to the remote terminal…",
+      "connected": "Terminal connected",
       "copied": "Selection copied",
       "customShell": "Custom shell",
       "customShellPlaceholder": "e.g. /busybox/sh",

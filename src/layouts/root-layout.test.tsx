@@ -8,6 +8,7 @@ import { APP_SETTINGS_STORAGE_KEY } from '@/app/settings-store'
 import { appLocation as router } from '@/shared/lib/app-router'
 
 import { formatHotkeyLabel } from '@/shared/lib/hotkeys'
+import TerminalPanel from '@/features/terminal/ui/terminal-panel'
 import { AppSettingsProvider } from '@/app/settings-provider'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
@@ -52,7 +53,7 @@ vi.mock('@/features/engine/ui/environment-overview', () => ({
   default: ({ envId }: { envId: string }) => <div data-dashboard={envId} />,
 }))
 vi.mock('@/features/terminal/ui/terminal-panel', () => ({
-  default: ({ envId }: { envId: string }) => <div data-terminal={envId} />,
+  default: vi.fn(({ envId }: { envId: string }) => <div data-terminal={envId} />),
 }))
 
 const local: Environment = {
@@ -213,6 +214,28 @@ it('prefetches host metrics once for the current supported environment only', as
   await act(async () => appLocation.navigate('/env/local/containers'))
   expect(read).toHaveBeenCalledTimes(2)
   expect(read).toHaveBeenLastCalledWith(local.id)
+})
+
+it('keeps SSH handshakes and live sessions mounted beyond the three recent terminal views', async () => {
+  const hosts = Array.from({ length: 6 }, (_, i) => ({ ...ssh, id: 'host' + i, name: 'Host ' + i }))
+  const node = await mount('/env/host0/terminal', hosts)
+  const terminal = (id: string) => node.querySelector('[data-terminal="' + id + '"]')
+  const first = terminal('host0')
+  const report = vi.mocked(TerminalPanel).mock.lastCall![0].onSessionChange!
+  act(() => report('host0', 'connecting'))
+  await act(async () => appLocation.navigate('/env/host1/terminal'))
+  const second = terminal('host1')
+  act(() => report('host1', 'connected'))
+  for (const host of hosts.slice(2)) await act(async () => appLocation.navigate('/env/' + host.id + '/terminal'))
+  expect(terminal('host0')).toBe(first)
+  expect(terminal('host1')).toBe(second)
+  expect(terminal('host2')).toBeNull()
+  expect(node.querySelectorAll('[data-terminal]')).toHaveLength(5)
+  await click('nav', hosts[5].name)
+  expect(button(hosts[0].name).textContent).toContain(i18n.t('ui.terminal.connectingRemote'))
+  expect(button(hosts[1].name).textContent).toContain(i18n.t('ui.terminal.connected'))
+  act(() => report('host0'))
+  expect(terminal('host0')).toBeNull()
 })
 
 it('respects deep links and keeps the terminal mounted across environment changes', async () => {

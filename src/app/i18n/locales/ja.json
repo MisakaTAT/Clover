@@ -2158,6 +2158,7 @@
       "connect": "接続",
       "connectingExec": "コンテナのターミナルを起動して接続しています…",
       "connectingRemote": "リモートターミナルに接続しています…",
+      "connected": "ターミナル接続済み",
       "copied": "選択範囲をコピーしました",
       "customShell": "カスタムシェル",
       "customShellPlaceholder": "例: /busybox/sh",

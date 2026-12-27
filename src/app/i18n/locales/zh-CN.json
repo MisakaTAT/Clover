@@ -2485,6 +2485,7 @@
       "removeMany": "确定删除 {{count}} 个容器？运行中的容器将被强制删除，此操作无法撤销。",
       "restarts": "重启次数",
       "results": "共 {{total}} 项，成功 {{ok}} 项",
+      "retryFailed": "重试失败项",
       "reveal": "显示敏感值",
       "rollback": "重建会停止原容器。若创建或启动失败，Clover 将自动尝试恢复原名称和运行状态。",
       "runtime": "运行信息与资源限制",

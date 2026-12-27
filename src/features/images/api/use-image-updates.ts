@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { isActive } from '@/features/tasks/model/tasks'
 import { startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { commands } from '@/types/app-bindings'
+import { commands, type ImageOperation } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { imagesOptions } from '@/features/images/api/use-images'
 import { imageUpdateKey, indexUpdates, localImageIds } from '@/features/images/lib/image-updates'
@@ -33,5 +33,8 @@ export function useImageCheck(envId: string) {
     if (!images.length || checking) return
     select(startImageTask(client, envId, { kind: 'check', images }))
   }
-  return { checking, check, task: tasks.find((task) => task.id === selected), close: () => select('') }
+  function retry(request: ImageOperation) {
+    if (request.kind === 'check') check(request.images)
+  }
+  return { checking, check, retry, task: tasks.find((task) => task.id === selected), close: () => select('') }
 }

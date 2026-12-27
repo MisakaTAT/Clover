@@ -166,7 +166,7 @@ export default function ContainerPanel({ envId }: ContainerPanelProps) {
           ))}
         </ToolbarFilters>
       </PageToolbar>
-      <BatchActions envId={envId} rows={targets} clear={() => setSelected(new Set())} />
+      <BatchActions envId={envId} rows={targets} setSelected={setSelected} />
       <PageContent ref={position.ref} bleed>
         <ContainerTable
           controls={controls}

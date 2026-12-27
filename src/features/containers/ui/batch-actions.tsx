@@ -1,8 +1,8 @@
 import { Expandable } from '@/shared/components/expandable'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X, Check, CircleAlert } from 'lucide-react'
-import { commands, type BatchContainerAction, type BatchActionItemResult, type Container } from '@/types/app-bindings'
+import { X, Check, CircleAlert, RotateCcw } from 'lucide-react'
+import { commands, type BatchContainerAction, type Container } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { qk } from '@/shared/api/query-keys'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -14,25 +14,40 @@ import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 
-export function BatchActions({ envId, rows, clear }: { envId: string; rows: Container[]; clear: () => void }) {
+interface BatchActionsProps {
+  envId: string
+  rows: Container[]
+  setSelected: (ids: Set<string>) => void
+}
+
+export function BatchActions({ envId, rows, setSelected }: BatchActionsProps) {
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState<Container[]>([])
-  const [result, setResult] = useState<(BatchActionItemResult & { name: string })[]>([])
-  const succeeded = result.filter((item) => item.success).length
   const batch = useInvalidatingMutation({
-    mutationFn: ({ action, targets }: { action: BatchContainerAction; targets: Container[] }) =>
-      commands.batchContainerAction(
+    mutationFn: async ({ action, targets }: { action: BatchContainerAction; targets: Container[] }) => {
+      const { items } = await commands.batchContainerAction(
         envId,
         targets.map((c) => c.id),
         action
-      ),
-    invalidate: [qk.containers(envId), qk.activity()],
-    onSuccess: ({ items }, { targets }) => {
+      )
       const names = new Map(targets.map((c) => [c.id, c.name]))
-      setResult(items.map((item) => ({ ...item, name: names.get(item.container_id) ?? item.container_id })))
-      clear()
+      const failed = new Set(items.filter((item) => !item.success).map((item) => item.container_id))
+      const result = items.map((item) => ({ ...item, name: names.get(item.container_id) ?? item.container_id }))
+      return { result, failed, action }
     },
+    invalidate: [qk.containers(envId), qk.activity()],
+    onSuccess: ({ failed }) => setSelected(failed),
   })
+  const result = batch.data?.result ?? []
+  const failed = batch.data?.failed.size ?? 0
+  const succeeded = result.length - failed
+  const retryTargets = rows.filter((row) => batch.data?.failed.has(row.id))
+  function retryFailed() {
+    const action = batch.data?.action
+    if (!action || !retryTargets.length) return
+    if (action.kind === 'remove') setDeleting(retryTargets)
+    else batch.mutate({ targets: retryTargets, action })
+  }
   return (
     <>
       <Expandable open={rows.length > 0} className="shrink-0">
@@ -59,7 +74,7 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
             variant="ghost"
             disabled={batch.isPending}
             aria-label={t('ui.common.cancel')}
-            onClick={clear}
+            onClick={() => setSelected(new Set())}
           >
             <X />
           </Button>
@@ -85,13 +100,23 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
         }
       />
       <StandardDialog
-        open={result.length > 0}
-        onOpenChange={() => setResult([])}
+        open={result.length > 0 && !deleting.length}
+        onOpenChange={() => batch.reset()}
         title={
           <span className="flex items-center gap-2">
             {t('ui.workbench.results', { ok: succeeded, total: result.length })}
-            {succeeded < result.length && <TaskStatus state={batchState(succeeded, result.length - succeeded)} />}
+            {failed > 0 && <TaskStatus state={batchState(succeeded, failed)} />}
           </span>
+        }
+        footer={
+          retryTargets.length > 0 && (
+            <div className="flex justify-end">
+              <Button variant="outline" size="sm" onClick={retryFailed}>
+                <RotateCcw />
+                {t('ui.workbench.retryFailed')}
+              </Button>
+            </div>
+          )
         }
       >
         {result.map((item) => (

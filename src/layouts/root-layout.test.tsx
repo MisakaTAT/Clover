@@ -1492,6 +1492,58 @@ it('keeps an image update check visible across pages and shows the finished batc
   }
 })
 
+it('retries failed image references from task history without expanding to the environment', async () => {
+  const { discardTasks } = await import('@/features/tasks/model/tasks')
+  const { startImageTask } = await import('@/features/images/model/image-tasks')
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  vi.spyOn(toast, 'error').mockReturnValue(1)
+  vi.spyOn(toast, 'warning').mockReturnValue(1)
+  vi.spyOn(toast, 'success').mockReturnValue(1)
+  const base = { repository: 'demo', size: '4 MB', created_at: '', created_ago: '', used_by_count: 0 }
+  client.setQueryData(
+    qk.images(local.id),
+    ['v1', 'v2', 'v3'].map((tag) => ({ ...base, tag, id: tag }))
+  )
+  vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
+  let emit!: (frame: ImageTaskFrame) => void
+  const start = vi.spyOn(commands, 'startImageTask').mockImplementation(async (_, __, channel) => {
+    emit = (frame) => channel.onmessage(frame)
+    return 'check'
+  })
+  await mount('/env/local/images', [local])
+  try {
+    await act(async () => vi.dynamicImportSettled())
+    await act(async () => {
+      startImageTask(client, local.id, { kind: 'check', images: ['demo:v1', 'demo:v2'] })
+    })
+    await click(bar, i18n.t('ui.tasks.title'))
+    await act(async () => button('0 / 2').click())
+    const failure = { image: 'demo:v2', checked_at: '', status: 'error' as const, error: 'registry.request_failed' }
+    await act(async () => {
+      emit({ type: 'checked', payload: [{ image: 'demo:v1', status: 'up_to_date', checked_at: '' }, failure] })
+      emit({ type: 'done' })
+    })
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('demo:v2')
+    await click('[role=dialog]', i18n.t('ui.workbench.retryFailed'))
+    const request = { kind: 'check', images: ['demo:v2'] }
+    expect(start.mock.calls[1][1]).toEqual(request)
+    await act(async () => {
+      emit({ type: 'checked', payload: [failure] })
+      emit({ type: 'done' })
+    })
+    await click('[role=dialog]', i18n.t('ui.common.retry'))
+    expect(start.mock.calls[2][1]).toEqual(request)
+    await act(async () =>
+      emit({ type: 'done', payload: { kind: 'conflict', code: 'image.task_cancelled', params: {}, retryable: false } })
+    )
+    await click('[role=dialog]', i18n.t('ui.common.retry'))
+    expect(start.mock.calls[3][1]).toEqual(request)
+    await act(async () => emit({ type: 'done' }))
+  } finally {
+    act(() => discardTasks(local.id))
+  }
+})
+
 it('shows tasks only in the workspace and keeps them running across global pages and settings', async () => {
   const { discardTasks } = await import('@/features/tasks/model/tasks')
   const { startImageTask } = await import('@/features/images/model/image-tasks')

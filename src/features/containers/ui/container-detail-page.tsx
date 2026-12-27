@@ -369,7 +369,9 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         </PageContent>
       </Tabs>
       <DialogPresence>
-        {check.task && <ImageTaskDialog task={check.task} close={check.close} retry={checkImage} />}
+        {check.task && (
+          <ImageTaskDialog task={check.task} checking={check.checking} close={check.close} retry={check.retry} />
+        )}
       </DialogPresence>
       <DialogPresence>
         {progress?.kind === 'container' && progress.containerId === containerId && (

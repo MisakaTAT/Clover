@@ -169,13 +169,7 @@ export function StackUpdateDialogs({
       </DialogPresence>
       <DialogPresence>
         {check.task && (
-          <ImageTaskDialog
-            task={check.task}
-            close={check.close}
-            retry={(request) => {
-              if (request.kind === 'check') check.check(request.images)
-            }}
-          />
+          <ImageTaskDialog task={check.task} checking={check.checking} close={check.close} retry={check.retry} />
         )}
       </DialogPresence>
     </>

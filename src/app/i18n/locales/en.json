@@ -2485,6 +2485,7 @@
       "removeMany": "Delete {{count}} containers? Running containers will be force-removed. This cannot be undone.",
       "restarts": "Restart count",
       "results": "{{ok}} of {{total}} succeeded",
+      "retryFailed": "Retry failed items",
       "reveal": "Show sensitive values",
       "rollback": "Recreating stops the original container. If creation or startup fails, Clover automatically attempts to restore its name and running state.",
       "runtime": "Runtime & limits",

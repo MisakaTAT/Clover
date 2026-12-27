@@ -163,12 +163,19 @@ function Detail({ task }: { task: ImageTask }) {
 
 interface Props {
   task: ImageTask
+  checking: boolean
   close: () => void
   retry: (request: ImageOperation) => void
 }
 
-export function ImageTaskDialog({ task, close, retry }: Props) {
+export function ImageTaskDialog({ task, checking, close, retry }: Props) {
   const { t } = useTranslation()
+  const partialCheck = task.request.kind === 'check' && task.state === 'partial'
+  function retryTask() {
+    if (!partialCheck) return retry(task.request)
+    const { results = [] } = task.progress.read()
+    retry({ kind: 'check', images: results.filter((row) => row.status === 'error').map((row) => row.image) })
+  }
   return (
     <StandardDialog
       open
@@ -185,7 +192,11 @@ export function ImageTaskDialog({ task, close, retry }: Props) {
             </DialogAction>
           )}
           {(task.state === 'failed' || task.state === 'partial' || task.state === 'cancelled') && (
-            <DialogAction label={t('ui.common.retry')} onClick={() => retry(task.request)}>
+            <DialogAction
+              label={t(partialCheck ? 'ui.workbench.retryFailed' : 'ui.common.retry')}
+              disabled={task.request.kind === 'check' && checking}
+              onClick={retryTask}
+            >
               <RotateCcw />
             </DialogAction>
           )}

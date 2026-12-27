@@ -206,6 +206,55 @@ it('restores the list offset and captures the current position on the next detai
   }
 })
 
+it.each(['restart', 'remove'] as const)('selects and retries only failed containers for %s', async (kind) => {
+  const { node, click, close } = await mountPanel()
+  const batch = vi
+    .spyOn(commands, 'batchContainerAction')
+    .mockResolvedValueOnce({
+      items: [
+        { container_id: 'a', success: true },
+        {
+          container_id: 'c',
+          success: false,
+          error: { code: 'docker.request_failed', kind: 'unavailable', params: {}, retryable: true },
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ items: [{ container_id: 'c', success: true }] })
+  const select = (name: string) => node.querySelector<HTMLElement>('[role=checkbox][aria-label="' + name + '"]')!
+  const confirm = () =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')]
+        .find((button) => button.textContent === i18n.t('ui.common.delete'))!
+        .click()
+    )
+  try {
+    await act(async () => select('api').click())
+    await act(async () => select('old').click())
+    await click(i18n.t(kind === 'remove' ? 'ui.common.delete' : 'ui.containers.restart'))
+    if (kind === 'remove') await confirm()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.tasks.partial'))
+    )
+    expect(select('api').getAttribute('aria-checked')).toBe('false')
+    expect(select('old').getAttribute('aria-checked')).toBe('true')
+    const retry = [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(
+      (button) => button.textContent === i18n.t('ui.workbench.retryFailed')
+    )!
+    await act(async () => retry.click())
+    if (kind === 'remove') {
+      expect(batch).toHaveBeenCalledTimes(1)
+      expect(document.querySelector('[role=alertdialog]')?.textContent).toContain('old')
+      expect(document.querySelector('[role=alertdialog]')?.textContent).not.toContain('api')
+      await confirm()
+    }
+    expect(batch).toHaveBeenLastCalledWith('dev', ['c'], kind === 'remove' ? { kind, force: false } : { kind })
+    expect(select('old').getAttribute('aria-checked')).toBe('false')
+  } finally {
+    close()
+  }
+})
+
 it('keeps batch actions scoped to selected rows matching the active state and search', async () => {
   const { node, click, count, close } = await mountPanel()
   const batch = vi

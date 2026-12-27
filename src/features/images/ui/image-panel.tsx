@@ -116,8 +116,7 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     if (request.kind !== 'import' && request.kind !== 'export') setSelected(id)
   }
   function retry(request: ImageOperation) {
-    if (request.kind === 'check') return start(refs.length ? { kind: 'check', images: refs } : request)
-    if (request.kind === 'pull') return start(request)
+    if (request.kind === 'check' || request.kind === 'pull') return start(request)
     setSelected(null)
     setForm(request.kind === 'build' ? { kind: 'build', initial: request } : request)
   }
@@ -294,7 +293,9 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
         {form?.kind === 'build' && <ImageBuildDialog initial={form.initial} start={start} close={closeForm} />}
       </DialogPresence>
       <DialogPresence>
-        {selectedTask && <ImageTaskDialog task={selectedTask} close={() => setSelected(null)} retry={retry} />}
+        {selectedTask && (
+          <ImageTaskDialog task={selectedTask} checking={checking} close={() => setSelected(null)} retry={retry} />
+        )}
       </DialogPresence>
 
       <DialogPresence>

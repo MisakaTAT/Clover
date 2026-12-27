@@ -3,7 +3,7 @@ import { CircleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { endpoint } from '@/shared/lib/endpoint'
-import { resolveAppError } from '@/shared/lib/errors'
+import { getErrorDescription, resolveAppError } from '@/shared/lib/errors'
 import { prefersReducedMotion } from '@/shared/lib/motion'
 import { cn } from '@/shared/lib/utils'
 
@@ -54,21 +54,33 @@ function ErrorMessage({ error }: { error: Error }) {
   const { code, detail, message, params } = resolveAppError(error, t('ui.dashboard.loadFailed'))
   const connection = active?.connection
   const title = code === 'ssh.connect_timeout' ? t('ui.dashboard.connectionTimeout') : message
-  let technical = detail?.trim()
-  if (!technical && (code === 'ssh.connect_timeout' || code === 'environment.metrics_timeout')) {
+  let technical = getErrorDescription(error, t('ui.dashboard.loadFailed'))
+  let hasTechnicalDetail = !!detail?.trim() && technical === detail.trim()
+  if (
+    (!detail?.trim() || technical === title) &&
+    (code === 'ssh.connect_timeout' || code === 'environment.metrics_timeout')
+  ) {
     const ssh = params.host && params.port ? params : connection?.kind === 'ssh' ? connection : null
-    if (ssh) technical = t('ui.dashboard.sshTimeout', { endpoint: endpoint(ssh.host, ssh.port) })
+    if (ssh) {
+      technical = t('ui.dashboard.sshTimeout', { endpoint: endpoint(ssh.host, ssh.port) })
+      hasTechnicalDetail = true
+    }
   }
-  if (!technical || technical === title) technical = code
+  if (technical === title) technical = undefined
   return (
     <>
       <CircleAlert aria-hidden className="mb-1 size-5 text-muted-foreground" />
       <p className="line-clamp-2 text-sm font-medium wrap-anywhere text-foreground" title={title}>
         {title}
       </p>
-      <p className="max-w-full truncate font-mono text-xs text-muted-foreground" title={technical}>
-        {technical}
-      </p>
+      {technical && (
+        <p
+          className={cn('max-w-full truncate text-xs text-muted-foreground', hasTechnicalDetail && 'font-mono')}
+          title={technical}
+        >
+          {technical}
+        </p>
+      )}
     </>
   )
 }

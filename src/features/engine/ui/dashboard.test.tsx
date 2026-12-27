@@ -657,6 +657,11 @@ it('masks failed cards independently, keeps cached values and releases each card
     expect(cards[1].textContent).toContain('2 KiB')
     act(() => cards[2].querySelector('button')!.click())
     expect(location.search).toBe('')
+    host.mockRejectedValueOnce({ code: 'ssh.auth_incomplete', kind: 'auth', params: {}, detail: null })
+    await refresh()
+    const sshDetail = cards[0].querySelector(visibleError)?.textContent ?? ''
+    expect(sshDetail).toContain(i18n.t('backend.errors.ssh.auth_incomplete.action'))
+    expect(sshDetail).not.toContain('ssh.auth_incomplete')
 
     systemDisk.mockRejectedValueOnce(new Error('root disk offline'))
     space.mockRejectedValueOnce(new Error('disk offline'))

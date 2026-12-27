@@ -79,7 +79,18 @@ export function getErrorMessage(error: unknown, fallback?: string) {
 }
 
 export function getErrorDescription(error: unknown, fallback?: string) {
-  return describeError(resolveAppError(error, fallback))
+  const resolved = resolveAppError(error, fallback)
+  const detail = resolved.detail?.trim()
+  if (
+    detail &&
+    detail !== resolved.message &&
+    detail !== resolved.code &&
+    !i18n.exists('backend.errors.' + detail + '.message')
+  ) {
+    return detail
+  }
+  const action = resolved.action?.trim()
+  return action && action !== resolved.message ? action : undefined
 }
 
 function describeError(resolved: ResolvedAppError) {

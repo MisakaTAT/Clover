@@ -278,6 +278,20 @@ pub async fn get_docker_info(ctx: &AppState, env_id: &str) -> AppResult<DockerEn
     Ok(info)
 }
 
+fn should_diagnose_remote_docker_failure(error: &AppError) -> bool {
+    !error.is_host_key()
+        && !error.code.starts_with("ssh.")
+        && !matches!(
+            error.code.as_str(),
+            "system.sudo_password_invalid"
+                | "system.sudo_noninteractive_required"
+                | "system.sudo_unavailable"
+                | "system.sudo_command_failed"
+                | "docker.stdio_bridge_missing"
+                | "docker.stdio_bridge_failed"
+        )
+}
+
 pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<DockerEngineInfo> {
     let env = ctx.environment_context(env_id).await?;
     match fetch_docker_engine_info(ctx, env_id, &env).await {
@@ -289,18 +303,7 @@ pub async fn check_docker_access(ctx: &AppState, env_id: &str) -> AppResult<Dock
             Ok(info)
         }
         Err(e) => {
-            if e.is_host_key()
-                || matches!(
-                    e.code.as_str(),
-                    "system.sudo_password_invalid"
-                        | "system.sudo_noninteractive_required"
-                        | "system.sudo_unavailable"
-                        | "system.sudo_command_failed"
-                        | "docker.stdio_bridge_missing"
-                        | "docker.stdio_bridge_failed"
-                )
-                || !matches!(env.executor.kind(), HostKind::Remote)
-            {
+            if !should_diagnose_remote_docker_failure(&e) || !matches!(env.executor.kind(), HostKind::Remote) {
                 return Err(e);
             }
             let endpoint = match &env.docker_host {
@@ -461,6 +464,16 @@ mod daemon_tests {
             assert_eq!(DaemonConfig::parse(raw).unwrap_err().code, "daemon.config_invalid");
         }
         assert!(DaemonConfig::parse("{}").is_ok());
+    }
+
+    #[test]
+    fn ssh_failures_skip_remote_docker_socket_diagnostics() {
+        assert!(!should_diagnose_remote_docker_failure(&AppError::timeout(
+            "ssh.connect_timeout"
+        )));
+        assert!(should_diagnose_remote_docker_failure(&AppError::timeout(
+            "docker.request_timeout"
+        )));
     }
 
     #[test]

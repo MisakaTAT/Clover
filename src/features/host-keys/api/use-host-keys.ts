@@ -82,7 +82,7 @@ export function useTrustHostKey() {
 }
 
 /**
- * 逐条比对线上指纹。结果只留在内存里，刷新页面即清空 —— 它反映的是某一刻的探测结果，
+ * 逐条比对线上指纹。结果只留在内存里，刷新页面即清空 -- 它反映的是某一刻的探测结果，
  * 持久化会让人误以为是当前状态。
  */
 export function useHostKeyProbe() {

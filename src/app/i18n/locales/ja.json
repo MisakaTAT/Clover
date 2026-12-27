@@ -2619,7 +2619,7 @@
       "search": "監査ログを検索",
       "prev": "前のページ",
       "next": "次のページ",
-      "range": "全 {{total}} 件中 {{from}}–{{to}} 件",
+      "range": "全 {{total}} 件中 {{from}}-{{to}} 件",
       "types": {
         "file": "ファイル",
         "environment": "環境",

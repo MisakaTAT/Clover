@@ -2032,7 +2032,7 @@
         },
         "toast": {
           "conflict": "{{hotkey}} 已用于“{{action}}”，请换一个组合键",
-          "invalid": "请使用带修饰键的组合键或 F1–F24 功能键",
+          "invalid": "请使用带修饰键的组合键或 F1-F24 功能键",
           "reset": "热键设置已恢复默认",
           "updated": "热键已更新为 {{hotkey}}"
         },
@@ -2185,7 +2185,7 @@
       "noMatches": "无匹配"
     },
     "validation": {
-      "containerPortRange": "容器端口须在 1–65535",
+      "containerPortRange": "容器端口须在 1-65535",
       "cpuQuotaNegative": "CPU 上限（核）不能为负",
       "cpuSharesNegative": "CPU 权重不能为负",
       "exportDirectory": "请选择导出目录",
@@ -2195,7 +2195,7 @@
       "fingerprintFormat": "指纹格式应为 SHA256:<43 位 base64>",
       "host": "请填写主机地址",
       "hostPortDuplicate": "主机端口 {{port}} 已重复（{{protocol}}）",
-      "hostPortRange": "主机端口须留空、0 或 1–65535",
+      "hostPortRange": "主机端口须留空、0 或 1-65535",
       "imageArchive": "请选择有效的镜像归档文件",
       "imageFile": "请选择镜像文件",
       "imageRef": "请填写镜像引用",
@@ -2213,7 +2213,7 @@
       "nfsMount": "请填写以 / 开头的 NFS 挂载路径",
       "password": "请填写密码",
       "portInvalid": "端口无效",
-      "portRange": "端口须在 1–65535",
+      "portRange": "端口须在 1-65535",
       "portTooLarge": "端口不能超过 65535",
       "registryMirror": "镜像加速地址仅支持合法的 http 或 https 地址",
       "registryMirrorInvalid": "镜像加速地址格式无效",
@@ -2431,7 +2431,7 @@
       "noCache": "禁用构建缓存",
       "buildUp": "构建并部署",
       "scale": "扩缩容",
-      "replicas": "副本数（0–50）",
+      "replicas": "副本数（0-50）",
       "runningReplicas": "{{running}}/{{total}} 个副本运行中",
       "restartContainer": "重启容器",
       "restartService": "重启服务",
@@ -2619,7 +2619,7 @@
       "search": "搜索操作、资源、操作者或详情",
       "prev": "上一页",
       "next": "下一页",
-      "range": "第 {{from}}–{{to}} 条，共 {{total}} 条",
+      "range": "第 {{from}}-{{to}} 条，共 {{total}} 条",
       "types": {
         "file": "文件",
         "environment": "环境",

@@ -75,7 +75,7 @@ fn request_error(error: reqwest::Error) -> AppError {
         cause = source;
     }
     match origin {
-        Some(origin) => kind.with_detail(format!("{origin} — {cause}")),
+        Some(origin) => kind.with_detail(format!("{origin} - {cause}")),
         None => kind.with_source(cause),
     }
 }
@@ -105,7 +105,7 @@ async fn checked(mut response: Response, authentication: bool) -> AppResult<Resp
         }
     }
     let body = String::from_utf8_lossy(&bytes[..bytes.len().min(LIMIT)]);
-    let mut detail = format!("{origin} — HTTP {status}");
+    let mut detail = format!("{origin} - HTTP {status}");
     if !body.trim().is_empty() {
         detail = format!(
             "{}{}\n{detail}",

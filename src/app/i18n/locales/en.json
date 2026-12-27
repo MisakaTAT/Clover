@@ -74,7 +74,7 @@
           "message": "A Compose file already exists in {{working_dir}}. Adopt the existing stack or choose another directory."
         },
         "name_invalid": {
-          "message": "Start with a lowercase letter or digit and use only a–z, 0–9, - and _"
+          "message": "Start with a lowercase letter or digit and use only a-z, 0-9, - and _"
         },
         "not_found": {
           "message": "Stack not found in this environment"
@@ -170,7 +170,7 @@
           "message": "The value of {{key}} contains invalid characters"
         },
         "runtime_missing": {
-          "message": "Set the missing runtime variables in .env — {{keys}}"
+          "message": "Set the missing runtime variables in .env - {{keys}}"
         },
         "runtime_port_invalid": {
           "message": "{{key}} must be a port between 1 and 65535"
@@ -1232,7 +1232,7 @@
       "restartPending": "Restart ran, but Docker hasn't come back online",
       "restartPendingAction": "Try again shortly, or check the Docker service",
       "revert": "Discard unsaved changes",
-      "saved": "Docker config saved — restart manually to apply.",
+      "saved": "Docker config saved - restart manually to apply.",
       "socketHint": "Set the first Docker listener. Leave blank for the default address.",
       "socketPath": "Socket path"
     },
@@ -1244,7 +1244,7 @@
       "incompleteOption": "Enter both the option name and value."
     },
     "dockerAccess": {
-      "denied": "Permission denied — add the user to the docker group",
+      "denied": "Permission denied - add the user to the docker group",
       "failed": "Can't reach Docker",
       "missing": "Docker isn't installed or isn't running",
       "ok": "Docker connection is healthy"
@@ -1286,7 +1286,7 @@
     },
     "hostKeyGuard": {
       "cancelConnect": "Cancel connection",
-      "changedBody": "The host key for {{host}}:{{port}} differs from the one on record. The server may have been reinstalled or rotated its key — or this could be a man-in-the-middle attack. Verify the fingerprint through a trusted channel before continuing.",
+      "changedBody": "The host key for {{host}}:{{port}} differs from the one on record. The server may have been reinstalled or rotated its key - or this could be a man-in-the-middle attack. Verify the fingerprint through a trusted channel before continuing.",
       "changedTitle": "Host key changed",
       "currentLabel": "Current server fingerprint",
       "firstBody": "The host key for {{host}}:{{port}} isn't trusted yet. Check that the fingerprint below matches the output of ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub on the server.",
@@ -1338,7 +1338,7 @@
       "colRepository": "Repository",
       "colSize": "Size",
       "colTags": "Tags",
-      "deleteDesc": "Delete the image \"{{name}}\"?\n\nBy default the deletion fails while a container still uses it. Tick force delete to drop the reference anyway — this can affect running containers.",
+      "deleteDesc": "Delete the image \"{{name}}\"?\n\nBy default the deletion fails while a container still uses it. Tick force delete to drop the reference anyway - this can affect running containers.",
       "deleteTitle": "Delete image",
       "empty": "No images",
       "emptyBody": "Pull from a registry, build an image or import a local archive.",
@@ -1346,7 +1346,7 @@
       "exportTitle": "Export image",
       "exportToLocal": "Export to disk",
       "fileName": "File name",
-      "fileNameHint": "Name it whatever you like — `.tar` is appended if missing.",
+      "fileNameHint": "Name it whatever you like - `.tar` is appended if missing.",
       "forceDelete": "Force delete",
       "imageFile": "Image file",
       "imageFileHint": "Upload a Docker image archive and it's imported on the server automatically.",
@@ -1478,7 +1478,7 @@
       "noMatch": "No networks match \"{{query}}\"",
       "pruned": "Unused networks pruned",
       "prunedDesc": "{{count}} removed",
-      "pruneDesc": "Deletes networks with no containers attached. Built-in networks are kept — skip this if you still need your custom networks.",
+      "pruneDesc": "Deletes networks with no containers attached. Built-in networks are kept - skip this if you still need your custom networks.",
       "pruneTitle": "Prune unused networks",
       "subnet": "Subnet (optional)",
       "subnetHint": "Leave the subnet empty and Docker assigns an address pool",
@@ -1796,7 +1796,7 @@
       "ports": "Ports",
       "preview": "Launch preview",
       "privileged": "Privileged mode",
-      "privilegedHint": "Privileged mode gives the container far more host access — enable with care.",
+      "privilegedHint": "Privileged mode gives the container far more host access - enable with care.",
       "processTab": "Variables & startup",
       "protocol": "Protocol",
       "pullAlways": "Always pull",
@@ -2032,7 +2032,7 @@
         },
         "toast": {
           "conflict": "{{hotkey}} is already assigned to {{action}}. Choose another shortcut.",
-          "invalid": "Use a modifier key with another key, or press F1–F24.",
+          "invalid": "Use a modifier key with another key, or press F1-F24.",
           "reset": "Shortcuts restored to defaults",
           "updated": "Shortcut changed to {{hotkey}}"
         },
@@ -2168,7 +2168,7 @@
       "customShell": "Custom shell",
       "customShellPlaceholder": "e.g. /busybox/sh",
       "disconnectedTitle": "Disconnected",
-      "endedBody": "The session ended — you can reconnect",
+      "endedBody": "The session ended - you can reconnect",
       "execUser": "Run as user (optional)",
       "execUserPlaceholder": "root or 1000:1000",
       "exportDone": "Export complete",
@@ -2219,7 +2219,7 @@
       "registryMirrorInvalid": "Invalid registry mirror URL",
       "restartMaxRetry": "Max retries must be an integer of 0 or more",
       "socketPath": "Socket path must start with unix:// or tcp://",
-      "staticIpNetwork": "Static IPv4/IPv6 only works on user-defined networks — pick one that isn't bridge, host or none",
+      "staticIpNetwork": "Static IPv4/IPv6 only works on user-defined networks - pick one that isn't bridge, host or none",
       "username": "Enter a username",
       "volumeContainerPath": "Volume container path can't be empty",
       "volumeHostPath": "Volume host path can't be empty",
@@ -2431,7 +2431,7 @@
       "noCache": "Build without cache",
       "buildUp": "Build and deploy",
       "scale": "Scale",
-      "replicas": "Replicas (0–50)",
+      "replicas": "Replicas (0-50)",
       "runningReplicas": "{{running}}/{{total}} replicas running",
       "restartContainer": "Restart container",
       "restartService": "Restart service",
@@ -2619,7 +2619,7 @@
       "search": "Search audit logs",
       "prev": "Previous page",
       "next": "Next page",
-      "range": "{{from}}–{{to}} of {{total}}",
+      "range": "{{from}}-{{to}} of {{total}}",
       "types": {
         "file": "File",
         "environment": "Environment",

@@ -192,7 +192,7 @@ fn map_ssh_connect_error(host: &str, port: u16, error: RusshError) -> AppError {
             AppError::timeout("ssh.connection_lost").retryable(true)
         }
         RusshError::NoCommonAlgo { kind, ours, theirs } => AppError::unavailable("ssh.no_common_algo").with_detail(
-            format!("{kind:?} — client: {}; server: {}", ours.join(", "), theirs.join(", ")),
+            format!("{kind:?} - client: {}; server: {}", ours.join(", "), theirs.join(", ")),
         ),
         RusshError::WrongServerSig | RusshError::KeyChanged { .. } | RusshError::UnknownKey => {
             AppError::auth("ssh.host_key_verification_failed").with_detail(error.to_string())

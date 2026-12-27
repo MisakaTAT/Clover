@@ -248,7 +248,7 @@ export function ForwardDialog({
                 id={portId}
                 inputMode="numeric"
                 list={custom || !ports.length ? undefined : optionsId}
-                placeholder="1–65535"
+                placeholder="1-65535"
                 className="tabular-nums"
                 value={portText}
                 aria-invalid={invalidRemote}

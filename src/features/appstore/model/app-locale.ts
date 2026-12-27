@@ -19,7 +19,7 @@ type DescribableApp = Pick<AppListItem, 'description' | 'short_desc_zh' | 'short
 
 /**
  * data.yml 只有 shortDescZh / shortDescEn 两个短描述字段，日语得回落到
- * description.ja —— 那一栏本身就是各语言的短描述，长度和 shortDesc 相当。
+ * description.ja -- 那一栏本身就是各语言的短描述，长度和 shortDesc 相当。
  */
 export function pickAppShortDesc(app: DescribableApp, language: string): string {
   const locale = appLocale(language)

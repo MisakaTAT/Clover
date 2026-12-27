@@ -45,7 +45,7 @@ it('keeps separate port drafts and evaluates duplicates against the selected tar
     await act(async () => root.render(<ForwardDialog initial={container} onClose={vi.fn()} />))
     const dialog = document.querySelector('[role=dialog]')!
     const [containerTab, customTab] = dialog.querySelectorAll<HTMLButtonElement>('[role=tab]')
-    const port = () => dialog.querySelector<HTMLInputElement>('input[placeholder="1–65535"]')!
+    const port = () => dialog.querySelector<HTMLInputElement>('input[placeholder="1-65535"]')!
     const duplicate = i18n.t('ui.portForward.duplicate')
     expect(dialog.textContent).toContain(duplicate)
     edit(port(), '80')

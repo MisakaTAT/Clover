@@ -105,7 +105,7 @@ export function EnvironmentRow({
         <span className="hidden @sm:inline" aria-hidden>
           {t('ui.workspace.tabContainers')}
         </span>
-        <span className="font-medium text-foreground">{status?.counts ?? '—'}</span>
+        <span className="font-medium text-foreground">{status?.counts ?? '-'}</span>
       </div>
       <div className="col-start-2 row-start-1 justify-self-end @4xl:col-auto @4xl:row-auto @4xl:justify-self-start">
         <EnvironmentStatus environment={env} />

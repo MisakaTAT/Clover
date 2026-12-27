@@ -132,7 +132,7 @@ it('switches the only default star without reordering cards or writing twice', a
 
 it('shows the failing endpoint and HTTP status when a registry test is rejected', async () => {
   const { click, test } = await renderRegistries()
-  const detail = 'Username must be lowercase\nhttps://auth.docker.io — HTTP 400 Bad Request'
+  const detail = 'Username must be lowercase\nhttps://auth.docker.io - HTTP 400 Bad Request'
   test.mockRejectedValueOnce({ kind: 'auth', code: 'registry.auth_failed', detail })
   const error = vi.spyOn(toast, 'error').mockReturnValue(1)
   const success = vi.spyOn(toast, 'success')

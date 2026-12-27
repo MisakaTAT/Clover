@@ -1,4 +1,5 @@
-import { QueryErrorAlert } from '@/shared/components/query-error-alert'
+import { useEffect } from 'react'
+import { DashboardCard } from '@/features/engine/ui/dashboard-card'
 import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { usePageParam } from '@/shared/hooks/use-page-params'
@@ -6,7 +7,6 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight, Eraser } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { LoadingState } from '@/shared/components'
-import { cn } from '@/shared/lib/utils'
 import { formatBytes } from '@/shared/lib/format'
 import type { DockerDiskUsage } from '@/types/app-bindings'
 import { diskCategories } from '@/features/engine/model/disk-cleanup'
@@ -16,25 +16,26 @@ export function DiskUsage({
   envId,
   usage,
   error,
-  retry,
   fullWidth = false,
 }: {
   envId: string
   usage?: DockerDiskUsage
   error?: Error | null
-  retry?: () => void
   fullWidth?: boolean
 }) {
   const { t } = useTranslation()
   const [disk, setDisk] = usePageParam('disk')
   const active = diskCategories.find(({ key }) => disk === key)
   const first = diskCategories.find(({ key }) => usage?.[key].count)
+  // The cleanup dialog lives in a portal and its open state is stored in the URL.
+  useEffect(() => {
+    if (error && active) setDisk('')
+  }, [active, error, setDisk])
   return (
-    <section
-      className={cn(
-        'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
-        fullWidth ? 'xl:col-span-12' : 'xl:col-span-7'
-      )}
+    <DashboardCard
+      label={t('ui.dashboard.usage')}
+      error={error}
+      className={fullWidth ? 'xl:col-span-12' : 'xl:col-span-7'}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className="flex items-baseline gap-2 text-sm font-semibold">
@@ -59,20 +60,21 @@ export function DiskUsage({
           </div>
         )}
       </div>
-      {error && <QueryErrorAlert compact className="flex-1 justify-center pt-3" error={error} onRetry={retry} />}
-      {usage ? <UsageBreakdown usage={usage} open={setDisk} /> : !error && <LoadingState className="min-h-60" />}
-      <DialogPresence>
-        {active && (
-          <DiskCleanupDialog
-            key={envId}
-            envId={envId}
-            active={active.key}
-            onChange={setDisk}
-            onClose={() => setDisk('')}
-          />
-        )}
-      </DialogPresence>
-    </section>
+      {usage ? <UsageBreakdown usage={usage} open={setDisk} /> : <LoadingState className="min-h-60" />}
+      {!error && (
+        <DialogPresence>
+          {active && (
+            <DiskCleanupDialog
+              key={envId}
+              envId={envId}
+              active={active.key}
+              onChange={setDisk}
+              onClose={() => setDisk('')}
+            />
+          )}
+        </DialogPresence>
+      )}
+    </DashboardCard>
   )
 }
 

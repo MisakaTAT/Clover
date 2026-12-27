@@ -2546,6 +2546,9 @@
       "keep": "空欄の場合は現在のパスワードを保持"
     },
     "dashboard": {
+      "loadFailed": "データの読み込みに失敗しました",
+      "connectionTimeout": "接続がタイムアウトしました",
+      "sshTimeout": "SSH {{endpoint}} から応答がありません",
       "autoInterface": "自動",
       "selectInterface": "インターフェースを選択",
       "interfaceUnavailable": "{{name}} が利用できないため、自動選択に戻しました。",

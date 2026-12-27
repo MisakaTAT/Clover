@@ -1,4 +1,3 @@
-import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { copyText } from '@/shared/lib/clipboard'
 import { Fragment, lazy, memo, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +13,7 @@ import { formatBytes } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { LoadingState, PageShell, RefreshButton, PageContent } from '@/shared/components'
 import { DialogPresence } from '@/shared/components/dialog-presence'
+import { DashboardCard } from '@/features/engine/ui/dashboard-card'
 import { EngineDetailsDialog } from '@/features/engine/ui/engine-details-dialog'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
 
@@ -22,19 +22,18 @@ const HostResources = lazy(() => import('@/features/engine/ui/host-resources'))
 interface EnvironmentOverviewProps {
   envId: string
   canMonitorHost: boolean
-  engine?: DockerEngineInfo
   canConfigureEngine?: boolean
 }
 
 export default function EnvironmentOverview({
   envId,
-  engine,
   canMonitorHost,
   canConfigureEngine = false,
 }: EnvironmentOverviewProps) {
   const { t } = useTranslation()
   const {
     data,
+    engine,
     metrics,
     hostDisk,
     usage,
@@ -43,14 +42,22 @@ export default function EnvironmentOverview({
     awaitingDelta,
     loadingHostDisk,
     loadingUsage,
-    errors,
+    hostError,
+    summaryError,
     usageError,
-    retryUsage,
+    engineError,
     refresh,
     refreshing,
   } = useDashboard(envId, canMonitorHost)
   const info = data?.info ?? engine
   const { active } = useEnvironmentContext()
+  const connection = active?.connection
+  const savedHost =
+    connection?.kind === 'ssh'
+      ? connection.host
+      : connection?.kind === 'tcp_tls' && URL.canParse(connection.endpoint)
+        ? new URL(connection.endpoint).hostname
+        : active?.name
   const hostOs = info?.host_os ?? active?.host_os
   const hostOsName = hostOs?.name || info?.os
   const hostMeta = [
@@ -63,11 +70,7 @@ export default function EnvironmentOverview({
     },
   ].filter((item): item is { key: string; text: string; title: string } => Boolean(item))
   const uptime = metrics?.uptime_secs
-  const hostLoader = (
-    <section className="flex min-h-72 min-w-0 flex-col rounded-xl border border-border bg-card p-5 xl:col-span-8">
-      <LoadingState label={t('ui.overview.loadingHost')} />
-    </section>
-  )
+  const hostLoader = <LoadingState label={t('ui.overview.loadingHost')} />
   return (
     <PageShell>
       <PageContent innerClassName="flex min-h-full flex-col gap-4 text-sm">
@@ -77,13 +80,12 @@ export default function EnvironmentOverview({
               className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
               title={hostOs?.name}
             >
-              <HostOsIcon os={hostOs} connectionKind={active?.connection.kind ?? 'local'} className="size-5" />
+              <HostOsIcon os={hostOs} connectionKind={connection?.kind ?? 'local'} className="size-5" />
             </span>
-            <div className="min-w-0">
+            <div className="min-h-9.5 min-w-0">
               <h1 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
-                {info?.name || t('ui.nav.dashboard')}
+                {info?.name || savedHost || t('ui.nav.dashboard')}
               </h1>
-              {!info && loadingSummary && <LoadingState compact className="mt-0.5 h-[1.25em] text-xs" />}
               {hostMeta.length > 0 && (
                 <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted-foreground tabular-nums">
                   {hostMeta.map((item, idx) => (
@@ -104,42 +106,32 @@ export default function EnvironmentOverview({
           </div>
 
           <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
-            {(loadingHost || metrics) && (
+            {canMonitorHost && (
               <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
-                <div className="min-w-0">
+                <div className="sm:min-w-30">
                   <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.uptime')}</dt>
                   <dd className="mt-0.5 text-xs leading-tight font-medium text-foreground">
-                    {loadingHost ? (
-                      <LoadingState compact className="h-4" label={t('ui.overview.loadingHost')} />
-                    ) : uptime == null ? (
-                      '-'
-                    ) : (
-                      t('ui.dashboard.duration', {
-                        days: Math.floor(uptime / 86400),
-                        hours: Math.floor(uptime / 3600) % 24,
-                        minutes: Math.floor(uptime / 60) % 60,
-                      })
-                    )}
+                    {uptime == null
+                      ? '-'
+                      : t('ui.dashboard.duration', {
+                          days: Math.floor(uptime / 86400),
+                          hours: Math.floor(uptime / 3600) % 24,
+                          minutes: Math.floor(uptime / 60) % 60,
+                        })}
                   </dd>
                 </div>
                 <span aria-hidden className="hidden h-6 w-px bg-border sm:block" />
-                <div className="min-w-0" title={t('ui.dashboard.minutes')}>
+                <div className="sm:min-w-30" title={t('ui.dashboard.minutes')}>
                   <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.load')}</dt>
                   <dd className="mt-0.5 flex items-baseline gap-1 text-xs leading-tight">
-                    {loadingHost ? (
-                      <LoadingState compact className="h-4" label={t('ui.overview.loadingHost')} />
-                    ) : metrics?.load_avg ? (
-                      metrics.load_avg.map((n, idx) => (
-                        <span key={idx} className="inline-flex items-baseline gap-1">
-                          {idx > 0 && <span className="text-muted-foreground/45">/</span>}
-                          <span className={idx === 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}>
-                            {n?.toFixed(2) ?? '-'}
-                          </span>
+                    {(metrics?.load_avg ?? [null, null, null]).map((n, idx) => (
+                      <span key={idx} className="inline-flex items-baseline gap-1">
+                        {idx > 0 && <span className="text-muted-foreground/45">/</span>}
+                        <span className={idx === 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}>
+                          {n?.toFixed(2) ?? '-'}
                         </span>
-                      ))
-                    ) : (
-                      <span className="font-medium text-foreground">-</span>
-                    )}
+                      </span>
+                    ))}
                   </dd>
                 </div>
               </dl>
@@ -147,45 +139,40 @@ export default function EnvironmentOverview({
             <RefreshButton busy={refreshing} onClick={() => void refresh()} />
           </div>
         </header>
-        {errors.map(({ label, query }) => (
-          <QueryErrorAlert
-            compact
-            key={label}
-            label={t(label)}
-            busy={query.isFetching}
-            className="justify-between rounded-lg border border-destructive/30 px-4 py-2"
-            error={query.error}
-            onRetry={() => query.refetch({ cancelRefetch: false })}
-          />
-        ))}
         <div className="grid grow grid-cols-1 gap-4 xl:auto-rows-[1fr] xl:grid-cols-12">
-          {loadingHost && hostLoader}
-          {metrics && (
-            <Suspense fallback={hostLoader}>
-              <HostResources
-                key={envId}
-                envId={envId}
-                metrics={metrics}
-                awaitingDelta={awaitingDelta}
-                disk={hostDisk}
-                loadingDisk={loadingHostDisk}
-                ncpu={info?.ncpu}
-                loadingCores={!info && loadingSummary}
-              />
-            </Suspense>
+          {canMonitorHost && (
+            <DashboardCard label={t('ui.dashboard.host')} error={hostError} className="max-sm:min-h-124 xl:col-span-8">
+              <Suspense fallback={hostLoader}>
+                {loadingHost ? (
+                  hostLoader
+                ) : (
+                  <HostResources
+                    key={envId}
+                    envId={envId}
+                    metrics={metrics}
+                    awaitingDelta={awaitingDelta}
+                    disk={hostDisk}
+                    loadingDisk={loadingHostDisk}
+                    ncpu={info?.ncpu}
+                    loadingCores={!info && loadingSummary}
+                  />
+                )}
+              </Suspense>
+            </DashboardCard>
           )}
           <OverviewPanels
             envId={envId}
             info={info}
+            engine={engine ?? info}
+            engineError={engineError}
+            summaryError={summaryError}
             usage={usage}
             usageError={usageError}
-            retryUsage={retryUsage}
-            canOpenStacks={canMonitorHost}
+            canMonitorHost={canMonitorHost}
             stackCount={data?.stack_count}
             loadingSummary={loadingSummary}
             loadingUsage={loadingUsage}
             canConfigureEngine={canConfigureEngine}
-            showHost={loadingHost || !!metrics}
           />
         </div>
       </PageContent>
@@ -193,32 +180,48 @@ export default function EnvironmentOverview({
   )
 }
 
-interface OverviewPanelsProps {
+interface WorkloadProps {
   envId: string
   info?: DockerEngineInfo
+  summaryError: Error | null
   usage?: DockerDiskUsage
-  usageError: Error | null
-  retryUsage: () => void
-  canOpenStacks: boolean
+  canMonitorHost: boolean
   stackCount?: number
   loadingSummary: boolean
   loadingUsage: boolean
+}
+
+interface OverviewPanelsProps extends WorkloadProps {
+  engine?: DockerEngineInfo
+  engineError: Error | null
+  usageError: Error | null
   canConfigureEngine: boolean
-  showHost: boolean
 }
 
 // Host samples arrive every two seconds. Keep the other cards independent of chart updates.
-const OverviewPanels = memo(function OverviewPanels({ canConfigureEngine, ...workload }: OverviewPanelsProps) {
-  const { envId, info, usage, showHost, loadingSummary, usageError, retryUsage } = workload
-  const engineInfo = (info || loadingSummary) && (
-    <EngineInfo envId={envId} info={info} canConfigureEngine={canConfigureEngine} showCapacity={!showHost} />
+const OverviewPanels = memo(function OverviewPanels({
+  canConfigureEngine,
+  engine,
+  engineError,
+  usageError,
+  ...workload
+}: OverviewPanelsProps) {
+  const { envId, usage, canMonitorHost } = workload
+  const engineInfo = (
+    <EngineInfo
+      envId={envId}
+      info={engine}
+      error={engineError}
+      canConfigureEngine={canConfigureEngine}
+      showCapacity={!canMonitorHost}
+    />
   )
   return (
     <>
       <WorkloadOverview {...workload} />
-      {!showHost && engineInfo}
-      <DiskUsage envId={envId} usage={usage} error={usageError} retry={retryUsage} fullWidth={!showHost} />
-      {showHost && engineInfo}
+      {!canMonitorHost && engineInfo}
+      <DiskUsage envId={envId} usage={usage} error={usageError} fullWidth={!canMonitorHost} />
+      {canMonitorHost && engineInfo}
     </>
   )
 })
@@ -228,11 +231,11 @@ function WorkloadOverview({
   info,
   usage,
   stackCount,
-  canOpenStacks,
+  canMonitorHost,
   loadingSummary,
   loadingUsage,
-  showHost,
-}: Omit<OverviewPanelsProps, 'canConfigureEngine'>) {
+  summaryError,
+}: WorkloadProps) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const statuses = [
@@ -267,11 +270,10 @@ function WorkloadOverview({
     },
   ] as const
   return (
-    <section
-      className={cn(
-        'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
-        showHost ? 'xl:col-span-4' : info || loadingSummary ? 'xl:col-span-6' : 'xl:col-span-12'
-      )}
+    <DashboardCard
+      label={t('ui.overview.containers')}
+      error={summaryError}
+      className={canMonitorHost ? 'xl:col-span-4' : 'xl:col-span-6'}
     >
       <button
         type="button"
@@ -313,7 +315,7 @@ function WorkloadOverview({
       </button>
       <div className="mt-4 grid grow auto-rows-fr divide-y divide-border border-t border-border">
         {rows
-          .filter((row) => canOpenStacks || row.section !== 'stacks')
+          .filter((row) => canMonitorHost || row.section !== 'stacks')
           .map(({ section, icon: Icon, label, count, size, loading }) => (
             <button
               type="button"
@@ -336,30 +338,32 @@ function WorkloadOverview({
             </button>
           ))}
       </div>
-    </section>
+    </DashboardCard>
   )
 }
 
 function EngineInfo({
   envId,
   info,
+  error,
   canConfigureEngine,
   showCapacity,
 }: {
   envId: string
   info?: DockerEngineInfo
+  error: Error | null
   canConfigureEngine: boolean
   showCapacity: boolean
 }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const [detailsOpen, setDetailsOpen] = useState(false)
+  if (error && detailsOpen) setDetailsOpen(false)
   return (
-    <section
-      className={cn(
-        'flex min-w-0 flex-col rounded-xl border border-border bg-card p-5',
-        showCapacity ? 'xl:col-span-6' : 'xl:col-span-5'
-      )}
+    <DashboardCard
+      label={t('ui.overview.engine')}
+      error={error}
+      className={showCapacity ? 'xl:col-span-6' : 'xl:col-span-5'}
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">{t('ui.overview.engine')}</h2>
@@ -381,11 +385,13 @@ function EngineInfo({
           )}
         </div>
       </div>
-      <DialogPresence>
-        {detailsOpen && info && <EngineDetailsDialog key={envId} info={info} onClose={() => setDetailsOpen(false)} />}
-      </DialogPresence>
+      {!error && (
+        <DialogPresence>
+          {detailsOpen && info && <EngineDetailsDialog key={envId} info={info} onClose={() => setDetailsOpen(false)} />}
+        </DialogPresence>
+      )}
       {info ? <EngineSpecs info={info} showCapacity={showCapacity} /> : <LoadingState className="min-h-56" />}
-    </section>
+    </DashboardCard>
   )
 }
 

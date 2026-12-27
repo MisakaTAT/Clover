@@ -8,7 +8,6 @@ import { APP_SETTINGS_STORAGE_KEY } from '@/app/settings-store'
 import { appLocation as router } from '@/shared/lib/app-router'
 
 import { formatHotkeyLabel } from '@/shared/lib/hotkeys'
-import { formatNowTime } from '@/shared/lib/datetime'
 import { getErrorMessage } from '@/shared/lib/errors'
 import TerminalPanel from '@/features/terminal/ui/terminal-panel'
 import { AppSettingsProvider } from '@/app/settings-provider'
@@ -728,18 +727,21 @@ it('imports SSH configuration from the add dialog without creating a test enviro
   )
 })
 
-it('shows the next retry and recovers from an initial workspace connection failure without navigation', async () => {
+it('keeps the dashboard available through initial access failure and automatic recovery', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
   try {
     const node = await mount('/env/local/dashboard', [local], [])
-    const next = i18n.t('ui.accessGuide.retryAt', { time: formatNowTime(Date.now() + 30_000) })
-    await vi.waitFor(() => expect(node.textContent).toContain(next))
+    await vi.waitFor(() => expect(client.getQueryState(qk.dockerAccess(local.id))?.status).toBe('error'))
+    const dashboard = node.querySelector('[data-dashboard]')!
+    expect(dashboard).toBeTruthy()
+    expect(dashboard.closest('[inert]')).toBeNull()
+    expect(node.textContent).not.toContain(i18n.t('ui.workspace.recheck'))
     const check = vi.mocked(commands.checkDockerAccess).mockResolvedValue({ containers: '1' } as DockerEngineInfo)
     await act(async () => vi.advanceTimersByTimeAsync(28_000))
     expect(check).toHaveBeenCalledTimes(1)
     await act(async () => vi.advanceTimersByTimeAsync(2_000))
-    await vi.waitFor(() => expect(node.querySelector('[data-dashboard]')).toBeTruthy())
-    expect(node.textContent).not.toContain(next)
+    await vi.waitFor(() => expect(client.getQueryState(qk.dockerAccess(local.id))?.status).toBe('success'))
+    expect(node.querySelector('[data-dashboard]')).toBe(dashboard)
     await act(async () => vi.advanceTimersByTimeAsync(60_000))
     expect(check).toHaveBeenCalledTimes(2)
     expect(commands.getDockerInfo).not.toHaveBeenCalled()
@@ -748,19 +750,23 @@ it('shows the next retry and recovers from an initial workspace connection failu
   }
 })
 
-it('keeps the current page mounted but inert until a background access failure recovers', async () => {
+it('keeps dashboard cards interactive during background access failures and gates other routes', async () => {
   const node = await mount('/env/local/dashboard', [local])
   const dashboard = node.querySelector('[data-dashboard]')!
   expect(dashboard).toBeTruthy()
   await act(async () => {
     await client.invalidateQueries({ queryKey: qk.dockerAccess(local.id) })
   })
-  await vi.waitFor(() => expect(dashboard.closest('[inert]')).toBeTruthy())
+  await vi.waitFor(() => expect(client.getQueryState(qk.dockerAccess(local.id))?.status).toBe('error'))
+  expect(dashboard.closest('[inert]')).toBeNull()
+  expect(node.querySelector('[role=alert]')).toBeNull()
   expect(node.querySelector('[data-dashboard]')).toBe(dashboard)
+  await act(async () => appLocation.navigate('/env/local/containers'))
+  await act(async () => vi.dynamicImportSettled())
+  expect(node.textContent).toContain(i18n.t('ui.workspace.recheck'))
   vi.mocked(commands.checkDockerAccess).mockResolvedValue({ containers: '1' } as DockerEngineInfo)
   await act(async () => button(i18n.t('ui.workspace.recheck')).click())
-  await vi.waitFor(() => expect(dashboard.closest('[inert]')).toBeNull())
-  expect(node.querySelector('[data-dashboard]')).toBe(dashboard)
+  await vi.waitFor(() => expect(node.textContent).not.toContain(i18n.t('ui.workspace.recheck')))
 })
 
 it('checks unseen environments when the switcher opens without switching workspaces', async () => {

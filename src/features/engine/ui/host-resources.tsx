@@ -8,7 +8,7 @@ const capacity = (used: number, total: number) => formatBytes(used) + ' / ' + fo
 
 interface HostResourcesProps {
   envId: string
-  metrics: HostMetrics
+  metrics?: HostMetrics | null
   disk?: HostDiskUsage | null
   ncpu?: string
   loadingDisk: boolean
@@ -28,8 +28,8 @@ export default function HostResources({
   const { t } = useTranslation()
   const readouts = [
     {
-      value: m.cpu_percent,
-      loading: awaitingDelta && m.cpu_percent == null,
+      value: m?.cpu_percent,
+      loading: awaitingDelta && m?.cpu_percent == null,
       name: 'CPU',
       stroke: 'var(--chart-1)',
       meta: loadingCores ? (
@@ -41,11 +41,11 @@ export default function HostResources({
       ),
     },
     {
-      value: m.mem_percent,
+      value: m?.mem_percent,
       loading: false,
       name: t('ui.overview.memory'),
       stroke: 'var(--chart-2)',
-      meta: capacity(m.mem_used_bytes, m.mem_total_bytes),
+      meta: m ? capacity(m.mem_used_bytes, m.mem_total_bytes) : '-',
     },
     {
       value: disk?.percent,
@@ -57,7 +57,7 @@ export default function HostResources({
   ] as const
 
   return (
-    <section className="motion-enter flex min-w-0 flex-col justify-center rounded-xl border border-border bg-card p-5 xl:col-span-8">
+    <>
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:divide-x sm:divide-border">
         {readouts.map(({ name, stroke, meta, value, loading }) => (
           <div key={name} className="flex min-w-0 flex-col tabular-nums sm:not-last:pr-4">
@@ -78,7 +78,7 @@ export default function HostResources({
           </div>
         ))}
       </dl>
-      <HostNetwork envId={envId} interfaces={m.interfaces} awaitingDelta={awaitingDelta} />
-    </section>
+      {m && <HostNetwork envId={envId} interfaces={m.interfaces} awaitingDelta={awaitingDelta} />}
+    </>
   )
 }

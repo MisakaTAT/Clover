@@ -1,0 +1,74 @@
+import { useState, type ReactNode } from 'react'
+import { CircleAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { useEnvironmentContext } from '@/features/environments/model/environment-context'
+import { endpoint } from '@/shared/lib/endpoint'
+import { resolveAppError } from '@/shared/lib/errors'
+import { prefersReducedMotion } from '@/shared/lib/motion'
+import { cn } from '@/shared/lib/utils'
+
+interface DashboardCardProps {
+  label: string
+  className: string
+  error?: Error | null
+  children: ReactNode
+}
+
+export function DashboardCard({ label, className, error, children }: DashboardCardProps) {
+  const blocked = !!error
+  // Fade the message out with the glass, but release input as soon as the query recovers.
+  const [lastError, setLastError] = useState(error)
+  if (error && lastError !== error) setLastError(error)
+  return (
+    <section
+      aria-label={label}
+      className={cn(
+        'relative isolate flex min-h-76 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card p-5',
+        className
+      )}
+    >
+      <fieldset className="isolate flex min-w-0 grow flex-col justify-center" disabled={blocked} inert={blocked}>
+        {children}
+      </fieldset>
+      <div
+        data-slot="dashboard-error"
+        role={blocked ? 'status' : undefined}
+        aria-hidden={!blocked}
+        onTransitionEnd={() => {
+          if (!blocked) setLastError(null)
+        }}
+        className={cn(
+          'absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-[rgba(255,255,255,0.62)] px-5 text-center backdrop-blur-[6px] transition-[opacity,visibility] duration-[240ms] ease-[ease] dark:bg-[rgba(17,24,39,0.65)]',
+          blocked ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0'
+        )}
+      >
+        {lastError && (blocked || !prefersReducedMotion()) && <ErrorMessage error={lastError} />}
+      </div>
+    </section>
+  )
+}
+
+function ErrorMessage({ error }: { error: Error }) {
+  const { t } = useTranslation()
+  const { active } = useEnvironmentContext()
+  const { code, detail, message, params } = resolveAppError(error, t('ui.dashboard.loadFailed'))
+  const connection = active?.connection
+  const title = code === 'ssh.connect_timeout' ? t('ui.dashboard.connectionTimeout') : message
+  let technical = detail?.trim()
+  if (!technical && (code === 'ssh.connect_timeout' || code === 'environment.metrics_timeout')) {
+    const ssh = params.host && params.port ? params : connection?.kind === 'ssh' ? connection : null
+    if (ssh) technical = t('ui.dashboard.sshTimeout', { endpoint: endpoint(ssh.host, ssh.port) })
+  }
+  if (!technical || technical === title) technical = code
+  return (
+    <>
+      <CircleAlert aria-hidden className="mb-1 size-5 text-muted-foreground" />
+      <p className="line-clamp-2 text-sm font-medium wrap-anywhere text-foreground" title={title}>
+        {title}
+      </p>
+      <p className="max-w-full truncate font-mono text-xs text-muted-foreground" title={technical}>
+        {technical}
+      </p>
+    </>
+  )
+}

@@ -2546,6 +2546,9 @@
       "keep": "Leave blank to keep the saved password"
     },
     "dashboard": {
+      "loadFailed": "Could not load data",
+      "connectionTimeout": "Connection timed out",
+      "sshTimeout": "No response from SSH {{endpoint}}",
       "autoInterface": "Automatic",
       "selectInterface": "Select interface",
       "interfaceUnavailable": "{{name}} is unavailable. Switched to automatic selection.",

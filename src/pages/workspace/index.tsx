@@ -106,6 +106,15 @@ function WorkspaceContent({
   const { section, detailId } = route
   const retryNote = docker.retryAt ? t('ui.accessGuide.retryAt', { time: formatNowTime(docker.retryAt) }) : undefined
   if (section === 'templates') return <AppStore environment={environment} />
+  if (section === 'dashboard') {
+    return (
+      <EnvironmentOverview
+        envId={id}
+        canMonitorHost={capabilities.host_shell}
+        canConfigureEngine={capabilities.daemon_config}
+      />
+    )
+  }
   if (docker.status === 'checking') return <LoadingState />
   if (docker.status !== 'ok' && (!docker.info || readyPath !== path)) {
     return (
@@ -134,14 +143,6 @@ function WorkspaceContent({
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden" inert={!docker.ok}>
-        {section === 'dashboard' && (
-          <EnvironmentOverview
-            envId={id}
-            engine={docker.info}
-            canMonitorHost={capabilities.host_shell}
-            canConfigureEngine={capabilities.daemon_config}
-          />
-        )}
         {section === 'stacks' &&
           (detailId ? (
             <StackDetailPage key={detailId} envId={id} stackId={detailId} />

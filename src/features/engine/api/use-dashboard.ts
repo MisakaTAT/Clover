@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { dockerAccessOptions } from '@/features/engine/api/use-docker-access'
 import { hostMetricsOptions } from '@/shared/api/metrics'
 import { qk } from '@/shared/api/query-keys'
 import { commands } from '@/types/app-bindings'
@@ -10,8 +11,22 @@ const overviewOptions = {
   refetchOnWindowFocus: true,
 } as const
 
+// With no cached data a retry goes back to pending and temporarily clears query.error.
+function useCardError({ isPending, error }: UseQueryResult) {
+  const [lastError, setLastError] = useState(error)
+  if (!isPending && error !== lastError) setLastError(error)
+  return isPending ? lastError : error
+}
+
 export function useDashboard(envId: string, canMonitorHost: boolean) {
   const [refreshing, setRefreshing] = useState(false)
+  // Share the workspace probe. The workspace owns recovery and its backoff after a failure.
+  const engine = useQuery({
+    ...dockerAccessOptions(envId),
+    refetchOnMount: false,
+    retryOnMount: false,
+    refetchInterval: ({ state }) => (state.error ? false : overviewOptions.refetchInterval),
+  })
   const summary = useQuery({
     ...overviewOptions,
     queryKey: qk.dashboard(envId),
@@ -33,13 +48,8 @@ export function useDashboard(envId: string, canMonitorHost: boolean) {
     staleTime: 60_000,
   })
 
-  const panels = [
-    { label: 'ui.nav.dashboard', query: summary },
-    { label: 'ui.dashboard.host', query: host },
-    { label: 'ui.dashboard.disk', query: hostDisk },
-  ] as const
-  const queries = [...panels.map((panel) => panel.query), dockerDisk].filter((query) => query.isEnabled)
   async function refresh() {
+    const queries = [summary, engine, host, hostDisk, dockerDisk].filter((query) => query.isEnabled)
     setRefreshing(true)
     try {
       await Promise.all(queries.map((query) => query.refetch({ cancelRefetch: false })))
@@ -48,8 +58,11 @@ export function useDashboard(envId: string, canMonitorHost: boolean) {
     }
   }
 
+  const metricsError = useCardError(host)
+  const diskError = useCardError(hostDisk)
   return {
     data: summary.data,
+    engine: engine.data,
     metrics: canMonitorHost ? host.data : null,
     hostDisk: hostDisk.data,
     usage: dockerDisk.data,
@@ -58,9 +71,10 @@ export function useDashboard(envId: string, canMonitorHost: boolean) {
     awaitingDelta: !host.isError && !!host.data?.awaiting_delta,
     loadingHostDisk: canMonitorHost && hostDisk.isPending,
     loadingUsage: dockerDisk.isPending,
-    errors: panels.filter(({ query }) => query.isEnabled && query.error),
-    usageError: dockerDisk.error,
-    retryUsage: dockerDisk.refetch,
+    hostError: metricsError ?? diskError,
+    summaryError: useCardError(summary),
+    usageError: useCardError(dockerDisk),
+    engineError: useCardError(engine),
     refresh,
     refreshing,
   }

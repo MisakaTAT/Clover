@@ -2546,6 +2546,9 @@
       "keep": "留空保留原密码"
     },
     "dashboard": {
+      "loadFailed": "数据读取失败",
+      "connectionTimeout": "连接超时",
+      "sshTimeout": "SSH {{endpoint}} 无响应",
       "autoInterface": "自动",
       "selectInterface": "选择网卡",
       "interfaceUnavailable": "网卡 {{name}} 已不可用，已恢复自动选择",

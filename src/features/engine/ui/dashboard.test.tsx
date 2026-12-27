@@ -1,7 +1,7 @@
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { focusManager, QueryClientProvider } from '@tanstack/react-query'
-import { it, expect, vi, afterEach } from 'vitest'
+import { it, expect, vi, beforeEach, afterEach } from 'vitest'
 import i18n from '@/app/i18n'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
@@ -15,6 +15,7 @@ import {
   type HostMetrics,
 } from '@/types/app-bindings'
 import EnvironmentOverview from '@/features/engine/ui/environment-overview'
+import { EnvironmentContext } from '@/features/environments/model/environment-context'
 import { DiskUsage } from '@/features/engine/ui/disk-usage'
 import { toast } from '@/shared/components/toast'
 import { HostNetwork } from '@/features/engine/ui/host-network'
@@ -34,6 +35,11 @@ function mount(content: ReactNode, client = createQueryClient()) {
     },
   }
 }
+
+beforeEach(() => {
+  vi.spyOn(commands, 'checkDockerAccess').mockResolvedValue(summary.info)
+  vi.spyOn(commands, 'getDockerInfo').mockResolvedValue(summary.info)
+})
 
 afterEach(() => {
   vi.useRealTimers()
@@ -227,20 +233,38 @@ it('blocks volumes during backup and categories with incomplete details', async 
   }
 })
 
-it('routes all four workload buttons within the active environment while metrics load', () => {
+it('uses a static header and routes all four workload buttons while metrics load', () => {
+  vi.mocked(commands.checkDockerAccess).mockImplementation(() => new Promise(() => {}))
   vi.spyOn(commands, 'getDashboardSummary').mockImplementation(() => new Promise(() => {}))
   vi.spyOn(commands, 'getHostMetrics').mockImplementation(() => new Promise(() => {}))
   vi.spyOn(commands, 'getHostDiskUsage').mockImplementation(() => new Promise(() => {}))
   vi.spyOn(commands, 'getDockerDiskUsage').mockImplementation(() => new Promise(() => {}))
-  const { node, close } = mount(<EnvironmentOverview envId="lab/1" canMonitorHost />)
+  const active = {
+    id: 'lab/1',
+    name: 'Lab',
+    tags: [],
+    connection_revision: 1,
+    created_at: '',
+    updated_at: '',
+    host_os: { id: 'linux', name: 'Linux' },
+    connection: { kind: 'ssh', host: 'lab.example', port: 22, username: 'alice', auth: { type: 'agent' } } as const,
+    capabilities: { host_shell: true, daemon_config: true, port_forward: true },
+  }
+  const { node, close } = mount(
+    <EnvironmentContext.Provider value={{ active, environments: [active], health: new Map() }}>
+      <EnvironmentOverview envId={active.id} canMonitorHost />
+    </EnvironmentContext.Provider>
+  )
   try {
-    expect(node.querySelector('h1')?.textContent).toBe(i18n.t('ui.nav.dashboard'))
+    expect(node.querySelector('h1')?.textContent).toBe('lab.example')
+    expect(node.querySelector('header p')?.textContent).toBe('Linux')
+    expect([...node.querySelectorAll('header dd')].map((dd) => dd.textContent)).toEqual(['-', '-/-/-'])
     const panels = node.querySelectorAll('section')
     expect(panels).toHaveLength(4)
     expect(panels[0].querySelector('[data-slot=loading-state] [role=status]')?.getAttribute('aria-label')).toBe(
       i18n.t('ui.overview.loadingHost')
     )
-    expect(node.querySelectorAll('header dd [data-slot=loading-state]')).toHaveLength(2)
+    expect(node.querySelector('header [data-slot=loading-state], header .animate-spin')).toBeNull()
     expect(panels[2].querySelector('h2')?.textContent).toBe(i18n.t('ui.dashboard.usage'))
     expect(panels[3].querySelector('h2')?.textContent).toBe(i18n.t('ui.overview.engine'))
     for (const panel of panels) expect(panel.querySelector('[data-slot=loading-state]')).not.toBeNull()
@@ -330,6 +354,7 @@ const usage: DockerDiskUsage = {
 
 function mountDashboard(data: DashboardSummary, canConfigureEngine = false, canMonitorHost = true) {
   const client = createQueryClient()
+  client.setQueryData(qk.dockerAccess('lab/1'), data.info)
   client.setQueryData(qk.dashboard('lab/1'), data)
   client.setQueryData(qk.dockerDiskUsage('lab/1'), usage)
   if (canMonitorHost) {
@@ -589,6 +614,143 @@ async function advance(ms: number) {
   })
 }
 
+const visibleError = '[data-slot=dashboard-error][role=status]'
+
+it('masks failed cards independently, keeps cached values and releases each card on recovery', async () => {
+  stubChartSize()
+  vi.useFakeTimers()
+  const client = createQueryClient()
+  const host = vi.spyOn(commands, 'getHostMetrics').mockResolvedValue(metrics)
+  const systemDisk = vi.spyOn(commands, 'getHostDiskUsage').mockResolvedValue(hostDisk)
+  const space = vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(usage)
+  const workload = vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost canConfigureEngine />, client)
+  try {
+    await advance(10)
+    await act(async () => vi.dynamicImportSettled())
+    const cards = [...node.querySelectorAll('section')]
+    const refresh = async () => {
+      await act(async () => node.querySelector<HTMLButtonElement>('header button')!.click())
+      await advance(10)
+    }
+    function expectBlocked(...indices: number[]) {
+      expect(node.querySelector('[role=alert]')).toBeNull()
+      expect(node.querySelectorAll('section')).toHaveLength(4)
+      cards.forEach((card, i) => {
+        expect(card.isConnected).toBe(true)
+        expect(card.querySelector('[inert]') !== null).toBe(indices.includes(i))
+        expect(card.querySelector(visibleError) !== null).toBe(indices.includes(i))
+        expect(card.querySelector('[data-slot=dashboard-error] button')).toBeNull()
+      })
+    }
+    expectBlocked()
+    host.mockRejectedValueOnce({ code: 'environment.metrics_timeout', kind: 'timeout', detail: 'SSH 192.0.2.4:22' })
+    space.mockRejectedValueOnce(new Error('disk offline'))
+    await refresh()
+    expectBlocked(0, 2)
+    expect(cards[0].querySelector(visibleError)?.textContent).toContain(
+      i18n.t('backend.errors.environment.metrics_timeout.message')
+    )
+    expect(cards[0].querySelector(visibleError + ' .font-mono')?.textContent).toBe('SSH 192.0.2.4:22')
+    expect(cards[0].textContent).toContain('50.0%')
+    expect(cards[2].querySelectorAll('tbody tr')).toHaveLength(4)
+    expect(cards[1].textContent).toContain('2 KiB')
+    act(() => cards[2].querySelector('button')!.click())
+    expect(location.search).toBe('')
+
+    systemDisk.mockRejectedValueOnce(new Error('root disk offline'))
+    space.mockRejectedValueOnce(new Error('disk offline'))
+    workload.mockRejectedValueOnce(new Error('summary offline'))
+    vi.mocked(commands.getDockerInfo).mockRejectedValueOnce(new Error('engine offline'))
+    await refresh()
+    expectBlocked(0, 1, 2, 3)
+    expect(cards[0].textContent).toContain('75.0%')
+    expect(cards[1].textContent).toContain('12')
+    expect(cards[3].textContent).toContain('28.1.0')
+    expect(node.querySelector('h1')?.textContent).toBe('lab-host')
+    const settings = cards[3].querySelectorAll('button')[1]
+    act(() => settings.click())
+    expect(location.pathname).toBe('/')
+    workload.mockRejectedValueOnce(new Error('summary offline'))
+    await refresh()
+    expectBlocked(1)
+    vi.mocked(commands.getDockerInfo).mockRejectedValueOnce(new Error('engine offline'))
+    await refresh()
+    expectBlocked(3)
+    await refresh()
+    expectBlocked()
+    act(() => settings.click())
+    expect(location.pathname).toBe('/env/dev/engine')
+  } finally {
+    close()
+  }
+})
+
+it('keeps the cold grid covered during pending retries until data arrives', async () => {
+  vi.useFakeTimers()
+  const offline = new Error('offline')
+  vi.mocked(commands.checkDockerAccess).mockRejectedValueOnce(offline)
+  vi.spyOn(commands, 'getHostMetrics').mockRejectedValue(offline)
+  vi.spyOn(commands, 'getHostDiskUsage').mockRejectedValue(offline)
+  vi.spyOn(commands, 'getDashboardSummary').mockRejectedValue(offline)
+  let resolveUsage!: (data: DockerDiskUsage) => void
+  vi.spyOn(commands, 'getDockerDiskUsage')
+    .mockRejectedValueOnce(offline)
+    .mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUsage = resolve
+        })
+    )
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost />)
+  try {
+    const cards = [...node.querySelectorAll('section')]
+    await advance(10)
+    await act(async () => vi.dynamicImportSettled())
+    expect(node.querySelectorAll(visibleError)).toHaveLength(4)
+    expect(node.querySelector('[role=alert]')).toBeNull()
+    for (const card of cards) expect(card.isConnected).toBe(true)
+    await act(async () => node.querySelector<HTMLButtonElement>('header button')!.click())
+    await advance(10)
+    expect(node.querySelector('header button .animate-spin')).not.toBeNull()
+    expect(cards[2].querySelector(visibleError)).not.toBeNull()
+    expect(cards[3].querySelector(visibleError)).toBeNull()
+    resolveUsage(usage)
+    await advance(10)
+    expect(node.querySelector('header .animate-spin')).toBeNull()
+    expect(cards[2].querySelector(visibleError)).toBeNull()
+    expect(cards[2].querySelectorAll('tbody tr')).toHaveLength(4)
+  } finally {
+    close()
+  }
+})
+
+it('dismisses an open cleanup preview if the disk query fails and does not reopen it on recovery', async () => {
+  stubChartSize()
+  vi.useFakeTimers()
+  const client = createQueryClient()
+  vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const disk = vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(diskDetails.usage)
+  const details = vi.spyOn(commands, 'getDockerDiskDetails').mockResolvedValue(diskDetails)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost={false} />, client)
+  try {
+    await advance(10)
+    await act(async () => node.querySelector<HTMLButtonElement>('tbody button')!.click())
+    await advance(10)
+    expect(document.querySelector('[role=dialog]')).not.toBeNull()
+    disk.mockRejectedValueOnce(new Error('offline'))
+    await act(async () => client.invalidateQueries({ queryKey: qk.dockerDiskUsage('dev') }))
+    await advance(10)
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+    expect(location.search).toBe('')
+    client.setQueryData(qk.dockerDiskUsage('dev'), usage)
+    await advance(10)
+    expect(details).toHaveBeenCalledTimes(1)
+  } finally {
+    close()
+  }
+})
+
 it('keeps cached values visible while pending disk queries settle independently', async () => {
   stubChartSize()
   vi.useFakeTimers()
@@ -598,7 +760,8 @@ it('keeps cached values visible while pending disk queries settle independently'
   vi.spyOn(commands, 'getHostMetrics').mockResolvedValue(metrics)
   vi.spyOn(commands, 'getHostDiskUsage').mockImplementation(pending)
   vi.spyOn(commands, 'getDockerDiskUsage').mockImplementation(pending)
-  const { node, close } = mount(<EnvironmentOverview envId="dev" engine={summary.info} canMonitorHost />, client)
+  client.setQueryData(qk.dockerAccess('dev'), summary.info)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost />, client)
   try {
     await advance(10)
     await act(async () => vi.dynamicImportSettled())
@@ -684,11 +847,12 @@ it('backs off after unavailable host readings, then resumes at 2s without showin
   try {
     await advance(59_999)
     expect(host).toHaveBeenCalledTimes(2)
-    expect(node.querySelector('[role=alert]')).not.toBeNull()
+    expect(node.querySelector(visibleError)?.textContent).toContain('offline')
+    expect(node.querySelector('[role=alert]')).toBeNull()
     await advance(100)
     await act(async () => vi.dynamicImportSettled())
     expect(host).toHaveBeenCalledTimes(3)
-    expect(node.querySelector('[role=alert]')).toBeNull()
+    expect(node.querySelector(visibleError)).toBeNull()
     expect(cpu()?.querySelector('[data-slot=loading-state]')).not.toBeNull()
     expect(node.querySelectorAll('strong [data-slot=loading-state]')).toHaveLength(2)
     expectNetworkBaseline(node, true)
@@ -723,7 +887,7 @@ it('skips a new sample while a previous one is pending and stops polling on unmo
   expect(info).toHaveBeenCalledTimes(1)
 })
 
-it('retries Docker disk usage independently and keeps the last good summary', async () => {
+it('recovers Docker disk usage by polling without an inline retry or alert', async () => {
   vi.useFakeTimers()
   const info = vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
   const disk = vi
@@ -733,13 +897,15 @@ it('retries Docker disk usage independently and keeps the last good summary', as
   const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost={false} />)
   try {
     await advance(10)
-    expect(node.querySelector('[role=alert]')?.textContent).toContain('disk unavailable')
-    expect(node.querySelector('h1')?.textContent).toBe('lab-host')
-    await act(async () => node.querySelector<HTMLButtonElement>('[role=alert] button')!.click())
-    await advance(10)
+    const overlay = node.querySelector(visibleError)!
+    expect(overlay.textContent).toContain('disk unavailable')
+    expect(overlay.querySelector('button')).toBeNull()
     expect(node.querySelector('[role=alert]')).toBeNull()
+    expect(node.querySelector('h1')?.textContent).toBe('lab-host')
+    await advance(60_000)
+    expect(overlay.getAttribute('aria-hidden')).toBe('true')
     expect(node.querySelectorAll('tbody tr')).toHaveLength(4)
-    expect(info).toHaveBeenCalledTimes(1)
+    expect(info).toHaveBeenCalledTimes(3)
     expect(disk).toHaveBeenCalledTimes(2)
   } finally {
     close()

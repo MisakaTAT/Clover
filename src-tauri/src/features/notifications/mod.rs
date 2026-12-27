@@ -156,25 +156,34 @@ async fn send(ctx: &AppState, target: &Target, payload: Value) -> AppResult<()> 
         .await?
         .build()
         .map_err(|error| AppError::internal("http.client_init_failed").with_source(error))?;
-    let response = client
-        .post(endpoint)
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|_| failed())?;
+    let response = client.post(endpoint).json(&payload).send().await.map_err(|error| {
+        let detail = if error.is_timeout() {
+            "Notification request timed out"
+        } else if error.is_connect() {
+            "Could not connect to the notification service"
+        } else {
+            "Notification request failed before receiving a response"
+        };
+        failed().with_detail(detail)
+    })?;
     if !response.status().is_success() {
-        return Err(failed());
+        return Err(failed().with_detail(format!("Notification service returned HTTP {}", response.status())));
     }
     if matches!(target.provider.as_str(), "feishu" | "dingtalk" | "wecom") {
-        let body = response.json::<Value>().await.map_err(|_| failed())?;
-        if body
+        let body = response
+            .json::<Value>()
+            .await
+            .map_err(|_| failed().with_detail("Notification service returned an invalid response"))?;
+        let code = body
             .get("code")
             .or_else(|| body.get("errcode"))
             .or_else(|| body.get("StatusCode"))
-            .and_then(Value::as_i64)
-            != Some(0)
-        {
-            return Err(failed());
+            .and_then(Value::as_i64);
+        if code != Some(0) {
+            let detail = code
+                .map(|code| format!("Notification service rejected the message (code {code})"))
+                .unwrap_or_else(|| "Notification service response did not include a success code".into());
+            return Err(failed().with_detail(detail));
         }
     }
     Ok(())

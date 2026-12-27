@@ -30,7 +30,7 @@ pub(crate) async fn start(channel: &Channel<client::Msg>, cmd: &str, stdin: &[u8
         channel
             .data(stdin)
             .await
-            .map_err(|_| AppError::unavailable("ssh.stdin_write_failed"))?;
+            .map_err(|error| AppError::unavailable("ssh.stdin_write_failed").with_source(error))?;
     }
     Ok(())
 }
@@ -77,7 +77,11 @@ pub(crate) async fn collect(
                 code = Some(-1);
             }
             ChannelMsg::Failure if cancelling => break,
-            ChannelMsg::Failure => return Err(AppError::unavailable("ssh.exec_failed")),
+            ChannelMsg::Failure => {
+                return Err(
+                    AppError::unavailable("ssh.exec_failed").with_detail("SSH server rejected the exec request")
+                );
+            }
             ChannelMsg::Close => break,
             _ => {}
         }

@@ -99,7 +99,7 @@ async fn http_connect(proxy: &Intercept, target: &str) -> AppResult<BoxedHijackI
         let name = ServerName::try_from(host.to_owned()).map_err(|_| invalid())?;
         let config = tokio::task::spawn_blocking(|| tls_config(true, None, None, None))
             .await?
-            .map_err(|_| AppError::unavailable("ssh.proxy_failed"))?;
+            .map_err(|error| AppError::unavailable("ssh.proxy_failed").with_source(error))?;
         let connector = TlsConnector::from(Arc::new(config));
         Box::pin(connector.connect(name, socket).await.map_err(failed)?)
     } else {
@@ -119,10 +119,14 @@ async fn http_connect(proxy: &Intercept, target: &str) -> AppResult<BoxedHijackI
     let response = read_head(&mut stream).await.map_err(failed)?;
     let mut headers = [httparse::EMPTY_HEADER; 128];
     let mut parsed = httparse::Response::new(&mut headers);
-    let malformed = || AppError::unavailable("ssh.proxy_failed");
-    if !parsed.parse(&response).map_err(|_| malformed())?.is_complete() {
-        return Err(malformed());
+    let parsed_status = parsed
+        .parse(&response)
+        .map_err(|error| AppError::unavailable("ssh.proxy_failed").with_source(error))?;
+    if !parsed_status.is_complete() {
+        return Err(AppError::unavailable("ssh.proxy_failed").with_detail("Incomplete HTTP CONNECT response"));
     }
+    let malformed =
+        || AppError::unavailable("ssh.proxy_failed").with_detail("HTTP CONNECT response has no status code");
     let code = parsed.code.ok_or_else(malformed)?;
     if !(200..300).contains(&code) {
         let failure = match code {

@@ -349,7 +349,14 @@ pub async fn test_environment_connection(ctx: &AppState, env: &Environment) -> A
         Ok(context.docker.version().await?.version)
     })
     .await
-    .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
+    .map_err(|_| {
+        AppError::timeout("docker.request_timeout")
+            .with_detail(format!(
+                "SSH and Docker connection test exceeded {} seconds",
+                CONNECTION_TEST_TIMEOUT.as_secs()
+            ))
+            .retryable(true)
+    })?
 }
 
 #[cfg(test)]

@@ -53,7 +53,11 @@ impl Session {
         loop {
             let n = tokio::time::timeout(Duration::from_secs(90), socket.read(&mut buf))
                 .await
-                .map_err(|_| AppError::timeout("docker.hijack_timeout"))??;
+                .map_err(|_| {
+                    AppError::timeout("docker.hijack_timeout")
+                        .with_detail("Container file command output was idle for 90 seconds")
+                        .retryable(true)
+                })??;
             if n == 0 {
                 break;
             }

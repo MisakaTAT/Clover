@@ -426,7 +426,14 @@ pub async fn get_container_recreate_spec(ctx: &AppState, env_id: &str, container
         recreate_spec(serde_json::from_slice(&bytes)?)
     })
     .await
-    .map_err(|_| AppError::timeout("docker.request_timeout").retryable(true))?
+    .map_err(|_| {
+        AppError::timeout("docker.request_timeout")
+            .with_detail(format!(
+                "Container inspect request exceeded {} seconds",
+                timeout.as_secs()
+            ))
+            .retryable(true)
+    })?
 }
 
 pub async fn get_container_detail(ctx: &AppState, env_id: &str, container_id: &str) -> AppResult<ContainerDetail> {

@@ -1,5 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { beginTask, clearFinished, discardTasks, getTasks, trackTask } from '@/features/tasks/model/tasks'
+import { batchState, batchToast } from '@/shared/lib/batch-state'
+import { toast } from '@/shared/components/toast'
 const report = { kind: 'report', title: 'ui.security.scan', name: 'demo:v1' } as const
 afterEach(() => {
   discardTasks('a')
@@ -29,3 +31,17 @@ it('keeps active tasks outside the bounded history and preserves partial failure
   expect(getTasks()[0].id).toBe(a.id)
   expect(getTasks()[1].state).toBe('partial')
 })
+
+it.each([
+  [0, 0, 0, 'completed', 'success'],
+  [1, 0, 1, 'completed', 'success'],
+  [0, 0, 2, 'skipped', 'neutral'],
+  [0, 1, 2, 'failed', 'error'],
+  [1, 1, 1, 'partial', 'warning'],
+] as const)(
+  'reports %i successes, %i failures and %i skipped items as %s',
+  (success, failed, skipped, state, level) => {
+    expect(batchState(success, failed, skipped)).toBe(state)
+    expect(batchToast(success, failed, skipped)).toBe(toast[level])
+  }
+)

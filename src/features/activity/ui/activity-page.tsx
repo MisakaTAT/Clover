@@ -2,9 +2,10 @@ import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hashKey, useQuery } from '@tanstack/react-query'
-import { CircleCheck, CircleX, ListFilter, Undo2, Trash2 } from 'lucide-react'
+import { ListFilter, Undo2, Trash2 } from 'lucide-react'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
-import { actionLabels, resourceTypes } from '@/features/activity/ui/activity-labels'
+import { actionLabels, activityStatuses, resourceTypes } from '@/features/activity/ui/activity-labels'
+import { toneText } from '@/shared/styles/variants'
 import { ActivityLog } from '@/features/activity/ui/activity-log'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -97,20 +98,22 @@ export function ActivityPage() {
       {!empty && (
         <div className="@container px-4 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Tabs value={status} onValueChange={(value) => filter('status', value)}>
+            <Tabs
+              className="max-w-full overflow-x-auto"
+              value={status}
+              onValueChange={(value) => filter('status', value)}
+            >
               <TabsList aria-label={t('ui.activity.status')}>
                 <TabsTrigger value="">
                   <ListFilter className="size-3.5" />
                   {t('ui.activity.allStatuses')}
                 </TabsTrigger>
-                <TabsTrigger value="ok">
-                  <CircleCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                  {t('ui.activity.ok')}
-                </TabsTrigger>
-                <TabsTrigger value="error">
-                  <CircleX className="size-3.5 text-destructive" />
-                  {t('ui.activity.error')}
-                </TabsTrigger>
+                {Array.from(activityStatuses, ([value, { icon: Icon, label, tone }]) => (
+                  <TabsTrigger key={value} value={value}>
+                    <Icon className={toneText({ tone, className: 'hidden size-3.5 @xl:block' })} />
+                    {t(label)}
+                  </TabsTrigger>
+                ))}
               </TabsList>
             </Tabs>
             <div className="order-3 flex w-full min-w-0 gap-2 @2xl:order-none @2xl:w-auto">

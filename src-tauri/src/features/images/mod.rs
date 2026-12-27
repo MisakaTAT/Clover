@@ -8,7 +8,7 @@ mod updates;
 use super::{registries::ImageReference, support::docker_client};
 use crate::AppState;
 use crate::features::images::types::ImageTagInput;
-pub(crate) use updates::{ImageChanges, forget_update};
+pub(crate) use updates::{ImageChanges, check_summary, forget_update};
 pub use updates::{check_image_updates, get_cached_image_updates};
 
 use bollard::models::{BuildPruneResponse, ImageHistoryResponseItem, ImageInspect, ImagePruneResponse};

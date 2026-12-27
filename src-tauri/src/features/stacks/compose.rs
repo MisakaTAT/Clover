@@ -259,13 +259,13 @@ async fn finish(
     result: AppResult<String>,
 ) -> AppResult<String> {
     // Keep command output and secrets out of durable audit logs.
-    activity::record(
+    activity::record_status(
         ctx,
         Some(&row.environment_id),
         "stack",
         Some(&row.id),
         action.name(),
-        result.is_ok(),
+        activity::result_status(&result),
         Some(serde_json::json!({"op_id":op,"error":result.as_ref().err().map(|e|&e.code)}).to_string()),
     )
     .await;

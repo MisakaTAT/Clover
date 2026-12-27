@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Details } from '@/shared/components/expandable'
 import { useTranslation } from 'react-i18next'
 import { CalendarDays, ChevronRight, CircleDot, Copy, Globe, Server, UserRound } from 'lucide-react'
-import { resourceTypes } from '@/features/activity/ui/activity-labels'
+import { activityStatuses, resourceTypes } from '@/features/activity/ui/activity-labels'
 import { ToneBadge } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
@@ -34,8 +34,8 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
   const { t } = useTranslation()
   const Icon = resourceTypes.get(entry.resource_type)?.icon ?? CircleDot
   const Scope = entry.environment_id ? Server : Globe
-  const success = entry.status === 'ok'
-  const detail = describeDetail(entry.detail, success ? undefined : translateErrorCode)
+  const status = activityStatuses.get(entry.status)
+  const detail = describeDetail(entry.detail, entry.status === 'ok' ? undefined : translateErrorCode)
   const copy = () => copyText(JSON.stringify(entry, null, 2), t('ui.activity.copied'))
   const fields: [string, ReactNode][] = [
     [t('ui.activity.time'), <span className="tabular-nums">{entry.created_at}</span>],
@@ -100,8 +100,8 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
             {entry.actor}
           </span>
         </span>
-        <ToneBadge dot tone={success ? 'success' : 'danger'}>
-          {t(success ? 'ui.activity.ok' : 'ui.activity.error')}
+        <ToneBadge dot tone={status?.tone ?? 'muted'}>
+          {status ? t(status.label) : entry.status}
         </ToneBadge>
         <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/entry:rotate-90" />
       </summary>
@@ -127,7 +127,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
             className={cn(
               'mt-3 max-h-52 overflow-auto rounded-lg border bg-card p-3 leading-5 wrap-anywhere whitespace-pre-wrap',
               detail.json ? 'font-mono' : 'font-sans',
-              !success && 'text-destructive'
+              entry.status === 'error' && 'text-destructive'
             )}
           >
             {detail.text}

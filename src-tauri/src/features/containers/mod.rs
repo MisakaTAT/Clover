@@ -552,13 +552,13 @@ pub async fn batch_container_action(
         .collect()
         .await;
     let failed = items.iter().filter(|item| !item.success).count();
-    super::activity::record(
+    super::activity::record_status(
         ctx,
         Some(env_id),
         "container",
         None,
         "batch",
-        failed == 0,
+        super::activity::batch_status(items.len() - failed, failed, 0),
         Some(serde_json::json!({"action":action,"total":items.len(),"failed":failed}).to_string()),
     )
     .await;

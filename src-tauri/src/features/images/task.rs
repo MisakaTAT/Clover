@@ -1,4 +1,8 @@
-use super::{build, pull, transfer, types::ImageOperation, updates::invalidate_updates};
+use super::{
+    build, check_summary, pull, transfer,
+    types::{ImageOperation, ImageUpdateCheckResult, ImageUpdateStatus},
+    updates::invalidate_updates,
+};
 use crate::{
     AppError, AppResult, AppState,
     events::ImageTaskFrame,
@@ -42,11 +46,17 @@ pub(super) async fn start(
                 _ = stopped.changed() => Err(AppError::conflict("image.task_cancelled")),
                 result = run(&state, &env, operation, &output) => result,
             };
-            if result.is_ok() && !matches!(action, "export" | "image_update_check") {
-                invalidate_updates(&state, &env, name.as_deref()).await;
-            }
-            activity::audit(&state, Some(&env), "image", name.as_deref(), action, &result).await;
-            let _ = output.send(ImageTaskFrame::Done(result.err()));
+            let error = match result {
+                Ok(Some(check)) => finish_check(&state, &env, check, &output).await,
+                result => {
+                    if result.is_ok() && action != "export" {
+                        invalidate_updates(&state, &env, name.as_deref()).await;
+                    }
+                    activity::audit(&state, Some(&env), "image", name.as_deref(), action, &result).await;
+                    result.err()
+                }
+            };
+            let _ = output.send(ImageTaskFrame::Done(error));
         };
         Ok(start_managed_stream(
             ctx,
@@ -63,26 +73,57 @@ pub(super) async fn start(
     result
 }
 
+struct CheckedImages {
+    total: usize,
+    rows: Vec<ImageUpdateCheckResult>,
+}
+
+async fn finish_check(
+    ctx: &AppState,
+    env: &str,
+    check: CheckedImages,
+    output: &Channel<ImageTaskFrame>,
+) -> Option<AppError> {
+    let summary = check_summary(&check.rows, check.total);
+    let first_error = check.rows.iter().find(|row| row.status == ImageUpdateStatus::Error);
+    let mut detail = serde_json::json!(summary);
+    if let Some(row) = first_error {
+        detail["error"] = serde_json::json!(row.error);
+    }
+    let error = first_error.filter(|_| summary.status == "error").map(|row| {
+        let mut error = AppError::unavailable(row.error.as_deref().unwrap_or("registry.request_failed"));
+        error.detail.clone_from(&row.error_detail);
+        error
+    });
+    let _ = output.send(ImageTaskFrame::Checked(check.rows));
+    activity::record_status(
+        ctx,
+        Some(env),
+        "image",
+        None,
+        "image_update_check",
+        summary.status,
+        Some(detail.to_string()),
+    )
+    .await;
+    error
+}
+
 async fn run(
     ctx: &AppState,
     env_id: &str,
     operation: ImageOperation,
     output: &Channel<ImageTaskFrame>,
-) -> AppResult<()> {
+) -> AppResult<Option<CheckedImages>> {
     let docker = || support::streaming_client(ctx, env_id);
     match operation {
         ImageOperation::Check { images } => {
+            let total = images.len();
             let rows = super::check_image_updates(ctx, env_id, images, |count| {
                 let _ = output.send(ImageTaskFrame::Checking(count));
             })
             .await?;
-            let error = rows.iter().find_map(|row| {
-                let mut error = AppError::unavailable(row.error.as_ref()?);
-                error.detail.clone_from(&row.error_detail);
-                Some(error)
-            });
-            let _ = output.send(ImageTaskFrame::Checked(rows));
-            error.map_or(Ok(()), Err)
+            return Ok(Some(CheckedImages { total, rows }));
         }
         ImageOperation::Pull { image, platform } => {
             pull::run(
@@ -106,7 +147,8 @@ async fn run(
             build::run(ctx, &docker().await?, &image, options, output).await
         }
         ImageOperation::Push { image } => push(ctx, &docker().await?, &image, output).await,
-    }
+    }?;
+    Ok(None)
 }
 
 fn tagged_reference(image: &str) -> AppResult<ImageReference> {
@@ -159,4 +201,60 @@ pub(super) fn status(
         ));
     }
     let _ = output.send(ImageTaskFrame::Output(format!("{text}\n")));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn mixed_check_sends_all_rows_and_audits_partial_without_raw_errors() -> AppResult<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+        let failure = ImageUpdateCheckResult {
+            image: "db".into(),
+            local_digest: None,
+            remote_digest: None,
+            status: ImageUpdateStatus::Error,
+            checked_at: String::new(),
+            error: Some("registry.request_failed".into()),
+            error_detail: Some("private detail".into()),
+        };
+        let success = ImageUpdateCheckResult {
+            image: "web".into(),
+            status: ImageUpdateStatus::UpdateAvailable,
+            error: None,
+            error_detail: None,
+            ..failure.clone()
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let output = Channel::new(move |message| {
+            tx.send(message.deserialize::<ImageTaskFrame>().unwrap()).unwrap();
+            Ok(())
+        });
+        let check = CheckedImages {
+            total: 3,
+            rows: vec![failure.clone(), success],
+        };
+        assert!(finish_check(&ctx, "env", check, &output).await.is_none());
+        assert!(matches!(rx.try_recv(), Ok(ImageTaskFrame::Checked(rows)) if rows.len() == 2));
+        let logs = crate::db::activity::list(&ctx.db, Some("env"), 1).await?;
+        assert_eq!(logs[0].status, "partial");
+        let detail = logs[0].detail.as_deref().unwrap();
+        assert!(!detail.contains("private detail"));
+        let summary: serde_json::Value = serde_json::from_str(detail).unwrap();
+        assert_eq!(summary["error"], "registry.request_failed");
+        assert_eq!(summary["updates"], 1);
+        assert_eq!(summary["failed"], 1);
+        assert_eq!(summary["skipped"], 1);
+        let failed = CheckedImages {
+            total: 1,
+            rows: vec![failure],
+        };
+        assert_eq!(
+            finish_check(&ctx, "env", failed, &output).await.unwrap().code,
+            "registry.request_failed"
+        );
+        Ok(())
+    }
 }

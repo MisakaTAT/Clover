@@ -47,6 +47,14 @@ it('shows the actor and result, paginates and combines filters starting from pag
         status: 'error',
         detail: 'notifications.delivery_failed',
       },
+      ...['partial', 'skipped', 'cancelled'].map((status, index) => ({
+        id: 40 - index,
+        created_at: '2026-01-01T00:00:00Z',
+        actor: 'local',
+        resource_type: 'image',
+        action: 'image_update_check',
+        status,
+      })),
     ],
   })
   try {
@@ -73,7 +81,10 @@ it('shows the actor and result, paginates and combines filters starting from pag
     ]) {
       expect(node.querySelector('summary')?.textContent).toContain(value)
     }
-    const [entry, notification] = node.querySelectorAll('details')
+    const [entry, notification, partial, skipped, cancelled] = node.querySelectorAll('details')
+    expect(partial.querySelector('summary')?.textContent).toContain(i18n.t('ui.tasks.partial'))
+    expect(skipped.querySelector('summary')?.textContent).toContain(i18n.t('ui.tasks.skippedStatus'))
+    expect(cancelled.querySelector('summary')?.textContent).toContain(i18n.t('ui.tasks.cancelled'))
     const message = i18n.t('backend.errors.notifications.delivery_failed.message')
     expect(notification.querySelector('summary')?.textContent).not.toContain(message)
     expect(notification.querySelector('summary')?.textContent).toContain(i18n.t('ui.activity.error'))
@@ -111,6 +122,12 @@ it('shows the actor and result, paginates and combines filters starting from pag
     expect(node.querySelector('details')).not.toBe(entry)
     await (await openFilter(i18n.t('ui.activity.environment'))).choose('Production')
     await (await openFilter(i18n.t('ui.activity.resource'))).choose(i18n.t('ui.activity.types.stack'))
+    await act(async () =>
+      Array.from(node.querySelectorAll<HTMLButtonElement>('[role=tab]'))
+        .find((tab) => tab.textContent === i18n.t('ui.tasks.partial'))!
+        .click()
+    )
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'partial', offset: 0 }))
     await act(async () =>
       Array.from(node.querySelectorAll<HTMLButtonElement>('[role=tab]'))
         .find((tab) => tab.textContent === i18n.t('ui.activity.error'))!

@@ -42,12 +42,14 @@ interface Row {
 function OrphanGroup({
   count,
   expanded,
+  cleaning,
   onToggle,
   onClear,
   children,
 }: {
   count: number
   expanded: boolean
+  cleaning: boolean
   onToggle: () => void
   onClear: () => void
   children: ReactNode
@@ -74,6 +76,7 @@ function OrphanGroup({
           variant="ghost"
           size="xs"
           className="shrink-0 text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
+          disabled={cleaning}
           onClick={onClear}
         >
           <Trash2 />
@@ -238,6 +241,7 @@ export default function HostKeysPage() {
             <OrphanGroup
               count={orphans.length}
               expanded={orphansExpanded}
+              cleaning={forgetMany.isPending}
               onToggle={() => setOrphansOpen(!orphansExpanded)}
               onClear={() => setShowClearOrphans(true)}
             >

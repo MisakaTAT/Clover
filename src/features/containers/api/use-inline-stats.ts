@@ -27,5 +27,5 @@ export function useInlineStats(envId: string, rows: Container[], enabled: boolea
     gcTime: 0,
     retry: false,
   })
-  return { onVisibleRowsChange: enabled ? setIds : undefined, stats: query.data }
+  return { onVisibleRowsChange: enabled ? setIds : undefined, stats: query.isError ? undefined : query.data }
 }

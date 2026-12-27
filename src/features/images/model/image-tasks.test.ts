@@ -22,6 +22,7 @@ const channels: ((frame: ImageTaskFrame) => void)[] = []
 beforeEach(() => {
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
   vi.spyOn(toast, 'success').mockReturnValue(1)
+  vi.spyOn(toast, 'neutral').mockReturnValue(1)
   vi.spyOn(toast, 'warning').mockReturnValue(1)
   vi.spyOn(toast, 'error').mockReturnValue(1)
   vi.spyOn(commands, 'startImageTask').mockImplementation(async (_env, _op, channel) => {
@@ -60,54 +61,68 @@ it('deduplicates canonical tags, keeping other images and environments independe
   await vi.waitFor(() => expect(invalidate).toHaveBeenCalledTimes(3))
 })
 
-it('keeps partial check results and refreshes only update badges after a batch fails', async () => {
-  const invalidate = vi.spyOn(client, 'invalidateQueries')
-  const check = { kind: 'check' as const, images: ['demo:v1', 'other:v1'] }
-  const id = startImageTask(client, 'a', check)
-  expect(startImageTask(client, 'a', check)).toBe(id)
-  expect(imageTasks('b')).toHaveLength(0)
-  channels[0]({ type: 'checking', payload: 1 })
-  expect(imageTasks('a')[0].progress.read().checked).toBe(1)
-  const row = {
-    image: 'demo:v1',
-    status: 'update_available' as const,
-    local_digest: 'a',
-    remote_digest: 'b',
-    checked_at: '',
-    error: null,
-    error_detail: null,
+it.each([true, false])(
+  'keeps partial check results and refreshes only update badges (legacy error frame=%s)',
+  async (legacy) => {
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const check = { kind: 'check' as const, images: ['demo:v1', 'other:v1'] }
+    const id = startImageTask(client, 'a', check)
+    expect(startImageTask(client, 'a', check)).toBe(id)
+    expect(imageTasks('b')).toHaveLength(0)
+    channels[0]({ type: 'checking', payload: 1 })
+    expect(imageTasks('a')[0].progress.read().checked).toBe(1)
+    const row = {
+      image: 'demo:v1',
+      status: 'update_available' as const,
+      local_digest: 'a',
+      remote_digest: 'b',
+      checked_at: '',
+      error: null,
+      error_detail: null,
+    }
+    channels[0]({
+      type: 'checked',
+      payload: [
+        row,
+        {
+          ...row,
+          image: 'other:v1',
+          status: 'error',
+          error: 'registry.request_failed',
+          error_detail: 'quota exceeded',
+        },
+      ],
+    })
+    channels[0]({
+      type: 'done',
+      payload: legacy ? { ...cancelled, code: 'registry.request_failed', detail: 'quota exceeded' } : null,
+    })
+    await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.imageUpdates('a') }))
+    expect(imageTasks('a')[0].state).toBe('partial')
+    const task = imageTasks('a')[0]
+    expect(task.progress.read().results?.[0]).toEqual(row)
+    expect(imagePresentation(task, task.progress.read(), 'Local')).toMatchObject({
+      environment: 'Local',
+      summary: i18n.t('ui.tasks.updates_one', { count: 1 }),
+      failure: i18n.t('ui.tasks.failures', { total: 1 }),
+    })
+    expect(toast.warning).toHaveBeenCalledWith(i18n.t('ui.tasks.checkPartial'), { description: 'quota exceeded' })
+    expect(toast.error).not.toHaveBeenCalled()
+    clearFinished()
+    expect(imageTasks('a')).toHaveLength(0)
   }
-  channels[0]({
-    type: 'checked',
-    payload: [
-      row,
-      { ...row, image: 'other:v1', status: 'error', error: 'registry.request_failed', error_detail: 'quota exceeded' },
-    ],
-  })
-  channels[0]({ type: 'done', payload: { ...cancelled, code: 'registry.request_failed', detail: 'quota exceeded' } })
-  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.imageUpdates('a') }))
-  expect(imageTasks('a')[0].state).toBe('partial')
-  const task = imageTasks('a')[0]
-  expect(task.progress.read().results?.[0]).toEqual(row)
-  expect(imagePresentation(task, task.progress.read(), 'Local')).toMatchObject({
-    environment: 'Local',
-    summary: i18n.t('ui.tasks.updates_one', { count: 1 }),
-    failure: i18n.t('ui.tasks.failures', { total: 1 }),
-  })
-  expect(toast.warning).toHaveBeenCalledWith(i18n.t('ui.tasks.checkPartial'), { description: 'quota exceeded' })
-  expect(toast.error).not.toHaveBeenCalled()
-  clearFinished()
-  expect(imageTasks('a')).toHaveLength(0)
-})
+)
 
-it('does not report skipped images as up to date', async () => {
-  startImageTask(client, 'a', { kind: 'check', images: ['demo:v1'] })
-  channels[0]({ type: 'checked', payload: [] })
+it('counts unavailable digests and invalidated rows as skipped', async () => {
+  startImageTask(client, 'a', { kind: 'check', images: ['demo:v1', 'local:v1'] })
+  channels[0]({ type: 'checked', payload: [{ image: 'local:v1', status: 'unknown', checked_at: '' }] })
   channels[0]({ type: 'done', payload: null })
-  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('completed'))
+  await vi.waitFor(() => expect(imageTasks('a')[0].state).toBe('skipped'))
+  expect(toast.neutral).toHaveBeenCalledOnce()
+  expect(toast.success).not.toHaveBeenCalled()
   const task = imageTasks('a')[0]
   expect(imagePresentation(task, task.progress.read(), 'Local')).toMatchObject({
-    summary: i18n.t('ui.tasks.skipped', { total: 1 }),
+    summary: i18n.t('ui.tasks.skipped', { total: 2 }),
     status: undefined,
   })
 })

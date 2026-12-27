@@ -6,6 +6,8 @@ import { commands, type BatchContainerAction, type BatchActionItemResult, type C
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { qk } from '@/shared/api/query-keys'
 import { getErrorMessage } from '@/shared/lib/errors'
+import { batchState } from '@/shared/lib/batch-state'
+import { TaskStatus } from '@/features/tasks/ui/task-status'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { ConfirmDialog } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
@@ -16,6 +18,7 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState<Container[]>([])
   const [result, setResult] = useState<(BatchActionItemResult & { name: string })[]>([])
+  const succeeded = result.filter((item) => item.success).length
   const batch = useInvalidatingMutation({
     mutationFn: ({ action, targets }: { action: BatchContainerAction; targets: Container[] }) =>
       commands.batchContainerAction(
@@ -23,7 +26,7 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
         targets.map((c) => c.id),
         action
       ),
-    invalidate: [qk.containers(envId)],
+    invalidate: [qk.containers(envId), qk.activity()],
     onSuccess: ({ items }, { targets }) => {
       const names = new Map(targets.map((c) => [c.id, c.name]))
       setResult(items.map((item) => ({ ...item, name: names.get(item.container_id) ?? item.container_id })))
@@ -84,10 +87,12 @@ export function BatchActions({ envId, rows, clear }: { envId: string; rows: Cont
       <StandardDialog
         open={result.length > 0}
         onOpenChange={() => setResult([])}
-        title={t('ui.workbench.results', {
-          ok: String(result.filter((i) => i.success).length),
-          total: String(result.length),
-        })}
+        title={
+          <span className="flex items-center gap-2">
+            {t('ui.workbench.results', { ok: succeeded, total: result.length })}
+            {succeeded < result.length && <TaskStatus state={batchState(succeeded, result.length - succeeded)} />}
+          </span>
+        }
       >
         {result.map((item) => (
           <div key={item.container_id} className="flex items-start gap-2 border-b py-2 text-sm">

@@ -4,6 +4,7 @@ import i18n from '@/app/i18n'
 import { commands, type KnownHostEntry } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
+import { batchToast } from '@/shared/lib/batch-state'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { hostKeyId, type ProbeState } from '@/features/host-keys/model/host-key'
@@ -32,12 +33,27 @@ export function useForgetHostKey() {
 export function useForgetHostKeys() {
   return useInvalidatingMutation({
     mutationFn: async (targets: { host: string; port: number }[]) => {
-      for (const { host, port } of targets) await commands.forgetHostKey(host, port)
-      return targets.length
+      let removed = 0
+      let skipped = 0
+      const failures: string[] = []
+      for (const { host, port } of targets) {
+        try {
+          if (await commands.forgetHostKey(host, port)) removed++
+          else skipped++
+        } catch (error) {
+          failures.push(hostKeyId(host, port) + ' · ' + getErrorMessage(error))
+        }
+      }
+      return { removed, skipped, failures }
     },
     invalidate: [qk.knownHosts()],
-    onSuccess: (count) => {
-      toast.success(i18n.t('ui.hostKeys.cleaned', { count: String(count) }))
+    onSuccess: ({ removed, skipped, failures }) => {
+      const failed = failures.length
+      const notify = batchToast(removed, failed, skipped)
+      notify(i18n.t('ui.hostKeys.cleaned', { removed, skipped, failed }), {
+        description: failures.join('\n') || undefined,
+        descriptionClassName: 'max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere',
+      })
     },
   })
 }

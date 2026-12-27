@@ -7,6 +7,39 @@ use crate::{
 use futures_util::{StreamExt, stream};
 use tokio::sync::broadcast::{self, error::TryRecvError};
 
+#[derive(serde::Serialize)]
+pub(crate) struct ImageCheckSummary {
+    #[serde(skip)]
+    pub status: &'static str,
+    pub total: usize,
+    pub current: usize,
+    pub updates: usize,
+    pub failed: usize,
+    pub skipped: usize,
+}
+
+pub(crate) fn check_summary(rows: &[ImageUpdateCheckResult], total: usize) -> ImageCheckSummary {
+    let (mut current, mut updates, mut failed) = (0, 0, 0);
+    // Rows invalidated during the check and images without a comparable digest are both skipped.
+    let mut skipped = total.saturating_sub(rows.len());
+    for row in rows {
+        match row.status {
+            ImageUpdateStatus::UpToDate => current += 1,
+            ImageUpdateStatus::UpdateAvailable => updates += 1,
+            ImageUpdateStatus::Unknown => skipped += 1,
+            ImageUpdateStatus::Error => failed += 1,
+        }
+    }
+    ImageCheckSummary {
+        status: crate::features::activity::batch_status(current + updates, failed, skipped),
+        total,
+        current,
+        updates,
+        failed,
+        skipped,
+    }
+}
+
 // Each check subscribes only for its duration. A changed tag must not regain a stale badge
 // when another repository in the same batch takes longer to respond.
 type Change = (String, Option<String>);
@@ -192,6 +225,31 @@ pub(super) async fn invalidate_updates(ctx: &AppState, env: &str, image: Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_summary_distinguishes_failures_from_skipped_images() {
+        use ImageUpdateStatus::*;
+        let rows = [Unknown, Error, UpdateAvailable, UpToDate].map(|status| ImageUpdateCheckResult {
+            image: "web".into(),
+            local_digest: None,
+            remote_digest: None,
+            status,
+            checked_at: String::new(),
+            error: None,
+            error_detail: None,
+        });
+        assert_eq!(check_summary(&[], 0).status, "ok");
+        assert_eq!(check_summary(&[], 1).status, "skipped");
+        assert_eq!(check_summary(&rows[..1], 1).status, "skipped");
+        assert_eq!(check_summary(&rows[..2], 2).status, "error");
+        assert_eq!(check_summary(&rows[2..], 3).status, "ok");
+        let summary = check_summary(&rows, 5);
+        assert_eq!(summary.status, "partial");
+        assert_eq!(
+            (summary.current, summary.updates, summary.failed, summary.skipped),
+            (1, 1, 1, 2)
+        );
+    }
 
     #[test]
     fn scoped_check_replaces_aliases_and_preserves_other_tags() {

@@ -1,4 +1,5 @@
-import { batchState, getTasks, isActive, trackTask, useTask } from '@/features/tasks/model/tasks'
+import { getTasks, isActive, trackTask, useTask } from '@/features/tasks/model/tasks'
+import { batchState } from '@/shared/lib/batch-state'
 import { useState } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

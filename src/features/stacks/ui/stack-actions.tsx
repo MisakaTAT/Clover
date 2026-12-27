@@ -39,6 +39,7 @@ import { commands, type Container, type StackSummary } from '@/types/app-binding
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { getErrorMessage } from '@/shared/lib/errors'
+import { batchToast } from '@/shared/lib/batch-state'
 import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 
@@ -105,12 +106,19 @@ export function StackActions({
       return commands.batchContainerAction(envId, ids, { kind })
     },
     invalidate: [qk.stacks(envId), qk.containers(envId), qk.dashboard(envId), qk.topology(envId)],
-    onSuccess: ({ items }) => {
-      if (!items.length) return
+    onSuccess: ({ items }, kind) => {
+      if (!items.length) {
+        toast.neutral(t('ui.tasks.skippedStatus'), {
+          description: t(kind === 'start' ? 'ui.stacks.nothingToStart' : 'ui.stacks.nothingToStop'),
+        })
+        return
+      }
       const failed = items.filter((item) => !item.success)
-      const message = t('ui.workbench.results', { ok: items.length - failed.length, total: items.length })
+      const succeeded = items.length - failed.length
+      const message = t('ui.workbench.results', { ok: succeeded, total: items.length })
+      const notify = batchToast(succeeded, failed.length)
       if (failed.length)
-        toast.error(message, {
+        notify(message, {
           description: (
             <ul className="max-h-40 space-y-1 overflow-auto">
               {failed.map((item) => (
@@ -122,7 +130,7 @@ export function StackActions({
             </ul>
           ),
         })
-      else toast.success(message)
+      else notify(message)
     },
   })
   const deployLabel = t(onSaveAndDeploy ? 'ui.stacks.redeploy' : 'ui.stacks.up')

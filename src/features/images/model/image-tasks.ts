@@ -1,13 +1,5 @@
 import { useMemo } from 'react'
-import {
-  beginTask,
-  batchState,
-  getTasks,
-  isActive,
-  useTasks,
-  type Task,
-  type TaskInfo,
-} from '@/features/tasks/model/tasks'
+import { beginTask, getTasks, isActive, useTasks, type Task, type TaskInfo } from '@/features/tasks/model/tasks'
 import type { QueryClient } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import {
@@ -19,7 +11,8 @@ import {
 import { checkCounts } from '@/features/images/model/image-task-labels'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
-import { getErrorCode, getErrorMessage, toastAppError } from '@/shared/lib/errors'
+import { getErrorCode, toastAppError, translateErrorCode } from '@/shared/lib/errors'
+import { batchState, batchToast } from '@/shared/lib/batch-state'
 import { streamImageTask } from '@/features/images/lib/image-task-stream'
 import { imageUpdateKey } from '@/features/images/lib/image-updates'
 import { toImagePullViewModel, type ImagePullViewModel } from '@/features/images/lib/image-pull-view'
@@ -123,6 +116,41 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
     if (streamId) stop(streamId)
   }
 
+  function finish(error: unknown = null) {
+    if (!attached()) return
+    if (error !== null && getErrorCode(error) === 'image.task_cancelled') {
+      task.update({ state: 'cancelled' })
+      return
+    }
+    const { results } = progress.read()
+    if (request.kind === 'check' && results) {
+      // Older streams also send the first row error in the final frame.
+      const { total, failed, skipped } = checkCounts(results, request.images.length)
+      const succeeded = total - skipped - failed
+      const state = batchState(succeeded, failed, skipped)
+      if (failed || (!error && state === 'skipped')) {
+        task.update({ state, error })
+        const notify = batchToast(succeeded, failed, skipped)
+        if (state === 'skipped') {
+          notify(i18n.t('ui.tasks.checkImages'), { description: i18n.t('ui.tasks.skipped', { total: skipped }) })
+          return
+        }
+        const first = results.find((row) => row.status === 'error')
+        notify(i18n.t(state === 'partial' ? 'ui.tasks.checkPartial' : 'ui.images.checkFailed'), {
+          description: first?.error_detail ?? (first?.error && translateErrorCode(first.error)),
+        })
+        return
+      }
+    }
+    if (error !== null) {
+      task.update({ state: 'failed', error })
+      toastAppError(error)
+      return
+    }
+    task.update({ state: 'completed' })
+    toast.success(successMessage(request))
+  }
+
   void streamImageTask(envId, request, {
     onChecking: (checked) => progress.update({ checked }),
     onChecked: (results) => progress.update({ results }),
@@ -134,33 +162,7 @@ export function startImageTask(client: QueryClient, envId: string, request: Imag
     onProgress: (value) => progress.update({ pull: toImagePullViewModel(value) }),
     onOutput: (text) => progress.update({ log: ((progress.read().log ?? '') + text).slice(-MAX_LOG_CHARS) }),
   })
-    .then(
-      () => {
-        if (!attached()) return
-        task.update({ state: 'completed' })
-        toast.success(successMessage(request))
-      },
-      (error) => {
-        if (!attached()) return
-        if (getErrorCode(error) === 'image.task_cancelled') task.update({ state: 'cancelled' })
-        else {
-          const { results } = progress.read()
-          if (request.kind === 'check' && results?.length) {
-            const { failed, skipped, total } = checkCounts(results, request.images.length)
-            const outcome = failed ? batchState(total - skipped - failed, failed) : 'failed'
-            task.update({ state: outcome, error })
-            const partial = outcome === 'partial'
-            const notify = partial ? toast.warning : toast.error
-            notify(i18n.t(partial ? 'ui.tasks.checkPartial' : 'ui.images.checkFailed'), {
-              description: results.find((row) => row.error)?.error_detail ?? getErrorMessage(error),
-            })
-          } else {
-            task.update({ state: 'failed', error })
-            toastAppError(error)
-          }
-        }
-      }
-    )
+    .then(() => finish(), finish)
     .finally(() => {
       progress.flush()
       if (!attached() || request.kind === 'export') return

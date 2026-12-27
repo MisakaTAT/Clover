@@ -14,11 +14,11 @@ import {
   SearchInput,
   FilterSelect,
   EmptyState,
-  toast,
 } from '@/shared/components'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { getErrorMessage } from '@/shared/lib/errors'
+import { batchToast } from '@/shared/lib/batch-state'
 import { APP_PATHS } from '@/shared/lib/app-router'
 import { useSshEnvironments } from '@/features/environments/api/use-environments'
 import { useForwardAction, useForwardTraffic, usePortForwards } from '@/features/port-forward/api/use-port-forwards'
@@ -112,20 +112,24 @@ export default function PortForwardPage() {
           const success = results.length - failed.length - skipped
           setSelection(new Set(failed.map((o) => o.id)))
           const summary = t('ui.portForward.result', { success, failed: failed.length, skipped })
+          const notify = batchToast(success, failed.length, skipped)
           if (failed.length) {
-            const first = failed[0]
-            const row = rows.find((r) => r.id === first.id)
-            toast.error(summary, {
+            const targets = new Map(rows.map((row) => [row.id, targetAddress(row)]))
+            notify(summary, {
               description: (
-                <span className="block wrap-anywhere">
-                  {row && <code className="block">{targetAddress(row)}</code>}
-                  {getErrorMessage(first.error)}
-                </span>
+                <ul className="max-h-40 space-y-1 overflow-auto">
+                  {failed.map(({ id, error }) => (
+                    <li key={id} className="flex flex-wrap items-baseline gap-x-2 wrap-anywhere">
+                      <code>{targets.get(id) ?? id}</code>
+                      <span>{getErrorMessage(error)}</span>
+                    </li>
+                  ))}
+                </ul>
               ),
-              action: { label: t('ui.portForward.locate'), onClick: () => reset(first.id) },
+              action: { label: t('ui.portForward.locate'), onClick: () => reset(failed[0].id) },
             })
           } else if (results.length === 1 && !skipped) {
-            toast.success(
+            notify(
               t(
                 action === 'delete'
                   ? 'ui.portForward.deleted'
@@ -134,7 +138,7 @@ export default function PortForwardPage() {
                     : 'ui.portForward.listenDone'
               )
             )
-          } else toast.info(summary)
+          } else notify(summary)
         },
       }
     )

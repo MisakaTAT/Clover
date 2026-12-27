@@ -298,6 +298,12 @@ async fn batch_container_action_keeps_errors_in_order() -> AppResult<()> {
         [true, false, true]
     );
     assert_eq!(result.items[1].error.as_ref().unwrap().code, "docker.api_server_error");
+    let logs = crate::db::activity::list(&ctx.db, Some(&env), 4).await?;
+    let batch = logs.iter().find(|entry| entry.action == "batch").unwrap();
+    assert_eq!(batch.status, "partial");
+    let detail: serde_json::Value = serde_json::from_str(batch.detail.as_deref().unwrap())?;
+    assert_eq!(detail["total"], 3);
+    assert_eq!(detail["failed"], 1);
     Ok(())
 }
 
@@ -331,6 +337,20 @@ async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
             && path.contains("until=40")
             && path.contains("tail=12")
             && path.contains("timestamps=true")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn inline_stats_keep_available_samples_and_report_total_failure() -> AppResult<()> {
+    let (_dir, ctx, env, _) = fixture("/broken/stats").await?;
+    let stats = list_containers_inline_stats(&ctx, &env, vec!["broken".into(), "old".into()]).await?;
+    assert_eq!(stats.len(), 1);
+    assert_eq!(stats[0].container_id, "old");
+    assert!(
+        list_containers_inline_stats(&ctx, &env, vec!["broken".into()])
+            .await
+            .is_err()
     );
     Ok(())
 }

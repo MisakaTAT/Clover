@@ -3,7 +3,12 @@ import {
   type LucideIcon,
   Archive,
   ArrowLeftRight,
+  Ban,
   Bell,
+  CircleAlert,
+  CircleCheck,
+  CircleMinus,
+  CircleX,
   Clock3,
   FileText,
   GitBranch,
@@ -11,6 +16,15 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { ContainerIcon, ImageIcon, NetworkIcon, RegistryIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
+import type { BadgeTone } from '@/shared/styles/variants'
+
+export const activityStatuses = new Map<string, { label: ParseKeys; icon: LucideIcon; tone: BadgeTone }>([
+  ['ok', { label: 'ui.activity.ok', icon: CircleCheck, tone: 'success' }],
+  ['error', { label: 'ui.activity.error', icon: CircleX, tone: 'danger' }],
+  ['partial', { label: 'ui.tasks.partial', icon: CircleAlert, tone: 'warning' }],
+  ['skipped', { label: 'ui.tasks.skippedStatus', icon: CircleMinus, tone: 'muted' }],
+  ['cancelled', { label: 'ui.tasks.cancelled', icon: Ban, tone: 'muted' }],
+])
 
 export const resourceTypes = new Map<string, { label: ParseKeys; icon: LucideIcon }>([
   ['backup', { label: 'ui.activity.types.backup', icon: Archive }],

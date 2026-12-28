@@ -18,6 +18,7 @@ interface FormFieldRowProps extends ComponentProps<typeof Field> {
   variant?: FieldVariant
   contentClassName?: string
   labelClassName?: string
+  labelAction?: ReactNode
   description?: ReactNode
   children: ReactNode
 }
@@ -33,6 +34,7 @@ export function FormFieldRow({
   className,
   contentClassName,
   labelClassName,
+  labelAction,
   description,
   children,
   ...props
@@ -48,11 +50,19 @@ export function FormFieldRow({
 
   return (
     <Field data-invalid={isInvalid} className={className} {...props}>
-      {variant === 'label' && (
-        <FieldLabel htmlFor={htmlFor} className={labelStyle}>
-          {labelContent}
-        </FieldLabel>
-      )}
+      {variant === 'label' &&
+        (labelAction ? (
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor={htmlFor} className={labelStyle}>
+              {labelContent}
+            </FieldLabel>
+            {labelAction}
+          </div>
+        ) : (
+          <FieldLabel htmlFor={htmlFor} className={labelStyle}>
+            {labelContent}
+          </FieldLabel>
+        ))}
       <FieldContent className={contentClassName}>
         {variant === 'title' && <FieldTitle className={labelStyle}>{labelContent}</FieldTitle>}
         {children}

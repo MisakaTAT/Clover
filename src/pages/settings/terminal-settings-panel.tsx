@@ -13,7 +13,8 @@ import {
 import { qk } from '@/shared/api/query-keys'
 import { commands } from '@/types/app-bindings'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
-import { XTERM_THEME_MAP } from '@/themes/xtermjs'
+import type { ITheme } from '@xterm/xterm'
+import { getLoadedXtermTheme, loadAllXtermThemes, useXtermTheme } from '@/themes/xtermjs'
 import { GEIST_MONO, SOURCE_CODE_PRO, terminalFontFallback, terminalFontFamily } from '@/themes/xtermjs/fonts'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { Input } from '@/shared/ui/input'
@@ -42,7 +43,7 @@ const cursorLabels = {
 
 function TerminalPreview({ settings }: { settings: TerminalSettings }) {
   const { theme, fontFamily, fontSize, lineHeight, ligatures, cursorBlink, cursorStyle } = settings
-  const colors = XTERM_THEME_MAP[theme]
+  const colors = useXtermTheme(theme)
   const { t } = useTranslation()
   return (
     <div
@@ -253,6 +254,7 @@ export function TerminalSettingsPanel() {
     queryFn: () => commands.listSystemFonts(),
     staleTime: Infinity,
   })
+  const [themeSwatches, setThemeSwatches] = useState<Record<string, ITheme>>({})
   const { frontend, theme, scrollback, ligatures, fontFamily, fontSize, cursorStyle, cursorBlink, lineHeight } =
     terminal
   const fontChoices = Array.from(new Set([GEIST_MONO, SOURCE_CODE_PRO, ...(fonts ?? [])]))
@@ -272,6 +274,9 @@ export function TerminalSettingsPanel() {
             <Combobox
               items={XTERM_THEME_NAMES}
               value={theme}
+              onOpenChange={(open) => {
+                if (open) void loadAllXtermThemes().then(setThemeSwatches)
+              }}
               onValueChange={(value) => {
                 if (value) update({ theme: value as TerminalThemeName })
               }}
@@ -286,18 +291,19 @@ export function TerminalSettingsPanel() {
                 <ComboboxEmpty>{t('ui.common.noMatch')}</ComboboxEmpty>
                 <ComboboxList>
                   {(option: TerminalThemeName) => {
-                    const colors = XTERM_THEME_MAP[option]
+                    const colors = themeSwatches[option] ?? getLoadedXtermTheme(option)
                     return (
                       <ComboboxItem key={option} value={option}>
                         <div className="flex min-w-0 items-center gap-1">
-                          {[colors.background, colors.foreground, colors.red, colors.blue].map((color, i) => (
-                            <span
-                              key={i}
-                              className="size-3 shrink-0 rounded-sm border border-black/10"
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                          <span className="ml-1 truncate">{formatThemeName(option)}</span>
+                          {colors &&
+                            [colors.background, colors.foreground, colors.red, colors.blue].map((color, i) => (
+                              <span
+                                key={i}
+                                className="size-3 shrink-0 rounded-sm border border-black/10"
+                                style={{ backgroundColor: color }}
+                              />
+                            ))}
+                          <span className={cn('truncate', colors && 'ml-1')}>{formatThemeName(option)}</span>
                         </div>
                       </ComboboxItem>
                     )

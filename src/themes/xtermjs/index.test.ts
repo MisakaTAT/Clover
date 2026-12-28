@@ -1,6 +1,6 @@
 import { normalizeSettings } from '@/app/settings-store'
 import { expect, it } from 'vitest'
-import { XTERM_THEME_MAP } from '@/themes/xtermjs'
+import { loadXtermTheme, XTERM_THEME_LOADERS } from '@/themes/xtermjs'
 import { defaultTerminalFont, terminalFontFamily } from '@/themes/xtermjs/fonts'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 
@@ -41,9 +41,10 @@ it('clamps terminal fontSize and lineHeight to safe bounds', () => {
   })
 })
 
-it('loads a terminal palette for every selectable theme', () => {
-  expect(Object.keys(XTERM_THEME_MAP).sort()).toEqual([...XTERM_THEME_NAMES].sort())
-  for (const theme of XTERM_THEME_NAMES) expect(XTERM_THEME_MAP[theme].background).toBeTruthy()
+it('loads a terminal palette for every selectable theme', async () => {
+  expect(Object.keys(XTERM_THEME_LOADERS).sort()).toEqual([...XTERM_THEME_NAMES].sort())
+  const palettes = await Promise.all(XTERM_THEME_NAMES.map((theme) => loadXtermTheme(theme)))
+  for (const palette of palettes) expect(palette.background).toBeTruthy()
 })
 
 it('loads the previous Parasio_Dark spelling as Paraiso_Dark without listing it twice', () => {

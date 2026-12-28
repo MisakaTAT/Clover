@@ -12,7 +12,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useAppSettings } from '@/app/settings-store'
-import { XTERM_THEME_MAP } from '@/themes/xtermjs'
+import { useXtermTheme } from '@/themes/xtermjs'
 import { BUNDLED_GEIST_MONO, BUNDLED_TERMINAL_FONT, terminalFontFamily } from '@/themes/xtermjs/fonts'
 
 const TERMINAL_SURFACE_BG = '#1e1e1e'
@@ -116,7 +116,7 @@ export function useTerminalRenderer({
   }, [xtermRef, fitAddonRef, terminalMountRef, cancelFit, fitTerminal, handleTerminalData, handleTerminalResize])
 
   // Reuse the buffer, selection and search listener when changing appearance.
-  const theme = XTERM_THEME_MAP[terminalThemeName] ?? XTERM_THEME_MAP.Dracula
+  const theme = useXtermTheme(terminalThemeName)
   useEffect(() => {
     const terminal = xtermRef.current
     if (!terminal) return

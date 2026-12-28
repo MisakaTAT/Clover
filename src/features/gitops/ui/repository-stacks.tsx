@@ -13,6 +13,7 @@ import { CreateGitStackDialog } from '@/features/stacks/ui/create-git-stack-dial
 import { ForceRecreateDialog } from '@/features/stacks/ui/force-recreate-dialog'
 import { LoadingState, EmptyState, FilterSelect, toast } from '@/shared/components'
 import { APP_PATHS } from '@/shared/lib/app-router'
+import { surfaceCard } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
 import type { GitRepositorySummary, GitStackEntry } from '@/types/app-bindings'
 
@@ -42,7 +43,7 @@ export function RepositoryStacks({
   }
 
   return (
-    <section className="@container overflow-hidden rounded-xl border bg-card">
+    <section className={`@container overflow-hidden ${surfaceCard}`}>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <h2 className="text-base font-semibold tracking-tight">{t('ui.gitops.linked')}</h2>
         {env && (

@@ -13,6 +13,7 @@ import { GitReviewDialog } from '@/features/gitops/ui/git-review-dialog'
 import { BindingDialog } from '@/features/stacks/ui/binding-dialog'
 import { ForceRecreateDialog } from '@/features/stacks/ui/force-recreate-dialog'
 import { Button } from '@/shared/ui/button'
+import { surfaceCard } from '@/shared/styles/variants'
 import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { commands, type GitStackBinding } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
@@ -113,7 +114,7 @@ export function GitSyncBar({
   ]
 
   return (
-    <section className="overflow-hidden rounded-xl border bg-card text-sm">
+    <section className={`overflow-hidden text-sm ${surfaceCard}`}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

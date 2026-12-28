@@ -5,6 +5,7 @@ import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
+import { surfaceCard } from '@/shared/styles/variants'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
@@ -182,7 +183,7 @@ export function StackListPage({ environment }: { environment: Environment }) {
           return (
             <article
               key={stack.id}
-              className="group relative space-y-2 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary/35 hover:bg-muted/15"
+              className={`group relative space-y-2 px-4 py-3.5 transition-colors hover:border-primary/35 hover:bg-muted/15 ${surfaceCard}`}
             >
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5 whitespace-nowrap">

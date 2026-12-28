@@ -9,7 +9,9 @@ import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { LoadingState, ConfirmDialog, EmptyState, PageShell, PageContent, StatCard } from '@/shared/components'
 import { toast } from '@/shared/components/toast'
+import { cardShell } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
+import { Card } from '@/shared/ui/card'
 import { Switch } from '@/shared/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { AutomationDialog, type Editor } from '@/features/automation/ui/automation-dialog'
@@ -300,7 +302,7 @@ export function AutomationPage() {
             action={createButton}
           />
         ) : (
-          <div className="motion-enter @container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          <Card className={`motion-enter @container divide-y divide-border ${cardShell}`}>
             {list.data.map((row) => {
               const key = rowKey(row)
               const op = pendingOps.get(key)
@@ -319,7 +321,7 @@ export function AutomationPage() {
                 </AutomationRow>
               )
             })}
-          </div>
+          </Card>
         )}
       </PageContent>
       <DialogPresence>

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Activity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatSpeed } from '@/shared/lib/format'
+import { surfaceCard } from '@/shared/styles/variants'
 import { useTrafficHistory } from '@/features/port-forward/lib/use-traffic-history'
 import { PortForwardTrafficChart } from '@/features/port-forward/ui/port-forward-traffic-chart'
 
@@ -27,7 +28,7 @@ export function ForwardTraffic({ tx, rx }: { tx: number; rx: number }) {
   const history = useTrafficHistory(tx, rx)
   const max = Math.max(1, ...history.flatMap((p) => [p.tx, p.rx]))
   return (
-    <section className="rounded-xl border bg-card">
+    <section className={surfaceCard}>
       <button
         type="button"
         className="flex h-11 w-full items-center gap-3 px-3 text-xs font-medium"

@@ -6,6 +6,7 @@ import { Copy, Loader2, Pencil, Star, Trash2, UserRound, Zap } from 'lucide-reac
 import { RegistryIcon } from '@/shared/lib/resource-icons'
 import { siDocker, siGithub, siGitlab } from 'simple-icons'
 import { Button } from '@/shared/ui/button'
+import { surfaceCard } from '@/shared/styles/variants'
 import type { RegistrySummary } from '@/types/app-bindings'
 
 const providers = new Map([
@@ -53,7 +54,7 @@ export function RegistryCard({ row, busy, testing, onDefault, onTest, onEdit, on
   const copyAddress = () => copyText(row.server_address, t('ui.registries.copied'))
 
   return (
-    <li aria-label={row.name} className="min-w-0 rounded-xl border border-border bg-card">
+    <li aria-label={row.name} className={`min-w-0 ${surfaceCard}`}>
       <div className="flex items-center gap-3 p-4">
         <RegistryLogo address={row.server_address} />
         <div className="min-w-0 flex-1">

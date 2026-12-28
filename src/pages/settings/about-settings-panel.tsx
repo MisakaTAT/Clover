@@ -5,6 +5,7 @@ import { ArrowUpRight, BookOpen, Code2, Globe, MessageSquare, Users } from 'luci
 import appIcon from '/src-tauri/icons/128x128@2x.png'
 import { Button } from '@/shared/ui/button'
 import { toastAppError } from '@/shared/lib/errors'
+import { surfaceCard } from '@/shared/styles/variants'
 
 const ABOUT_ACTIONS = [
   {
@@ -51,7 +52,7 @@ export function AboutSettingsPanel() {
 
   return (
     <>
-      <section className="flex flex-col items-center rounded-xl border bg-card px-5 py-7 text-center">
+      <section className={`flex flex-col items-center px-5 py-7 text-center ${surfaceCard}`}>
         <img src={appIcon} alt="" className="size-20" />
         <h2 className="mt-2 text-xl font-semibold tracking-tight">{APP_NAME}</h2>
         <span className="mt-1.5 rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground select-text">
@@ -77,7 +78,7 @@ export function AboutSettingsPanel() {
             key={labelKey}
             type="button"
             onClick={() => void openExternal(href)}
-            className="group flex cursor-pointer items-center gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-ring"
+            className={`group flex cursor-pointer items-center gap-3 p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-ring ${surfaceCard}`}
           >
             <Icon className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
             <span className="min-w-0 flex-1">

@@ -6,8 +6,10 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight, MoreHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import type { KnownHostEntry } from '@/types/app-bindings'
 import type { SshHost } from '@/features/environments/api/use-environments'
+import { cardShell } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
+import { Card } from '@/shared/ui/card'
 import { SettingsGroup } from '@/pages/settings/settings-panel-shell'
 import {
   DropdownMenu,
@@ -56,7 +58,7 @@ function OrphanGroup({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="rounded-xl border bg-card">
+    <Card className={cardShell}>
       <div className={cn('flex items-center gap-2 px-4 py-2.5', expanded && 'border-b')}>
         <button
           type="button"
@@ -86,7 +88,7 @@ function OrphanGroup({
       <Expandable open={expanded}>
         <div className="divide-y">{children}</div>
       </Expandable>
-    </div>
+    </Card>
   )
 }
 

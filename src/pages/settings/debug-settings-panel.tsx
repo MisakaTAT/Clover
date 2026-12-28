@@ -9,6 +9,7 @@ import { toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
 import { Button } from '@/shared/ui/button'
 import { SegmentedControl } from '@/shared/components/segmented-control'
+import { surfaceCard } from '@/shared/styles/variants'
 
 const LOG_LEVELS = ['off', 'error', 'warn', 'info', 'debug', 'trace'] as const
 type LogLevel = (typeof LOG_LEVELS)[number]
@@ -208,7 +209,7 @@ export function DebugSettingsPanel() {
             ],
           ] as const
         ).map(([key, Icon, title, description, action, run]) => (
-          <section key={key} className="flex flex-col items-start rounded-xl border bg-card p-4">
+          <section key={key} className={`flex flex-col items-start p-4 ${surfaceCard}`}>
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Icon className="size-4 text-muted-foreground" />
               {title}

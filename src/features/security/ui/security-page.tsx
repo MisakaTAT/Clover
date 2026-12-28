@@ -23,8 +23,10 @@ import {
 } from '@/shared/components'
 import { shortDigest, imageRefLabel } from '@/shared/lib/docker-image-ref'
 import { getErrorMessage, translateErrorCode } from '@/shared/lib/errors'
+import { cardShell } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
+import { Card } from '@/shared/ui/card'
 import { Switch } from '@/shared/ui/switch'
 import { ListPagination } from '@/shared/components/list-pagination'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
@@ -216,7 +218,7 @@ export function SecurityPage({ envId }: { envId: string }) {
             />
           </div>
           {history.data && (
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <Card className={cardShell}>
               {reports?.length ? (
                 <Table aria-label={t('ui.security.history')}>
                   <TableHeader className="bg-surface-subtle text-xs">
@@ -296,7 +298,7 @@ export function SecurityPage({ envId }: { envId: string }) {
                   description={filtered ? undefined : t(emptyHint)}
                 />
               )}
-            </div>
+            </Card>
           )}
           {history.data && history.data.total > pageSize && (
             <ListPagination

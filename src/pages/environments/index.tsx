@@ -17,8 +17,10 @@ import { environmentPath } from '@/shared/lib/app-router'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { ConfirmDialog, PageContent, ToolbarFilters, FilterSelect, SearchInput, EmptyState } from '@/shared/components'
+import { cardShell } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
+import { Card } from '@/shared/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 
 type Status = 'all' | EnvironmentHealth['status']
@@ -201,7 +203,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
                   <span className="font-normal tabular-nums">{items.length}</span>
                 </div>
               )}
-              <div className="@container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+              <Card className={`@container divide-y divide-border ${cardShell}`}>
                 {items.map((env) => (
                   <EnvironmentRow
                     key={env.id + ':' + env.updated_at}
@@ -215,7 +217,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
                     onDelete={() => setDeleting(env)}
                   />
                 ))}
-              </div>
+              </Card>
             </section>
           ))}
         </PageContent>

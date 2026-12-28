@@ -2,6 +2,7 @@ import { CheckCircle2, Circle, Loader2, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { useRunContainerFlow } from '@/features/containers/ui/run-container/use-run-container'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
+import { Card } from '@/shared/ui/card'
 
 type Progress = NonNullable<ReturnType<typeof useRunContainerFlow>['progress']>
 
@@ -23,7 +24,7 @@ export function PullProgress({ progress, recreate }: { progress: Progress; recre
   const active = id ? steps.length : stage === 'run' ? steps.length - 1 : 0
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4" role="status">
-      <div className="space-y-4 rounded-xl border bg-card p-4">
+      <Card className="border border-border px-4 ring-0">
         <p className="truncate font-mono text-sm">{request.params.image}</p>
         {steps.map((step, i) => (
           <div key={step} className="flex items-center gap-2 text-sm font-medium">
@@ -39,7 +40,7 @@ export function PullProgress({ progress, recreate }: { progress: Progress; recre
             {step}
           </div>
         ))}
-      </div>
+      </Card>
       {stage === 'pull' && !error && <ImagePullProgressPanel showPercent progress={pull ?? null} />}
       {error && (
         <p

@@ -23,6 +23,7 @@ import {
 } from '@/features/engine/api/use-docker-access'
 import { DaemonChanges } from '@/features/engine/ui/daemon-changes'
 import DockerSudoPasswordDialog from '@/features/engine/ui/docker-sudo-password-dialog'
+import { surfaceCard } from '@/shared/styles/variants'
 import { Loader2, RefreshCw, RotateCw, Save, Undo2 } from 'lucide-react'
 import { translateIssue } from '@/shared/lib/form-validation'
 import { Button } from '@/shared/ui/button'
@@ -197,11 +198,7 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
           </p>
         )}
         {dirty && <DaemonChanges current={data} control={control} />}
-        <form
-          id={daemonFormId}
-          onSubmit={submit()}
-          className="@container divide-y divide-border rounded-xl border border-border bg-card"
-        >
+        <form id={daemonFormId} onSubmit={submit()} className={`@container divide-y divide-border ${surfaceCard}`}>
           <DaemonRow
             label={t('ui.daemon.mirrors')}
             hint={t('ui.daemon.mirrorsHint')}

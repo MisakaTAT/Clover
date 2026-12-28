@@ -1,6 +1,8 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { LucideProps } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import { cardShell, surfaceCard } from '@/shared/styles/variants'
+import { Card } from '@/shared/ui/card'
 
 const iconTones = {
   default: 'bg-muted text-muted-foreground',
@@ -32,12 +34,6 @@ export function StatCard({
   className,
   footer,
 }: StatCardProps) {
-  const classes = cn(
-    'flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 text-left text-card-foreground',
-    onClick &&
-      'cursor-pointer transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-    className
-  )
   const content = (
     <>
       <span className="flex items-start justify-between gap-3">
@@ -56,10 +52,18 @@ export function StatCard({
     </>
   )
   return onClick ? (
-    <button type="button" className={classes} onClick={onClick}>
+    <button
+      type="button"
+      className={cn(
+        surfaceCard,
+        'flex min-w-0 cursor-pointer flex-col p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        className
+      )}
+      onClick={onClick}
+    >
       {content}
     </button>
   ) : (
-    <div className={classes}>{content}</div>
+    <Card className={cn(cardShell, 'min-w-0 p-4 text-left', className)}>{content}</Card>
   )
 }

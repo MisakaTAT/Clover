@@ -7,6 +7,7 @@ import { endpoint } from '@/shared/lib/endpoint'
 import { getErrorDescription, resolveAppError } from '@/shared/lib/errors'
 import { prefersReducedMotion } from '@/shared/lib/motion'
 import { cn } from '@/shared/lib/utils'
+import { surfaceCard } from '@/shared/styles/variants'
 
 interface DashboardCardProps {
   label: string
@@ -25,10 +26,7 @@ export function DashboardCard({ label, className, error, loading, loadingLabel, 
   return (
     <section
       aria-label={label}
-      className={cn(
-        'relative isolate flex min-h-76 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card p-5',
-        className
-      )}
+      className={cn(surfaceCard, 'relative isolate flex min-h-76 min-w-0 flex-col overflow-hidden p-5', className)}
     >
       <fieldset className="isolate flex min-w-0 grow flex-col justify-center" disabled={blocked} inert={blocked}>
         {children}

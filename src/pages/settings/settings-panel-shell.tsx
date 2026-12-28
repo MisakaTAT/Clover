@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Undo2, type LucideIcon } from 'lucide-react'
 import { ConfirmDialog, PageShell, PageContent } from '@/shared/components'
+import { surfaceCard } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
 
 export function SettingsPanelShell({ children }: { children: ReactNode }) {
@@ -13,7 +14,7 @@ export function SettingsPanelShell({ children }: { children: ReactNode }) {
 }
 
 export function SettingsGroup({ children }: { children: ReactNode }) {
-  return <section className="divide-y rounded-xl border bg-card text-card-foreground">{children}</section>
+  return <section className={`divide-y ${surfaceCard}`}>{children}</section>
 }
 
 export function SettingsHeading({

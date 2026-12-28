@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { ForwardAction, ForwardSpeed, PortForward } from '@/types/app-bindings'
+import { surfaceCard } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import {
@@ -132,7 +133,7 @@ export function ForwardGroup({
   const [collapsed, setCollapsed] = useState(false)
   const count = rules.filter((r) => selected.has(r.id)).length
   return (
-    <section className="overflow-hidden rounded-xl border bg-card">
+    <section className={`overflow-hidden ${surfaceCard}`}>
       <div className="flex h-11 items-center gap-3 bg-muted/40 px-3">
         <Checkbox
           aria-label={t('ui.portForward.selectGroup', { name: env?.name ?? id })}

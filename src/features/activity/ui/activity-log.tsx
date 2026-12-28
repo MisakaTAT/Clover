@@ -7,7 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { CalendarDays, ChevronRight, CircleDot, Copy, Globe, Server, UserRound } from 'lucide-react'
 import { activityStatuses, resourceTypes } from '@/features/activity/ui/activity-labels'
 import { ToneBadge } from '@/shared/components'
+import { cardShell } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
+import { Card } from '@/shared/ui/card'
 import { cn } from '@/shared/lib/utils'
 import type { ActivityLogEntry } from '@/types/app-bindings'
 
@@ -170,7 +172,7 @@ export function ActivityLog({ entries, resources, actions, environments }: Activ
             {date === dates.format(yesterday) && <span className="text-foreground">{t('ui.activity.yesterday')}</span>}
             {date}
           </h2>
-          <div className="divide-y overflow-hidden rounded-xl border bg-card">
+          <Card className={cn('divide-y', cardShell)}>
             {group.map((entry) => (
               <LogRow
                 key={entry.id}
@@ -186,7 +188,7 @@ export function ActivityLog({ entries, resources, actions, environments }: Activ
                 }
               />
             ))}
-          </div>
+          </Card>
         </section>
       ))}
     </div>

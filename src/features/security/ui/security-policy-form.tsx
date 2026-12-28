@@ -11,6 +11,7 @@ import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
+import { surfaceCard } from '@/shared/styles/variants'
 import { scanCapabilities, scannerName } from '@/features/security/model/scanner'
 
 function policyFields(policy: SecurityPolicy) {
@@ -61,7 +62,7 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
   const capabilities = scanners && scanCapabilities(engine, scanners)
   return (
     <form
-      className="@container overflow-hidden rounded-xl border bg-card"
+      className={`@container overflow-hidden ${surfaceCard}`}
       onSubmit={(event) => {
         event.preventDefault()
         if (dirty && !busy) save.mutate()

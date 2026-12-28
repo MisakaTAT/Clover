@@ -7,6 +7,10 @@ export const fullScreenDialogContent =
 export const modalDialogContent =
   'flex! min-w-md flex-col gap-0 overflow-hidden p-0 shadow-xl dark:shadow-2xl dark:shadow-black/50'
 
+export const surfaceCard = 'rounded-xl border border-border bg-card text-card-foreground'
+
+export const cardShell = 'gap-0 border border-border py-0 ring-0'
+
 export const toneBadge = cva('', {
   variants: {
     tone: {

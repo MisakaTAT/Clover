@@ -5,6 +5,7 @@ import { MetricAreaChart } from '@/shared/components/metric-area-chart'
 import { NetworkTraffic } from '@/shared/components/network-traffic'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { formatBytes, formatMetric } from '@/shared/lib/format'
+import { surfaceCard } from '@/shared/styles/variants'
 
 export default function ContainerStatsView({
   envId,
@@ -71,7 +72,7 @@ export default function ContainerStatsView({
           const { title, series } = chart
           return (
             <section
-              className="@container grid min-w-0 grid-rows-[auto_auto_minmax(7.5rem,1fr)] rounded-xl border bg-card px-4 py-3"
+              className={`@container grid min-w-0 grid-rows-[auto_auto_minmax(7.5rem,1fr)] px-4 py-3 ${surfaceCard}`}
               key={title}
             >
               <div className="flex items-center justify-between gap-2">

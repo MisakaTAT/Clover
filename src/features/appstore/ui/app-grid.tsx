@@ -6,6 +6,8 @@ import { useVisibleAppIcons } from '@/features/appstore/api/use-appstore'
 import { pickAppShortDesc } from '@/features/appstore/model/app-locale'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { TemplateIcon } from '@/shared/lib/resource-icons'
+import { cardShell } from '@/shared/styles/variants'
+import { Card } from '@/shared/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 import type { AppListItem, StackSummary } from '@/types/app-bindings'
 
@@ -121,8 +123,8 @@ function AppCard({
 }) {
   const { t, i18n } = useTranslation()
   return (
-    <div
-      className="group cursor-pointer rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/30"
+    <Card
+      className={`group cursor-pointer ${cardShell} p-4 transition-colors hover:border-primary/30`}
       onClick={() => onOpen(app, 'readme')}
     >
       <div className="flex items-start gap-2.5">
@@ -160,7 +162,7 @@ function AppCard({
           </p>
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 

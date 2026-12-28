@@ -61,7 +61,10 @@ export default function ContainerStatsView({
     },
   ] as const
   return (
-    <div aria-busy={query.isPending} className="@container flex min-h-full flex-col gap-3 bg-background p-4">
+    <div
+      aria-busy={query.isPending}
+      className="@container flex min-h-full flex-col gap-3 overflow-hidden bg-background p-4"
+    >
       {query.error && (
         <p role="alert" className="text-xs text-destructive">
           {getErrorMessage(query.error)}

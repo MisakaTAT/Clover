@@ -346,7 +346,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           <TabsContent value="terminal" className="min-h-0" keepMounted={!!runningId && visited.includes('terminal')}>
             {runningId ? <TerminalPanel envId={envId} containerId={containerId} /> : inactive}
           </TabsContent>
-          <TabsContent value="stats" className="min-h-0 overflow-auto">
+          <TabsContent value="stats" className="min-h-0 overflow-x-hidden overflow-y-auto">
             {runningId ? (
               <Suspense fallback={<LoadingState label={t('ui.stats.loading')} />}>
                 <Stats envId={envId} containerId={runningId} cpuLimit={d.cpu_quota_cores} memoryMb={d.memory_mb} />

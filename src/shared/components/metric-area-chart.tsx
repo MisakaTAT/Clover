@@ -63,6 +63,7 @@ export function MetricAreaChart<T extends { sampled_at: number }>({
           />
         )}
         <Tooltip
+          isAnimationActive={false}
           labelFormatter={(time) => formatNowTime(Number(time) * 1000)}
           formatter={(value, _, item) =>
             formatMetric(Number(value), percentage && item.dataKey === percentage.dataKey ? '%' : unit)

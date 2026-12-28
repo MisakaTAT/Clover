@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useLocation } from 'wouter'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { EnvironmentSwitcher } from '@/features/environments/ui/environment-switcher'
@@ -85,12 +85,11 @@ function WorkspaceBreadcrumbs({ route }: { route: EnvironmentRoute }) {
     const backButton = (
       <button
         type="button"
-        title={backLabel !== label ? backLabel : undefined}
-        className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        title={backLabel}
+        className="cursor-pointer truncate text-muted-foreground hover:text-foreground hover:underline"
         onClick={() => navigate(backPath, { replace })}
       >
-        <ArrowLeft aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{label}</span>
+        {label}
       </button>
     )
 

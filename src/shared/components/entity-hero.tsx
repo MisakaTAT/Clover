@@ -41,7 +41,7 @@ export function EntityHero({
               variant="ghost"
               size="icon-sm"
               aria-label={backLabel ?? t('ui.common.back')}
-              className="-ml-1 text-muted-foreground"
+              className="text-muted-foreground"
               onClick={onBack}
             >
               <ArrowLeft aria-hidden />

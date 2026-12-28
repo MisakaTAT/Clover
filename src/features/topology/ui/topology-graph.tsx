@@ -12,6 +12,41 @@ function containerStatusColor(status: string) {
   return 'var(--muted-foreground)'
 }
 
+const NODE_TEXT_X = 54
+const NODE_TEXT_WIDTH = nodeWidth - 66
+
+function charWidth(code: number, base: number) {
+  // Approximate CJK / fullwidth glyphs as ~1.65x Latin character width.
+  if (code >= 0x2e80 && code <= 0x9fff) return base * 1.65
+  if (code >= 0xac00 && code <= 0xd7af) return base * 1.65
+  if (code >= 0xff00 && code <= 0xffef) return base * 1.65
+  return base
+}
+
+function estimateTextWidth(text: string, base: number) {
+  let width = 0
+  for (let i = 0; i < text.length; i++) width += charWidth(text.charCodeAt(i), base)
+  return width
+}
+
+function truncateSvgText(text: string, maxPx: number, base: number) {
+  if (maxPx <= base * 2) return ''
+  let width = 0
+  for (let i = 0; i < text.length; i++) {
+    const next = width + charWidth(text.charCodeAt(i), base)
+    if (next > maxPx) {
+      let end = i
+      while (end > 0 && width + base > maxPx) {
+        end--
+        width -= charWidth(text.charCodeAt(end), base)
+      }
+      return text.slice(0, end).trimEnd() + '…'
+    }
+    width = next
+  }
+  return text
+}
+
 interface NodeActions {
   onSelect: (id: string, pointer?: boolean) => void
   onOpen: (node: TopologyNode) => void
@@ -42,6 +77,15 @@ const GraphNode = memo(function GraphNode({
   const [, title, Icon, color] = resources[node.kind]
   const meta = [node.status, node.subtitle].filter(Boolean).join('\n') || t(title)
   const name = node.label || node.resource_id
+  const primarySub = node.subtitle || node.status || t(title)
+  const trailingStatus = node.subtitle && node.status ? node.status : ''
+  const nameText = truncateSvgText(name, NODE_TEXT_WIDTH, 7.2)
+  const statusText = trailingStatus ? truncateSvgText(trailingStatus, NODE_TEXT_WIDTH * 0.48, 6.2) : ''
+  const subMaxWidth = statusText
+    ? Math.max(24, NODE_TEXT_WIDTH - estimateTextWidth(statusText, 6.2) - 8)
+    : NODE_TEXT_WIDTH
+  const subCharBase = node.kind === 'container' && node.subtitle ? 6.6 : 6.2
+  const subText = truncateSvgText(primarySub, subMaxWidth, subCharBase)
   return (
     <g
       role="button"
@@ -79,19 +123,27 @@ const GraphNode = memo(function GraphNode({
       {node.kind === 'container' && node.status && (
         <circle cx={42} cy={44} r={4.5} fill={containerStatusColor(node.status)} stroke="var(--card)" strokeWidth={2} />
       )}
-      <foreignObject x={54} y={0} width={nodeWidth - 66} height={nodeHeight} className="pointer-events-none">
-        <div className="flex h-full flex-col justify-center gap-0.5">
-          <div className="truncate text-xs font-semibold text-foreground">{name}</div>
-          <div className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
-            <span className={node.kind === 'container' && node.subtitle ? 'truncate font-mono' : 'truncate'}>
-              {node.subtitle || node.status || t(title)}
-            </span>
-            {node.subtitle && node.status && (
-              <span className="max-w-1/2 shrink-0 truncate text-foreground/80">{node.status}</span>
-            )}
-          </div>
-        </div>
-      </foreignObject>
+      <g clipPath="url(#topology-node-text)" className="pointer-events-none select-none">
+        <text x={NODE_TEXT_X} y={26} className="fill-foreground text-xs font-semibold">
+          {nameText}
+        </text>
+        <text
+          x={NODE_TEXT_X}
+          y={43}
+          className={
+            node.kind === 'container' && node.subtitle
+              ? 'fill-muted-foreground font-mono text-[11px]'
+              : 'fill-muted-foreground text-[11px]'
+          }
+        >
+          {subText}
+        </text>
+        {statusText && (
+          <text x={NODE_TEXT_X + NODE_TEXT_WIDTH} y={43} textAnchor="end" className="fill-foreground/80 text-[11px]">
+            {statusText}
+          </text>
+        )}
+      </g>
     </g>
   )
 })
@@ -151,6 +203,9 @@ export const TopologyGraphView = memo(function TopologyGraphView({
         <marker id="edge-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
           <path d="M0 0 L6 3 L0 6 Z" fill="context-stroke" />
         </marker>
+        <clipPath id="topology-node-text">
+          <rect x={NODE_TEXT_X} y={0} width={NODE_TEXT_WIDTH} height={nodeHeight} />
+        </clipPath>
       </defs>
       {layout.clusters.length > 1 &&
         layout.clusters.map((cluster) => (

@@ -1,6 +1,15 @@
 import { MIN_ZOOM, MAX_ZOOM, useGraphZoom } from '@/features/topology/ui/use-graph-zoom'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
-import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQuery } from '@tanstack/react-query'
@@ -64,9 +73,10 @@ export default function TopologyPanel({ envId }: { envId: string }) {
 
   const stacks = useMemo(() => graph.nodes.filter((n) => n.kind === 'stack'), [graph.nodes])
   const selectedStack = stacks.some((n) => n.id === stack) ? stack : ''
+  const deferredSearch = useDeferredValue(search)
   const { visible, results } = useMemo(
-    () => filterGraph(graph, { search, stack: selectedStack, volumes, isolated }),
-    [graph, search, selectedStack, volumes, isolated]
+    () => filterGraph(graph, { search: deferredSearch, stack: selectedStack, volumes, isolated }),
+    [graph, deferredSearch, selectedStack, volumes, isolated]
   )
   const node = useMemo(() => visible.nodes.find((n) => n.id === selection), [visible.nodes, selection])
   const selectedId = node?.id ?? ''
@@ -89,18 +99,9 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     fit,
   } = useGraphZoom(layout.width, layout.height, initialZoom)
   const { x, y } = layout.positions.get(selectedId || match) ?? {}
-  const pendingSelection = useRef<number | undefined>(undefined)
-  useLayoutEffect(() => () => window.clearTimeout(pendingSelection.current), [envId])
+  const skipCenter = useRef(false)
   const select = useCallback((id: string, pointer = false) => {
-    window.clearTimeout(pendingSelection.current)
-    // Opening the side panel moves the node out from under the second click.
-    if (pointer) {
-      pendingSelection.current = window.setTimeout(() => {
-        setRestore(false)
-        setSelection(id)
-      }, 240)
-      return
-    }
+    skipCenter.current = pointer
     setRestore(false)
     setSelection(id)
     if (!id) setFocused(false)
@@ -116,7 +117,6 @@ export default function TopologyPanel({ envId }: { envId: string }) {
   }
   const open = useCallback(
     (target: TopologyNode) => {
-      window.clearTimeout(pendingSelection.current)
       const state = new URLSearchParams({
         node: target.id,
         zoom: String(zoom),
@@ -129,6 +129,8 @@ export default function TopologyPanel({ envId }: { envId: string }) {
       if (focused) state.set('focus', '1')
       if (!volumes) state.set('volumes', '0')
       if (!isolated) state.set('isolated', '0')
+      setSelection('')
+      setFocused(false)
       navigate(
         linkedDetailPath(
           envId,
@@ -148,6 +150,10 @@ export default function TopologyPanel({ envId }: { envId: string }) {
     if (restore) {
       el.scrollLeft = Number(initial.get('x')) || 0
       el.scrollTop = Number(initial.get('y')) || 0
+      return
+    }
+    if (skipCenter.current) {
+      skipCenter.current = false
       return
     }
     if (x === undefined || y === undefined) return
@@ -297,7 +303,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
             if (event.key === 'Escape') select('')
           }}
         >
-          <div className="flex min-h-0 min-w-0 flex-1 @max-xl:flex-col">
+          <div className="relative flex min-h-0 min-w-0 flex-1 @max-xl:flex-col">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div
                 ref={viewport}

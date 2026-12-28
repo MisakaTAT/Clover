@@ -222,6 +222,33 @@
   background-color: var(--muted);
 }
 
+:is([data-slot='button'], [data-slot='badge'], [data-slot='switch']).transition-all {
+  transition-property: color, background-color, border-color, box-shadow, opacity, translate;
+}
+[data-slot='dialog-overlay'],
+[data-slot='alert-dialog-overlay'],
+[data-slot='dialog-content'],
+[data-slot='alert-dialog-content'] {
+  --tw-duration: 150ms;
+}
+[data-slot='dialog-content'],
+[data-slot='alert-dialog-content'] {
+  --tw-enter-scale: 0.98;
+  --tw-exit-scale: 0.98;
+}
+[data-slot='dialog-content'][data-zoom='false'] {
+  --tw-enter-scale: 1;
+  --tw-exit-scale: 1;
+}
+:is(
+  [data-slot='dialog-overlay'],
+  [data-slot='alert-dialog-overlay'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content']
+)[data-closed] {
+  --tw-duration: 100ms;
+}
+
 [data-slot='tabs-list']:is([data-variant='default'], [data-orientation='horizontal']) [data-slot='tabs-indicator'] {
   left: var(--active-tab-left);
   width: var(--active-tab-width);
@@ -268,6 +295,15 @@ details[data-closing] > summary svg.transition-transform {
       top 170ms var(--ease-panel),
       width 170ms var(--ease-panel),
       height 170ms var(--ease-panel);
+  }
+  [data-slot='checkbox-indicator'] {
+    transition:
+      opacity 100ms,
+      scale 100ms;
+  }
+  [data-slot='checkbox-indicator']:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    scale: 0.75;
   }
   .motion-enter,
   [data-slot='tabs-content']:not([hidden]) {

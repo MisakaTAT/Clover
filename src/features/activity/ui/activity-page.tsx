@@ -24,7 +24,7 @@ import {
 } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { ListPagination } from '@/shared/components/list-pagination'
-import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/tabs'
 
 const pageSize = 25
 const initial = { environment_id: '', resource_type: '', status: '', offset: 0 }

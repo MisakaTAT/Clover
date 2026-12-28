@@ -21,7 +21,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/shared/ui/alert-dialog'
+} from '@/shared/components/alert-dialog'
 
 const StackDiff = lazy(() => import('@/features/stacks/ui/stack-diff'))
 

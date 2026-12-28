@@ -34,7 +34,7 @@ import { getErrorCode, getErrorDescription, getErrorMessage } from '@/shared/lib
 import { ConfirmDialog, EntityHero, PageShell, PageContent, toast } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { UnsavedChanges } from '@/shared/components/app-router'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/tabs'
 import { commands } from '@/types/app-bindings'
 
 function AppOrigin({ meta }: { meta: unknown }) {

@@ -14,7 +14,7 @@ import { UnsavedChanges } from '@/shared/components/app-router'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath, parseEnvironmentPath, type ContainerEditor } from '@/shared/lib/app-router'
 import { Button } from '@/shared/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/tabs'
 import { runFormFromSpec } from '@/features/containers/lib/container-workbench'
 import { buildRunParamsFromForm } from '@/features/containers/lib/docker-run-cli'
 import {

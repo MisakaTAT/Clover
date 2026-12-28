@@ -9,7 +9,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/shared/ui/alert-dialog'
+} from '@/shared/components/alert-dialog'
 
 interface ConfirmDialogProps {
   open: boolean

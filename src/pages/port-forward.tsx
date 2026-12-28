@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { Plus, Undo2, X } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/tabs'
 import {
   LoadingState,
   PageShell,

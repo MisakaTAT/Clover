@@ -7,7 +7,7 @@ import { Loader2, Server, Zap } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Button } from '@/shared/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/tabs'
 import { toastAppError } from '@/shared/lib/errors'
 import { pickFile } from '@/shared/lib/file-dialogs'
 import {

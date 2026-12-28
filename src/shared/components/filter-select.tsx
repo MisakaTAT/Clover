@@ -1,4 +1,5 @@
 import { LoadingState } from '@/shared/components/loading-state'
+import { cn } from '@/shared/lib/utils'
 import type { ReactNode } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 
@@ -53,7 +54,13 @@ export function FilterSelect({
       }}
       disabled={disabled || loading}
     >
-      <SelectTrigger id={id} aria-label={label} aria-busy={loading} size={size} className={className}>
+      <SelectTrigger
+        id={id}
+        aria-label={label}
+        aria-busy={loading}
+        size={size}
+        className={cn('aria-busy:px-2 aria-busy:py-0 aria-busy:[&>svg]:hidden', className)}
+      >
         {loading ? <LoadingState compact /> : <SelectValue>{() => selected?.label ?? placeholder}</SelectValue>}
       </SelectTrigger>
       <SelectContent>

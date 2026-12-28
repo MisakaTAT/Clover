@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { DialogAction } from '@/shared/components/dialog-action'
-import { DialogTitle } from '@/shared/ui/dialog'
+import { DialogTitle } from '@/shared/components/dialog'
 
 interface DialogHeaderBarProps {
   title: ReactNode

@@ -2,7 +2,7 @@ import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useAppSettings } from '@/app/settings-store'
 import { matchHotkey } from '@/shared/lib/hotkeys'
-import { Dialog } from '@/shared/ui/dialog'
+import { Dialog } from '@/shared/components/dialog'
 import { OpenCommandPalette } from '@/features/command-palette/model/palette-context'
 import { CommandPalette } from '@/features/command-palette/ui/command-palette'
 

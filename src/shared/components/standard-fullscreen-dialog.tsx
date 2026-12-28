@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Dialog, DialogContent } from '@/shared/ui/dialog'
+import { Dialog, DialogContent } from '@/shared/components/dialog'
 import { DialogHeaderBar } from '@/shared/components/dialog-header-bar'
 import { fullScreenDialogContent } from '@/shared/styles/variants'
 

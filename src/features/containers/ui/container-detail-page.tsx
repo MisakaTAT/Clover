@@ -62,7 +62,7 @@ import {
   DropdownMenuSeparator,
 } from '@/shared/ui/dropdown-menu'
 import { ButtonGroup } from '@/shared/ui/button-group'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/ui/tabs'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/tabs'
 import { useContainerAction } from '@/features/containers/api/use-containers'
 import { isActiveContainer, removeContainerPrompt } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'

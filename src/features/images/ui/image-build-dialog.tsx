@@ -7,7 +7,7 @@ import { StandardDialog } from '@/shared/components/standard-dialog'
 import { pickFile } from '@/shared/lib/file-dialogs'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
-import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/tabs'
 
 type BuildRequest = Extract<ImageOperation, { kind: 'build' }>
 

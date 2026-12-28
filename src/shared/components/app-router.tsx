@@ -11,7 +11,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/shared/ui/alert-dialog'
+} from '@/shared/components/alert-dialog'
 import { DraftSaveEnabled, NavigationGuard, type Blocker } from '@/shared/hooks/use-request-leave'
 
 export function AppRouter({ children }: { children: ReactNode }) {

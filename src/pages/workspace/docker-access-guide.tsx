@@ -1,8 +1,8 @@
-import { RefreshCw, ServerCrash, ShieldAlert, Terminal, Settings2 } from 'lucide-react'
+import { CircleAlert, Lock, RefreshCw, Terminal, Settings2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
-import { ErrorDetails } from '@/shared/components/error-details'
+import { ErrorState } from '@/shared/components/error-state'
 import { resolveAppError } from '@/shared/lib/errors'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
@@ -86,36 +86,20 @@ export function DockerAccessGuide({
         ? t('ui.env.tlsHint')
         : sshHint[status]
   const description = resolvedError.action?.trim() || connectionHint
+  const showSudoHint = status === 'no_permission' && connection.kind === 'ssh' && connection.elevation?.mode !== 'sudo'
+  const fullDescription = showSudoHint
+    ? `${description}${/[。！？]$/.test(description) ? '' : ' '}${t('ui.accessGuide.sudoHint')}`
+    : description
   const { detail } = resolvedError
   return (
-    <div className="flex flex-1 overflow-auto p-6">
-      <div className="m-auto flex w-full max-w-lg flex-col items-center gap-4 text-center text-sm">
-        <div role="alert" className="flex flex-col items-center gap-3 text-center">
-          {status === 'no_permission' ? (
-            <ShieldAlert className="size-9 text-amber-500" />
-          ) : (
-            <ServerCrash className="size-9 text-destructive" />
-          )}
-          <h2 className="text-lg font-semibold">{resolvedError.message}</h2>
-          <p className="text-muted-foreground">{description}</p>
-        </div>
-        {status === 'no_permission' && connection.kind === 'ssh' && connection.elevation?.mode !== 'sudo' && (
-          <p className="text-muted-foreground">{t('ui.accessGuide.sudoHint')}</p>
-        )}
-        {detail && detail !== resolvedError.message && detail !== description && (
-          <ErrorDetails key={detail} detail={detail} />
-        )}
-        {(retryAt != null || retrying) && (
-          <p role="timer" className="text-xs text-muted-foreground tabular-nums">
-            <RetryCountdown
-              key={manualRetry + ':' + (retrying ? 'checking' : retryAt)}
-              retryAt={retryAt}
-              retrying={retrying}
-              timeoutSeconds={timeoutSeconds}
-            />
-          </p>
-        )}
-        <div className="flex flex-wrap justify-center gap-2">
+    <ErrorState
+      icon={status === 'no_permission' ? Lock : CircleAlert}
+      tone={status === 'no_permission' ? 'warning' : 'danger'}
+      title={resolvedError.message}
+      description={fullDescription}
+      detail={detail && detail !== resolvedError.message && detail !== description ? detail : undefined}
+      actions={
+        <>
           <Button variant="outline" onClick={onManage}>
             <Settings2 />
             {t('ui.env.manage')}
@@ -132,11 +116,23 @@ export function DockerAccessGuide({
               onRetry()
             }}
           >
-            <RefreshCw />
+            <RefreshCw className={retrying ? 'animate-spin' : undefined} />
             {t('ui.workspace.recheck')}
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+      meta={
+        (retryAt != null || retrying) && (
+          <p role="timer" className="mt-3 text-xs text-muted-foreground tabular-nums">
+            <RetryCountdown
+              key={manualRetry + ':' + (retrying ? 'checking' : retryAt)}
+              retryAt={retryAt}
+              retrying={retrying}
+              timeoutSeconds={timeoutSeconds}
+            />
+          </p>
+        )
+      }
+    />
   )
 }

@@ -56,8 +56,8 @@ function OrphanGroup({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="divide-y rounded-xl border bg-card">
-      <div className="flex items-center gap-2 px-4 py-2.5">
+    <div className="rounded-xl border bg-card">
+      <div className={cn('flex items-center gap-2 px-4 py-2.5', expanded && 'border-b')}>
         <button
           type="button"
           aria-expanded={expanded}

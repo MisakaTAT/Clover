@@ -112,7 +112,7 @@ function Editor({
   initialImage,
   spec,
 }: Props & { back: () => void; detailSearch?: string; title: string; initialImage: string; spec?: RunContainer }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [, navigate] = useLocation()
   const recreate = editor.mode === 'recreate'
   const [tab, setTab] = useState<Tab>('basic')
@@ -263,7 +263,7 @@ function Editor({
                         fields: tabs
                           .filter((key) => changes.has(key))
                           .map((key) => labels[key])
-                          .join(i18n.language.startsWith('en') ? ', ' : '、'),
+                          .join(t('ui.common.listSeparator')),
                       })}
                     </p>
                   )}

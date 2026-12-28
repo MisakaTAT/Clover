@@ -62,7 +62,7 @@ export function HostKeyCard({
   const { t } = useTranslation()
   const mismatch = state?.status === 'mismatch'
   const probing = state?.status === 'probing'
-  const names = environments.map((environment) => environment.name).join('、')
+  const names = environments.map((environment) => environment.name).join(t('ui.common.listSeparator'))
 
   const address = entry.host + ':' + entry.port
   return (

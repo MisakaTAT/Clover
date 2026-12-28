@@ -1,4 +1,4 @@
-import { ErrorDetails } from '@/shared/components/error-details'
+import { ErrorState } from '@/shared/components/error-state'
 import { LoadingState } from '@/shared/components/loading-state'
 import { useEffect, useRef, useState } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
@@ -13,7 +13,6 @@ import {
   Search,
   TextSelect,
   Unplug,
-  CircleAlert,
   Terminal as TerminalIcon,
 } from 'lucide-react'
 import { useTerminalSession, type ActiveTerminalPhase } from '@/features/terminal/ui/use-terminal-session'
@@ -195,115 +194,26 @@ export default function Terminal({ envId, containerId, onSessionChange }: Termin
 
       <div
         className={cn(
-          'absolute inset-0 z-10 flex overflow-auto bg-card p-6 duration-200 motion-safe:transition-[opacity,translate]',
+          'absolute inset-0 z-10 flex overflow-auto bg-background duration-200 motion-safe:transition-[opacity,translate]',
+          phase !== 'error' && 'p-6',
           terminalVisible ? 'pointer-events-none -translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
         )}
       >
-        <div className="motion-enter m-auto w-full max-w-lg space-y-5 text-center" key={phase}>
-          {phase === 'disconnected' && (
-            <form
-              className="mx-auto max-w-sm space-y-5"
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (!isContainerExec || shell) startSession()
-              }}
-            >
-              <div className="flex flex-col items-center gap-3 text-center">
-                <div className="flex size-14 items-center justify-center rounded-xl bg-primary/10">
-                  <TerminalIcon className="size-7 text-primary" />
-                </div>
-                <h2 className="text-lg font-semibold text-foreground">
-                  {wasEverConnected
-                    ? t('ui.terminal.disconnectedTitle')
-                    : isContainerExec
-                      ? t('ui.containers.terminal')
-                      : t('ui.terminal.notConnectedTitle')}
-                </h2>
-                {(!isContainerExec || wasEverConnected) && (
-                  <p className="text-sm text-muted-foreground">
-                    {t(wasEverConnected ? 'ui.terminal.endedBody' : 'ui.terminal.remoteBody')}
-                  </p>
-                )}
-              </div>
-              {isContainerExec && (
-                <div className="text-left">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <p className="text-xs text-muted-foreground">{t('ui.terminal.execUser')}</p>
-                      <Input
-                        aria-label={t('ui.terminal.execUser')}
-                        value={execUser}
-                        onChange={(e) => setExecUser(e.target.value)}
-                        placeholder={t('ui.terminal.execUserPlaceholder')}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <p className="text-xs text-muted-foreground">Shell</p>
-                      <Select
-                        value={execShellPreset}
-                        onValueChange={(v) => setExecShellPreset(v as typeof execShellPreset)}
-                      >
-                        <SelectTrigger aria-label="Shell" className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="/bin/ash">/bin/ash</SelectItem>
-                          <SelectItem value="/bin/bash">/bin/bash</SelectItem>
-                          <SelectItem value="/bin/sh">/bin/sh</SelectItem>
-                          <SelectItem value="custom">{t('ui.common.custom')}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  {execShellPreset === 'custom' ? (
-                    <div className="mt-3 space-y-1.5">
-                      <p className="text-xs text-muted-foreground">{t('ui.terminal.customShell')}</p>
-                      <Input
-                        aria-label={t('ui.terminal.customShell')}
-                        value={execCustomShell}
-                        onChange={(e) => setExecCustomShell(e.target.value)}
-                        placeholder={t('ui.terminal.customShellPlaceholder')}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              )}
-              <div className="flex items-center justify-center gap-3">
-                <Button
-                  type="submit"
-                  className={isContainerExec ? 'w-full' : undefined}
-                  disabled={isContainerExec && !shell}
-                >
-                  <TerminalIcon />
-                  {wasEverConnected ? t('ui.terminal.reconnect') : t('ui.terminal.connect')}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {phase === 'connecting' && (
-            <LoadingState label={t(isContainerExec ? 'ui.terminal.connectingExec' : 'ui.terminal.connectingRemote')} />
-          )}
-
-          {phase === 'error' && (
-            <>
-              <div className="flex flex-col items-center gap-3 text-center">
-                <div className="flex size-14 items-center justify-center rounded-xl bg-destructive/10">
-                  <CircleAlert className="size-7 text-destructive" aria-hidden />
-                </div>
-                <h2 className="text-lg font-semibold text-foreground">{session.terminalError.message}</h2>
-                {session.terminalError.action ? (
-                  <p className="text-sm text-muted-foreground">{session.terminalError.action}</p>
-                ) : null}
-              </div>
-
-              {session.terminalError.detail &&
-                session.terminalError.detail !== session.terminalError.message &&
-                session.terminalError.detail !== session.terminalError.action && (
-                  <ErrorDetails key={session.terminalError.detail} detail={session.terminalError.detail} />
-                )}
-
-              <div className="flex items-center justify-center gap-3">
+        {phase === 'error' ? (
+          <ErrorState
+            key={phase}
+            contentClassName="motion-enter"
+            title={session.terminalError.message}
+            description={session.terminalError.action || undefined}
+            detail={
+              session.terminalError.detail &&
+              session.terminalError.detail !== session.terminalError.message &&
+              session.terminalError.detail !== session.terminalError.action
+                ? session.terminalError.detail
+                : undefined
+            }
+            actions={
+              <>
                 <Button type="button" variant="outline" onClick={() => endSession()}>
                   {t('ui.common.back')}
                 </Button>
@@ -311,10 +221,99 @@ export default function Terminal({ envId, containerId, onSessionChange }: Termin
                   <RotateCcw />
                   {t('ui.common.retry')}
                 </Button>
-              </div>
-            </>
-          )}
-        </div>
+              </>
+            }
+          />
+        ) : (
+          <div className="motion-enter m-auto w-full max-w-lg space-y-5 text-center" key={phase}>
+            {phase === 'disconnected' && (
+              <form
+                className="mx-auto max-w-sm space-y-5"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (!isContainerExec || shell) startSession()
+                }}
+              >
+                <div className="flex flex-col items-center gap-3 text-center">
+                  <div className="flex size-14 items-center justify-center rounded-xl bg-primary/10">
+                    <TerminalIcon className="size-7 text-primary" />
+                  </div>
+                  <h2 className="text-lg font-semibold text-foreground">
+                    {wasEverConnected
+                      ? t('ui.terminal.disconnectedTitle')
+                      : isContainerExec
+                        ? t('ui.containers.terminal')
+                        : t('ui.terminal.notConnectedTitle')}
+                  </h2>
+                  {(!isContainerExec || wasEverConnected) && (
+                    <p className="text-sm text-muted-foreground">
+                      {t(wasEverConnected ? 'ui.terminal.endedBody' : 'ui.terminal.remoteBody')}
+                    </p>
+                  )}
+                </div>
+                {isContainerExec && (
+                  <div className="text-left">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <p className="text-xs text-muted-foreground">{t('ui.terminal.execUser')}</p>
+                        <Input
+                          aria-label={t('ui.terminal.execUser')}
+                          value={execUser}
+                          onChange={(e) => setExecUser(e.target.value)}
+                          placeholder={t('ui.terminal.execUserPlaceholder')}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <p className="text-xs text-muted-foreground">Shell</p>
+                        <Select
+                          value={execShellPreset}
+                          onValueChange={(v) => setExecShellPreset(v as typeof execShellPreset)}
+                        >
+                          <SelectTrigger aria-label="Shell" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="/bin/ash">/bin/ash</SelectItem>
+                            <SelectItem value="/bin/bash">/bin/bash</SelectItem>
+                            <SelectItem value="/bin/sh">/bin/sh</SelectItem>
+                            <SelectItem value="custom">{t('ui.common.custom')}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    {execShellPreset === 'custom' ? (
+                      <div className="mt-3 space-y-1.5">
+                        <p className="text-xs text-muted-foreground">{t('ui.terminal.customShell')}</p>
+                        <Input
+                          aria-label={t('ui.terminal.customShell')}
+                          value={execCustomShell}
+                          onChange={(e) => setExecCustomShell(e.target.value)}
+                          placeholder={t('ui.terminal.customShellPlaceholder')}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+                <div className="flex items-center justify-center gap-3">
+                  <Button
+                    type="submit"
+                    className={isContainerExec ? 'w-full' : undefined}
+                    disabled={isContainerExec && !shell}
+                  >
+                    <TerminalIcon />
+                    {wasEverConnected ? t('ui.terminal.reconnect') : t('ui.terminal.connect')}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {phase === 'connecting' && (
+              <LoadingState
+                label={t(isContainerExec ? 'ui.terminal.connectingExec' : 'ui.terminal.connectingRemote')}
+              />
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

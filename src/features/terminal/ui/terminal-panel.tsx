@@ -7,7 +7,7 @@ const Terminal = lazy(() => import('@/features/terminal/ui/terminal'))
 
 export default function TerminalPanel(props: TerminalProps) {
   return (
-    <div className="relative h-full overflow-hidden bg-card">
+    <div className="relative h-full overflow-hidden bg-background">
       <Suspense fallback={<LoadingState />}>
         <Terminal key={props.envId + ':' + (props.containerId ?? '')} {...props} />
       </Suspense>

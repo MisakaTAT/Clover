@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { DialogExitContext, useDialogExit } from '@/shared/ui/dialog-presence'
+import { DialogExitContext, useDialogExit } from '@/shared/lib/dialog-exit'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cn } from 'cn'
 

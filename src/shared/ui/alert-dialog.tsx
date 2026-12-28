@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { DialogExitContext, useDialogExit } from '@/shared/ui/dialog-presence'
+import { DialogExitContext, useDialogExit } from '@/shared/lib/dialog-exit'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { cn } from 'cn'
 

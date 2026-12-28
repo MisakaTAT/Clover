@@ -1,5 +1,5 @@
 import { Component, type ReactElement } from 'react'
-import { DialogExitContext } from '@/shared/ui/dialog-presence'
+import { DialogExitContext } from '@/shared/lib/dialog-exit'
 import { prefersReducedMotion } from '@/shared/lib/motion'
 
 type Props = { children: ReactElement | null | undefined | false | '' | 0 }

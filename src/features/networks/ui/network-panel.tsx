@@ -11,7 +11,7 @@ import { usePageParams } from '@/shared/hooks/use-page-params'
 import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
-import { useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Eraser, Workflow, Cable, ScanSearch, Trash2 } from 'lucide-react'
 import type { Network } from '@/types/app-bindings'
@@ -39,6 +39,51 @@ interface NetworkPanelProps {
   envId: string
 }
 
+interface NetworkActionsState {
+  openDetail: (id: string) => void
+  onInspect: (network: Network) => void
+  onRemove: (network: Network) => void
+}
+
+const NetworkActionsContext = createContext<NetworkActionsState | null>(null)
+
+function NetworkNameCell({ network }: { network: Network }) {
+  const { openDetail } = useContext(NetworkActionsContext)!
+  return (
+    <button type="button" className="block w-full cursor-pointer text-left" onClick={() => openDetail(network.id)}>
+      <TableText
+        value={network.name}
+        title={`${network.name} · ${network.id}`}
+        className="font-medium text-foreground"
+      />
+    </button>
+  )
+}
+
+function NetworkRowActions({ network }: { network: Network }) {
+  const { t } = useTranslation()
+  const { openDetail, onInspect, onRemove } = useContext(NetworkActionsContext)!
+  const builtIn = isBuiltInNetwork(network.name)
+  return (
+    <div className="flex justify-center">
+      <RowAction title={t('ui.networks.manage')} onClick={() => openDetail(network.id)}>
+        <Cable />
+      </RowAction>
+      <RowAction title={t('ui.workbench.inspect')} onClick={() => onInspect(network)}>
+        <ScanSearch />
+      </RowAction>
+      <RowAction
+        disabled={builtIn}
+        title={builtIn ? t('ui.networks.builtIn') : t('ui.common.delete')}
+        onClick={() => onRemove(network)}
+        className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
+      >
+        <Trash2 />
+      </RowAction>
+    </div>
+  )
+}
+
 function networkStack({ labels }: Network) {
   const label =
     labels.find((item) => item.startsWith('com.docker.compose.project=')) ??
@@ -54,7 +99,15 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
   const pruneUnusedNetworks = usePruneUnusedNetworks(envId)
 
   const [search, setSearch] = usePageSearch()
+  const searchRef = useRef(search)
+  useEffect(() => {
+    searchRef.current = search
+  }, [search])
   const { ref, offset } = useListPosition(!isPending)
+  const openDetail = useCallback(
+    (id: string) => navigate(resourcePath(envId, 'networks', searchRef.current, id, offset())),
+    [envId, navigate, offset]
+  )
   const source = detailSource(envId, usePageParams(), 'resource')
   const [showCreate, setShowCreate] = useState(false)
   useCreateIntent(() => setShowCreate(true))
@@ -78,6 +131,15 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
     )
   }, [networks, search])
 
+  const actionsState = useMemo<NetworkActionsState>(
+    () => ({
+      openDetail,
+      onInspect: setInspectTarget,
+      onRemove: setRemoveTarget,
+    }),
+    [openDetail]
+  )
+
   const columns: ColumnDef<Network>[] = useMemo(
     () => [
       {
@@ -85,19 +147,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         ...flex(160, 3),
         enableHiding: false,
         header: t('ui.common.name'),
-        cell: ({ row }) => (
-          <button
-            type="button"
-            className="block w-full cursor-pointer text-left"
-            onClick={() => navigate(resourcePath(envId, 'networks', search, row.original.id, offset()))}
-          >
-            <TableText
-              value={row.original.name}
-              title={`${row.original.name} · ${row.original.id}`}
-              className="font-medium text-foreground"
-            />
-          </button>
-        ),
+        cell: ({ row }) => <NetworkNameCell network={row.original} />,
       },
       {
         accessorKey: 'id',
@@ -152,34 +202,10 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         id: 'actions',
         ...actions(3),
         header: t('ui.common.actions'),
-        cell: ({ row }) => {
-          const n = row.original
-          const builtIn = isBuiltInNetwork(n.name)
-          return (
-            <div className="flex justify-center">
-              <RowAction
-                title={t('ui.networks.manage')}
-                onClick={() => navigate(resourcePath(envId, 'networks', search, n.id, offset()))}
-              >
-                <Cable />
-              </RowAction>
-              <RowAction title={t('ui.workbench.inspect')} onClick={() => setInspectTarget(n)}>
-                <ScanSearch />
-              </RowAction>
-              <RowAction
-                disabled={builtIn}
-                title={builtIn ? t('ui.networks.builtIn') : t('ui.common.delete')}
-                onClick={() => setRemoveTarget(n)}
-                className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
-              >
-                <Trash2 />
-              </RowAction>
-            </div>
-          )
-        },
+        cell: ({ row }) => <NetworkRowActions network={row.original} />,
       },
     ],
-    [t, envId, navigate, search, offset]
+    [t]
   )
 
   const controls = useResourceTable('networks', columns)
@@ -218,26 +244,28 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         <ToolbarSearch placeholder={t('ui.pageSearch.networks')} value={search} onChange={setSearch} />
       </PageToolbar>
       <PageContent ref={ref} bleed>
-        <DataTable<Network>
-          label={t('ui.workspace.tabNetworks')}
-          rowHeight={49}
-          pinning={{ end: ['actions'] }}
-          {...controls}
-          data={filtered}
-          getRowId={(n) => n.id}
-          loading={isPending}
-          error={error}
-          empty={
-            filtering
-              ? { illustration: 'search', title: t('ui.networks.noMatch', { query: search }) }
-              : {
-                  illustration: 'networks',
-                  title: t('ui.networks.empty'),
-                  description: t('ui.networks.emptyBody'),
-                  action: createButton,
-                }
-          }
-        />
+        <NetworkActionsContext value={actionsState}>
+          <DataTable<Network>
+            label={t('ui.workspace.tabNetworks')}
+            rowHeight={49}
+            pinning={{ end: ['actions'] }}
+            {...controls}
+            data={filtered}
+            getRowId={(n) => n.id}
+            loading={isPending}
+            error={error}
+            empty={
+              filtering
+                ? { illustration: 'search', title: t('ui.networks.noMatch', { query: search }) }
+                : {
+                    illustration: 'networks',
+                    title: t('ui.networks.empty'),
+                    description: t('ui.networks.emptyBody'),
+                    action: createButton,
+                  }
+            }
+          />
+        </NetworkActionsContext>
       </PageContent>
 
       <DialogPresence>

@@ -45,13 +45,42 @@ export function fileLanguage(path: string) {
   return Object.prototype.hasOwnProperty.call(languages, ext) ? languages[ext] : 'plaintext'
 }
 
-export function visibleEntries(entries: FileEntry[], search: string) {
+export type FileSortKey = 'name' | 'size' | 'modified'
+export type FileSortDirection = 'asc' | 'desc'
+export interface FileSort {
+  key: FileSortKey
+  direction: FileSortDirection
+}
+
+function compareByName(a: FileEntry, b: FileEntry) {
+  return a.name.localeCompare(b.name, undefined, { numeric: true })
+}
+
+export function visibleEntries(
+  entries: FileEntry[],
+  search: string,
+  sort: FileSort = { key: 'name', direction: 'asc' }
+) {
   const needle = search.trim().toLowerCase()
+  const factor = sort.direction === 'asc' ? 1 : -1
   return entries
     .filter((entry) => entry.name.toLowerCase().includes(needle))
-    .sort(
-      (a, b) =>
-        Number(b.kind === 'directory') - Number(a.kind === 'directory') ||
-        a.name.localeCompare(b.name, undefined, { numeric: true })
-    )
+    .sort((a, b) => {
+      const folderOrder = Number(b.kind === 'directory') - Number(a.kind === 'directory')
+      if (folderOrder !== 0) return folderOrder
+      if (sort.key === 'size') {
+        const diff = (a.size - b.size) * factor
+        return diff !== 0 ? diff : compareByName(a, b)
+      }
+      if (sort.key === 'modified') {
+        const aTime = a.modified_at ? Date.parse(a.modified_at) : Number.NaN
+        const bTime = b.modified_at ? Date.parse(b.modified_at) : Number.NaN
+        const aMissing = Number.isNaN(aTime)
+        const bMissing = Number.isNaN(bTime)
+        if (aMissing !== bMissing) return aMissing ? 1 : -1
+        if (!aMissing && aTime !== bTime) return (aTime - bTime) * factor
+        return compareByName(a, b)
+      }
+      return compareByName(a, b) * factor
+    })
 }

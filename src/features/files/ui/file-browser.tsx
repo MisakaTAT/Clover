@@ -5,13 +5,25 @@ import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { Table, TableHead, TableHeader, TableBody, TableCell, TableRow } from '@/shared/components/table'
 import { qk } from '@/shared/api/query-keys'
-import { useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import { useTranslation } from 'react-i18next'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { useAppSettings } from '@/app/settings-store'
 import { formatHotkeyLabel, matchHotkey } from '@/shared/lib/hotkeys'
 import { useQuery } from '@tanstack/react-query'
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUpDown,
   ChevronRight,
   Download,
   File,
@@ -41,7 +53,14 @@ import { SearchInput } from '@/shared/components/search-input'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
-import { breadcrumbs, fileLanguage, validName, visibleEntries } from '@/features/files/lib/files'
+import {
+  breadcrumbs,
+  fileLanguage,
+  validName,
+  visibleEntries,
+  type FileSort,
+  type FileSortKey,
+} from '@/features/files/lib/files'
 import { useTransfers, useFileTransfer } from '@/features/files/api/use-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 
@@ -53,6 +72,56 @@ type Props = {
 }
 type OpenFile = { entry: FileEntry; result: FileReadResult }
 const icons = { directory: Folder, file: File, symlink: Link2, other: FileQuestion }
+const SPLIT_STORAGE_KEY = 'clover.files.split'
+const DEFAULT_SPLIT = 40
+const MIN_SPLIT = 22
+const MAX_SPLIT = 72
+
+function clampSplit(value: number) {
+  return Math.max(MIN_SPLIT, Math.min(MAX_SPLIT, Math.round(value * 10) / 10))
+}
+
+function readStoredSplit() {
+  try {
+    const raw = Number(window.localStorage.getItem(SPLIT_STORAGE_KEY))
+    return Number.isFinite(raw) && raw >= MIN_SPLIT && raw <= MAX_SPLIT ? raw : DEFAULT_SPLIT
+  } catch {
+    return DEFAULT_SPLIT
+  }
+}
+
+function writeStoredSplit(value: number) {
+  try {
+    window.localStorage.setItem(SPLIT_STORAGE_KEY, String(value))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function SortableHeader({
+  label,
+  sortKey,
+  sort,
+  onToggle,
+}: {
+  label: string
+  sortKey: FileSortKey
+  sort: FileSort
+  onToggle: (key: FileSortKey) => void
+}) {
+  const active = sort.key === sortKey
+  const Icon = !active ? ArrowUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(sortKey)}
+      className="-ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <span>{label}</span>
+      <Icon className={active ? 'size-3 shrink-0 text-primary' : 'size-3 shrink-0 opacity-40'} aria-hidden />
+    </button>
+  )
+}
 
 function scrollToCurrentFolder(el: HTMLElement | null) {
   if (el) el.scrollLeft = el.scrollWidth
@@ -177,7 +246,13 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
   const [dir, setDir] = useState('/')
   const [input, setInput] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
+  const deferredFilter = useDeferredValue(filter)
+  const [sort, setSort] = useState<FileSort>({ key: 'name', direction: 'asc' })
   const [expanded, setExpanded] = useState(false)
+  const [split, setSplit] = useState(readStoredSplit)
+  const [resizing, setResizing] = useState(false)
+  const splitContainerRef = useRef<HTMLDivElement>(null)
+  const listContainerRef = useRef<HTMLDivElement>(null)
   const transfers = useTransfers(envId, target.kind)
   const transfer = useFileTransfer(envId, target.kind)
   const pending = transfers.get(target.id)
@@ -197,7 +272,65 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const entries = useMemo(() => visibleEntries(list.data ?? [], filter), [list.data, filter])
+  const entries = useMemo(
+    () => visibleEntries(list.data ?? [], deferredFilter, sort),
+    [list.data, deferredFilter, sort]
+  )
+  const virtualEnabled = entries.length > 50
+  const getEntryKey = useCallback((index: number) => entries[index].path, [entries])
+  const rowVirtualizer = useVirtualizer({
+    enabled: virtualEnabled,
+    count: entries.length,
+    getScrollElement: () => listContainerRef.current,
+    getItemKey: getEntryKey,
+    estimateSize: () => 33,
+    initialRect: { width: 0, height: 600 },
+    overscan: 6,
+  })
+  const virtualItems = virtualEnabled ? rowVirtualizer.getVirtualItems() : []
+  const firstItem = virtualItems[0]
+  const lastItem = virtualItems[virtualItems.length - 1]
+  const start = virtualEnabled ? (firstItem?.index ?? 0) : 0
+  const end = virtualEnabled ? (lastItem ? lastItem.index + 1 : 0) : entries.length
+  const beforeHeight = virtualEnabled ? (firstItem?.start ?? 0) : 0
+  const afterHeight = virtualEnabled && lastItem ? rowVirtualizer.getTotalSize() - lastItem.end : 0
+  useEffect(() => {
+    if (listContainerRef.current) listContainerRef.current.scrollTop = 0
+  }, [dir])
+  const toggleSort = useCallback((key: FileSortKey) => {
+    setSort((prev) =>
+      prev.key === key
+        ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
+        : { key, direction: key === 'name' ? 'asc' : 'desc' }
+    )
+  }, [])
+  const updateSplitFromClientX = useCallback((clientX: number) => {
+    const container = splitContainerRef.current
+    if (!container) return
+    const rect = container.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const next = clampSplit(((clientX - rect.left) / rect.width) * 100)
+    setSplit(next)
+    return next
+  }, [])
+  const handleResizePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    setResizing(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    updateSplitFromClientX(e.clientX)
+  }
+  const handleResizePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!resizing) return
+    updateSplitFromClientX(e.clientX)
+  }
+  const handleResizePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (!resizing) return
+    const next = updateSplitFromClientX(e.clientX)
+    if (next !== undefined) writeStoredSplit(next)
+    setResizing(false)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+  }
   const editable = open && !open.result.is_binary && !open.result.truncated
   function updateDirty(next: boolean) {
     if (next === dirty) return
@@ -337,24 +470,42 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
         )}
       </div>
       <div
+        ref={splitContainerRef}
+        style={open && !expanded ? ({ '--files-split': `${split}%` } as CSSProperties) : undefined}
         className={
           open && !expanded
-            ? 'grid min-h-0 flex-1 grid-rows-2 @2xl:grid-cols-[minmax(0,40%)_minmax(0,1fr)] @2xl:grid-rows-1'
+            ? `grid min-h-0 flex-1 grid-rows-2 @2xl:grid-cols-[minmax(180px,var(--files-split))_6px_minmax(240px,1fr)] @2xl:grid-rows-1 ${resizing ? 'select-none' : ''}`
             : 'flex min-h-0 flex-1'
         }
       >
         <div hidden={expanded} className="@container flex min-h-0 min-w-0 flex-1 flex-col">
           <Table
             aria-label={t('ui.workbench.files')}
+            containerRef={listContainerRef}
             containerClassName="min-h-0 overflow-auto"
             hidden={list.isPending}
             className="text-xs"
           >
             <TableHeader className="sticky top-0 z-10 bg-surface-subtle">
               <TableRow>
-                <TableHead className="min-w-24">{t('ui.common.name')}</TableHead>
-                <TableHead className="w-20">{t('ui.files.size')}</TableHead>
-                <TableHead className="w-36 @max-xl:hidden">{t('ui.files.modified')}</TableHead>
+                <TableHead
+                  className="min-w-24"
+                  aria-sort={sort.key === 'name' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+                >
+                  <SortableHeader label={t('ui.common.name')} sortKey="name" sort={sort} onToggle={toggleSort} />
+                </TableHead>
+                <TableHead
+                  className="w-20"
+                  aria-sort={sort.key === 'size' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+                >
+                  <SortableHeader label={t('ui.files.size')} sortKey="size" sort={sort} onToggle={toggleSort} />
+                </TableHead>
+                <TableHead
+                  className="w-36 @max-xl:hidden"
+                  aria-sort={sort.key === 'modified' ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+                >
+                  <SortableHeader label={t('ui.files.modified')} sortKey="modified" sort={sort} onToggle={toggleSort} />
+                </TableHead>
                 <TableHead className="w-14 @max-md:hidden">{t('ui.files.mode')}</TableHead>
                 <TableHead pinned className="w-16">
                   {t('ui.common.actions')}
@@ -362,14 +513,21 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
               </TableRow>
             </TableHeader>
             <TableBody className="bg-background">
-              {entries.map((entry) => {
+              {beforeHeight > 0 && (
+                <tr aria-hidden>
+                  <td colSpan={5} style={{ height: beforeHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {entries.slice(start, end).map((entry, idx) => {
                 const Icon = icons[entry.kind]
                 const folder = entry.kind === 'directory'
                 const special = !folder && entry.kind !== 'file'
                 return (
                   <TableRow
                     key={entry.path}
+                    data-index={start + idx}
                     aria-selected={entry.path === open?.entry.path}
+                    style={virtualEnabled ? { height: 33 } : undefined}
                     className="group border-border/60 aria-selected:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] [&>td]:py-1"
                   >
                     <TableCell className="max-w-0">
@@ -424,6 +582,11 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                   </TableRow>
                 )
               })}
+              {afterHeight > 0 && (
+                <tr aria-hidden>
+                  <td colSpan={5} style={{ height: afterHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
             </TableBody>
           </Table>
           {list.error ? (
@@ -442,12 +605,54 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
             )
           )}
         </div>
-        {open && (
+        {open && !expanded && (
           <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label={t('ui.workbench.files')}
+            aria-valuemin={MIN_SPLIT}
+            aria-valuemax={MAX_SPLIT}
+            aria-valuenow={Math.round(split)}
+            onPointerDown={handleResizePointerDown}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerUp}
+            onDoubleClick={() => {
+              setSplit(DEFAULT_SPLIT)
+              writeStoredSplit(DEFAULT_SPLIT)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault()
+                const next = clampSplit(split + (e.key === 'ArrowLeft' ? -2 : 2))
+                setSplit(next)
+                writeStoredSplit(next)
+              } else if (e.key === 'Home') {
+                e.preventDefault()
+                setSplit(MIN_SPLIT)
+                writeStoredSplit(MIN_SPLIT)
+              } else if (e.key === 'End') {
+                e.preventDefault()
+                setSplit(MAX_SPLIT)
+                writeStoredSplit(MAX_SPLIT)
+              }
+            }}
             className={
-              'flex min-h-0 min-w-0 flex-1 flex-col ' + (expanded ? '' : 'border-t @2xl:border-t-0 @2xl:border-l')
+              'group hidden cursor-col-resize items-center justify-center focus-visible:outline-2 focus-visible:outline-ring @2xl:flex ' +
+              (resizing ? 'bg-primary/20' : 'hover:bg-primary/15')
             }
           >
+            <span
+              aria-hidden
+              className={
+                'h-full w-px transition-colors ' + (resizing ? 'bg-primary' : 'bg-border group-hover:bg-primary/70')
+              }
+            />
+          </div>
+        )}
+        {open && (
+          <div className={'flex min-h-0 min-w-0 flex-1 flex-col ' + (expanded ? '' : 'border-t @2xl:border-t-0')}>
             <header className="flex h-9 shrink-0 items-center gap-2 border-b bg-surface-subtle px-3">
               <span title={open.entry.path} className="flex-1 truncate font-mono text-xs select-text">
                 {open.entry.path}

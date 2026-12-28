@@ -22,7 +22,7 @@ function FingerprintLine({ value, tone }: { value: string; tone?: 'danger' }) {
     <code
       className={cn(
         'block font-mono text-xs leading-5 break-all select-text',
-        tone === 'danger' ? 'text-red-700 dark:text-red-300' : 'text-muted-foreground'
+        tone === 'danger' ? 'text-destructive' : 'text-muted-foreground'
       )}
     >
       {value}
@@ -116,7 +116,7 @@ export function HostKeyCard({
             size="icon-sm"
             title={t('ui.common.delete')}
             onClick={onDelete}
-            className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="size-3.5" />
           </Button>

@@ -48,7 +48,7 @@ export default function ResourceInspectDialog({ envId, kind, targetId, targetLab
             <RefreshCw className={loading ? 'animate-spin' : undefined} />
           </DialogAction>
           <DialogAction disabled={!json} label={t('ui.common.copyJson')} onClick={() => void copy(json)}>
-            {copied ? <Check className="text-green-500" /> : <Copy />}
+            {copied ? <Check className="text-success" /> : <Copy />}
           </DialogAction>
         </>
       }

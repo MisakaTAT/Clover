@@ -5,10 +5,10 @@ import { cn } from '@/shared/lib/utils'
 const iconTones = {
   default: 'bg-muted text-muted-foreground',
   primary: 'bg-primary/10 text-primary',
-  success: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-  warning: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
+  success: 'bg-success/10 text-success-foreground',
+  warning: 'bg-warning/10 text-warning-foreground',
   danger: 'bg-destructive/10 text-destructive',
-  info: 'bg-sky-500/10 text-sky-700 dark:text-sky-400',
+  info: 'bg-info/10 text-info-foreground',
 }
 
 interface StatCardProps {

@@ -76,7 +76,7 @@ function NetworkRowActions({ network }: { network: Network }) {
         disabled={builtIn}
         title={builtIn ? t('ui.networks.builtIn') : t('ui.common.delete')}
         onClick={() => onRemove(network)}
-        className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
+        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
       >
         <Trash2 />
       </RowAction>

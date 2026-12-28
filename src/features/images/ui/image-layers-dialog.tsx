@@ -31,7 +31,7 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
     >
       <div className="min-h-0 flex-1 overflow-auto">
         {error ? (
-          <div className="text-sm text-red-500">{error}</div>
+          <div className="text-sm text-destructive">{error}</div>
         ) : layers ? (
           layers.length > 0 ? (
             <div className="space-y-3">

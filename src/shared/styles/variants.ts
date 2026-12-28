@@ -10,11 +10,11 @@ export const modalDialogContent =
 export const toneBadge = cva('', {
   variants: {
     tone: {
-      success: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-      danger: 'border-red-500/25 bg-red-500/10 text-red-700 dark:text-red-400',
-      warning: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-800 dark:text-yellow-400',
-      info: 'border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-400',
-      pending: 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+      success: 'border-success/25 bg-success/10 text-success-foreground',
+      danger: 'border-destructive/25 bg-destructive/10 text-destructive',
+      warning: 'border-warning/30 bg-warning/10 text-warning-foreground',
+      info: 'border-info/25 bg-info/10 text-info-foreground',
+      pending: 'border-warning/25 bg-warning/10 text-warning-foreground',
       violet: 'border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-400',
       muted: 'border-border bg-muted/60 text-muted-foreground',
     },
@@ -27,11 +27,11 @@ export type BadgeTone = NonNullable<VariantProps<typeof toneBadge>['tone']>
 export const toneText = cva('text-xs font-medium', {
   variants: {
     tone: {
-      success: 'text-emerald-700 dark:text-emerald-400',
-      danger: 'text-red-700 dark:text-red-400',
-      warning: 'text-amber-700 dark:text-amber-400',
-      info: 'text-sky-700 dark:text-sky-400',
-      pending: 'text-amber-700 dark:text-amber-400',
+      success: 'text-success-foreground',
+      danger: 'text-destructive',
+      warning: 'text-warning-foreground',
+      info: 'text-info-foreground',
+      pending: 'text-warning-foreground',
       violet: 'text-violet-700 dark:text-violet-400',
       muted: 'text-muted-foreground',
     },
@@ -48,11 +48,11 @@ export const environmentTypeTone = {
 export const toneDotColor = cva('', {
   variants: {
     tone: {
-      success: 'bg-emerald-500',
-      danger: 'bg-red-500',
-      warning: 'bg-yellow-500',
-      info: 'bg-sky-500',
-      pending: 'bg-amber-500',
+      success: 'bg-success',
+      danger: 'bg-destructive',
+      warning: 'bg-warning',
+      info: 'bg-info',
+      pending: 'bg-warning',
       violet: 'bg-violet-500',
       muted: 'bg-muted-foreground/50',
     },

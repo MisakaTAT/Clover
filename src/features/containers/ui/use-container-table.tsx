@@ -117,7 +117,7 @@ export function useContainerTable() {
         header: t('ui.containers.colState'),
         cell: ({ row }) => {
           const c = row.original
-          return <ContainerStateBadge state={c.state} />
+          return <ContainerStateBadge state={c.state} status={c.status} />
         },
       },
       {

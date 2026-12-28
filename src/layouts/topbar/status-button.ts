@@ -8,11 +8,10 @@ export const statusButton = cva(
         neutral:
           'bg-muted text-muted-foreground hover:bg-foreground/10 hover:text-foreground data-popup-open:bg-foreground/10 data-popup-open:text-foreground',
         busy: 'bg-primary/8 text-primary hover:bg-primary/15 data-popup-open:bg-primary/15',
-        warning: 'bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-amber-400',
+        warning: 'bg-warning/10 text-warning-foreground hover:bg-warning/15',
         error: 'bg-destructive/10 text-destructive hover:bg-destructive/15 data-popup-open:bg-destructive/15',
-        success:
-          'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 data-popup-open:bg-emerald-500/15 dark:text-emerald-400',
-        link: 'bg-sky-500/10 text-sky-700 hover:bg-sky-500/15 dark:text-sky-400',
+        success: 'bg-success/10 text-success-foreground hover:bg-success/15 data-popup-open:bg-success/15',
+        link: 'bg-info/10 text-info-foreground hover:bg-info/15',
       },
     },
     defaultVariants: { tone: 'neutral' },

@@ -30,6 +30,12 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -83,6 +89,12 @@
   --accent: oklch(0.946 0.006 250);
   --accent-foreground: oklch(0.18 0.014 255);
   --destructive: oklch(0.56 0.22 25);
+  --success: oklch(0.59 0.16 158);
+  --success-foreground: oklch(0.45 0.14 158);
+  --warning: oklch(0.7 0.17 72);
+  --warning-foreground: oklch(0.5 0.15 65);
+  --info: oklch(0.58 0.16 240);
+  --info-foreground: oklch(0.46 0.15 240);
   --border: oklch(0.914 0.005 250);
   --input: oklch(0.888 0.007 250);
   --ring: oklch(0.5 0.19 256);
@@ -121,6 +133,12 @@
   --accent: oklch(0.285 0.009 255);
   --accent-foreground: oklch(0.96 0.004 250);
   --destructive: oklch(0.66 0.19 22);
+  --success: oklch(0.72 0.15 158);
+  --success-foreground: oklch(0.78 0.14 158);
+  --warning: oklch(0.78 0.16 72);
+  --warning-foreground: oklch(0.82 0.14 78);
+  --info: oklch(0.72 0.14 235);
+  --info-foreground: oklch(0.78 0.13 235);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 13%);
   --ring: oklch(0.6 0.175 256);
@@ -169,9 +187,11 @@
 [data-slot='input']:focus-visible,
 [data-slot='textarea']:focus-visible,
 [data-slot='select-trigger']:focus-visible,
+[data-slot='combobox-chips']:focus-within,
 [data-slot='input'][aria-invalid='true'],
 [data-slot='textarea'][aria-invalid='true'],
 [data-slot='select-trigger'][aria-invalid='true'],
+[data-slot='combobox-chips']:has([aria-invalid='true']),
 [data-slot='input-group'] {
   box-shadow: none !important;
 }
@@ -180,7 +200,9 @@
  * 浅色模式下表单输入、下拉框与 outline 按钮采用纯白底色。
  */
 :root:not(.dark) [data-slot='input']:not(:disabled),
-:root:not(.dark) [data-slot='input-group']:not(:has(:disabled)),
+:root:not(.dark) [data-slot='textarea']:not(:disabled),
+:root:not(.dark) [data-slot='combobox-chips']:not(:has(input:disabled)),
+:root:not(.dark) [data-slot='input-group']:not(:has(input:disabled, textarea:disabled)),
 :root:not(.dark) [data-slot='select-trigger'] {
   background-color: var(--card);
 }

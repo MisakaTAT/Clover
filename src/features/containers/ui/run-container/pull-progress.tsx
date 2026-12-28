@@ -28,7 +28,7 @@ export function PullProgress({ progress, recreate }: { progress: Progress; recre
         {steps.map((step, i) => (
           <div key={step} className="flex items-center gap-2 text-sm font-medium">
             {i < active ? (
-              <CheckCircle2 className="size-4 text-green-500" />
+              <CheckCircle2 className="size-4 text-success" />
             ) : i > active ? (
               <Circle className="size-4 text-muted-foreground" />
             ) : error ? (

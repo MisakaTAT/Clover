@@ -4,7 +4,7 @@ import type { BadgeTone } from '@/shared/styles/variants'
 
 const TONE_BY_STATE: Record<string, BadgeTone> = {
   running: 'success',
-  exited: 'danger',
+  exited: 'muted',
   dead: 'danger',
   paused: 'warning',
   restarting: 'pending',
@@ -12,7 +12,8 @@ const TONE_BY_STATE: Record<string, BadgeTone> = {
   created: 'info',
 }
 
-type StateLabelKey = `ui.containers.state${'Created' | 'Running' | 'Paused' | 'Restarting' | 'Removing' | 'Exited'}`
+type StateLabelKey =
+  `ui.containers.state${'Created' | 'Running' | 'Paused' | 'Restarting' | 'Removing' | 'Exited' | 'Dead'}`
 
 const LABEL_KEY_BY_STATE: Record<string, StateLabelKey> = {
   created: 'ui.containers.stateCreated',
@@ -21,13 +22,25 @@ const LABEL_KEY_BY_STATE: Record<string, StateLabelKey> = {
   restarting: 'ui.containers.stateRestarting',
   removing: 'ui.containers.stateRemoving',
   exited: 'ui.containers.stateExited',
-  dead: 'ui.containers.stateExited',
+  dead: 'ui.containers.stateDead',
 }
 
-export function ContainerStateBadge({ state, plain = false }: { state: string; plain?: boolean }) {
+function isNonZeroExit(status?: string) {
+  return Boolean(status && /^Exited \((?!0\))\d+\)/i.test(status.trim()))
+}
+
+export function ContainerStateBadge({
+  state,
+  status,
+  plain = false,
+}: {
+  state: string
+  status?: string
+  plain?: boolean
+}) {
   const { t } = useTranslation()
   const s = state.toLowerCase().trim()
-  const tone = TONE_BY_STATE[s] ?? 'muted'
+  const tone: BadgeTone = s === 'exited' && isNonZeroExit(status) ? 'danger' : (TONE_BY_STATE[s] ?? 'muted')
   const labelKey = LABEL_KEY_BY_STATE[s]
   const label = labelKey ? t(labelKey) : state
   if (plain) return <StatusLabel tone={tone}>{label}</StatusLabel>

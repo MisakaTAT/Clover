@@ -1190,6 +1190,7 @@
       "runningStats": "{{running}}/{{total}} running",
       "start": "Start",
       "stateCreated": "Created",
+      "stateDead": "Dead",
       "stateExited": "Stopped",
       "statePaused": "Paused",
       "stateRemoving": "Removing",
@@ -1577,7 +1578,6 @@
       "warning_details": "Warning details"
     },
     "palette": {
-      "buttonTitle": "Command palette ({{hotkey}})",
       "placeholder": "Type a command, page or environment…",
       "open": "Open {{page}}",
       "recent": "Recent",

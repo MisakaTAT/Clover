@@ -241,7 +241,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           onBack={back}
           status={
             <>
-              <ContainerStateBadge state={d.state} plain />
+              <ContainerStateBadge state={d.state} status={d.status} plain />
               {localId && (
                 <ToneBadge tone={deploymentBadges.pending.tone} className={deploymentBadges.pending.badgeClass}>
                   {t(deploymentBadges.pending.label)}

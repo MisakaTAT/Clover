@@ -75,7 +75,7 @@ function OrphanGroup({
           type="button"
           variant="ghost"
           size="xs"
-          className="shrink-0 text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
+          className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           disabled={cleaning}
           onClick={onClear}
         >

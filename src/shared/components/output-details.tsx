@@ -16,7 +16,7 @@ export function OutputDetails({ label, output, failed, time, action }: OutputDet
     <Details
       className={cn(
         'motion-enter group mt-2.5 rounded-md text-xs',
-        failed ? 'bg-destructive/5 text-red-700 dark:text-red-400' : 'bg-surface-subtle/60 text-muted-foreground'
+        failed ? 'bg-destructive/5 text-destructive' : 'bg-surface-subtle/60 text-muted-foreground'
       )}
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2.5 py-1.5 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">

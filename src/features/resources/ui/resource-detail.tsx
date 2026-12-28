@@ -50,8 +50,8 @@ export function ContainerLink({ envId, id, name }: { envId: string; id: string; 
       type="button"
       className={
         name
-          ? 'block w-full cursor-pointer truncate text-left font-medium text-blue-600 hover:underline dark:text-blue-400'
-          : 'block w-full cursor-pointer truncate text-left font-mono font-medium text-blue-600 hover:underline dark:text-blue-400'
+          ? 'block w-full cursor-pointer truncate text-left font-medium text-primary hover:underline'
+          : 'block w-full cursor-pointer truncate text-left font-mono font-medium text-primary hover:underline'
       }
       title={[name, id].filter(Boolean).join(' · ')}
       onClick={() => navigate(linkedDetailPath(envId, 'containers', id, location, params))}

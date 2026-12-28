@@ -153,7 +153,7 @@ export function StackServices({
           </button>
         </div>
         <div className="flex min-w-0 items-center">
-          {stateUnavailable(c) ? unknown : <ContainerStateBadge state={c.state} plain />}
+          {stateUnavailable(c) ? unknown : <ContainerStateBadge state={c.state} status={c.status} plain />}
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <code className="truncate text-xs text-muted-foreground" title={c.image}>

@@ -1190,6 +1190,7 @@
       "runningStats": "{{running}}/{{total}} 运行中",
       "start": "启动",
       "stateCreated": "已创建",
+      "stateDead": "已失效",
       "stateExited": "已停止",
       "statePaused": "已暂停",
       "stateRemoving": "删除中",
@@ -1577,7 +1578,6 @@
       "warning_details": "提示内容"
     },
     "palette": {
-      "buttonTitle": "命令面板（{{hotkey}}）",
       "placeholder": "输入命令、页面或环境名称…",
       "open": "打开{{page}}",
       "recent": "最近使用",

@@ -1839,13 +1839,13 @@ it('reports partial template sync as a warning and preserves the successful sour
   })
   await mount('/env/local/templates', [local])
   try {
-    await waitForButton(i18n.t('ui.appStore.syncNow'))
-    await act(async () => button(i18n.t('ui.appStore.syncNow')).click())
+    await waitForButton(i18n.t('ui.appstore.syncNow'))
+    await act(async () => button(i18n.t('ui.appstore.syncNow')).click())
     expect(getTasks().find((task) => task.kind === 'templates')).toMatchObject({
       state: 'partial',
       sync: [{ phase: 'updated' }, { phase: 'failed' }],
     })
-    expect(warning).toHaveBeenCalledWith(i18n.t('ui.appStore.sourcesFailed', { names: 'Mirror' }), {
+    expect(warning).toHaveBeenCalledWith(i18n.t('ui.appstore.sourcesFailed', { names: 'Mirror' }), {
       description: i18n.t('ui.workbench.results', { ok: 1, total: 2 }),
     })
   } finally {
@@ -1873,8 +1873,8 @@ it('shares template sync progress across page changes without opening another po
   const node = await mount('/env/local/templates', [local])
   try {
     expect(stream.subscriptions).toBe(0)
-    await waitForButton(i18n.t('ui.appStore.syncNow'))
-    await act(async () => button(i18n.t('ui.appStore.syncNow')).click())
+    await waitForButton(i18n.t('ui.appstore.syncNow'))
+    await act(async () => button(i18n.t('ui.appstore.syncNow')).click())
     await act(async () => appLocation.navigate('/env/local/dashboard'))
     expect(stream.subscriptions).toBe(1)
     act(() => report(70))

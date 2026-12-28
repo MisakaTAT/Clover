@@ -142,7 +142,7 @@ function AppCard({
                 'ml-auto shrink-0 rounded-md p-1 transition-opacity group-hover:opacity-100 hover:bg-primary/10 ' +
                 (installing ? '' : 'opacity-0')
               }
-              title={t(installing ? 'ui.appstore.installing' : 'ui.appStore.install')}
+              title={t(installing ? 'ui.appstore.installing' : 'ui.appstore.install')}
               onClick={(event) => {
                 event.stopPropagation()
                 onOpen(app, 'install')
@@ -156,7 +156,7 @@ function AppCard({
             </button>
           </div>
           <p className="mt-0.5 line-clamp-1 text-[11px] leading-relaxed text-muted-foreground">
-            {pickAppShortDesc(app, i18n.language) || t('ui.appStore.noDescription')}
+            {pickAppShortDesc(app, i18n.language) || t('ui.appstore.noDescription')}
           </p>
         </div>
       </div>
@@ -166,7 +166,7 @@ function AppCard({
 
 function InstalledLink({ stacks, onStack }: { stacks: StackSummary[]; onStack: (id: string) => void }) {
   const { t } = useTranslation()
-  const label = t('ui.appStore.installed')
+  const label = t('ui.appstore.installedBadge')
   const className = 'shrink-0 cursor-pointer text-[11px] font-medium text-primary hover:underline'
   if (stacks.length === 1) {
     const [stack] = stacks

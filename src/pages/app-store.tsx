@@ -110,8 +110,8 @@ export default function AppStorePage({ environment }: { environment: Environment
               <FilterSelect
                 size="default"
                 className="max-w-56 min-w-40"
-                label={t('ui.appStore.selectSource')}
-                placeholder={t('ui.appStore.selectSource')}
+                label={t('ui.appstore.selectSource')}
+                placeholder={t('ui.appstore.selectSource')}
                 value={activeSourceId}
                 onValueChange={(id) => {
                   setSelectedTags(new Set())
@@ -121,25 +121,25 @@ export default function AppStorePage({ environment }: { environment: Environment
                 options={enabledSources.map((source) => ({ value: source.id, label: source.name }))}
               />
             )}
-            <ButtonGroup aria-label={t('ui.appStore.selectSource')}>
+            <ButtonGroup aria-label={t('ui.appstore.selectSource')}>
               {!isEmpty &&
                 (syncing ? (
-                  <Button variant="outline" disabled aria-label={t('ui.appStore.syncing')}>
+                  <Button variant="outline" disabled aria-label={t('ui.appstore.syncing')}>
                     <Loader2 className="animate-spin" />
                     {current?.percent != null && <span className="tabular-nums">{current.percent}%</span>}
                   </Button>
                 ) : (
                   <Button variant="outline" onClick={() => start()} disabled={enabledSources.length === 0}>
                     <RefreshCw />
-                    {t('ui.appStore.sync')}
+                    {t('ui.appstore.sync')}
                   </Button>
                 ))}
               <Button
                 size="icon"
                 variant="outline"
                 onClick={() => navigate(settingsPath('appstore'))}
-                aria-label={t('ui.appStore.openSettings')}
-                title={t('ui.appStore.openSettings')}
+                aria-label={t('ui.appstore.openSettings')}
+                title={t('ui.appstore.openSettings')}
               >
                 <Settings2 />
               </Button>
@@ -154,7 +154,7 @@ export default function AppStorePage({ environment }: { environment: Environment
         {error ? (
           <EmptyState
             illustration="templates"
-            title={t('ui.appStore.loadFailed')}
+            title={t('ui.appstore.loadFailed')}
             description={<span role="alert">{getErrorMessage(error)}</span>}
             action={
               <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
@@ -165,22 +165,22 @@ export default function AppStorePage({ environment }: { environment: Environment
         ) : !activeSourceId ? (
           <EmptyState
             illustration="templates"
-            title={t('ui.appStore.selectSource')}
-            action={<Button onClick={() => navigate(settingsPath('appstore'))}>{t('ui.appStore.openSettings')}</Button>}
+            title={t('ui.appstore.selectSource')}
+            action={<Button onClick={() => navigate(settingsPath('appstore'))}>{t('ui.appstore.openSettings')}</Button>}
           />
         ) : isEmpty ? (
           <EmptyState
             illustration="templates"
-            title={t(syncing ? 'ui.appStore.syncingTitle' : 'ui.appStore.notSyncedTitle')}
-            description={t(syncing ? 'ui.appStore.firstSyncHint' : 'ui.appStore.notSyncedBody')}
+            title={t(syncing ? 'ui.appstore.syncingTitle' : 'ui.appstore.notSyncedTitle')}
+            description={t(syncing ? 'ui.appstore.firstSyncHint' : 'ui.appstore.notSyncedBody')}
             action={
               syncing ? (
                 <div className="w-64">
-                  {progress?.length ? <TemplateProgress sources={progress} /> : t('ui.appStore.waitingRemote')}
+                  {progress?.length ? <TemplateProgress sources={progress} /> : t('ui.appstore.waitingRemote')}
                 </div>
               ) : (
                 <Button onClick={() => start()} disabled={!enabledSources.length}>
-                  {t('ui.appStore.syncNow')}
+                  {t('ui.appstore.syncNow')}
                 </Button>
               )
             }
@@ -188,7 +188,7 @@ export default function AppStorePage({ environment }: { environment: Environment
         ) : filtered.length === 0 ? (
           <EmptyState
             illustration="search"
-            title={t('ui.appStore.noMatch')}
+            title={t('ui.appstore.noMatch')}
             onClearFilters={() => {
               setSearch('')
               setSelectedTags(new Set())

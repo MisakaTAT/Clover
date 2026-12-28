@@ -21,7 +21,7 @@ it('keeps popular tags inline and lets the popover toggle less common filters', 
     expect(host.querySelectorAll('[aria-pressed]')).toHaveLength(3)
     expect(host.textContent).not.toContain('Mail')
     const more = host.querySelector<HTMLButtonElement>('[aria-haspopup]')!
-    expect(more.textContent).toContain(i18n.t('ui.appStore.moreTags'))
+    expect(more.textContent).toContain(i18n.t('ui.appstore.moreTags'))
     await act(async () => more.click())
     const mail = document.querySelector<HTMLButtonElement>('[data-slot=popover-content] button[title=Mail]')!
     expect(mail.getAttribute('aria-pressed')).toBe('true')

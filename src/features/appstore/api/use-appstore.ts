@@ -40,12 +40,12 @@ export function useAppStoreSync() {
         const names = failed.map((s) => s.source_name).join(', ')
         const succeeded = data.length - failed.length
         const notify = batchToast(succeeded, failed.length)
-        notify(i18n.t('ui.appStore.sourcesFailed', { names }), {
+        notify(i18n.t('ui.appstore.sourcesFailed', { names }), {
           description: i18n.t('ui.workbench.results', { ok: succeeded, total: data.length }),
         })
       } else
         toast.success(
-          i18n.t(data.some((s) => s.phase === 'updated') ? 'ui.appstore.syncDone' : 'ui.appStore.unchanged')
+          i18n.t(data.some((s) => s.phase === 'updated') ? 'ui.appstore.syncDone' : 'ui.appstore.unchanged')
         )
     },
   })

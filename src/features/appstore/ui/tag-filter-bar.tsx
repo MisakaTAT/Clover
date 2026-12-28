@@ -43,7 +43,7 @@ export function TagFilterBar({ tags, selected, onToggle }: TagFilterBarProps) {
       {more && (
         <Popover>
           <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
-            {t('ui.appStore.moreTags')}
+            {t('ui.appstore.moreTags')}
             {selected.size > 0 && <span className="text-primary tabular-nums">({selected.size})</span>}
             <ChevronDown />
           </PopoverTrigger>

@@ -1,6 +1,7 @@
 import { taskStateLabels } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { statusLabels, sourceLabels } from '@/features/stacks/model/env-vars'
+import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -14,7 +15,6 @@ import {
   PowerOff,
   GitBranch,
   Folder,
-  LayoutGrid,
   Play,
   RotateCw,
   Square,
@@ -46,7 +46,7 @@ import type { useStackOperation } from '@/features/stacks/api/use-stack-operatio
 
 export function StackStatus({ stack }: { stack: StackSummary }) {
   const { t } = useTranslation()
-  const Source = stack.source_type === 'git' ? GitBranch : stack.source_type === 'appstore' ? LayoutGrid : Folder
+  const Source = stack.source_type === 'git' ? GitBranch : stack.source_type === 'appstore' ? TemplateIcon : Folder
   const tone = { running: 'success', partial: 'warning', stopped: 'muted', empty: 'muted', unknown: 'warning' } as const
   return (
     <>

@@ -1079,6 +1079,7 @@
       "preview": "Compose ファイルをプレビュー",
       "installing": "インストール中",
       "installed": "インストール完了",
+      "installedBadge": "インストール済み",
       "failed": "インストール失敗",
       "editConfig": "設定を編集",
       "stepPrepare": "テンプレート",
@@ -1088,10 +1089,7 @@
       "syncDone": "同期が完了しました",
       "website": "公式サイト",
       "document": "ドキュメント",
-      "regenerate": "再生成"
-    },
-    "appStore": {
-      "installed": "インストール済み",
+      "regenerate": "再生成",
       "loadFailed": "テンプレートを読み込めませんでした",
       "firstSyncHint": "初回の同期には少し時間がかかります",
       "install": "インストール",

@@ -4,11 +4,11 @@ import type { AppstoreSyncProgress } from '@/types/app-bindings'
 import { formatAppError, resolveAppError } from '@/shared/lib/errors'
 
 const labels = {
-  checking: 'ui.appStore.checking',
-  downloading: 'ui.appStore.downloading',
-  applying: 'ui.appStore.applying',
-  updated: 'ui.appStore.updated',
-  unchanged: 'ui.appStore.unchanged',
+  checking: 'ui.appstore.checking',
+  downloading: 'ui.appstore.downloading',
+  applying: 'ui.appstore.applying',
+  updated: 'ui.appstore.updated',
+  unchanged: 'ui.appstore.unchanged',
   failed: 'ui.tasks.failed',
 } as const
 export function TemplateProgress({ sources }: { sources: AppstoreSyncProgress[] }) {

@@ -204,3 +204,85 @@ cat
     }
     Ok(())
 }
+
+#[cfg(all(test, unix))]
+#[test]
+fn bridge_falls_back_to_stdin_when_askpass_cannot_execute() -> io::Result<()> {
+    use std::{
+        fs,
+        io::Write,
+        os::unix::fs::PermissionsExt,
+        process::{Command, Stdio},
+    };
+
+    let bin = tempfile::tempdir()?;
+    let tmp = tempfile::tempdir()?;
+    let stamp = tmp.path().join("sudo-cached");
+    // Simulate a host where `sudo -A` cannot execute the askpass helper (e.g. noexec /tmp or !askpass),
+    // while `sudo -S -v` warms the credential cache for subsequent `sudo -n`.
+    let sudo = format!(
+        r#"#!/bin/sh
+case "$1" in
+  -A)
+    exit 1 ;;
+  -S)
+    IFS= read -r pass
+    [ "$pass" = 'secret pass' ] || exit 1
+    shift 3
+    if [ "$1" = -v ]; then
+      : > {stamp}
+      exit 0
+    fi
+    if [ "$1" = -- ]; then shift; fi ;;
+  -n)
+    [ -e {stamp} ] || exit 1
+    shift
+    if [ "$1" = -- ]; then shift; fi ;;
+  *) exit 1 ;;
+esac
+exec "$@"
+"#,
+        stamp = shell_quote(&stamp.to_string_lossy())
+    );
+    let docker = r#"#!/bin/sh
+[ -z "$CLOVER_SUDO_B64$SUDO_ASKPASS" ] || exit 1
+[ "$#" = 4 ] && [ "$*" = "-H unix:///var/run/docker.sock system dial-stdio" ] || exit 1
+cat
+"#;
+    for (name, content) in [("sudo", sudo.as_str()), ("docker", docker)] {
+        let path = bin.path().join(name);
+        fs::write(&path, content)?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    }
+
+    let request = b"GET /_ping HTTP/1.1\r\n\r\n";
+    let script = Target::Stdio("/var/run/docker.sock").script(true);
+    let mut child = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.path().display()))
+        .env("TMPDIR", tmp.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(&sudo_stdin("secret pass"))?;
+    stdin.write_all(request)?;
+    drop(stdin);
+    let output = child.wait_with_output()?;
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    assert_eq!(output.stdout, [READY, request].concat());
+    // Ensure askpass directory was cleaned up (only our test stamp remains).
+    let leftovers: Vec<_> = fs::read_dir(tmp.path())?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name() != "sudo-cached")
+        .collect();
+    assert!(leftovers.is_empty());
+    Ok(())
+}

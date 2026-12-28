@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useLocation } from 'wouter'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { EnvironmentSwitcher } from '@/features/environments/ui/environment-switcher'
 import { NavigationDrawer } from '@/layouts/sider/navigation-drawer'
+import { usePageParams } from '@/shared/hooks/use-page-params'
 import { sectionTitle } from '@/shared/lib/navigation'
+import { detailSource } from '@/shared/lib/workspace-nav'
 import { WorkspaceTasks } from '@/layouts/topbar/workspace-tasks'
 import { ForwardStatus, WorkspaceStatus } from '@/layouts/topbar/status-pills'
 import { useSettingsSections } from '@/shared/lib/settings-sections'
@@ -36,8 +38,79 @@ function Separator() {
 function WorkspaceBreadcrumbs({ route }: { route: EnvironmentRoute }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
+  const params = usePageParams()
   const title = sectionTitle(route.section)
   const label = title && t(title)
+  const isStackDetail = route.section === 'stacks' && Boolean(route.detailId)
+  const isContainerDetail = route.section === 'containers' && Boolean(route.detailId)
+  const isContainerEditor = route.section === 'containers' && Boolean(route.editor)
+
+  if (isStackDetail || isContainerDetail || isContainerEditor) {
+    let backPath: string
+    let backLabel: string
+    let replace = false
+    if (isContainerEditor) {
+      const from = params.get('from') ?? ''
+      const parsedFrom = parseEnvironmentPath(from)
+      const canReturn =
+        parsedFrom?.envId === route.envId && !parsedFrom.editor && ['images', 'containers'].includes(parsedFrom.section)
+      backPath = canReturn ? from : environmentPath(route.envId, 'containers')
+      backLabel = t((canReturn && sectionTitle(parsedFrom.section)) || 'ui.containers.title')
+      replace = true
+    } else {
+      const source = detailSource(route.envId, params, isStackDetail ? 'stack' : 'container')
+      backLabel = t(
+        (source && sectionTitle(source.section)) ?? (isStackDetail ? 'ui.nav.stacks' : 'ui.containers.title')
+      )
+      if (source) {
+        backPath = source.path
+      } else if (isContainerDetail) {
+        const filters = new URLSearchParams(params)
+        filters.delete('tab')
+        filters.delete('from')
+        backPath = environmentPath(route.envId, 'containers') + (filters.size ? '?' + filters : '')
+      } else {
+        backPath = environmentPath(route.envId, 'stacks')
+      }
+    }
+
+    const tail = route.editor
+      ? route.editor.mode === 'recreate'
+        ? t('ui.workbench.recreate')
+        : route.editor.mode === 'duplicate'
+          ? t('ui.workbench.duplicate')
+          : t('ui.run.title')
+      : route.detailId
+
+    const backButton = (
+      <button
+        type="button"
+        title={backLabel !== label ? backLabel : undefined}
+        className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        onClick={() => navigate(backPath, { replace })}
+      >
+        <ArrowLeft aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{label}</span>
+      </button>
+    )
+
+    return (
+      <>
+        {backLabel !== label ? (
+          <Tooltip content={backLabel} side="bottom">
+            {backButton}
+          </Tooltip>
+        ) : (
+          backButton
+        )}
+        <Separator />
+        <span className={route.editor ? 'truncate font-semibold' : 'max-w-1/2 truncate font-mono text-xs'} title={tail}>
+          {tail}
+        </span>
+      </>
+    )
+  }
+
   if (!route.detailId) return <h1 className="truncate font-semibold">{label}</h1>
   return (
     <>

@@ -36,7 +36,6 @@ import { commands, type ContainerUpdateStep } from '@/types/app-bindings'
 import { containerStatsOptions } from '@/shared/api/metrics'
 import { qk } from '@/shared/api/query-keys'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
-import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { environmentPath } from '@/shared/lib/app-router'
 import {
@@ -136,7 +135,6 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   if (d && (tab === 'files' || tab === 'logs' || (tab === 'terminal' && runningId)) && !visited.includes(tab))
     setVisited([...visited, tab])
   const source = detailSource(envId, params, 'container')
-  const backLabel = t((source && sectionTitle(source.section)) ?? 'ui.containers.title')
   const back = () => {
     if (source) return navigate(source.path)
     const filters = new URLSearchParams(params)
@@ -194,8 +192,6 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
         <Tabs {...tabsProps}>
           <EntityHero
             tabs={query.isPending && tabList}
-            backLabel={backLabel}
-            onBack={back}
             title={<span title={containerId}>{query.isPending ? containerId.slice(0, 12) : containerId}</span>}
             actions={refresh}
           />
@@ -237,8 +233,6 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
       <Tabs {...tabsProps}>
         <EntityHero
           title={d.name}
-          backLabel={backLabel}
-          onBack={back}
           status={
             <>
               <ContainerStateBadge state={d.state} status={d.status} plain />

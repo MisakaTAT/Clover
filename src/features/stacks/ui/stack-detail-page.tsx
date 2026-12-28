@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { usePageParams } from '@/shared/hooks/use-page-params'
-import { sectionTitle } from '@/shared/lib/navigation'
 import { detailSource } from '@/shared/lib/workspace-nav'
+import { useCopyState } from '@/shared/lib/clipboard'
+import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { useIsMutating, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, FileDiff, Folder, RefreshCw, Save } from 'lucide-react'
+import { AlertTriangle, Check, Copy, FileDiff, Folder, GitBranch, RefreshCw, Save } from 'lucide-react'
 import {
   useComposeCli,
   useStackDetail,
@@ -16,7 +17,7 @@ import {
   useReloadStack,
 } from '@/features/stacks/api/use-stacks'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
-import { resolveEnv, type EnvDraft } from '@/features/stacks/model/env-vars'
+import { resolveEnv, sourceLabels, type EnvDraft } from '@/features/stacks/model/env-vars'
 import { StackUpdateDialogs } from '@/features/stacks/ui/stack-updates'
 import { useStackUpdates } from '@/features/stacks/api/use-stack-updates'
 import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
@@ -35,27 +36,55 @@ import { ConfirmDialog, EntityHero, PageShell, PageContent, toast } from '@/shar
 import { Button } from '@/shared/ui/button'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/tabs'
-import { commands } from '@/types/app-bindings'
+import { commands, type GitStackBinding, type StackSummary } from '@/types/app-bindings'
 
-function AppOrigin({ meta }: { meta: unknown }) {
-  if (!meta || typeof meta !== 'object') return null
-  const { source_id, app_key, version } = meta as Record<string, unknown>
-  const source = [source_id, app_key].filter((value) => typeof value === 'string' && value).join('/')
-  const release = typeof version === 'string' ? version : ''
-  return source || release ? (
-    <span className="flex min-w-0 items-baseline gap-1.5 font-mono">
-      {source && (
-        <span className="truncate" title={source}>
-          {source}
-        </span>
-      )}
-      {release && (
-        <span className="max-w-28 truncate text-foreground tabular-nums" title={release}>
-          {release}
-        </span>
+function StackOriginBadge({
+  stack,
+  binding,
+  onOpenGit,
+}: {
+  stack: StackSummary
+  binding?: GitStackBinding | null
+  onOpenGit: () => void
+}) {
+  const { t } = useTranslation()
+  if (stack.source_type === 'git' && binding) {
+    return (
+      <button
+        type="button"
+        className="max-w-52 min-w-0 cursor-pointer truncate [&>span]:max-w-full"
+        title={binding.repository_name}
+        onClick={onOpenGit}
+      >
+        <GitStackStatus binding={binding} />
+      </button>
+    )
+  }
+  const Source = stack.source_type === 'git' ? GitBranch : stack.source_type === 'appstore' ? TemplateIcon : Folder
+  let origin = ''
+  if (stack.source_type === 'appstore' && stack.source_meta && typeof stack.source_meta === 'object') {
+    const { source_id, app_key, version } = stack.source_meta as Record<string, unknown>
+    const source = [source_id, app_key].filter((value) => typeof value === 'string' && value).join('/')
+    const release = typeof version === 'string' ? version : ''
+    origin = [source, release].filter(Boolean).join(' ')
+  }
+  return (
+    <span
+      className="inline-flex max-w-72 items-center gap-1.5 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-xs text-muted-foreground"
+      title={origin || undefined}
+    >
+      <Source className="size-3 shrink-0" />
+      <span className="shrink-0">{t(sourceLabels[stack.source_type])}</span>
+      {origin && (
+        <>
+          <span aria-hidden className="text-border">
+            ·
+          </span>
+          <span className="truncate font-mono text-foreground/85 tabular-nums">{origin}</span>
+        </>
       )}
     </span>
-  ) : null
+  )
 }
 
 export function StackDetailPage({ envId, stackId }: { envId: string; stackId: string }) {
@@ -72,6 +101,7 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
   const drift = useStackDrift(envId, stackId, diskManaged)
   const reload = useReloadStack(envId, stackId)
   const [confirmReload, setConfirmReload] = useState(false)
+  const { copied, copy } = useCopyState()
   const changedFiles = [drift.data?.compose_drifted && stack?.compose_file, drift.data?.env_drifted && '.env']
     .filter(Boolean)
     .join(' / ')
@@ -166,33 +196,41 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
       {changed && <UnsavedChanges busy={busy} onSave={(leave) => void save(false, leave)} />}
       <Tabs value={tab} onValueChange={setSelectedTab} className="@container min-h-0 flex-1 gap-0">
         <EntityHero
-          backLabel={t((source && sectionTitle(source.section)) ?? 'ui.nav.stacks')}
-          onBack={back}
           title={stack?.name ?? stackId}
-          status={stack && <StackStatus stack={stack} />}
+          status={
+            stack && (
+              <>
+                <StackStatus stack={stack} showSource={false} />
+                <StackOriginBadge stack={stack} binding={binding} onOpenGit={() => setSelectedTab('git')} />
+              </>
+            )
+          }
           meta={
             detail.isPending ? (
               <span aria-hidden className="h-4" />
             ) : (
               stack && (
                 <>
-                  <Folder className="size-3.5 shrink-0" />
+                  <Folder className="size-3.5 shrink-0 text-muted-foreground/80" />
                   <span className="flex min-w-0 font-mono select-text" title={path}>
                     <span className="truncate">{directory}</span>
                     {file && <span className="max-w-full shrink-0 truncate text-foreground">/{file}</span>}
                   </span>
-                  {stack.source_type === 'appstore' && <AppOrigin meta={stack.source_meta} />}
-                  {isGit && binding && (
-                    <button
-                      className="max-w-52 min-w-0 truncate [&>span]:max-w-full"
-                      title={binding.repository_name}
-                      onClick={() => setSelectedTab('git')}
+                  {path && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t('ui.common.copy')}
+                      title={t('ui.common.copy')}
+                      className="size-5 shrink-0 text-muted-foreground/75 hover:text-foreground"
+                      onClick={() => void copy(path)}
                     >
-                      <GitStackStatus binding={binding} />
-                    </button>
+                      {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                    </Button>
                   )}
                   {cli.data && !cli.error && (
-                    <span className="ml-auto hidden shrink-0 font-mono @xl:inline">
+                    <span className="ml-auto hidden shrink-0 font-mono text-muted-foreground/75 @xl:inline">
                       {cli.data.binary} {cli.data.version}
                     </span>
                   )}
@@ -234,9 +272,9 @@ export function StackDetailPage({ envId, stackId }: { envId: string; stackId: st
           tabs={
             (detail.isPending || stack) && (
               <div className="flex w-full min-w-0 flex-wrap-reverse items-center justify-between gap-x-3 gap-y-2">
-                <TabsList variant="line" className="gap-4 pl-1">
+                <TabsList variant="line" className="gap-4">
                   {(['compose', 'env'] as const).map((tab) => (
-                    <TabsTrigger disabled={!stack} key={tab} value={tab} className="px-0 first:border-l-0">
+                    <TabsTrigger disabled={!stack} key={tab} value={tab} className="px-0">
                       {t(`ui.stacks.${tab}`)}
                       {dirty[tab] && (
                         <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />

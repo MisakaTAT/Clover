@@ -44,7 +44,7 @@ import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import { ForceRecreateDialog } from '@/features/stacks/ui/force-recreate-dialog'
 import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 
-export function StackStatus({ stack }: { stack: StackSummary }) {
+export function StackStatus({ stack, showSource = true }: { stack: StackSummary; showSource?: boolean }) {
   const { t } = useTranslation()
   const Source = stack.source_type === 'git' ? GitBranch : stack.source_type === 'appstore' ? TemplateIcon : Folder
   const tone = { running: 'success', partial: 'warning', stopped: 'muted', empty: 'muted', unknown: 'warning' } as const
@@ -58,10 +58,12 @@ export function StackStatus({ stack }: { stack: StackSummary }) {
           </span>
         )}
       </StatusLabel>
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Source className="size-3.5" />
-        {t(sourceLabels[stack.source_type])}
-      </span>
+      {showSource && (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <Source className="size-3.5" />
+          {t(sourceLabels[stack.source_type])}
+        </span>
+      )}
     </>
   )
 }

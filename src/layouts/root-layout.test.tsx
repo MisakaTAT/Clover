@@ -1055,7 +1055,7 @@ it('restores the settings sidebar from a global page and shows the active sectio
 })
 
 it('returns from a decoded detail breadcrumb and switches environments with the collapsed sidebar', async () => {
-  const node = await mount('/env/local/containers/web%2F01', [local, tls])
+  const node = await mount('/env/local/containers/web%2F01?state=stopped&q=api&tab=logs', [local, tls])
   const header = node.querySelector(bar)!
   expect(header.textContent).toContain('web/01')
   expect(labeled(bar, 'Local')).toBeNull()
@@ -1064,7 +1064,7 @@ it('returns from a decoded detail breadcrumb and switches environments with the 
       .find((button) => button.textContent === i18n.t('ui.workspace.tabContainers'))!
       .click()
   )
-  expect(currentPath().pathname).toBe('/env/local/containers')
+  expect(currentPath().pathname + currentPath().search).toBe('/env/local/containers?state=stopped&q=api')
   expect(header.textContent).not.toContain('web/01')
   expect(header.querySelector('h1')?.textContent).toBe(i18n.t('ui.workspace.tabContainers'))
   await click(bar, i18n.t('ui.nav.collapse'))

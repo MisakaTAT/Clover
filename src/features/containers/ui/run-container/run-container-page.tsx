@@ -48,14 +48,12 @@ function fieldTab(field: string) {
 
 export default function RunContainerPage({ envId, editor }: Props) {
   const { t } = useTranslation()
-  const [, navigate] = useLocation()
   const params = usePageParams()
   const [from] = useState(() => params.get('from') ?? '')
   const source = parseEnvironmentPath(from)
   const canReturn = source?.envId === envId && !source.editor
   const returnPath =
     canReturn && ['images', 'containers'].includes(source.section) ? from : environmentPath(envId, 'containers')
-  const back = () => navigate(returnPath, { replace: true })
   const detailSearch =
     canReturn && source.section === 'images' ? new URLSearchParams({ from }).toString() : returnPath.split('?')[1]
   const title =
@@ -77,7 +75,7 @@ export default function RunContainerPage({ envId, editor }: Props) {
   if (id && !query.data)
     return (
       <PageShell>
-        <EntityHero title={title} onBack={back} />
+        <EntityHero title={title} />
         <PageContent loading={query.isPending}>
           {query.error && (
             <QueryErrorAlert
@@ -94,7 +92,6 @@ export default function RunContainerPage({ envId, editor }: Props) {
     <Editor
       envId={envId}
       editor={editor}
-      back={back}
       detailSearch={detailSearch}
       title={title}
       initialImage={params.get('image') ?? ''}
@@ -106,12 +103,11 @@ export default function RunContainerPage({ envId, editor }: Props) {
 function Editor({
   envId,
   editor,
-  back,
   detailSearch,
   title,
   initialImage,
   spec,
-}: Props & { back: () => void; detailSearch?: string; title: string; initialImage: string; spec?: RunContainer }) {
+}: Props & { detailSearch?: string; title: string; initialImage: string; spec?: RunContainer }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const recreate = editor.mode === 'recreate'
@@ -166,7 +162,6 @@ function Editor({
       <EntityHero
         title={title}
         subtitle={spec?.name}
-        onBack={progress ? undefined : back}
         actions={
           progress ? (
             progress.error ? (

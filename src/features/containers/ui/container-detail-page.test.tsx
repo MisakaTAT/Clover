@@ -471,8 +471,6 @@ it('keeps stopped containers offline and returns to the filtered list', async ()
     await act(async () => button(i18n.t('ui.containers.terminal'))!.click())
     expect(node.textContent).toContain(i18n.t('ui.workbench.requiresRunning'))
     expect(stats).not.toHaveBeenCalled()
-    await act(async () => button(i18n.t('ui.containers.title'))!.click())
-    expect(location.pathname + location.search).toBe('/env/dev/containers?state=stopped&q=api')
     await act(async () => button(i18n.t('ui.common.moreActions'))!.click())
     expect([...document.querySelectorAll('[role=menuitem]')].map((item) => item.textContent)).toEqual([
       i18n.t('ui.workbench.recreate'),

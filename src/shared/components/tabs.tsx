@@ -5,7 +5,11 @@ import { Tabs, TabsContent, TabsList as BaseTabsList, TabsTrigger as BaseTabsTri
 
 function TabsList({ className, variant = 'default', children, ...props }: ComponentProps<typeof BaseTabsList>) {
   return (
-    <BaseTabsList variant={variant} className={cn('relative isolate', className)} {...props}>
+    <BaseTabsList
+      variant={variant}
+      className={cn('relative isolate', variant === 'line' && 'p-0 py-[3px]', className)}
+      {...props}
+    >
       {children}
       <TabsPrimitive.Indicator
         data-slot="tabs-indicator"
@@ -24,7 +28,7 @@ function TabsTrigger({ className, ...props }: ComponentProps<typeof BaseTabsTrig
   return (
     <BaseTabsTrigger
       className={cn(
-        'transition-colors after:hidden data-active:bg-transparent group-data-[variant=default]/tabs-list:data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-transparent',
+        'transition-colors group-data-[variant=line]/tabs-list:border-x-0 after:hidden data-active:bg-transparent group-data-[variant=default]/tabs-list:data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-transparent',
         className
       )}
       {...props}

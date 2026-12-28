@@ -7,6 +7,7 @@ import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, useAppSettings } from '@/ap
 import { useTheme } from '@/app/theme'
 import { qk } from '@/shared/api/query-keys'
 import { DialogPresence } from '@/shared/components/dialog-presence'
+import { Expandable } from '@/shared/components/expandable'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { toast } from '@/shared/components/toast'
@@ -194,7 +195,11 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
           void submit()
         }}
       >
-        <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm">
+        <fieldset
+          key={preview ? 'preview' : 'setup'}
+          disabled={busy}
+          className="motion-enter grid min-w-0 gap-4 text-sm"
+        >
           {!exporting && !preview && (
             <div className="flex min-w-0 items-center gap-2">
               <Button type="button" variant="outline" onClick={chooseFile}>
@@ -256,7 +261,7 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
                   disabled={busy}
                 />
               </div>
-              {strategy === 'overwrite' && (
+              <Expandable open={strategy === 'overwrite'}>
                 <div
                   role="alert"
                   className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-relaxed text-destructive"
@@ -264,7 +269,7 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
                   <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                   <span>{t('ui.backup.overwriteWarning')}</span>
                 </div>
-              )}
+              </Expandable>
             </>
           ) : (
             <>

@@ -81,7 +81,7 @@ export function AppStoreSettingsPanel() {
 
   const editor = editing && (
     <form
-      className="space-y-3 bg-muted/25 px-4 py-3"
+      className="motion-enter space-y-3 bg-muted/25 px-4 py-3"
       onSubmit={(event) => {
         event.preventDefault()
         saveSource()

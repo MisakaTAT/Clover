@@ -178,7 +178,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
         <LoadingState />
       ) : mode === 'readme' ? (
         /* Readme 浏览 */
-        <div className="space-y-4">
+        <div key="readme" className="motion-enter space-y-4">
           <div className="flex items-start gap-3">
             {detail.icon && (
               <img
@@ -240,7 +240,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
           {t('ui.appstore.noVersions')}
         </p>
       ) : (
-        <form id="install-app" noValidate className="space-y-4" onSubmit={submitInstall}>
+        <form key="install" id="install-app" noValidate className="motion-enter space-y-4" onSubmit={submitInstall}>
           <div className="grid grid-cols-2 items-start gap-4">
             <StackNameField value={stackName} onChange={setStackName} />
             <div className="grid min-w-0 gap-1.5">

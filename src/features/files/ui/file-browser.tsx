@@ -660,7 +660,13 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
           </div>
         )}
         {open && (
-          <div className={'flex min-h-0 min-w-0 flex-1 flex-col ' + (expanded ? '' : 'border-t @2xl:border-t-0')}>
+          <div
+            key={open.entry.path}
+            className={
+              'flex min-h-0 min-w-0 flex-1 flex-col motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0 motion-safe:slide-in-from-right-1 ' +
+              (expanded ? '' : 'border-t @2xl:border-t-0')
+            }
+          >
             <header className="flex h-9 shrink-0 items-center gap-2 border-b bg-surface-subtle px-3">
               <span title={open.entry.path} className="flex-1 truncate font-mono text-xs select-text">
                 {open.entry.path}

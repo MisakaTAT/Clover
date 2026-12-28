@@ -43,7 +43,7 @@ export function RepositoryStacks({
   }
 
   return (
-    <section className={`@container overflow-hidden ${surfaceCard}`}>
+    <section className={`motion-enter @container overflow-hidden ${surfaceCard}`}>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <h2 className="text-base font-semibold tracking-tight">{t('ui.gitops.linked')}</h2>
         {env && (

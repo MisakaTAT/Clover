@@ -113,7 +113,7 @@ export function TerminalSearch({ searchInputRef, searchAddonRef, background, clo
     <div
       role="search"
       aria-label={t('ui.terminal.searchPlaceholder')}
-      className="motion-enter @container absolute top-3 right-3 z-10 flex w-88 max-w-[calc(100%-1.5rem)] items-center rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg focus-within:border-ring/60"
+      className="@container absolute top-3 right-3 z-10 flex w-88 max-w-[calc(100%-1.5rem)] items-center rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg focus-within:border-ring/60 motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0 motion-safe:slide-in-from-top-1"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
         event.preventDefault()

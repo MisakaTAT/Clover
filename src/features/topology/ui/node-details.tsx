@@ -26,7 +26,7 @@ export function NodeDetails({ node, graph, focused, onFocus, onOpen, onSelect, o
   return (
     <aside
       aria-label={node.label}
-      className="motion-enter flex min-h-0 w-72 max-w-[46%] shrink-0 flex-col border-l bg-background text-xs @max-xl:max-h-[48%] @max-xl:w-full @max-xl:max-w-none @max-xl:border-t @max-xl:border-l-0 @xl:absolute @xl:inset-y-0 @xl:right-0 @xl:z-10 @xl:shadow-lg"
+      className="flex min-h-0 w-72 max-w-[46%] shrink-0 flex-col border-l bg-background text-xs motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0 @max-xl:max-h-[48%] @max-xl:w-full @max-xl:max-w-none @max-xl:border-t @max-xl:border-l-0 @max-xl:motion-safe:slide-in-from-bottom-2 @xl:absolute @xl:inset-y-0 @xl:right-0 @xl:z-10 @xl:shadow-lg @xl:motion-safe:slide-in-from-right-2"
     >
       <div className="min-h-0 overflow-y-auto">
         <div className="space-y-2 border-b px-4 py-3 select-text">

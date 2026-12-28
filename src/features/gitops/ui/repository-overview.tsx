@@ -37,7 +37,7 @@ export function RepositoryOverview({ repo, repositories, onSelect, onAdd, ...act
         <RepositoryPicker repo={repo} repositories={repositories} onSelect={onSelect} onAdd={onAdd} />
         <RepositoryActions key={repo.id + repo.updated_at} repo={repo} {...actions} />
       </ButtonGroup>
-      <RepositoryDetails repo={repo} />
+      <RepositoryDetails key={repo.id} repo={repo} />
     </header>
   )
 }
@@ -124,7 +124,7 @@ function RepositoryDetails({ repo }: { repo: GitRepositorySummary }) {
   )
 
   return (
-    <div className="flex min-w-8 items-center justify-end gap-3 text-xs text-muted-foreground @5xl:gap-5">
+    <div className="motion-enter flex min-w-8 items-center justify-end gap-3 text-xs text-muted-foreground @5xl:gap-5">
       <div className="hidden min-w-0 items-center gap-1 @xl:flex">
         <code className="truncate select-text" title={repo.url}>
           {repo.url}

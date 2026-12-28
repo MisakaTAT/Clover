@@ -180,7 +180,7 @@ export default function Environments({ defaultId, onDefaultChange, forwardStatus
           />
         </PageContent>
       ) : (
-        <PageContent className="space-y-4">
+        <PageContent className="motion-enter space-y-4">
           {!groups.size && (
             <EmptyState
               illustration="search"

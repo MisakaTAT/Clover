@@ -11,6 +11,7 @@ import { ImageIcon } from '@/shared/lib/resource-icons'
 import { isActive } from '@/features/tasks/model/tasks'
 import { type ImageTask } from '@/features/images/model/image-tasks'
 import { ImagePullProgressPanel } from '@/features/images/ui/image-pull-progress'
+import { Details } from '@/shared/components/expandable'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { DialogAction } from '@/shared/components/dialog-action'
 import { formatAppError, translateErrorCode, resolveAppError } from '@/shared/lib/errors'
@@ -73,7 +74,7 @@ function CheckResults({ results }: { results: ImageUpdateCheckResult[] }) {
         const rows = groups[status]
         return (
           rows.length > 0 && (
-            <details key={status}>
+            <Details key={status}>
               <summary
                 className={
                   'cursor-pointer rounded-sm py-2 text-xs font-medium focus-visible:-outline-offset-2 ' +
@@ -90,7 +91,7 @@ function CheckResults({ results }: { results: ImageUpdateCheckResult[] }) {
                   </li>
                 ))}
               </ul>
-            </details>
+            </Details>
           )
         )
       })}

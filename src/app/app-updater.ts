@@ -1,30 +1,35 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Channel } from '@tauri-apps/api/core'
 import { z } from 'zod'
 import { commands, type UpdateChannel, type UpdateProgress } from '@/types/app-bindings'
-import { DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
+import { DEFAULT_SETTINGS, useAppSettings, type UpdateCheckInterval } from '@/app/settings-store'
 import i18n from '@/app/i18n'
 import { APP_NAME, APP_VERSION } from '@/shared/lib/app-info'
 import { toast } from '@/shared/components/toast'
 import { getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
 
 const cacheKey = (channel: UpdateChannel) => 'clover-update-' + channel
-const CHECK_INTERVAL = 6 * 60 * 60_000
-const FIRST_RETRY = 30 * 60_000
+const STARTUP_DELAY = 10_000
+const RETRY_DELAYS = [5, 15, 30, 60].map((minutes) => minutes * 60_000)
+const UPDATE_CHECK_INTERVALS: Record<UpdateCheckInterval, number> = {
+  '30m': 30 * 60_000,
+  '1h': 60 * 60_000,
+  '6h': 6 * 60 * 60_000,
+  '24h': 24 * 60 * 60_000,
+}
 const cacheSchema = z.object({
   currentVersion: z.literal(APP_VERSION),
-  checkedAt: z.number().nonnegative(),
-  release: z
-    .object({ version: z.string().min(1), body: z.string().optional(), date: z.string().optional() })
-    .nullable(),
+  release: z.object({ version: z.string().min(1), body: z.string().optional(), date: z.string().optional() }),
 })
 
-type Release = z.infer<typeof cacheSchema>['release']
+type Release = z.infer<typeof cacheSchema>['release'] | null
 interface UpdateState {
   updateStatus: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'installing' | 'installed' | 'error'
   pendingUpdate: Release
   downloadedBytes: number
   totalBytes: number | null
+  checkError: string | null
+  lastSuccessfulCheckAt: number | null
 }
 
 function readCache(channel: UpdateChannel) {
@@ -32,7 +37,7 @@ function readCache(channel: UpdateChannel) {
     const raw = localStorage.getItem(cacheKey(channel))
     if (!raw) return
     const cache = cacheSchema.parse(JSON.parse(raw))
-    if (cache.checkedAt <= Date.now()) return cache
+    return cache
   } catch {
     // A missing or outdated cache just means we need a fresh check.
   }
@@ -41,19 +46,18 @@ function readCache(channel: UpdateChannel) {
 export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updateChannel) {
   const cache = readCache(channel)
   let state: UpdateState = {
-    updateStatus: cache?.release
-      ? 'available'
-      : cache && cache.checkedAt + CHECK_INTERVAL > Date.now()
-        ? 'latest'
-        : 'idle',
+    updateStatus: cache ? 'available' : 'idle',
     pendingUpdate: cache?.release ?? null,
     downloadedBytes: 0,
     totalBytes: null,
+    checkError: null,
+    lastSuccessfulCheckAt: null,
   }
   const listeners = new Set<() => void>()
-  let nextCheck = Math.max(Date.now() + 30_000, cache ? cache.checkedAt + CHECK_INTERVAL : 0)
-  let expiry: number | undefined
-  let retryDelay = FIRST_RETRY
+  let nextCheck = Date.now() + STARTUP_DELAY
+  let lastSuccessfulAt: number | undefined
+  let checkInterval = UPDATE_CHECK_INTERVALS[DEFAULT_SETTINGS.updateCheckInterval]
+  let retryIndex = 0
   let timer: number | undefined
   let enabled = false
   let inFlight: Promise<void> | undefined
@@ -65,71 +69,62 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     listeners.forEach((listener) => listener())
   }
 
-  function expireLatest(at: number) {
-    window.clearTimeout(expiry)
-    expiry = window.setTimeout(
-      () => {
-        if (state.updateStatus === 'latest') publish({ updateStatus: 'idle' })
-      },
-      Math.max(0, at - Date.now())
-    )
-  }
-  if (cache && state.updateStatus === 'latest') expireLatest(cache.checkedAt + CHECK_INTERVAL)
-
   function schedule() {
     window.clearTimeout(timer)
-    if (
-      !enabled ||
-      inFlight ||
-      installing ||
-      state.updateStatus === 'installed' ||
-      document.hidden ||
-      !document.hasFocus()
-    )
-      return
-    timer = window.setTimeout(
-      () => {
-        if (!document.hidden && document.hasFocus()) void request('auto')
-      },
-      Math.max(0, nextCheck - Date.now())
-    )
+    if (!enabled || inFlight || installing || state.updateStatus === 'installed') return
+    timer = window.setTimeout(() => void request('auto'), Math.max(0, nextCheck - Date.now()))
   }
 
   function remember(release: Release) {
     const checkedAt = Date.now()
-    nextCheck = checkedAt + CHECK_INTERVAL
-    retryDelay = FIRST_RETRY
-    if (!release) expireLatest(nextCheck)
+    lastSuccessfulAt = checkedAt
+    nextCheck = checkedAt + checkInterval
+    retryIndex = 0
     try {
-      localStorage.setItem(cacheKey(channel), JSON.stringify({ currentVersion: APP_VERSION, checkedAt, release }))
+      if (release) {
+        localStorage.setItem(cacheKey(channel), JSON.stringify({ currentVersion: APP_VERSION, release }))
+      } else {
+        localStorage.removeItem(cacheKey(channel))
+      }
     } catch {
       // Updates still work if storage is unavailable.
     }
-    publish({ updateStatus: release ? 'available' : 'latest', pendingUpdate: release })
+    publish({
+      updateStatus: release ? 'available' : 'latest',
+      pendingUpdate: release,
+      checkError: null,
+      lastSuccessfulCheckAt: checkedAt,
+    })
   }
 
-  async function check(prefetch: boolean) {
+  async function check(prefetch: boolean, manual: boolean) {
     try {
       const result = await commands.checkAppUpdate(channel, prefetch)
-      if (!result && state.updateStatus === 'checking') toast.success(i18n.t('ui.settings.general.update.toastLatest'))
+      if (!result && manual) toast.success(i18n.t('ui.settings.general.update.toastLatest'))
       remember(result && { version: result.version, date: result.date ?? undefined, body: result.body ?? undefined })
       // Auto-download may have been enabled while this check was running.
       if (result && autoDownload && !prefetch) nextCheck = Date.now()
     } catch (error) {
-      nextCheck = Date.now() + retryDelay
-      retryDelay = Math.min(CHECK_INTERVAL, retryDelay * 2)
-      if (state.updateStatus !== 'checking') return
-      publish({ updateStatus: state.pendingUpdate ? 'available' : 'error' })
-      toast.error(getErrorMessage(error, i18n.t('ui.settings.general.update.toastCheckFailed')), {
-        description: getErrorDescription(error, i18n.t('ui.settings.general.update.toastCheckFailedDesc')),
+      nextCheck = Date.now() + Math.min(RETRY_DELAYS[retryIndex], checkInterval)
+      retryIndex = Math.min(retryIndex + 1, RETRY_DELAYS.length - 1)
+      const message = getErrorMessage(error, i18n.t('ui.settings.general.update.toastCheckFailed'))
+      const description = getErrorDescription(error)
+      publish({
+        updateStatus: state.pendingUpdate ? 'available' : 'error',
+        checkError: description ? message + ': ' + description : message,
       })
+      if (manual) {
+        toast.error(message, {
+          description: description ?? i18n.t('ui.settings.general.update.toastCheckFailedDesc'),
+        })
+      }
     }
   }
 
   function request(action: 'auto' | 'check') {
     if (installing || state.updateStatus === 'installed') return
-    if (action === 'check') publish({ updateStatus: 'checking' })
-    inFlight ??= check(autoDownload).finally(() => {
+    if (action === 'check') publish({ updateStatus: 'checking', checkError: null })
+    inFlight ??= check(autoDownload, action === 'check').finally(() => {
       inFlight = undefined
       schedule()
     })
@@ -215,13 +210,27 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
     install,
     restart,
     cancel,
-    start(download = false) {
+    start(
+      download = false,
+      interval = UPDATE_CHECK_INTERVALS[DEFAULT_SETTINGS.updateCheckInterval],
+      immediate = false
+    ) {
       autoDownload = download
+      checkInterval = interval
       enabled = true
-      if (download && state.pendingUpdate) nextCheck = Date.now()
+      if (immediate) nextCheck = Date.now()
+      else if (download && state.pendingUpdate) nextCheck = Date.now()
+      else if (lastSuccessfulAt) nextCheck = lastSuccessfulAt + checkInterval
+      else nextCheck = Date.now() + STARTUP_DELAY
       schedule()
+      const online = () => {
+        if (state.checkError) {
+          nextCheck = Date.now()
+          schedule()
+        }
+      }
       window.addEventListener('focus', schedule)
-      window.addEventListener('blur', schedule)
+      window.addEventListener('online', online)
       document.addEventListener('visibilitychange', schedule)
       return () => {
         enabled = false
@@ -229,7 +238,7 @@ export function createAppUpdater(channel: UpdateChannel = DEFAULT_SETTINGS.updat
         if (download) void commands.cancelAppUpdate(true).catch(() => undefined)
         window.clearTimeout(timer)
         window.removeEventListener('focus', schedule)
-        window.removeEventListener('blur', schedule)
+        window.removeEventListener('online', online)
         document.removeEventListener('visibilitychange', schedule)
       }
     },
@@ -266,7 +275,26 @@ export function useAppUpdate() {
 export function useAutoUpdates() {
   const { settings } = useAppSettings()
   const updater = useChannelUpdater()
+  const previous = useRef<{ enabled: boolean; channel: UpdateChannel } | null>(null)
   useEffect(() => {
-    if (import.meta.env.PROD && settings.autoCheckUpdates) return updater.start(settings.autoDownloadUpdates)
-  }, [settings.autoCheckUpdates, settings.autoDownloadUpdates, updater])
+    const enabled = import.meta.env.PROD && settings.autoCheckUpdates
+    const immediate =
+      previous.current !== null &&
+      enabled &&
+      (!previous.current.enabled || previous.current.channel !== settings.updateChannel)
+    previous.current = { enabled, channel: settings.updateChannel }
+    if (enabled) {
+      return updater.start(
+        settings.autoDownloadUpdates,
+        UPDATE_CHECK_INTERVALS[settings.updateCheckInterval],
+        immediate
+      )
+    }
+  }, [
+    settings.autoCheckUpdates,
+    settings.autoDownloadUpdates,
+    settings.updateCheckInterval,
+    settings.updateChannel,
+    updater,
+  ])
 }

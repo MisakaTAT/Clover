@@ -15,6 +15,7 @@ import {
   Bell,
   Check,
   Download,
+  FileText,
   Languages,
   Loader2,
   Monitor,
@@ -24,15 +25,17 @@ import {
   GitBranch,
 } from 'lucide-react'
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, type LanguageSetting } from '@/app/i18n'
-import { useAppSettings } from '@/app/settings-store'
+import { useAppSettings, type UpdateCheckInterval } from '@/app/settings-store'
 import { runThemeTransition, useTheme } from '@/app/theme'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { formatDateTimeString } from '@/shared/lib/datetime'
-import { openExternalUrl, toastAppError } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
+import { openExternalUrl, toastAppError } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import { FilterSelect, toast } from '@/shared/components'
+import { SegmentedControl } from '@/shared/components/segmented-control'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 
 const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   close_to_tray: true,
@@ -100,6 +103,7 @@ export function GeneralSettingsPanel() {
     updateLanguage,
     setAutoCheckUpdates,
     setAutoDownloadUpdates,
+    setUpdateCheckInterval,
     setUpdateChannel,
     resetGeneralSettings,
   } = useAppSettings()
@@ -121,19 +125,13 @@ export function GeneralSettingsPanel() {
   const preferences = desktop.data ?? DEFAULT_DESKTOP_SETTINGS
   const subscriptions = preferences.desktop_notification_events
 
-  const formatProgress = (downloadedBytes: number, totalBytes: number | null) => {
-    if (downloadedBytes <= 0) return t('ui.settings.general.update.progressPreparing')
-    if (totalBytes !== null && totalBytes > 0) {
-      return `${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}`
-    }
-    return t('ui.settings.general.update.progressDownloaded', { size: formatBytes(downloadedBytes) })
-  }
-
   const {
     updateStatus,
     pendingUpdate,
     downloadedBytes,
     totalBytes,
+    checkError,
+    lastSuccessfulCheckAt,
     currentVersion,
     handleCheckUpdate,
     handleInstallUpdate,
@@ -155,11 +153,19 @@ export function GeneralSettingsPanel() {
   )
   const percent =
     totalBytes !== null && totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : null
+  const formatProgress = () => {
+    if (downloadedBytes <= 0) return t('ui.settings.general.update.progressPreparing')
+    if (totalBytes !== null && totalBytes > 0) {
+      return formatBytes(downloadedBytes) + ' / ' + formatBytes(totalBytes)
+    }
+    return t('ui.settings.general.update.progressDownloaded', { size: formatBytes(downloadedBytes) })
+  }
   const updateDescription =
-    updateStatus === 'installing'
+    checkError ??
+    (updateStatus === 'installing'
       ? t('ui.settings.general.update.installing')
       : updateStatus === 'downloading'
-        ? t('ui.settings.general.update.downloadingDesc', { progress: formatProgress(downloadedBytes, totalBytes) })
+        ? t('ui.settings.general.update.downloadingDesc', { progress: formatProgress() })
         : updateStatus === 'installed'
           ? t('ui.settings.general.update.installedDesc')
           : updateStatus === 'latest'
@@ -171,8 +177,7 @@ export function GeneralSettingsPanel() {
                     date: formatDateTimeString(pendingUpdate.date),
                   })
                 : t('ui.settings.general.update.availableDesc', { version: pendingUpdate.version })
-              : t('ui.settings.general.update.description')
-
+              : t('ui.settings.general.update.description'))
   const updateActionLabel =
     updateStatus === 'installing'
       ? t('ui.settings.general.update.installing')
@@ -338,13 +343,19 @@ export function GeneralSettingsPanel() {
             </span>
           }
           description={
-            <span role="status" className="tabular-nums" title={updateSummary}>
-              {updateStatus === 'error' && !pendingUpdate ? updateSummary : updateDescription}
+            <span role="status" className="tabular-nums" title={checkError ?? updateSummary}>
+              {checkError ?? (updateStatus === 'error' && !pendingUpdate ? updateSummary : updateDescription)}
+              {lastSuccessfulCheckAt !== null && (
+                <span className="mt-0.5 block text-muted-foreground">
+                  {t('ui.settings.general.update.lastChecked', {
+                    time: formatDateTimeString(new Date(lastSuccessfulCheckAt).toISOString()),
+                  })}
+                </span>
+              )}
             </span>
           }
           action={
             <>
-              {!notes && releaseLink}
               {updateStatus === 'downloading' && (
                 <Button variant="ghost" onClick={() => void handleCancelUpdate()}>
                   {t('ui.common.cancel')}
@@ -389,20 +400,26 @@ export function GeneralSettingsPanel() {
           }
         />
         {notes && (
-          <div className="min-w-0 px-4 pb-4">
-            <div className="flex items-center justify-between gap-3 pt-2.5 pb-1.5">
-              <h3 className="text-sm font-semibold">{t('ui.settings.about.releaseNotes')}</h3>
-              {releaseLink}
-            </div>
-            <div
-              role="region"
-              aria-label={t('ui.settings.about.releaseNotes')}
-              tabIndex={0}
-              className="max-h-[min(34vh,20rem)] overflow-auto overscroll-contain pr-2 wrap-anywhere select-text focus-visible:outline-ring [&_div>*:first-child]:mt-0"
-            >
-              <MarkdownViewer content={notes} baseUrl={releaseUrl} />
-            </div>
-          </div>
+          <SettingsActionRow
+            icon={FileText}
+            title={t('ui.settings.about.releaseNotes')}
+            action={
+              <Dialog>
+                <DialogTrigger render={<Button variant="outline" />}>
+                  {t('ui.settings.about.releaseNotes')}
+                </DialogTrigger>
+                <DialogContent className="flex h-[min(85vh,760px)] max-h-[85vh] flex-col overflow-hidden sm:max-w-5xl">
+                  <DialogHeader className="pr-8">
+                    <DialogTitle>{t('ui.settings.about.releaseNotes')}</DialogTitle>
+                  </DialogHeader>
+                  <div className="min-h-0 flex-1 overflow-auto overscroll-contain pr-2 wrap-anywhere select-text [&_div>*:first-child]:mt-0">
+                    <MarkdownViewer content={notes} baseUrl={releaseUrl} />
+                  </div>
+                  <div className="flex justify-end border-t pt-3">{releaseLink}</div>
+                </DialogContent>
+              </Dialog>
+            }
+          />
         )}
         <SettingsActionRow
           icon={GitBranch}
@@ -435,6 +452,25 @@ export function GeneralSettingsPanel() {
               aria-label={t('ui.settings.general.update.automatic')}
               checked={settings.autoCheckUpdates}
               onCheckedChange={setAutoCheckUpdates}
+            />
+          }
+        />
+        <SettingsActionRow
+          icon={RefreshCw}
+          title={t('ui.settings.general.update.interval')}
+          action={
+            <SegmentedControl<UpdateCheckInterval>
+              aria-label={t('ui.settings.general.update.interval')}
+              value={settings.updateCheckInterval}
+              disabled={!settings.autoCheckUpdates}
+              onValueChange={setUpdateCheckInterval}
+              className="w-full @md:w-auto"
+              options={[
+                { value: '30m', label: t('ui.settings.general.update.interval30m') },
+                { value: '1h', label: t('ui.settings.general.update.interval1h') },
+                { value: '6h', label: t('ui.settings.general.update.interval6h') },
+                { value: '24h', label: t('ui.settings.general.update.interval24h') },
+              ]}
             />
           }
         />

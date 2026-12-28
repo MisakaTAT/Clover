@@ -108,6 +108,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         api.prevent_close();
         if let Err(error) = window.hide() {
             log::warn!("Could not hide the main window: {error}");
+            #[cfg(target_os = "macos")]
             return;
         }
         #[cfg(target_os = "macos")]

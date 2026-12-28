@@ -33,12 +33,12 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-it('restores the badge on restart, defers overdue checks while unfocused and respects opt-out', async () => {
+it('restores the update badge and checks at startup without waiting for cache or focus', async () => {
   const first = createAppUpdater()
   const update = release()
   vi.mocked(commands.checkAppUpdate).mockResolvedValueOnce(update)
   stop = first.start()
-  await vi.advanceTimersByTimeAsync(29_999)
+  await vi.advanceTimersByTimeAsync(9_999)
   expect(commands.checkAppUpdate).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
   expect(first.badge()).toBe(update.version)
@@ -47,14 +47,12 @@ it('restores the badge on restart, defers overdue checks while unfocused and res
   expect(next.snapshot().pendingUpdate?.body).toBe(update.body)
   expect(next.badge()).toBe(update.version)
   stop = next.start()
-  await vi.advanceTimersByTimeAsync(6 * hour - 1)
+  await vi.advanceTimersByTimeAsync(9_999)
   expect(commands.checkAppUpdate).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(commands.checkAppUpdate).toHaveBeenCalledTimes(2)
   vi.mocked(document.hasFocus).mockReturnValue(false)
   await vi.advanceTimersByTimeAsync(hour)
-  expect(commands.checkAppUpdate).toHaveBeenCalledOnce()
-  vi.mocked(document.hasFocus).mockReturnValue(true)
-  window.dispatchEvent(new Event('focus'))
-  await vi.advanceTimersByTimeAsync(1)
   expect(commands.checkAppUpdate).toHaveBeenCalledTimes(2)
   expect(next.badge()).toBeUndefined()
   expect(toast.success).not.toHaveBeenCalled()
@@ -65,19 +63,22 @@ it('restores the badge on restart, defers overdue checks while unfocused and res
   expect(toast.success).toHaveBeenCalledOnce()
 })
 
-it('retries silent failures with backoff and preserves the last known update', async () => {
+it('retries automatic failures with backoff and preserves the last known update', async () => {
   const updater = createAppUpdater()
   vi.mocked(commands.checkAppUpdate).mockResolvedValueOnce(release()).mockRejectedValue(new Error('offline'))
   stop = updater.start()
   await updater.check()
-  await vi.advanceTimersByTimeAsync(6 * hour + hour / 2)
-  expect(commands.checkAppUpdate).toHaveBeenCalledTimes(3)
-  await vi.advanceTimersByTimeAsync(hour - 1)
+  await vi.advanceTimersByTimeAsync(6 * hour)
+  expect(commands.checkAppUpdate).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(5 * 60_000 - 1)
+  expect(commands.checkAppUpdate).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(1)
   expect(commands.checkAppUpdate).toHaveBeenCalledTimes(3)
   expect(toast.error).not.toHaveBeenCalled()
   await updater.check()
   expect(toast.error).toHaveBeenCalledOnce()
   expect(updater.badge()).toBe('1.2.0')
+  expect(updater.snapshot().checkError).toBeTruthy()
 })
 
 it('shares a background request with a manual install and requires confirmation for a changed release', async () => {
@@ -137,7 +138,7 @@ it('keeps late preview results out of the stable cache and installs only after p
 it('only prefetches when enabled and cancels background work on opt-out', async () => {
   const updater = createAppUpdater()
   stop = updater.start(true)
-  await vi.advanceTimersByTimeAsync(30_000)
+  await vi.advanceTimersByTimeAsync(10_000)
   expect(commands.checkAppUpdate).toHaveBeenCalledWith('preview', true)
   stop()
   expect(commands.cancelAppUpdate).toHaveBeenCalledWith(true)
@@ -211,14 +212,16 @@ it('prevents cancellation during installation and permits retry after an error',
   expect(updater.snapshot().updateStatus).toBe('installed')
 })
 
-it('expires a negative result while offline and after restarting without automatic checks', async () => {
+it('does not persist a negative result or let it delay the next startup check', async () => {
   const updater = createAppUpdater()
   await updater.check()
   expect(updater.snapshot().updateStatus).toBe('latest')
   vi.mocked(commands.checkAppUpdate).mockRejectedValue(new Error('offline'))
-  stop = updater.start()
-  await vi.advanceTimersByTimeAsync(6 * hour)
-  expect(updater.snapshot().updateStatus).toBe('idle')
+  const nextRun = createAppUpdater()
+  stop = nextRun.start()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(commands.checkAppUpdate).toHaveBeenCalledTimes(2)
+  expect(nextRun.snapshot().updateStatus).toBe('error')
   expect(createAppUpdater().snapshot().updateStatus).toBe('idle')
 })
 

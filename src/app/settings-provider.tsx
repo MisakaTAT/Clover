@@ -64,8 +64,15 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   }
 
   const resetGeneralSettings = () => {
-    const { language, autoCheckUpdates, autoDownloadUpdates, updateChannel } = DEFAULT_SETTINGS
-    setSettings((current) => ({ ...current, language, autoCheckUpdates, autoDownloadUpdates, updateChannel }))
+    const { language, autoCheckUpdates, updateCheckInterval, autoDownloadUpdates, updateChannel } = DEFAULT_SETTINGS
+    setSettings((current) => ({
+      ...current,
+      language,
+      autoCheckUpdates,
+      updateCheckInterval,
+      autoDownloadUpdates,
+      updateChannel,
+    }))
     setTheme('system')
   }
 
@@ -91,6 +98,8 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         setAutoDownloadUpdates: (autoDownloadUpdates) =>
           setSettings((current) => ({ ...current, autoDownloadUpdates })),
         setAutoCheckUpdates: (autoCheckUpdates) => setSettings((current) => ({ ...current, autoCheckUpdates })),
+        setUpdateCheckInterval: (updateCheckInterval) =>
+          setSettings((current) => ({ ...current, updateCheckInterval })),
         updateLanguage,
         updateTableSettings,
         updateHotkeySettings,

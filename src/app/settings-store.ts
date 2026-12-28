@@ -11,10 +11,12 @@ export const APP_SETTINGS_STORAGE_KEY = 'clover-settings'
 export type TerminalFrontend = 'xterm-dom' | 'xterm-webgl'
 export type TerminalCursorStyle = 'block' | 'underline' | 'bar'
 export type TerminalThemeName = (typeof XTERM_THEME_NAMES)[number]
+export type UpdateCheckInterval = '30m' | '1h' | '6h' | '24h'
 
 interface AppSettings {
   updateChannel: UpdateChannel
   autoCheckUpdates: boolean
+  updateCheckInterval: UpdateCheckInterval
   autoDownloadUpdates: boolean
   tables: Record<string, TablePreferences>
   language: LanguageSetting
@@ -36,6 +38,7 @@ interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   updateChannel: 'preview',
   autoCheckUpdates: true,
+  updateCheckInterval: '6h',
   autoDownloadUpdates: false,
   tables: {},
   language: 'system',
@@ -59,6 +62,7 @@ export interface AppSettingsContextValue {
   updateTableSettings: (key: string, value: TablePreferences | undefined) => void
   setUpdateChannel: (channel: UpdateChannel) => void
   setAutoCheckUpdates: (enabled: boolean) => void
+  setUpdateCheckInterval: (interval: UpdateCheckInterval) => void
   setAutoDownloadUpdates: (enabled: boolean) => void
   updateLanguage: (language: LanguageSetting) => void
   updateHotkeySettings: (patch: Partial<AppSettings['hotkeys']>) => void
@@ -150,6 +154,13 @@ export function normalizeSettings(input: unknown): AppSettings {
         ? raw.updateChannel
         : DEFAULT_SETTINGS.updateChannel,
     autoCheckUpdates: normalizeBoolean(raw.autoCheckUpdates, DEFAULT_SETTINGS.autoCheckUpdates),
+    updateCheckInterval:
+      raw.updateCheckInterval === '30m' ||
+      raw.updateCheckInterval === '1h' ||
+      raw.updateCheckInterval === '6h' ||
+      raw.updateCheckInterval === '24h'
+        ? raw.updateCheckInterval
+        : DEFAULT_SETTINGS.updateCheckInterval,
     autoDownloadUpdates: normalizeBoolean(raw.autoDownloadUpdates, DEFAULT_SETTINGS.autoDownloadUpdates),
     tables: tablePreferences.parse(raw.tables),
     language: normalizeLanguage(raw.language),

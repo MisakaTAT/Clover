@@ -324,6 +324,7 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
         onOpenChange={setConfirmRestart}
         title={t('ui.daemon.restart')}
         description={t('ui.daemon.confirmRestart')}
+        destructive
         confirmText={t('ui.daemon.restart')}
         onConfirm={() => {
           setConfirmRestart(false)

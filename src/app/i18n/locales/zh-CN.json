@@ -1899,6 +1899,7 @@
         "sources": {
           "add": "添加源",
           "delete": "删除源",
+          "deleteDesc": "确定要删除模板源 \"{{name}}\" 吗？已安装的容器或应用栈不受影响。",
           "description": "在应用模板页面可切换已启用的仓库",
           "namePlaceholder": "仓库名称",
           "title": "应用源"
@@ -2892,6 +2893,7 @@
       "strategy": "遇到冲突时",
       "skip": "跳过",
       "overwrite": "覆盖",
+      "overwriteWarning": "覆盖模式将替换本地同名的环境、仓库、凭据与偏好设置，此操作不可撤销。",
       "stats": "共 {{total}} 项，冲突 {{conflicts}} 项",
       "unavailable": "找不到关联环境的任务将跳过。",
       "imported": "已导入 {{imported}} 项，跳过 {{skipped}} 项。",

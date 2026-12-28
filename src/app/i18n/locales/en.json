@@ -1899,6 +1899,7 @@
         "sources": {
           "add": "Add source",
           "delete": "Delete source",
+          "deleteDesc": "Delete template source \"{{name}}\"? Existing containers and stacks will not be affected.",
           "description": "Maintain the list of available repositories, then pick the active one on the store page",
           "namePlaceholder": "Repository name",
           "title": "Sources"
@@ -2892,6 +2893,7 @@
       "strategy": "On conflict",
       "skip": "Skip",
       "overwrite": "Overwrite",
+      "overwriteWarning": "Overwrite will replace existing matching environments, repositories, credentials, and preferences. This cannot be undone.",
       "stats": "{{total}} total · {{conflicts}} conflicts",
       "unavailable": "Jobs without a matching environment will be skipped.",
       "imported": "Imported {{imported}} items and skipped {{skipped}}.",

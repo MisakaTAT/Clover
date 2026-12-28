@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { save } from '@tauri-apps/plugin-dialog'
-import { Archive, Download, FolderOpen, Loader2, Upload } from 'lucide-react'
+import { Archive, Download, FolderOpen, Loader2, TriangleAlert, Upload } from 'lucide-react'
 import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
 import { useTheme } from '@/app/theme'
 import { qk } from '@/shared/api/query-keys'
@@ -175,7 +175,12 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
           <Button variant="outline" disabled={busy} onClick={close}>
             {t('ui.common.cancel')}
           </Button>
-          <Button disabled={!valid || busy} type="submit" form="config-backup">
+          <Button
+            variant={preview && strategy === 'overwrite' ? 'destructive' : 'default'}
+            disabled={!valid || busy}
+            type="submit"
+            form="config-backup"
+          >
             {busy && <Loader2 className="animate-spin" />}
             {exporting || preview ? title : t('ui.backup.preview')}
           </Button>
@@ -251,6 +256,15 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
                   disabled={busy}
                 />
               </div>
+              {strategy === 'overwrite' && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-relaxed text-destructive"
+                >
+                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  <span>{t('ui.backup.overwriteWarning')}</span>
+                </div>
+              )}
             </>
           ) : (
             <>

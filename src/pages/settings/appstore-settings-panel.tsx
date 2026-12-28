@@ -12,7 +12,7 @@ import {
 import { toast } from '@/shared/components/toast'
 import type { AppstoreSettings, AppstoreSource } from '@/types/app-bindings'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
-import { MonoInput } from '@/shared/components'
+import { ConfirmDialog, MonoInput } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
@@ -30,6 +30,7 @@ export function AppStoreSettingsPanel() {
   const update = useUpdateAppStoreSettings()
   const clear = useClearAppStoreCache()
   const [editing, setEditing] = useState<AppstoreSource>()
+  const [removing, setRemoving] = useState<AppstoreSource | null>(null)
   const sources = query.data?.sources ?? []
   const saving = update.isPending
 
@@ -177,7 +178,7 @@ export function AppStoreSettingsPanel() {
                   className="hover:text-destructive"
                   title={t('ui.settings.appstore.sources.delete')}
                   aria-label={t('ui.settings.appstore.sources.delete') + ' · ' + source.name}
-                  onClick={() => remove(source.id)}
+                  onClick={() => setRemoving(source)}
                   disabled={saving || !!editing || sources.length <= 1}
                 >
                   <Trash2 />
@@ -233,6 +234,22 @@ export function AppStoreSettingsPanel() {
         disabled={saving || !!editing}
         description={t('ui.settings.appstore.resetDesc')}
         onReset={() => persist(null, t('ui.settings.appstore.toast.reset'))}
+      />
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null)
+        }}
+        title={t('ui.settings.appstore.sources.delete')}
+        description={removing ? t('ui.settings.appstore.sources.deleteDesc', { name: removing.name }) : ''}
+        destructive
+        confirmText={t('ui.common.delete')}
+        onConfirm={() => {
+          if (!removing) return
+          const id = removing.id
+          setRemoving(null)
+          remove(id)
+        }}
       />
     </>
   )

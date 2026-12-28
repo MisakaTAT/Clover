@@ -17,24 +17,35 @@ export function ResourceSummary({
   children?: ReactNode
 }) {
   const { t } = useTranslation()
+  const hasMeta = Boolean(resource.driver || resource.scope || attributes)
   return (
-    <div className="space-y-2 text-xs">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="text-base font-semibold wrap-anywhere select-text">{resource.name}</h3>
-        {resource.driver && (
-          <span>
-            <span className="text-muted-foreground">{t('ui.table.driver')}</span> {resource.driver}
-          </span>
+    <div className="space-y-2.5 text-xs">
+      <div className="space-y-1.5">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="min-w-0 text-base leading-snug font-semibold wrap-anywhere select-text">{resource.name}</h3>
+          {resource.created_at && (
+            <span title={t('ui.common.created')} className="shrink-0 pt-0.5 text-muted-foreground tabular-nums">
+              {resource.created_at}
+            </span>
+          )}
+        </div>
+        {hasMeta && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {resource.driver && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5">
+                <span className="text-muted-foreground">{t('ui.table.driver')}</span>
+                <span className="font-medium text-foreground">{resource.driver}</span>
+              </span>
+            )}
+            {resource.scope && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5">
+                <span className="text-muted-foreground">{t('ui.table.scope')}</span>
+                <span className="font-medium text-foreground">{resource.scope}</span>
+              </span>
+            )}
+            {attributes}
+          </div>
         )}
-        {resource.scope && (
-          <span>
-            <span className="text-muted-foreground">{t('ui.table.scope')}</span> {resource.scope}
-          </span>
-        )}
-        {attributes}
-        <span title={t('ui.common.created')} className="ml-auto text-muted-foreground tabular-nums">
-          {resource.created_at}
-        </span>
       </div>
       {children}
     </div>

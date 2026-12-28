@@ -69,7 +69,7 @@ export default function NetworkDetailDialog({
         <QueryErrorAlert error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (
         <div className="min-w-0 space-y-5">
-          <ResourceSummary resource={n} attributes={<NetworkAttributes network={n} />}>
+          <ResourceSummary resource={n} attributes={<NetworkAttributes network={n} pill />}>
             {!!n.subnets.length && (
               <dl className="grid max-h-28 grid-cols-[auto_1fr_auto_1fr] gap-x-3 gap-y-2 overflow-auto rounded-md bg-muted/50 p-3 select-text">
                 {n.subnets.map((subnet, i) => (

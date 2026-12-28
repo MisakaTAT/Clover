@@ -8,12 +8,30 @@ import type { Network } from '@/types/app-bindings'
 export function NetworkAttributes({
   network,
   empty = null,
+  pill = false,
 }: {
   network: Pick<Network, 'internal' | 'attachable'>
   empty?: string | null
+  pill?: boolean
 }) {
   const { t } = useTranslation()
   if (!network.internal && !network.attachable) return empty
+  if (pill) {
+    return (
+      <>
+        {network.internal && (
+          <span className="inline-flex items-center rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-muted-foreground">
+            {t('ui.networks.internalShort')}
+          </span>
+        )}
+        {network.attachable && (
+          <span className="inline-flex items-center rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-muted-foreground">
+            {t('ui.networks.attachableShort')}
+          </span>
+        )}
+      </>
+    )
+  }
   return (
     <span className="inline-flex gap-2 text-xs text-muted-foreground">
       {network.internal && <span>{t('ui.networks.internalShort')}</span>}

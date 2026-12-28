@@ -38,6 +38,10 @@ pub fn update_tray_locale(app: &AppHandle, locale: &str) -> tauri::Result<()> {
 }
 
 pub fn show(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    if let Err(error) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
+        log::warn!("Could not restore macOS activation policy: {error}");
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -104,6 +108,14 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         api.prevent_close();
         if let Err(error) = window.hide() {
             log::warn!("Could not hide the main window: {error}");
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if let Err(error) = window
+            .app_handle()
+            .set_activation_policy(tauri::ActivationPolicy::Accessory)
+        {
+            log::warn!("Could not hide macOS Dock icon: {error}");
         }
     }
 }

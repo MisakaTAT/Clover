@@ -13,7 +13,7 @@ import {
   Search,
   TextSelect,
   Unplug,
-  ShieldAlert,
+  CircleAlert,
   Terminal as TerminalIcon,
 } from 'lucide-react'
 import { useTerminalSession, type ActiveTerminalPhase } from '@/features/terminal/ui/use-terminal-session'
@@ -288,8 +288,8 @@ export default function Terminal({ envId, containerId, onSessionChange }: Termin
           {phase === 'error' && (
             <>
               <div className="flex flex-col items-center gap-3 text-center">
-                <div className="flex size-14 items-center justify-center rounded-xl bg-amber-500/10">
-                  <ShieldAlert className="size-7 text-amber-500" />
+                <div className="flex size-14 items-center justify-center rounded-xl bg-destructive/10">
+                  <CircleAlert className="size-7 text-destructive" aria-hidden />
                 </div>
                 <h2 className="text-lg font-semibold text-foreground">{session.terminalError.message}</h2>
                 {session.terminalError.action ? (

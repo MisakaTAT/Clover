@@ -231,7 +231,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     expect(Math.max(...cpuTicks)).toBeGreaterThanOrEqual(135)
     expect(axes.map((axis) => axis.textContent)).toEqual([
       expect.stringContaining('%'),
-      expect.stringContaining('kB'),
+      expect.stringContaining('KiB'),
       expect.stringContaining('100%'),
       expect.stringContaining('KB/s'),
       expect.stringMatching(/\sB/),

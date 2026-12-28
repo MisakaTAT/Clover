@@ -111,7 +111,7 @@ export function AppStoreSettingsPanel() {
         </label>
       </div>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(undefined)}>
+        <Button type="button" variant="ghost" disabled={saving} onClick={() => setEditing(undefined)}>
           {t('ui.common.cancel')}
         </Button>
         <Button type="submit" disabled={saving || !editing.name.trim() || !editing.repo_url.trim()}>

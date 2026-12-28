@@ -352,7 +352,7 @@ export function StackServices({
               />
             </label>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setScaling('')}>
+              <Button type="button" variant="ghost" onClick={() => setScaling('')}>
                 {t('ui.common.cancel')}
               </Button>
               <Button type="submit" disabled={composeBusy || !valid}>

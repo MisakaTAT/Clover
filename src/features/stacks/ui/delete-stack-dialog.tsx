@@ -34,7 +34,7 @@ export function DeleteStackDialog({
       disableClose={remove.isPending}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={remove.isPending} onClick={onClose}>
+          <Button variant="ghost" disabled={remove.isPending} onClick={onClose}>
             {t('ui.common.cancel')}
           </Button>
           <Button

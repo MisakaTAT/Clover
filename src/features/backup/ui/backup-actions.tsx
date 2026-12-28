@@ -172,7 +172,7 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
               {t('ui.common.back')}
             </Button>
           )}
-          <Button variant="outline" disabled={busy} onClick={close}>
+          <Button variant="ghost" disabled={busy} onClick={close}>
             {t('ui.common.cancel')}
           </Button>
           <Button

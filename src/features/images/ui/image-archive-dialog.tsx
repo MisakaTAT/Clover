@@ -54,7 +54,7 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
       icon={Icon}
       footer={
         <div className="flex items-center justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {t('ui.common.cancel')}
           </Button>
           <Button type="submit" form={formId}>

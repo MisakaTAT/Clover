@@ -312,7 +312,7 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
           <div className="col-span-full flex flex-wrap items-center justify-end gap-2 self-end @xl:col-span-2 @xl:col-end-5">
             {!global && testButton}
             {draft && (
-              <Button type="button" variant="outline" disabled={busy} onClick={reset}>
+              <Button type="button" variant="ghost" disabled={busy} onClick={reset}>
                 {t('ui.common.cancel')}
               </Button>
             )}

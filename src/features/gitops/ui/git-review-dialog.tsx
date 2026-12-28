@@ -66,7 +66,7 @@ export function GitReviewDialog({ mode, envId, binding, disabled, onClose, onApp
         !Array.isArray(data) &&
         data.has_changes && (
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose}>
               {t('ui.common.cancel')}
             </Button>
             <Button disabled={busy} onClick={() => onApply()}>

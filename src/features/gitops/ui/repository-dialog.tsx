@@ -78,7 +78,7 @@ export function RepositoryDialog({
       widthClassName="w-[min(520px,95vw)]"
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             {t('ui.common.cancel')}
           </Button>
           <Button type="submit" form="git-repository" disabled={busy}>

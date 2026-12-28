@@ -162,7 +162,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
       footer={
         !detail || mode === 'readme' || !canInstall || !versions.length ? null : (
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose}>
               {t('ui.common.cancel')}
             </Button>
             <Button type="submit" form="install-app" disabled={busy || !selectedVersion || !validStackName(stackName)}>

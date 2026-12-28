@@ -40,10 +40,30 @@ export function useContainerLogs({
   const [lines, setLines] = useState<Line[]>([])
   const clear = useRef<() => void>(undefined)
   const [status, setStatus] = useState<'loading' | 'live' | 'ended' | 'idle'>('loading')
+  const lastRequestKey = useRef<string | null>(null)
+  const snapshotKey = useRef<string | null>(null)
   useEffect(() => {
-    setStatus('loading')
-    setLines([])
-    if (!enabled) return
+    const requestKey = `${envId}\0${containerId}\0${tail}\0${timestamps}\0${stream}\0${seconds}\0${follow}\0${refresh}`
+    const queryChanged = lastRequestKey.current !== requestKey
+    if (!enabled) {
+      if (queryChanged && lastRequestKey.current !== null) {
+        lastRequestKey.current = null
+        snapshotKey.current = null
+        setLines([])
+        setStatus('loading')
+      }
+      return
+    }
+    if (!follow && snapshotKey.current === requestKey) {
+      clear.current = () => setLines([])
+      return
+    }
+    if (queryChanged) {
+      lastRequestKey.current = requestKey
+      snapshotKey.current = null
+      setStatus('loading')
+      setLines([])
+    }
     const query = logQuery(tail, timestamps, stream, seconds)
     let format = createLogFormatter('stream')
     let assembler = logAssembler()
@@ -87,6 +107,7 @@ export function useContainerLogs({
         if (active) {
           append(result.slice(-maxLogLines))
           flush()
+          snapshotKey.current = requestKey
           setStatus('idle')
         }
         return

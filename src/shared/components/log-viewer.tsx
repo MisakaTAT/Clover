@@ -74,6 +74,7 @@ export function LogViewer({
     if (total) setIndex((current + step + total) % total)
   }
   const viewport = useRef<HTMLDivElement>(null)
+  const savedScrollTop = useRef<number | null>(null)
   const enabled = active && visible.length > 0
   const followOutput = follow && !keyword
   const getItemKey = useCallback((row: number) => visible[row].id, [visible])
@@ -88,18 +89,21 @@ export function LogViewer({
     scrollEndThreshold: 24,
   })
   useLayoutEffect(() => {
-    if (enabled && followOutput) rows.scrollToEnd()
+    if (!enabled) return
+    if (followOutput) rows.scrollToEnd()
+    else if (savedScrollTop.current !== null && viewport.current) {
+      viewport.current.scrollTop = savedScrollTop.current
+    }
   }, [enabled, followOutput, rows])
   useLayoutEffect(() => {
     if (enabled && activeRow != null) rows.scrollToIndex(activeRow, { align: 'center' })
   }, [enabled, activeRow, current, search, regex, rows])
-  if (!active) return null
   const following = follow && status !== 'ended'
   const followLabel = t(following ? 'ui.logs.stopFollow' : 'ui.logs.startFollow')
   const pauseLabel = t(paused ? 'ui.logs.resumeLogs' : 'ui.logs.pauseLogs')
   const busy = status === 'loading' || refreshing
   return (
-    <div className="@container flex h-full min-h-0 flex-col">
+    <div hidden={!active} className="@container flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
         <div className="flex min-w-52 flex-1 items-center gap-0.5 @max-3xl:basis-full">
           <Input
@@ -289,7 +293,13 @@ export function LogViewer({
             {t('ui.workbench.noLogs')}
           </div>
         ) : (
-          <div ref={viewport} className="h-full overflow-auto font-mono [overflow-anchor:none]">
+          <div
+            ref={viewport}
+            onScroll={(e) => {
+              if (active) savedScrollTop.current = e.currentTarget.scrollTop
+            }}
+            className="h-full overflow-auto font-mono [overflow-anchor:none]"
+          >
             <div className="relative" style={{ height: rows.getTotalSize() }}>
               {rows.getVirtualItems().map(({ key, index: row, start }) => {
                 const line = visible[row]

@@ -24,7 +24,7 @@ import {
 import { DaemonChanges } from '@/features/engine/ui/daemon-changes'
 import DockerSudoPasswordDialog from '@/features/engine/ui/docker-sudo-password-dialog'
 import { Loader2, RefreshCw, RotateCw, Save, Undo2 } from 'lucide-react'
-import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
+import { translateIssue } from '@/shared/lib/form-validation'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
 import { Switch } from '@/shared/ui/switch'
@@ -135,7 +135,7 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
     }
   }
 
-  const submit = (leave?: () => void) => createToastFormSubmit(daemonForm, (values) => persistUpdate(values, leave))
+  const submit = (leave?: () => void) => daemonForm.handleSubmit((values) => persistUpdate(values, leave))
 
   return (
     <PageShell>
@@ -207,28 +207,44 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
             hint={t('ui.daemon.mirrorsHint')}
             htmlFor={daemonFormId + '-mirrors'}
           >
-            <MonoTextarea
-              {...register('mirrorText')}
-              id={daemonFormId + '-mirrors'}
-              placeholder="https://mirror.example.com"
-              className="h-24 resize-none text-xs md:text-xs"
-              disabled={busy}
-              aria-invalid={!!errors.mirrorText}
-            />
+            <div className="grid min-w-0 gap-1.5">
+              <MonoTextarea
+                {...register('mirrorText')}
+                id={daemonFormId + '-mirrors'}
+                placeholder="https://mirror.example.com"
+                className="h-24 resize-none text-xs md:text-xs"
+                disabled={busy}
+                aria-invalid={!!errors.mirrorText}
+                aria-describedby={errors.mirrorText?.message ? daemonFormId + '-mirrors-error' : undefined}
+              />
+              {errors.mirrorText?.message && (
+                <p id={daemonFormId + '-mirrors-error'} role="alert" className="text-xs text-destructive">
+                  {translateIssue(errors.mirrorText.message)}
+                </p>
+              )}
+            </div>
           </DaemonRow>
           <DaemonRow
             label={t('ui.daemon.socketPath')}
             hint={t('ui.daemon.socketHint')}
             htmlFor={daemonFormId + '-socket'}
           >
-            <MonoInput
-              {...register('socket_path')}
-              id={daemonFormId + '-socket'}
-              placeholder="unix:///var/run/docker.sock"
-              className="text-xs md:text-xs"
-              disabled={busy}
-              aria-invalid={!!errors.socket_path}
-            />
+            <div className="grid min-w-0 gap-1.5">
+              <MonoInput
+                {...register('socket_path')}
+                id={daemonFormId + '-socket'}
+                placeholder="unix:///var/run/docker.sock"
+                className="text-xs md:text-xs"
+                disabled={busy}
+                aria-invalid={!!errors.socket_path}
+                aria-describedby={errors.socket_path?.message ? daemonFormId + '-socket-error' : undefined}
+              />
+              {errors.socket_path?.message && (
+                <p id={daemonFormId + '-socket-error'} role="alert" className="text-xs text-destructive">
+                  {translateIssue(errors.socket_path.message)}
+                </p>
+              )}
+            </div>
           </DaemonRow>
           <DaemonRow
             label="cgroup driver"
@@ -290,7 +306,7 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
                   />
                 </DaemonRow>
                 {field.value && (
-                  <div className="grid grid-cols-2 gap-3 px-4 pb-4 @xl:ml-[40%]">
+                  <div className="grid grid-cols-2 items-start gap-3 px-4 pb-4 @xl:ml-[40%]">
                     <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
                       {t('ui.daemon.maxSize')}
                       <MonoInput
@@ -298,8 +314,14 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
                         placeholder="10m"
                         disabled={busy}
                         aria-invalid={!!errors.log_max_size}
+                        aria-describedby={errors.log_max_size?.message ? daemonFormId + '-max-size-error' : undefined}
                         className="text-foreground"
                       />
+                      {errors.log_max_size?.message && (
+                        <p id={daemonFormId + '-max-size-error'} role="alert" className="text-xs text-destructive">
+                          {translateIssue(errors.log_max_size.message)}
+                        </p>
+                      )}
                     </label>
                     <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
                       {t('ui.daemon.maxFiles')}
@@ -309,8 +331,14 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
                         placeholder="3"
                         disabled={busy}
                         aria-invalid={!!errors.log_max_file}
+                        aria-describedby={errors.log_max_file?.message ? daemonFormId + '-max-file-error' : undefined}
                         className="text-foreground tabular-nums"
                       />
+                      {errors.log_max_file?.message && (
+                        <p id={daemonFormId + '-max-file-error'} role="alert" className="text-xs text-destructive">
+                          {translateIssue(errors.log_max_file.message)}
+                        </p>
+                      )}
                     </label>
                   </div>
                 )}

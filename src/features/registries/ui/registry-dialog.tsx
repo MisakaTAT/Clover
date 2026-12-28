@@ -10,13 +10,16 @@ import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
+import { translateIssue } from '@/shared/lib/form-validation'
 import { applyPreset, presets, registryFields, registrySchema } from '@/features/registries/model/registry-form'
+
+type RegistryFieldKey = 'name' | 'server_address' | 'username' | 'password'
 
 export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: () => void }) {
   const { t } = useTranslation()
   const id = useId()
   const [fields, setFields] = useState(() => registryFields(row))
-  const [invalid, setInvalid] = useState(false)
+  const [errors, setErrors] = useState<Partial<Record<RegistryFieldKey, string>>>({})
   const save = useInvalidatingMutation({
     gcTime: 0,
     mutationFn: (input: CreateRegistryInput) =>
@@ -46,14 +49,23 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
     >
       <form
         id="registry-form"
+        noValidate
         className="space-y-4 text-sm"
         onSubmit={(e) => {
           e.preventDefault()
           const result = registrySchema(!!row).safeParse(fields)
           if (!result.success) {
-            setInvalid(true)
+            const next: Partial<Record<RegistryFieldKey, string>> = {}
+            for (const issue of result.error.issues) {
+              const key = issue.path[0]
+              if (typeof key === 'string' && !next[key as RegistryFieldKey]) {
+                next[key as RegistryFieldKey] = issue.message
+              }
+            }
+            setErrors(next)
             return
           }
+          setErrors({})
           save.mutate(result.data)
         }}
       >
@@ -70,7 +82,7 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
                   key={p.address}
                   onClick={() => {
                     setFields(applyPreset(p, label))
-                    setInvalid(false)
+                    setErrors({})
                   }}
                 >
                   {label}
@@ -88,6 +100,8 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
           ] as const
         ).map(([key, label, placeholder]) => {
           const FieldInput = key === 'password' ? PasswordInput : key === 'name' ? Input : MonoInput
+          const error = errors[key]
+          const errorId = id + key + '-error'
           return (
             <div className="grid gap-1.5 font-medium" key={key}>
               <label htmlFor={id + key}>{label}</label>
@@ -96,13 +110,20 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
                 name={key}
                 value={fields[key]}
                 required={key !== 'password' || !row}
+                aria-invalid={!!error}
+                aria-describedby={error ? errorId : undefined}
                 autoComplete={key === 'password' ? 'new-password' : 'off'}
                 placeholder={placeholder}
                 onChange={(e) => {
                   setFields({ ...fields, [key]: e.target.value })
-                  setInvalid(false)
+                  if (error) setErrors((prev) => ({ ...prev, [key]: undefined }))
                 }}
               />
+              {error && (
+                <p id={errorId} role="alert" className="text-xs font-normal text-destructive">
+                  {translateIssue(error)}
+                </p>
+              )}
             </div>
           )
         })}
@@ -113,11 +134,6 @@ export function RegistryDialog({ row, close }: { row?: RegistrySummary; close: (
           />
           {t('ui.registries.makeDefault')}
         </label>
-        {invalid && (
-          <p role="alert" className="text-destructive">
-            {t('backend.errors.registry.invalid.message')}
-          </p>
-        )}
       </form>
     </StandardDialog>
   )

@@ -14,7 +14,6 @@ import { NetworkIcon } from '@/shared/lib/resource-icons'
 import { DriverOptions } from '@/shared/components/driver-options'
 import { driverOptionsMap } from '@/shared/lib/form-zod'
 import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
-import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { FieldDescription, Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
@@ -42,9 +41,9 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
 
   const [driver, subnet] = useWatch({ control: form.control, name: ['driver', 'subnet'] })
   const ipv6Subnet = subnet.includes(':')
-  const onSubmit = createToastFormSubmit(form, (values) => {
+  const onSubmit = form.handleSubmit((values) => {
     if (existing.some((item) => item.name === values.name)) {
-      toast.warning(t('ui.validation.resourceExists', { name: values.name }))
+      form.setError('name', { message: t('ui.validation.resourceExists', { name: values.name }) })
       form.setFocus('name')
       return
     }
@@ -96,13 +95,13 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
         </div>
       }
     >
-      <form id={`${formId}-net-create`} onSubmit={onSubmit} className="contents">
+      <form id={`${formId}-net-create`} noValidate onSubmit={onSubmit} className="contents">
         <FieldGroup className="gap-4">
-          <div className="grid grid-cols-[3fr_2fr] gap-3">
+          <div className="grid grid-cols-[3fr_2fr] items-start gap-3">
             <FormTextField
               label={t('ui.common.name')}
               {...form.register('name')}
-              invalid={!!form.formState.errors.name}
+              error={form.formState.errors.name?.message}
               placeholder="my-net"
               disabled={submitting}
               required
@@ -111,7 +110,12 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
               control={form.control}
               name="driver"
               render={({ field, fieldState }) => (
-                <FormFieldRow label={t('ui.table.driver')} required invalid={fieldState.invalid}>
+                <FormFieldRow
+                  label={t('ui.table.driver')}
+                  required
+                  invalid={fieldState.invalid}
+                  error={fieldState.error?.message}
+                >
                   <Select value={field.value} onValueChange={field.onChange} disabled={submitting}>
                     <SelectTrigger className="w-full" aria-invalid={fieldState.invalid}>
                       <SelectValue placeholder={t('ui.docker.selectDriver')} />
@@ -128,12 +132,12 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
               )}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <FormTextField
               label={t('ui.networks.subnet')}
               mono
               {...form.register('subnet')}
-              invalid={!!form.formState.errors.subnet}
+              error={form.formState.errors.subnet?.message}
               placeholder="172.28.0.0/16"
               disabled={submitting}
             />
@@ -141,7 +145,7 @@ export default function NetworkCreateDialog({ existing, envId, onOpenChange }: N
               label={t('ui.networks.gateway')}
               mono
               {...form.register('gateway')}
-              invalid={!!form.formState.errors.gateway}
+              error={form.formState.errors.gateway?.message}
               placeholder="172.28.0.1"
               disabled={submitting}
             />

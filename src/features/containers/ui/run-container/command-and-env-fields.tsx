@@ -1,6 +1,5 @@
 import { Controller, useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { toast } from '@/shared/components/toast'
 import type { RunContainerFormValues } from '@/features/containers/model/run-container-schema'
 import { MonoInput } from '@/shared/components'
 import { OptionGrid, Toggle, PairFields } from '@/features/containers/ui/run-container/option-fields'
@@ -18,24 +17,32 @@ function ArgumentFields({ form, entrypoint = false }: { form: Form; entrypoint?:
   const { fields, append, remove, replace } = useFieldArray({ control, name: args })
   const raw = useWatch({ control, name: text })
   const selected = useWatch({ control, name: mode })
+  const error = form.formState.errors[text]?.message
   return (
     <ArgListEditor
       title={entrypoint ? t('ui.run.entrypointTitle') : t('ui.run.cmdTitle')}
       mode={selected}
+      error={error}
       onModeChange={(next) => {
         if (next === selected) return
         if (next === 'args') {
           try {
             replace(splitArguments(raw).map((value) => ({ value })))
+            form.clearErrors(text)
           } catch {
-            toast.warning(t('ui.run.invalidQuotes'))
+            form.setError(text, { message: t('ui.run.invalidQuotes') })
             return
           }
-        } else setValue(text, joinArguments(getValues(args)), { shouldDirty: true })
+        } else {
+          form.clearErrors(text)
+          setValue(text, joinArguments(getValues(args)), { shouldDirty: true })
+        }
         setValue(mode, next, { shouldDirty: true, shouldValidate: true })
       }}
       rawValue={raw}
-      onRawChange={(value) => setValue(text, value, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+      onRawChange={(value) =>
+        setValue(text, value, { shouldDirty: true, shouldValidate: form.formState.isSubmitted || !!error })
+      }
       rawPlaceholder={entrypoint ? t('ui.run.entrypointPlaceholder') : t('ui.run.cmdPlaceholder')}
       hint={entrypoint ? t('ui.run.entrypointHint') : t('ui.run.cmdHint')}
       fields={fields}

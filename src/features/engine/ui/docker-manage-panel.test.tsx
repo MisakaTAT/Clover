@@ -170,8 +170,11 @@ it('blocks invalid rotation limits and saves corrected values without restarting
   })
   await act(async () => submit())
   expect(save).not.toHaveBeenCalled()
-  expect(toast.warning).toHaveBeenCalledWith(i18n.t('ui.validation.logSize'))
+  expect(toast.warning).not.toHaveBeenCalled()
   expect(container.querySelectorAll('input[aria-invalid="true"]')).toHaveLength(2)
+  const alerts = Array.from(container.querySelectorAll('[role="alert"]'), (node) => node.textContent)
+  expect(alerts).toContain(i18n.t('ui.validation.logSize'))
+  expect(alerts).toContain(i18n.t('ui.validation.logFiles'))
   await act(async () => {
     change('log_max_size', '25m')
     change('log_max_file', '4')

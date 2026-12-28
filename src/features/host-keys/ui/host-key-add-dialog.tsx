@@ -5,7 +5,6 @@ import { Controller, useForm } from 'react-hook-form'
 import { Fingerprint, Loader2 } from 'lucide-react'
 import { MonoInput } from '@/shared/components'
 import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
-import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { FieldDescription, FieldGroup } from '@/shared/ui/field'
 import { StandardDialog } from '@/shared/components/standard-dialog'
@@ -31,16 +30,12 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
     mode: 'onSubmit',
   })
 
-  const onSubmit = createToastFormSubmit(
-    form,
-    (values) => {
-      trust.mutate(
-        { host: values.host, port: values.port, fingerprint: values.fingerprint },
-        { onSuccess: () => onOpenChange(false) }
-      )
-    },
-    t('ui.hostKeys.addFailed')
-  )
+  const onSubmit = form.handleSubmit((values) => {
+    trust.mutate(
+      { host: values.host, port: values.port, fingerprint: values.fingerprint },
+      { onSuccess: () => onOpenChange(false) }
+    )
+  })
 
   const submitting = trust.isPending
 
@@ -63,13 +58,13 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
         </div>
       }
     >
-      <form id={`${formId}-host-key-add`} onSubmit={onSubmit} className="contents">
+      <form id={`${formId}-host-key-add`} noValidate onSubmit={onSubmit} className="contents">
         <FieldGroup className="gap-4">
           <FormTextField
             label={t('ui.hostKeys.hostLabel')}
             {...form.register('host')}
             mono
-            invalid={!!form.formState.errors.host}
+            error={form.formState.errors.host?.message}
             placeholder={t('ui.hostKeys.hostPlaceholder')}
             autoComplete="off"
             disabled={submitting}
@@ -85,6 +80,8 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
                 htmlFor={`${formId}-port`}
                 required
                 invalid={fieldState.invalid}
+                error={fieldState.error?.message}
+                errorId={`${formId}-port-error`}
               >
                 <MonoInput
                   id={`${formId}-port`}
@@ -95,6 +92,7 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
                   className="tabular-nums"
                   disabled={submitting}
                   aria-invalid={fieldState.invalid}
+                  aria-describedby={fieldState.error?.message ? `${formId}-port-error` : undefined}
                   name={field.name}
                   ref={field.ref}
                   onBlur={field.onBlur}
@@ -112,7 +110,7 @@ export default function HostKeyAddDialog({ onOpenChange }: HostKeyAddDialogProps
             label={t('ui.hostKeys.fingerprintLabel')}
             {...form.register('fingerprint')}
             mono
-            invalid={!!form.formState.errors.fingerprint}
+            error={form.formState.errors.fingerprint?.message}
             description={
               <FieldDescription>
                 <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>

@@ -25,7 +25,7 @@ import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
-import { translateIssue } from '@/shared/lib/form-error-toast'
+import { translateIssue } from '@/shared/lib/form-validation'
 import { toastAppError } from '@/shared/lib/errors'
 import { pickFile } from '@/shared/lib/file-dialogs'
 import {

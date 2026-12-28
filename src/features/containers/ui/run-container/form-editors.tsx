@@ -81,6 +81,7 @@ interface KeyValueEditorProps {
   hint?: ReactNode
   fields: Array<{ id: string }>
   invalid?: boolean
+  getRowError?: (index: number) => string | undefined
   onAdd: () => void
   onRemove: (index: number) => void
   renderKeyInput: (index: number) => ReactNode
@@ -92,6 +93,7 @@ export function KeyValueEditor({
   hint,
   fields,
   invalid,
+  getRowError,
   onAdd,
   onRemove,
   renderKeyInput,
@@ -112,25 +114,35 @@ export function KeyValueEditor({
     >
       {fields.length > 0 && (
         <div className="space-y-2">
-          {fields.map((row, i) => (
-            <div key={row.id} className="flex flex-row items-center gap-2">
-              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
-                {renderKeyInput(i)}
-                {renderValueInput(i)}
+          {fields.map((row, i) => {
+            const rowError = getRowError?.(i)
+            return (
+              <div key={row.id} className="space-y-1">
+                <div className="flex flex-row items-center gap-2">
+                  <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
+                    {renderKeyInput(i)}
+                    {renderValueInput(i)}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="shrink-0 text-muted-foreground hover:text-destructive"
+                    onClick={() => onRemove(i)}
+                    aria-label={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
+                    title={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+                {rowError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {rowError}
+                  </p>
+                )}
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="shrink-0 text-muted-foreground hover:text-destructive"
-                onClick={() => onRemove(i)}
-                aria-label={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
-                title={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </FormSection>
@@ -140,6 +152,7 @@ export function KeyValueEditor({
 interface ArgListEditorProps {
   title: string
   hint?: ReactNode
+  error?: string
   mode: 'raw' | 'args'
   onModeChange: (mode: 'raw' | 'args') => void
   rawValue: string
@@ -154,6 +167,7 @@ interface ArgListEditorProps {
 export function ArgListEditor({
   title,
   hint,
+  error,
   mode,
   onModeChange,
   rawValue,
@@ -168,6 +182,7 @@ export function ArgListEditor({
   return (
     <FormSection
       title={title}
+      invalid={Boolean(error)}
       hint={hint}
       action={
         <RadioGroup
@@ -187,13 +202,21 @@ export function ArgListEditor({
       }
     >
       {mode === 'raw' ? (
-        <MonoTextarea
-          aria-label={title}
-          value={rawValue}
-          onChange={(e) => onRawChange(e.target.value)}
-          placeholder={rawPlaceholder}
-          rows={3}
-        />
+        <div className="space-y-1">
+          <MonoTextarea
+            aria-label={title}
+            aria-invalid={Boolean(error)}
+            value={rawValue}
+            onChange={(e) => onRawChange(e.target.value)}
+            placeholder={rawPlaceholder}
+            rows={3}
+          />
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
       ) : (
         <div className="space-y-2">
           <div className="flex items-center gap-2">

@@ -16,7 +16,6 @@ import { Expandable } from '@/shared/components/expandable'
 import { cn } from '@/shared/lib/utils'
 import { FormFieldRow } from '@/shared/components/form-field'
 import { StandardDialog } from '@/shared/components/standard-dialog'
-import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { Button } from '@/shared/ui/button'
 import { InputActions, PasswordInput } from '@/shared/components/password-input'
@@ -125,7 +124,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
     })
   }
 
-  const submitInstallWithToast = createToastFormSubmit(form, handleInstall, t('ui.appstore.installFailed'))
+  const submitInstall = form.handleSubmit(handleInstall)
 
   const readme = mode === 'readme' && detail ? pickAppReadme(detail, i18n.language) : ''
 
@@ -240,7 +239,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
           {t('ui.appstore.noVersions')}
         </p>
       ) : (
-        <form id="install-app" className="space-y-4" onSubmit={submitInstallWithToast}>
+        <form id="install-app" noValidate className="space-y-4" onSubmit={submitInstall}>
           <div className="grid grid-cols-2 items-start gap-4">
             <StackNameField value={stackName} onChange={setStackName} />
             <div className="grid min-w-0 gap-1.5">
@@ -350,6 +349,7 @@ function FormFieldInput({
   const options = canGenerate ? [] : (field.values ?? []).filter(({ value }) => value.trim() !== '')
   const wide = label.length > 30 || ['CODE_DIR', 'EXEC_SCRIPT', 'CUSTOM_SCRIPT'].includes(field.envKey)
   const id = `template-field-${field.envKey}`
+  const errorId = `${id}-error`
   return (
     <FormFieldRow
       label={label}
@@ -357,6 +357,13 @@ function FormFieldInput({
       required={field.required}
       invalid={!!error}
       className={cn('min-w-0 gap-1.5 last:odd:col-span-2', wide && 'col-span-2')}
+      description={
+        error?.message ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error.message}
+          </p>
+        ) : undefined
+      }
     >
       <Controller
         control={control}
@@ -390,7 +397,12 @@ function FormFieldInput({
               <RefreshCw className="size-3.5" />
             </Button>
           )
-          const inputProps = { ...formField, id, 'aria-invalid': !!error }
+          const inputProps = {
+            ...formField,
+            id,
+            'aria-invalid': !!error,
+            'aria-describedby': error?.message ? errorId : undefined,
+          }
           if (isPassword) {
             return <PasswordInput {...inputProps} revealLabel="value" placeholder={label} endAction={regenerate} />
           }

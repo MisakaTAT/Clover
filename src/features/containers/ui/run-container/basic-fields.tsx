@@ -31,7 +31,10 @@ export function BasicFields({
   const images = useImages(envId)
   const networks = useNetworks(envId)
   const refs = useMemo(() => listSelectableImageRefs(images.data ?? []), [images.data])
-  const { control } = form
+  const {
+    control,
+    formState: { errors },
+  } = form
   const policies = { missing: t('ui.run.pullMissing'), always: t('ui.run.pullAlways'), never: t('ui.run.pullNever') }
   return (
     <div className="space-y-5">
@@ -112,30 +115,51 @@ export function BasicFields({
               }
             />
           </div>
+          {errors.image?.message && (
+            <p id="run-image-error" role="alert" className="text-xs text-destructive">
+              {errors.image.message}
+            </p>
+          )}
           {images.isError && <p className="text-xs text-destructive">{t('ui.run.loadImagesFailed')}</p>}
         </SettingRow>
         <SettingRow icon={ContainerIcon} label={t('ui.run.containerName')} htmlFor="run-ctr-name">
-          <div className="grid items-center gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
-            <Controller
-              control={control}
-              name="name"
-              render={({ field, fieldState }) => (
-                <Input
-                  {...field}
-                  id="run-ctr-name"
-                  placeholder={t('ui.run.namePlaceholder')}
-                  aria-invalid={fieldState.invalid}
-                />
+          <div className="grid items-start gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
+            <div className="grid min-w-0 gap-1">
+              <Controller
+                control={control}
+                name="name"
+                render={({ field, fieldState }) => (
+                  <Input
+                    {...field}
+                    id="run-ctr-name"
+                    placeholder={t('ui.run.namePlaceholder')}
+                    aria-invalid={fieldState.invalid}
+                    aria-describedby={fieldState.error?.message ? 'run-ctr-name-error' : undefined}
+                  />
+                )}
+              />
+              {errors.name?.message && (
+                <p id="run-ctr-name-error" role="alert" className="text-xs text-destructive">
+                  {errors.name.message}
+                </p>
               )}
-            />
-            <MonoInput
-              {...form.register('platform')}
-              id="run-platform"
-              aria-label={t('ui.run.platform')}
-              title={t('ui.run.platform')}
-              placeholder={t('ui.run.platformPlaceholder')}
-              aria-invalid={!!form.formState.errors.platform}
-            />
+            </div>
+            <div className="grid min-w-0 gap-1">
+              <MonoInput
+                {...form.register('platform')}
+                id="run-platform"
+                aria-label={t('ui.run.platform')}
+                title={t('ui.run.platform')}
+                placeholder={t('ui.run.platformPlaceholder')}
+                aria-invalid={!!errors.platform}
+                aria-describedby={errors.platform?.message ? 'run-platform-error' : undefined}
+              />
+              {errors.platform?.message && (
+                <p id="run-platform-error" role="alert" className="text-xs text-destructive">
+                  {errors.platform.message}
+                </p>
+              )}
+            </div>
           </div>
         </SettingRow>
         <RestartFields form={form} />

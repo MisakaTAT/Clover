@@ -299,7 +299,7 @@
           "message": "Provide the client certificate and its matching private key."
         },
         "sudo_password_required": {
-          "message": "Enter the sudo password for the new target."
+          "message": "Enter the sudo password for the new target"
         },
         "invalid_config": {
           "message": "Check the environment name, connection settings and file paths."
@@ -491,10 +491,10 @@
           "message": "Port forwarding requires an SSH environment"
         },
         "container_changed": {
-          "message": "Container removed or recreated. Select it again."
+          "message": "Container removed or recreated, select it again"
         },
         "container_stopped": {
-          "message": "Start the container first."
+          "message": "Start the container first"
         },
         "no_address": {
           "message": "The container has no usable IP address or published port."
@@ -509,7 +509,7 @@
           "message": "Enter an integer from 1 to 65535"
         },
         "remote_host_invalid": {
-          "message": "Enter a valid IP address or hostname without a protocol or port."
+          "message": "Enter a valid IP address or hostname without a protocol or port"
         },
         "accept_failed": {
           "message": "The local listener could not accept a connection."
@@ -843,10 +843,10 @@
       },
       "gitops": {
         "invalid": {
-          "message": "Check the repository name, URL, branch and sync interval."
+          "message": "Check the repository name, URL, branch and sync interval"
         },
         "secret_required": {
-          "message": "Enter a credential for this repository URL and authentication method."
+          "message": "Enter a credential for this repository URL and authentication method"
         },
         "repository_missing": {
           "message": "Git repository not found."
@@ -855,7 +855,7 @@
           "message": "Could not access the Git repository. Check the URL, branch, credentials and host trust settings."
         },
         "path_invalid": {
-          "message": "Use a relative path to a regular file in the repository. Parent paths and symlinks are blocked."
+          "message": "Use a relative path to a regular file in the repository without parent paths or symlinks"
         },
         "binding_missing": {
           "message": "No Git binding found for this stack."
@@ -902,19 +902,19 @@
       },
       "network_settings": {
         "proxy_invalid": {
-          "message": "Enter an HTTP, HTTPS, SOCKS5 or SOCKS5H proxy URL without a username or password."
+          "message": "Enter an HTTP, HTTPS, SOCKS5 or SOCKS5H proxy URL without a username or password"
         },
         "git_proxy_unsupported": {
           "message": "Git sync supports HTTP, HTTPS, SOCKS5 and SOCKS5H proxies. Use a custom proxy for HTTP or HTTPS authentication."
         },
         "username_invalid": {
-          "message": "Enter a valid proxy username without colons or control characters."
+          "message": "Enter a valid proxy username without colons or control characters"
         },
         "password_invalid": {
-          "message": "Passwords cannot contain control characters. SOCKS5 passwords are limited to 255 bytes."
+          "message": "Passwords cannot contain control characters, and SOCKS5 passwords are limited to 255 bytes"
         },
         "password_required": {
-          "message": "Enter the password for this proxy and username."
+          "message": "Enter the password for this proxy and username"
         },
         "test_failed": {
           "message": "Could not connect to Docker Hub. Check your network and proxy settings."
@@ -1072,7 +1072,6 @@
       "runtimeCustomScript": "Custom startup command (1 on, 0 off)",
       "containerNamePlaceholder": "Enter a container name",
       "fieldRequired": "Enter {{label}}",
-      "installFailed": "Check the install settings and try again",
       "markdownFailed": "Couldn't render the Markdown",
       "selectVersion": "Select a version",
       "version": "Template version",
@@ -1247,7 +1246,7 @@
       "driverOptions": "Driver options",
       "optionKey": "Option name",
       "optionValue": "Option value",
-      "incompleteOption": "Enter both the option name and value."
+      "incompleteOption": "Enter both the option name and value"
     },
     "dockerAccess": {
       "denied": "Permission denied - add the user to the docker group",
@@ -1287,9 +1286,6 @@
     "filter": {
       "clear": "Clear filter"
     },
-    "form": {
-      "validationFailed": "Please fix the highlighted fields"
-    },
     "hostKeyGuard": {
       "cancelConnect": "Cancel connection",
       "changedBody": "The host key for {{host}}:{{port}} differs from the one on record. The server may have been reinstalled or rotated its key - or this could be a man-in-the-middle attack. Verify the fingerprint through a trusted channel before continuing.",
@@ -1304,7 +1300,6 @@
       "trustNew": "Trust the new fingerprint"
     },
     "hostKeys": {
-      "addFailed": "Check the host and fingerprint, then try again",
       "addTitle": "Add fingerprint",
       "checkFailed": "Check failed",
       "cleanDesc": "This deletes {{count}} fingerprints with no matching server config. Entries linked to a server are left alone.",
@@ -1637,7 +1632,7 @@
       "invalidPort": "Enter an integer from 1 to 65535",
       "useAuto": "Use automatic port",
       "noContainers": "No running containers in this environment",
-      "duplicate": "A rule already forwards this destination port.",
+      "duplicate": "A rule already forwards this destination port",
       "locate": "Show rule",
       "clone": "Duplicate rule",
       "openWeb": "Open in browser",
@@ -1752,11 +1747,11 @@
       "import": "Fill in form",
       "inherit": "Default",
       "init": "Run init",
-      "invalidHostIp": "Enter a valid host IP address.",
-      "invalidImage": "Check the image name and tag.",
-      "invalidKey": "Enter a key without an equals sign.",
-      "invalidOption": "Check the value or format of {{option}}.",
-      "invalidQuotes": "Close the quote or complete the escape sequence.",
+      "invalidHostIp": "Enter a valid host IP address",
+      "invalidImage": "Check the image name and tag",
+      "invalidKey": "Enter a key without an equals sign",
+      "invalidOption": "Check the value or format of {{option}}",
+      "invalidQuotes": "Close the quote or complete the escape sequence",
       "ipcMode": "IPC mode",
       "isolation": "Isolation",
       "labelsTitle": "Labels",
@@ -1818,7 +1813,7 @@
       "replaceForm": "Replace your form edits?",
       "replaceHint": "The form will use the settings from this command.",
       "resourcesTab": "Resources & devices",
-      "restartConflict": "Disable automatic restart when using auto-remove.",
+      "restartConflict": "Disable automatic restart when using auto-remove",
       "restartTitle": "Restart policy",
       "run": "Create and start",
       "runtime": "Runtime",
@@ -1831,7 +1826,6 @@
       "stopSignal": "Stop signal",
       "stopTimeout": "Stop timeout (s)",
       "storageOpt": "Storage driver options",
-      "submitFailed": "Check the run settings and try again",
       "sysctls": "Kernel parameters",
       "title": "Create container",
       "tmpfs": "Temporary filesystems (tmpfs)",
@@ -2230,7 +2224,17 @@
       "volumeContainerPath": "Volume container path can't be empty",
       "volumeHostPath": "Volume host path can't be empty",
       "volumeName": "Enter a volume name",
-      "resourceExists": "{{name}} already exists. Choose a different name."
+      "resourceExists": "{{name}} already exists, choose a different name",
+      "nameRequired": "Enter a name",
+      "registryAddress": "Enter a valid registry address such as ghcr.io or https://registry.example.com",
+      "usernameColon": "Username can't contain a colon (:)",
+      "urlRequired": "Enter a URL",
+      "branchRequired": "Enter a branch name",
+      "environmentRequired": "Select an environment",
+      "retentionDaysMin": "Enter an integer of 1 or more",
+      "endpointInvalid": "Enter a valid endpoint URL",
+      "numberRange": "Enter a value between {{min}} and {{max}}",
+      "proxyPasswordRequired": "Re-enter the password after changing the proxy URL or username"
     },
     "volumes": {
       "created": "Volume created",
@@ -2319,14 +2323,14 @@
       "plainTcp": "tcp:// uses an unencrypted connection. Use https:// for TLS. TLS settings do not apply to tcp://.",
       "noVerify": "The server identity will not be verified.",
       "keep": "Leave blank to keep the saved private key",
-      "requiredName": "Enter an environment name.",
-      "invalidHost": "Enter a hostname or IP address without a port.",
-      "invalidSocket": "Enter an absolute socket path or a named pipe.",
-      "invalidJump": "Use [user@]host[:port]. Separate hops with commas.",
-      "invalidOverride": "Use unix:///path, tcp://host:port or http://host.",
-      "invalidEndpoint": "Use https://host[:port] or tcp://host:port.",
-      "invalidPem": "Check the PEM content and its BEGIN and END lines.",
-      "pair": "Provide a matching client certificate and key.",
+      "requiredName": "Enter an environment name",
+      "invalidHost": "Enter a hostname or IP address without a port",
+      "invalidSocket": "Enter an absolute socket path or a named pipe",
+      "invalidJump": "Use [user@]host[:port] and separate hops with commas",
+      "invalidOverride": "Use unix:///path, tcp://host:port or http://host",
+      "invalidEndpoint": "Use https://host[:port] or tcp://host:port",
+      "invalidPem": "Check the PEM content and its BEGIN and END lines",
+      "pair": "Provide a matching client certificate and key",
       "loadError": "Could not load environments",
       "success": "Connection successful",
       "online": "Online",
@@ -2428,7 +2432,7 @@
       "secret": "Secret",
       "show": "Show value",
       "hide": "Hide value",
-      "invalidLine": "Check line {{line}} for invalid syntax, duplicate keys or unsupported characters.",
+      "invalidLine": "Check line {{line}} for invalid syntax, duplicate keys or unsupported characters",
       "allServices": "All services",
       "go": "Go to stack details",
       "forceUp": "Force recreate",

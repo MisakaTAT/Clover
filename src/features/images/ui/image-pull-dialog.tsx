@@ -11,7 +11,6 @@ import {
 import { ArrowDownToLine } from 'lucide-react'
 import { MonoInput } from '@/shared/components'
 import { FormFieldRow, FormTextField } from '@/shared/components/form-field'
-import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 
@@ -28,12 +27,12 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
     defaultValues: imagePullDefaultValues(),
     mode: 'onSubmit',
   })
-  const handlePull = createToastFormSubmit(form, ({ image, platform }) => {
+  const handlePull = form.handleSubmit(({ image, platform }) => {
     start({ kind: 'pull', image, platform: platform || null })
   })
   return (
     <StandardDialog open onOpenChange={onOpenChange} title={t('ui.images.pull')} icon={ArrowDownToLine}>
-      <form id={`${formId}-pull`} onSubmit={handlePull} className="grid gap-4">
+      <form id={`${formId}-pull`} noValidate onSubmit={handlePull} className="grid gap-4">
         <Controller
           control={form.control}
           name="image"
@@ -42,6 +41,8 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
               label={t('ui.images.imageRef')}
               required
               invalid={fieldState.invalid}
+              error={fieldState.error?.message}
+              errorId={`${formId}-image-error`}
               variant="title"
               className="w-full"
               contentClassName="gap-2"
@@ -49,6 +50,7 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
               <MonoInput
                 id={`${formId}-image`}
                 aria-invalid={fieldState.invalid}
+                aria-describedby={fieldState.error?.message ? `${formId}-image-error` : undefined}
                 {...field}
                 placeholder="nginx:latest"
               />
@@ -59,6 +61,7 @@ export default function ImagePullDialog({ start, onOpenChange }: ImagePullDialog
           <FormTextField
             label={t('ui.images.platform')}
             mono
+            error={form.formState.errors.platform?.message}
             {...form.register('platform')}
             placeholder="linux/amd64"
           />

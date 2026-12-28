@@ -84,12 +84,25 @@ export function OptionGrid({ form, fields }: FormProps & { fields: Option[] }) {
           name={name}
           render={({ field, fieldState }) => {
             const id = 'run-' + name
+            const errorId = id + '-error'
+            const error = fieldState.error?.message
             const [labelKey, placeholder] = optionsByName[name]
             const options = choices[name]
-            const props = { id, 'aria-invalid': fieldState.invalid }
+            const props = {
+              id,
+              'aria-invalid': fieldState.invalid,
+              'aria-describedby': error ? errorId : undefined,
+            }
             return (
               <div className={name === 'healthCmd' ? 'col-span-full' : 'min-w-0'}>
-                <FormFieldRow className="min-w-0 gap-1.5" htmlFor={id} label={t(labelKey)} invalid={fieldState.invalid}>
+                <FormFieldRow
+                  className="min-w-0 gap-1.5"
+                  htmlFor={id}
+                  label={t(labelKey)}
+                  invalid={fieldState.invalid}
+                  error={error}
+                  errorId={errorId}
+                >
                   {Array.isArray(field.value) ? (
                     <MonoTextarea
                       {...field}
@@ -173,6 +186,7 @@ export function PairFields({
       title={t(pairs[name][0])}
       fields={fields}
       invalid={!!errors}
+      getRowError={(index) => errors?.[index]?.key?.message ?? errors?.[index]?.value?.message}
       onAdd={() => append({ key: '', value: '' })}
       onRemove={remove}
       renderKeyInput={(index) => (

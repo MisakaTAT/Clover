@@ -72,10 +72,12 @@ export interface AppSettingsContextValue {
 
 export const AppSettingsContext = createContext<AppSettingsContextValue | null>(null)
 
+export const MAX_TERMINAL_SCROLLBACK = 500_000
+
 function clampScrollback(value: unknown) {
   const numeric = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(numeric)) return DEFAULT_SETTINGS.terminal.scrollback
-  return Math.round(numeric)
+  return Math.min(MAX_TERMINAL_SCROLLBACK, Math.max(0, Math.round(numeric)))
 }
 
 function clampFontSize(value: unknown) {

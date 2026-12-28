@@ -114,28 +114,40 @@ export function ResourceFields({ form }: FormProps) {
         }
       >
         <OptionGrid form={form} fields={['gpus', 'deviceCgroupRules']} />
-        {fields.map((row, i) => (
-          <div className="flex items-center gap-2" key={row.id}>
-            {(['hostPath', 'containerPath', 'permissions'] as const).map((key) => (
-              <MonoInput
-                key={key}
-                {...form.register(`devices.${i}.${key}`)}
-                className={key === 'permissions' ? 'w-20' : 'min-w-0 flex-1'}
-                aria-invalid={!!form.formState.errors.devices?.[i]?.[key]}
-                placeholder={deviceLabels[key]}
-              />
-            ))}
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              onClick={() => remove(i)}
-              aria-label={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        ))}
+        {fields.map((row, i) => {
+          const deviceErr = form.formState.errors.devices?.[i]
+          const deviceError =
+            deviceErr?.hostPath?.message ?? deviceErr?.containerPath?.message ?? deviceErr?.permissions?.message
+          return (
+            <div className="space-y-1" key={row.id}>
+              <div className="flex items-center gap-2">
+                {(['hostPath', 'containerPath', 'permissions'] as const).map((key) => (
+                  <MonoInput
+                    key={key}
+                    {...form.register(`devices.${i}.${key}`)}
+                    className={key === 'permissions' ? 'w-20' : 'min-w-0 flex-1'}
+                    aria-invalid={!!deviceErr?.[key]}
+                    placeholder={deviceLabels[key]}
+                  />
+                ))}
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => remove(i)}
+                  aria-label={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+              {deviceError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {deviceError}
+                </p>
+              )}
+            </div>
+          )
+        })}
       </FormSection>
     </>
   )

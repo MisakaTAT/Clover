@@ -13,7 +13,6 @@ import { EntityHero } from '@/shared/components/entity-hero'
 import { UnsavedChanges } from '@/shared/components/app-router'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath, parseEnvironmentPath, type ContainerEditor } from '@/shared/lib/app-router'
-import { toastFormErrors } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { runFormFromSpec } from '@/features/containers/lib/container-workbench'
@@ -156,7 +155,6 @@ function Editor({
   }
   const onSubmit = form.handleSubmit(run, (issues) => {
     setTab(fieldTab(Object.keys(issues)[0]))
-    toastFormErrors(issues, t('ui.run.submitFailed'))
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>('#run-container-builder-form [aria-invalid=true]')?.focus()
     )

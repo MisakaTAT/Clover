@@ -9,7 +9,6 @@ import { imageArchiveFormSchema } from '@/features/images/model/image-archive-sc
 import { MonoInput } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { FormFieldRow } from '@/shared/components/form-field'
-import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { FieldDescription, FieldGroup } from '@/shared/ui/field'
 
@@ -26,8 +25,12 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
   const exporting = initial.kind === 'export'
   const Icon = exporting ? FileArchive : FolderUp
   const path = exporting ? 'directory' : 'path'
-  const pathInvalid = form.getFieldState(path, form.formState).invalid
-  const nameInvalid = form.getFieldState('file_name', form.formState).invalid
+  const pathState = form.getFieldState(path, form.formState)
+  const nameState = form.getFieldState('file_name', form.formState)
+  const pathInvalid = pathState.invalid
+  const nameInvalid = nameState.invalid
+  const pathError = pathState.error?.message
+  const nameError = nameState.error?.message
 
   const pickPath = async () => {
     const defaultPath = form.getValues(path).trim() || undefined
@@ -61,13 +64,15 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
         </div>
       }
     >
-      <form id={formId} onSubmit={createToastFormSubmit(form, start)} className="space-y-4">
+      <form id={formId} noValidate onSubmit={form.handleSubmit(start)} className="space-y-4">
         <FieldGroup className="gap-4">
           {exporting && (
             <FormFieldRow
               label={t('ui.images.fileName')}
               required
               invalid={nameInvalid}
+              error={nameError}
+              errorId={formId + '-name-error'}
               variant="title"
               description={
                 <FieldDescription id={formId + '-name-desc'}>{t('ui.images.fileNameHint')}</FieldDescription>
@@ -76,7 +81,9 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
               <MonoInput
                 {...form.register('file_name')}
                 aria-invalid={nameInvalid}
-                aria-describedby={formId + '-name-desc'}
+                aria-describedby={[formId + '-name-desc', nameError && formId + '-name-error']
+                  .filter(Boolean)
+                  .join(' ')}
                 placeholder="nginx_latest.tar"
               />
             </FormFieldRow>
@@ -85,6 +92,8 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
             label={t(exporting ? 'ui.images.saveDirectory' : 'ui.images.imageFile')}
             required
             invalid={pathInvalid}
+            error={pathError}
+            errorId={formId + '-path-error'}
             variant="title"
             contentClassName="gap-2"
             description={
@@ -97,7 +106,9 @@ export default function ImageArchiveDialog({ start, initial, onOpenChange }: Ima
               <MonoInput
                 {...form.register(path)}
                 aria-invalid={pathInvalid}
-                aria-describedby={formId + '-path-desc'}
+                aria-describedby={[formId + '-path-desc', pathError && formId + '-path-error']
+                  .filter(Boolean)
+                  .join(' ')}
                 placeholder={t(exporting ? 'ui.images.selectDirectoryPlaceholder' : 'ui.images.selectFilePlaceholder')}
               />
               <Button type="button" variant="outline" onClick={() => void pickPath()}>

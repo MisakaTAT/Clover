@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Terminal } from 'lucide-react'
 import {
+  MAX_TERMINAL_SCROLLBACK,
   useAppSettings,
   type TerminalFrontend,
   type TerminalThemeName,
@@ -173,32 +174,70 @@ function NumberField({
   value: number
   step?: number
   min?: number
-  max?: number
+  max: number
   onChange: (next: number) => void
 }) {
+  const { t } = useTranslation()
+  const errorId = useId()
   const [draft, setDraft] = useState<string>()
+  const [error, setError] = useState<string>()
+  const rangeMessage = t('ui.validation.numberRange', { min, max })
+
+  function parseValid(raw: string): number | null {
+    if (!raw.trim()) return null
+    const next = Number(raw)
+    if (!Number.isFinite(next) || next < min || next > max) return null
+    return next
+  }
+
   return (
-    <Input
-      type="number"
-      placeholder={placeholder}
-      aria-label={label}
-      className="w-28 max-w-full text-sm tabular-nums"
-      inputMode={step === 1 ? 'numeric' : 'decimal'}
-      min={min}
-      max={max}
-      step={step}
-      value={draft ?? value}
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onBlur={(event) => {
-        const next = event.currentTarget.valueAsNumber
-        if (Number.isFinite(next) && next >= min && next !== value) onChange(next)
-        setDraft(undefined)
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') event.currentTarget.blur()
-        if (event.key === 'Escape') setDraft(undefined)
-      }}
-    />
+    <div className="flex flex-col items-end gap-1">
+      <Input
+        type="number"
+        placeholder={placeholder}
+        aria-label={label}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        className="w-28 max-w-full text-sm tabular-nums"
+        inputMode={step === 1 ? 'numeric' : 'decimal'}
+        min={min}
+        max={max}
+        step={step}
+        value={draft ?? value}
+        onChange={(event) => {
+          const nextRaw = event.currentTarget.value
+          setDraft(nextRaw)
+          if (!nextRaw.trim() || parseValid(nextRaw) !== null) setError(undefined)
+          else setError(rangeMessage)
+        }}
+        onBlur={() => {
+          if (draft === undefined) return
+          const valid = parseValid(draft)
+          if (valid !== null) {
+            if (valid !== value) onChange(valid)
+            setDraft(undefined)
+            setError(undefined)
+          } else if (!draft.trim()) {
+            setDraft(undefined)
+            setError(undefined)
+          } else {
+            setError(rangeMessage)
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur()
+          if (event.key === 'Escape') {
+            setDraft(undefined)
+            setError(undefined)
+          }
+        }}
+      />
+      {error && (
+        <p id={errorId} role="alert" className="text-right text-xs font-normal text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -388,6 +427,8 @@ export function TerminalSettingsPanel() {
               label={t('ui.settings.terminal.scrollback.title')}
               placeholder="25000"
               value={scrollback}
+              min={0}
+              max={MAX_TERMINAL_SCROLLBACK}
               onChange={(scrollback) => update({ scrollback })}
             />
           }

@@ -299,7 +299,7 @@
           "message": "クライアント証明書と対応する秘密鍵を両方指定してください。"
         },
         "sudo_password_required": {
-          "message": "新しい接続先の sudo パスワードを入力してください。"
+          "message": "新しい接続先の sudo パスワードを入力してください"
         },
         "invalid_config": {
           "message": "環境名、接続設定、ファイルパスを確認してください。"
@@ -491,10 +491,10 @@
           "message": "ポート転送には SSH 環境が必要です"
         },
         "container_changed": {
-          "message": "コンテナが削除または再作成されました。選択し直してください。"
+          "message": "コンテナが削除または再作成されたため、選択し直してください"
         },
         "container_stopped": {
-          "message": "コンテナを先に起動してください。"
+          "message": "コンテナを先に起動してください"
         },
         "no_address": {
           "message": "利用できるコンテナ IP または公開ポートがありません。"
@@ -509,7 +509,7 @@
           "message": "1～65535 の整数を入力してください"
         },
         "remote_host_invalid": {
-          "message": "プロトコルやポートを除いた有効な IP アドレスまたはホスト名を入力してください。"
+          "message": "プロトコルやポートを除いた有効な IP アドレスまたはホスト名を入力してください"
         },
         "accept_failed": {
           "message": "ローカルポートで接続を受け付けられませんでした。"
@@ -843,10 +843,10 @@
       },
       "gitops": {
         "invalid": {
-          "message": "リポジトリ名、URL、ブランチ、同期間隔を確認してください。"
+          "message": "リポジトリ名、URL、ブランチ、同期間隔を確認してください"
         },
         "secret_required": {
-          "message": "この URL と認証方法に対応する認証情報を入力してください。"
+          "message": "この URL と認証方法に対応する認証情報を入力してください"
         },
         "repository_missing": {
           "message": "Git リポジトリが見つかりません。"
@@ -855,7 +855,7 @@
           "message": "Git リポジトリに接続できません。URL、ブランチ、認証情報、ホストの信頼設定を確認してください。"
         },
         "path_invalid": {
-          "message": "リポジトリ内の通常ファイルを相対パスで指定してください。親ディレクトリとシンボリックリンクは使用できません。"
+          "message": "リポジトリ内の通常ファイルを相対パスで指定してください（親ディレクトリとシンボリックリンクは不可）"
         },
         "binding_missing": {
           "message": "このスタックには Git リポジトリが設定されていません。"
@@ -902,19 +902,19 @@
       },
       "network_settings": {
         "proxy_invalid": {
-          "message": "ユーザー名とパスワードを含まない HTTP、HTTPS、SOCKS5、SOCKS5H のプロキシ URL を入力してください。"
+          "message": "ユーザー名とパスワードを含まない HTTP、HTTPS、SOCKS5、SOCKS5H のプロキシ URL を入力してください"
         },
         "git_proxy_unsupported": {
           "message": "Git 同期は HTTP、HTTPS、SOCKS5、SOCKS5H プロキシに対応しています。認証が必要な HTTP・HTTPS プロキシはカスタムで設定してください。"
         },
         "username_invalid": {
-          "message": "コロンや制御文字を含まない有効なユーザー名を入力してください。"
+          "message": "コロンや制御文字を含まない有効なユーザー名を入力してください"
         },
         "password_invalid": {
-          "message": "制御文字は使用できません。SOCKS5 のパスワードは最大 255 バイトです。"
+          "message": "制御文字は使用できず、SOCKS5 のパスワードは最大 255 バイトです"
         },
         "password_required": {
-          "message": "このプロキシとユーザー名のパスワードを入力してください。"
+          "message": "このプロキシとユーザー名のパスワードを入力してください"
         },
         "test_failed": {
           "message": "Docker Hub に接続できません。ネットワークとプロキシの設定を確認してください。"
@@ -1072,7 +1072,6 @@
       "runtimeCustomScript": "カスタム起動コマンド（1 有効、0 無効）",
       "containerNamePlaceholder": "コンテナ名を入力してください",
       "fieldRequired": "{{label}} を入力してください",
-      "installFailed": "インストール設定を確認して再試行してください",
       "markdownFailed": "Markdown を表示できませんでした",
       "selectVersion": "バージョンを選択",
       "version": "テンプレートのバージョン",
@@ -1247,7 +1246,7 @@
       "driverOptions": "ドライバーオプション",
       "optionKey": "オプション名",
       "optionValue": "オプション値",
-      "incompleteOption": "オプション名と値の両方を入力してください。"
+      "incompleteOption": "オプション名と値の両方を入力してください"
     },
     "dockerAccess": {
       "denied": "権限が不足しています。ユーザーを docker グループに追加してください",
@@ -1287,9 +1286,6 @@
     "filter": {
       "clear": "フィルターをクリア"
     },
-    "form": {
-      "validationFailed": "入力内容を確認してください"
-    },
     "hostKeyGuard": {
       "cancelConnect": "接続をキャンセル",
       "changedBody": "{{host}}:{{port}} のホスト鍵が記録と異なります。サーバーの再構築や鍵の更新の可能性もありますが、中間者攻撃の恐れもあります。信頼できる方法でフィンガープリントを確認してから続行してください。",
@@ -1304,7 +1300,6 @@
       "trustNew": "新しいフィンガープリントを信頼"
     },
     "hostKeys": {
-      "addFailed": "ホストとフィンガープリントを確認して再試行してください",
       "addTitle": "フィンガープリントを追加",
       "checkFailed": "確認に失敗",
       "cleanDesc": "対応するサーバー設定がない {{count}} 件を削除します。サーバーに紐づく記録はそのまま残ります。",
@@ -1637,7 +1632,7 @@
       "invalidPort": "1～65535 の整数を入力してください",
       "useAuto": "自動割り当てに変更",
       "noContainers": "この環境には実行中のコンテナがありません",
-      "duplicate": "この宛先ポートにはすでに転送ルールがあります。",
+      "duplicate": "この宛先ポートにはすでに転送ルールがあります",
       "locate": "ルールを表示",
       "clone": "ルールを複製",
       "openWeb": "ブラウザで開く",
@@ -1752,11 +1747,11 @@
       "import": "フォームに反映",
       "inherit": "デフォルト",
       "init": "Init を有効化",
-      "invalidHostIp": "ホスト IP アドレスが無効です。",
-      "invalidImage": "イメージ名とタグを確認してください。",
-      "invalidKey": "等号を含まないキーを入力してください。",
-      "invalidOption": "{{option}} の値または形式を確認してください。",
-      "invalidQuotes": "引用符またはエスケープを閉じてください。",
+      "invalidHostIp": "ホスト IP アドレスが無効です",
+      "invalidImage": "イメージ名とタグを確認してください",
+      "invalidKey": "等号を含まないキーを入力してください",
+      "invalidOption": "{{option}} の値または形式を確認してください",
+      "invalidQuotes": "引用符またはエスケープを閉じてください",
       "ipcMode": "IPC モード",
       "isolation": "分離モード",
       "labelsTitle": "ラベル（Labels）",
@@ -1818,7 +1813,7 @@
       "replaceForm": "フォームの変更を上書きしますか？",
       "replaceHint": "コマンドの設定でフォームを置き換えます。",
       "resourcesTab": "リソースとデバイス",
-      "restartConflict": "自動削除を使う場合は自動再起動を無効にしてください。",
+      "restartConflict": "自動削除を使う場合は自動再起動を無効にしてください",
       "restartTitle": "再起動ポリシー",
       "run": "作成して起動",
       "runtime": "ランタイム",
@@ -1831,7 +1826,6 @@
       "stopSignal": "停止シグナル",
       "stopTimeout": "停止タイムアウト（秒）",
       "storageOpt": "ストレージドライバー設定",
-      "submitFailed": "実行設定を確認して再試行してください",
       "sysctls": "カーネルパラメータ",
       "title": "コンテナの作成",
       "tmpfs": "一時ファイルシステム（tmpfs）",
@@ -2230,7 +2224,17 @@
       "volumeContainerPath": "ボリュームのコンテナパスは必須です",
       "volumeHostPath": "ボリュームのホストパスは必須です",
       "volumeName": "ボリューム名を入力してください",
-      "resourceExists": "「{{name}}」は既に存在します。別の名前を指定してください。"
+      "resourceExists": "「{{name}}」は既に存在するため、別の名前を指定してください",
+      "nameRequired": "名前を入力してください",
+      "registryAddress": "有効なレジストリアドレスを入力してください（例: ghcr.io、https://registry.example.com）",
+      "usernameColon": "ユーザー名にコロン (:) は使用できません",
+      "urlRequired": "URL を入力してください",
+      "branchRequired": "ブランチ名を入力してください",
+      "environmentRequired": "環境を選択してください",
+      "retentionDaysMin": "1 以上の整数を入力してください",
+      "endpointInvalid": "有効なエンドポイント URL を入力してください",
+      "numberRange": "{{min}} から {{max}} の範囲で入力してください",
+      "proxyPasswordRequired": "プロキシ URL またはユーザー名を変更したため、パスワードを再入力してください"
     },
     "volumes": {
       "created": "ボリュームを作成しました",
@@ -2319,14 +2323,14 @@
       "plainTcp": "tcp:// は暗号化されず、TLS 設定は適用されません。TLS には https:// を使用してください。",
       "noVerify": "サーバーの身元は検証されません。",
       "keep": "空欄で保存済みの秘密鍵を使用",
-      "requiredName": "環境名を入力してください。",
-      "invalidHost": "ポートを除いたホスト名または IP アドレスを入力してください。",
-      "invalidSocket": "ソケットの絶対パスまたは名前付きパイプを入力してください。",
-      "invalidJump": "[ユーザー@]ホスト[:ポート] を入力し、複数の踏み台はカンマで区切ってください。",
-      "invalidOverride": "unix:///パス、tcp://ホスト:ポート、http://ホスト のいずれかを入力してください。",
-      "invalidEndpoint": "https://ホスト[:ポート] または tcp://ホスト:ポート を入力してください。",
-      "invalidPem": "PEM の内容と BEGIN 行、END 行を確認してください。",
-      "pair": "対応するクライアント証明書と秘密鍵を指定してください。",
+      "requiredName": "環境名を入力してください",
+      "invalidHost": "ポートを除いたホスト名または IP アドレスを入力してください",
+      "invalidSocket": "ソケットの絶対パスまたは名前付きパイプを入力してください",
+      "invalidJump": "[ユーザー@]ホスト[:ポート] を入力し、複数の踏み台はカンマで区切ってください",
+      "invalidOverride": "unix:///パス、tcp://ホスト:ポート、http://ホスト のいずれかを入力してください",
+      "invalidEndpoint": "https://ホスト[:ポート] または tcp://ホスト:ポート を入力してください",
+      "invalidPem": "PEM の内容と BEGIN 行、END 行を確認してください",
+      "pair": "対応するクライアント証明書と秘密鍵を指定してください",
       "loadError": "環境一覧を読み込めませんでした",
       "success": "接続に成功しました",
       "online": "オンライン",
@@ -2428,7 +2432,7 @@
       "secret": "機密",
       "show": "値を表示",
       "hide": "値を非表示",
-      "invalidLine": "{{line}} 行目の構文、キーの重複、使用できない文字を確認してください。",
+      "invalidLine": "{{line}} 行目の構文、キーの重複、使用できない文字を確認してください",
       "allServices": "すべてのサービス",
       "go": "スタックの詳細を開く",
       "forceUp": "強制再作成",

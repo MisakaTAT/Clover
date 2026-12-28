@@ -41,13 +41,13 @@ function validAddress(address: string) {
 
 export const registrySchema = (editing: boolean) =>
   z.object({
-    name: z.string().trim().min(1),
-    server_address: z.string().trim().refine(validAddress),
+    name: z.string().trim().min(1, 'ui.validation.nameRequired'),
+    server_address: z.string().trim().refine(validAddress, 'ui.validation.registryAddress'),
     username: z
       .string()
       .trim()
-      .min(1)
-      .regex(/^[^:]+$/),
-    password: editing ? z.string() : z.string().min(1),
+      .min(1, 'ui.validation.username')
+      .regex(/^[^:]+$/, 'ui.validation.usernameColon'),
+    password: editing ? z.string() : z.string().min(1, 'ui.validation.password'),
     is_default: z.boolean(),
   })

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileKey, GitBranch } from 'lucide-react'
-import { toastAppError } from '@/shared/lib/errors'
+import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type GitRepositoryInput, type GitAuthType, type GitRepositorySummary } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -13,6 +13,8 @@ import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { authLabels } from '@/features/gitops/model/repository-form'
 
+type RepoFieldKey = 'name' | 'url' | 'default_branch'
+
 export function RepositoryDialog({
   row,
   onClose,
@@ -23,15 +25,31 @@ export function RepositoryDialog({
   onSaved: (repo: GitRepositorySummary) => void
 }) {
   const { t } = useTranslation()
+  const id = useId()
   const [auth, setAuth] = useState<GitAuthType>(row?.auth_type ?? 'none')
   const [sameUrl, setSameUrl] = useState(true)
   const [privateKey, setPrivateKey] = useState('')
   const [clearPassphrase, setClearPassphrase] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<RepoFieldKey, string>>>({})
+  const [picking, setPicking] = useState(false)
+  const keepCredential = sameUrl && row?.auth_type === auth
+  const keepKey = keepCredential && auth === 'ssh_key' && !privateKey.trim()
+  const canClear = keepKey && row.has_passphrase
+  const save = useInvalidatingMutation({
+    mutationFn: (input: GitRepositoryInput) =>
+      row ? commands.updateGitRepository(row.id, input) : commands.createGitRepository(input),
+    gcTime: 0,
+    invalidate: [qk.gitRepositories()],
+    onSuccess: onSaved,
+  })
+  function clearFieldError(key: RepoFieldKey) {
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
+  }
   function changeKey(key: string) {
     setPrivateKey(key)
     setClearPassphrase(false)
+    if (save.error) save.reset()
   }
-  const [picking, setPicking] = useState(false)
   async function pickKey() {
     setPicking(true)
     try {
@@ -43,16 +61,10 @@ export function RepositoryDialog({
       setPicking(false)
     }
   }
-  const keepCredential = sameUrl && row?.auth_type === auth
-  const keepKey = keepCredential && auth === 'ssh_key' && !privateKey.trim()
-  const canClear = keepKey && row.has_passphrase
-  const save = useInvalidatingMutation({
-    mutationFn: (input: GitRepositoryInput) =>
-      row ? commands.updateGitRepository(row.id, input) : commands.createGitRepository(input),
-    gcTime: 0,
-    invalidate: [qk.gitRepositories()],
-    onSuccess: onSaved,
-  })
+  const secretError =
+    (save.error as { code?: string } | null)?.code === 'gitops.secret_required'
+      ? getErrorMessage(save.error)
+      : undefined
   const busy = picking || save.isPending
   return (
     <StandardDialog
@@ -77,14 +89,27 @@ export function RepositoryDialog({
     >
       <form
         id="git-repository"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
           const fields = new FormData(e.currentTarget)
           const field = (key: string) => String(fields.get(key) ?? '').trim()
+          const name = field('name')
+          const url = field('url')
+          const default_branch = field('default_branch')
+          const nextErrors: Partial<Record<RepoFieldKey, string>> = {}
+          if (!name) nextErrors.name = t('ui.validation.nameRequired')
+          if (!url) nextErrors.url = t('ui.validation.urlRequired')
+          if (!default_branch) nextErrors.default_branch = t('ui.validation.branchRequired')
+          if (Object.keys(nextErrors).length) {
+            setFieldErrors(nextErrors)
+            return
+          }
+          setFieldErrors({})
           const input = {
-            name: field('name'),
-            url: field('url'),
-            default_branch: field('default_branch'),
+            name,
+            url,
+            default_branch,
             auth_type: auth,
             username: field('username') || null,
             secret: field('secret') || null,
@@ -97,25 +122,47 @@ export function RepositoryDialog({
         <fieldset disabled={busy} className="grid gap-4 text-sm [&_label]:grid [&_label]:gap-1.5">
           <label>
             {t('ui.common.name')}
-            <Input name="name" placeholder="prod-stacks" defaultValue={row?.name} required />
+            <Input
+              name="name"
+              placeholder="prod-stacks"
+              defaultValue={row?.name}
+              required
+              aria-invalid={!!fieldErrors.name}
+              aria-describedby={fieldErrors.name ? id + '-name-error' : undefined}
+              onChange={() => clearFieldError('name')}
+            />
+            {fieldErrors.name && (
+              <p id={id + '-name-error'} role="alert" className="text-xs text-destructive">
+                {fieldErrors.name}
+              </p>
+            )}
           </label>
           <label>
             {t('ui.gitops.url')}
             <MonoInput
               name="url"
               defaultValue={row?.url}
+              aria-invalid={!!fieldErrors.url}
+              aria-describedby={fieldErrors.url ? id + '-url-error' : undefined}
               onChange={(event) => {
                 setSameUrl(event.target.value.trim() === row?.url)
                 setClearPassphrase(false)
+                clearFieldError('url')
+                if (save.error) save.reset()
               }}
               placeholder={auth === 'ssh_key' ? 'git@github.com:org/repo.git' : 'https://github.com/org/repo.git'}
               required
             />
+            {fieldErrors.url && (
+              <p id={id + '-url-error'} role="alert" className="text-xs text-destructive">
+                {fieldErrors.url}
+              </p>
+            )}
             {auth === 'https_token' && (
               <span className="text-xs text-muted-foreground">{t('ui.gitops.tokenHint')}</span>
             )}
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <label>
               {t('ui.gitops.defaultBranch')}
               <MonoInput
@@ -123,7 +170,15 @@ export function RepositoryDialog({
                 placeholder="main"
                 defaultValue={row?.default_branch ?? 'main'}
                 required
+                aria-invalid={!!fieldErrors.default_branch}
+                aria-describedby={fieldErrors.default_branch ? id + '-branch-error' : undefined}
+                onChange={() => clearFieldError('default_branch')}
               />
+              {fieldErrors.default_branch && (
+                <p id={id + '-branch-error'} role="alert" className="text-xs text-destructive">
+                  {fieldErrors.default_branch}
+                </p>
+              )}
             </label>
             <div className="grid min-w-0 gap-1.5">
               {t('ui.gitops.auth')}
@@ -169,11 +224,18 @@ export function RepositoryDialog({
                       onChange={(event) => changeKey(event.target.value)}
                       id="git-private-key"
                       name="secret"
+                      aria-invalid={!!secretError}
+                      aria-describedby={secretError ? id + '-secret-error' : undefined}
                       placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
                       rows={5}
                       autoComplete="off"
                       className="text-xs md:text-xs"
                     />
+                    {secretError && (
+                      <p id={id + '-secret-error'} role="alert" className="text-xs text-destructive">
+                        {secretError}
+                      </p>
+                    )}
                     {keepKey && <span className="text-xs text-muted-foreground">{t('ui.gitops.keep')}</span>}
                   </div>
                   {!(canClear && clearPassphrase) && (
@@ -193,13 +255,25 @@ export function RepositoryDialog({
                   )}
                 </>
               ) : (
-                <PasswordInput
-                  id="git-secret"
-                  name="secret"
-                  revealLabel="value"
-                  label={t(authLabels[auth])}
-                  placeholder={t(keepCredential ? 'ui.placeholders.keepCredential' : 'ui.placeholders.accessToken')}
-                />
+                <div className="grid gap-1.5">
+                  <PasswordInput
+                    id="git-secret"
+                    name="secret"
+                    revealLabel="value"
+                    label={t(authLabels[auth])}
+                    aria-invalid={!!secretError}
+                    aria-describedby={secretError ? id + '-secret-error' : undefined}
+                    placeholder={t(keepCredential ? 'ui.placeholders.keepCredential' : 'ui.placeholders.accessToken')}
+                    onChange={() => {
+                      if (save.error) save.reset()
+                    }}
+                  />
+                  {secretError && (
+                    <p id={id + '-secret-error'} role="alert" className="text-xs text-destructive">
+                      {secretError}
+                    </p>
+                  )}
+                </div>
               )}
             </>
           )}

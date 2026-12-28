@@ -299,7 +299,7 @@
           "message": "请同时提供客户端证书和匹配的私钥。"
         },
         "sudo_password_required": {
-          "message": "请为新目标重新输入 sudo 密码。"
+          "message": "请为新目标重新输入 sudo 密码"
         },
         "invalid_config": {
           "message": "请检查环境名称、连接配置和文件路径。"
@@ -843,10 +843,10 @@
       },
       "gitops": {
         "invalid": {
-          "message": "请检查仓库名称、地址、分支及同步间隔。"
+          "message": "请检查仓库名称、地址、分支及同步间隔"
         },
         "secret_required": {
-          "message": "请为当前仓库地址和认证方式填写密钥。"
+          "message": "请为当前仓库地址和认证方式填写密钥"
         },
         "repository_missing": {
           "message": "找不到 Git 仓库。"
@@ -855,7 +855,7 @@
           "message": "无法访问 Git 仓库，请检查地址、分支、凭据与主机信任设置。"
         },
         "path_invalid": {
-          "message": "请填写仓库内普通文件的相对路径，禁止上级目录和符号链接。"
+          "message": "请填写仓库内普通文件的相对路径，禁止上级目录和符号链接"
         },
         "binding_missing": {
           "message": "此应用栈没有关联的 Git 仓库。"
@@ -902,19 +902,19 @@
       },
       "network_settings": {
         "proxy_invalid": {
-          "message": "请输入有效的 HTTP、HTTPS、SOCKS5 或 SOCKS5H 代理地址，地址中不能包含用户名和密码。"
+          "message": "请输入有效的 HTTP、HTTPS、SOCKS5 或 SOCKS5H 代理地址，地址中不能包含用户名和密码"
         },
         "git_proxy_unsupported": {
           "message": "Git 同步支持 HTTP、HTTPS、SOCKS5 和 SOCKS5H 代理。需要认证的 HTTP 或 HTTPS 代理请使用自定义设置。"
         },
         "username_invalid": {
-          "message": "请输入有效的代理用户名，不能包含冒号或控制字符。"
+          "message": "请输入有效的代理用户名，不能包含冒号或控制字符"
         },
         "password_invalid": {
-          "message": "代理密码不能包含控制字符，SOCKS5 密码最多为 255 字节。"
+          "message": "代理密码不能包含控制字符，SOCKS5 密码最多为 255 字节"
         },
         "password_required": {
-          "message": "请为当前代理地址和用户名输入密码。"
+          "message": "请为当前代理地址和用户名输入密码"
         },
         "test_failed": {
           "message": "无法连接 Docker Hub，请检查网络和代理设置。"
@@ -1072,7 +1072,6 @@
       "runtimeCustomScript": "使用自定义启动命令（1 开启，0 关闭）",
       "containerNamePlaceholder": "请填写容器名称",
       "fieldRequired": "请填写 {{label}}",
-      "installFailed": "请检查应用安装配置后重试",
       "markdownFailed": "Markdown 渲染失败",
       "selectVersion": "选择版本",
       "version": "模板版本",
@@ -1287,9 +1286,6 @@
     "filter": {
       "clear": "清除筛选"
     },
-    "form": {
-      "validationFailed": "表单校验失败，请检查后重试"
-    },
     "hostKeyGuard": {
       "cancelConnect": "取消连接",
       "changedBody": "{{host}}:{{port}} 的主机密钥与此前记录的不一致。这可能是服务器重装或更换了密钥，也可能是中间人攻击。请通过可信渠道核对指纹后再继续。",
@@ -1304,7 +1300,6 @@
       "trustNew": "仍然信任新指纹"
     },
     "hostKeys": {
-      "addFailed": "请检查主机和指纹后重试",
       "addTitle": "添加指纹",
       "checkFailed": "检测失败",
       "cleanDesc": "将删除 {{count}} 条没有对应服务器配置的指纹。已关联服务器的记录不受影响。",
@@ -1831,7 +1826,6 @@
       "stopSignal": "停止信号",
       "stopTimeout": "停止超时（秒）",
       "storageOpt": "存储驱动选项",
-      "submitFailed": "请检查容器运行配置后重试",
       "sysctls": "内核参数",
       "title": "创建容器",
       "tmpfs": "临时文件系统（tmpfs）",
@@ -2230,7 +2224,17 @@
       "volumeContainerPath": "卷挂载容器路径不能为空",
       "volumeHostPath": "卷挂载主机路径不能为空",
       "volumeName": "请填写卷名称",
-      "resourceExists": "「{{name}}」已存在，请更换名称"
+      "resourceExists": "「{{name}}」已存在，请更换名称",
+      "nameRequired": "请填写名称",
+      "registryAddress": "请填写有效的镜像仓库地址，例如 ghcr.io 或 https://registry.example.com",
+      "usernameColon": "用户名不能包含冒号 (:)",
+      "urlRequired": "请填写 URL",
+      "branchRequired": "请填写分支名称",
+      "environmentRequired": "请选择一个环境",
+      "retentionDaysMin": "请填写大于或等于 1 的整数",
+      "endpointInvalid": "请填写有效的端点 URL",
+      "numberRange": "请输入 {{min}} 到 {{max}} 之间的数值",
+      "proxyPasswordRequired": "修改代理地址或用户名后需重新输入密码"
     },
     "volumes": {
       "created": "存储卷已创建",
@@ -2319,14 +2323,14 @@
       "plainTcp": "tcp:// 使用明文连接，TLS 设置不生效。要启用 TLS，请使用 https://。",
       "noVerify": "将不验证服务器身份。",
       "keep": "留空保留原私钥",
-      "requiredName": "请输入环境名称。",
-      "invalidHost": "请输入主机名或 IP 地址，不含端口。",
-      "invalidSocket": "请输入 Socket 绝对路径或命名管道。",
-      "invalidJump": "请使用 [用户@]主机[:端口]，多级跳板用逗号分隔。",
-      "invalidOverride": "请输入 unix:///路径、tcp://主机:端口 或 http://主机。",
-      "invalidEndpoint": "请输入 https://主机[:端口] 或 tcp://主机:端口。",
-      "invalidPem": "请检查 PEM 内容及 BEGIN 和 END 行。",
-      "pair": "请提供配套的客户端证书与私钥。",
+      "requiredName": "请输入环境名称",
+      "invalidHost": "请输入主机名或 IP 地址，不含端口",
+      "invalidSocket": "请输入 Socket 绝对路径或命名管道",
+      "invalidJump": "请使用 [用户@]主机[:端口]，多级跳板用逗号分隔",
+      "invalidOverride": "请输入 unix:///路径、tcp://主机:端口 或 http://主机",
+      "invalidEndpoint": "请输入 https://主机[:端口] 或 tcp://主机:端口",
+      "invalidPem": "请检查 PEM 内容及 BEGIN 和 END 行",
+      "pair": "请提供配套的客户端证书与私钥",
       "loadError": "无法加载环境列表",
       "success": "连接成功",
       "online": "在线",
@@ -2428,7 +2432,7 @@
       "secret": "敏感",
       "show": "显示值",
       "hide": "隐藏值",
-      "invalidLine": "请检查第 {{line}} 行是否有格式错误、重复变量名或不支持的字符。",
+      "invalidLine": "请检查第 {{line}} 行是否有格式错误、重复变量名或不支持的字符",
       "allServices": "全部服务",
       "go": "前往应用栈详情",
       "forceUp": "强制重建",

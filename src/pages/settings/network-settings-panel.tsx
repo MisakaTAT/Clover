@@ -208,6 +208,13 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
         url && !url.includes('@') ? t('ui.settings.network.manualDesc', { url }) : t('ui.settings.network.manual')
   }
   const prefix = 'proxy-' + scope
+  const urlError = draft && !url ? t('ui.validation.urlRequired') : undefined
+  const passwordError =
+    draft && username && !canReuse && !current.password
+      ? previous.has_password
+        ? t('ui.validation.proxyPasswordRequired')
+        : t('ui.validation.password')
+      : undefined
   return (
     <div data-scope={scope}>
       <SettingsActionRow
@@ -230,7 +237,7 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
       {mode === 'manual' && (
         <form
           aria-label={title}
-          className="grid gap-3 px-4 pb-4 @md:grid-cols-2 @xl:grid-cols-4"
+          className="grid items-start gap-3 px-4 pb-4 @md:grid-cols-2 @xl:grid-cols-4"
           onSubmit={(event) => {
             event.preventDefault()
             saveManual()
@@ -244,11 +251,17 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
               value={current.url}
               placeholder="http://127.0.0.1:7890"
               disabled={busy}
+              aria-invalid={!!urlError}
+              aria-describedby={urlError ? prefix + '-url-error' : undefined}
               onChange={(event) => {
-                setVisible(false)
-                setDraft({ ...current, url: event.target.value, password: '' })
+                setDraft({ ...current, url: event.target.value })
               }}
             />
+            {urlError && (
+              <p id={prefix + '-url-error'} role="alert" className="text-xs font-normal text-destructive">
+                {urlError}
+              </p>
+            )}
           </label>
           <label className="grid min-w-0 gap-1.5 text-xs font-medium">
             {t('ui.settings.network.username')}
@@ -259,8 +272,7 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
               placeholder={t('ui.settings.network.optional')}
               value={current.username}
               onChange={(event) => {
-                setVisible(false)
-                setDraft({ ...current, username: event.target.value, password: '' })
+                setDraft({ ...current, username: event.target.value })
               }}
             />
           </label>
@@ -273,9 +285,16 @@ function ProxyRow({ scope, saved, icon, title, description, update, test }: Prox
               value={current.password}
               visible={visible}
               onVisibleChange={setVisible}
+              aria-invalid={!!passwordError}
+              aria-describedby={passwordError ? prefix + '-password-error' : undefined}
               placeholder={canReuse ? t('ui.settings.network.keep') : t('ui.settings.network.optional')}
               onChange={(event) => setDraft({ ...current, password: event.target.value })}
             />
+            {passwordError && (
+              <p id={prefix + '-password-error'} role="alert" className="text-xs font-normal text-destructive">
+                {passwordError}
+              </p>
+            )}
           </div>
           {global && (
             <label className="col-span-full grid min-w-0 gap-1.5 text-xs font-medium @xl:col-span-2">

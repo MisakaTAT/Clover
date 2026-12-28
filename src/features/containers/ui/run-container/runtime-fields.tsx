@@ -52,9 +52,13 @@ export function RuntimeFields({ form }: { form: UseFormReturn<RunContainerFormVa
 
 export function RestartFields({ form }: { form: UseFormReturn<RunContainerFormValues> }) {
   const { t } = useTranslation()
-  const { control } = form
+  const {
+    control,
+    formState: { errors },
+  } = form
   const restartPolicy = useWatch({ control, name: 'restartPolicy' })
   const remove = useWatch({ control, name: 'autoRemove' })
+  const restartError = errors.restartPolicy?.message ?? errors.restartMaxRetry?.message
   return (
     <SettingRow label={t('ui.run.restartTitle')} icon={RotateCw} htmlFor="run-restart">
       <div className="grid items-center gap-2 @lg:grid-cols-[minmax(0,1fr)_12rem]">
@@ -109,6 +113,11 @@ export function RestartFields({ form }: { form: UseFormReturn<RunContainerFormVa
           {t('ui.run.autoRemove')}
         </CheckRow>
       </div>
+      {restartError && (
+        <p role="alert" className="text-xs text-destructive">
+          {restartError}
+        </p>
+      )}
     </SettingRow>
   )
 }

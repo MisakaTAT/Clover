@@ -12,7 +12,6 @@ import { Loader2, Plus } from 'lucide-react'
 import { VolumeIcon } from '@/shared/lib/resource-icons'
 import { DriverOptions } from '@/shared/components/driver-options'
 import { FormTextField } from '@/shared/components/form-field'
-import { createToastFormSubmit } from '@/shared/lib/form-error-toast'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field'
@@ -40,9 +39,9 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
   const enableNfs = form.watch('enableNfs')
   const driver = form.watch('driver').trim() || 'local'
 
-  const onSubmit = createToastFormSubmit(form, (values) => {
+  const onSubmit = form.handleSubmit((values) => {
     if (existing.some((item) => item.name === values.name)) {
-      toast.warning(t('ui.validation.resourceExists', { name: values.name }))
+      form.setError('name', { message: t('ui.validation.resourceExists', { name: values.name }) })
       form.setFocus('name')
       return
     }
@@ -91,13 +90,13 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
         </div>
       }
     >
-      <form id={`${formId}-vol-create`} onSubmit={onSubmit} className="contents">
+      <form id={`${formId}-vol-create`} noValidate onSubmit={onSubmit} className="contents">
         <FieldGroup className="gap-4">
-          <div className="grid grid-cols-[3fr_2fr] gap-3">
+          <div className="grid grid-cols-[3fr_2fr] items-start gap-3">
             <FormTextField
               label={t('ui.common.name')}
               {...form.register('name')}
-              invalid={!!form.formState.errors.name}
+              error={form.formState.errors.name?.message}
               placeholder="my-volume"
               disabled={submitting}
               required
@@ -106,6 +105,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
               label={t('ui.table.driver')}
               mono
               {...form.register('driver')}
+              error={form.formState.errors.driver?.message}
               placeholder="local"
               disabled={submitting || enableNfs}
             />
@@ -133,17 +133,17 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
                 label={t('ui.volumes.nfsAddr')}
                 mono
                 {...form.register('nfsAddr')}
-                invalid={!!form.formState.errors.nfsAddr}
+                error={form.formState.errors.nfsAddr?.message}
                 placeholder={t('ui.volumes.nfsAddrPlaceholder')}
                 disabled={submitting}
                 required
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 items-start gap-3">
                 <FormTextField
                   label={t('ui.volumes.nfsVersion')}
                   mono
                   {...form.register('nfsVersion')}
-                  invalid={!!form.formState.errors.nfsVersion}
+                  error={form.formState.errors.nfsVersion?.message}
                   placeholder="4.1"
                   disabled={submitting}
                 />
@@ -151,7 +151,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
                   label={t('ui.volumes.nfsMount')}
                   mono
                   {...form.register('nfsMount')}
-                  invalid={!!form.formState.errors.nfsMount}
+                  error={form.formState.errors.nfsMount?.message}
                   placeholder="/nfs-share"
                   disabled={submitting}
                   required
@@ -161,7 +161,7 @@ export default function VolumeCreateDialog({ existing, envId, onOpenChange }: Vo
                 label={t('ui.volumes.nfsOptions')}
                 mono
                 {...form.register('nfsOptions')}
-                invalid={!!form.formState.errors.nfsOptions}
+                error={form.formState.errors.nfsOptions?.message}
                 placeholder="rw,noatime,rsize=8192,wsize=8192,tcp,timeo=14"
                 disabled={submitting}
               />

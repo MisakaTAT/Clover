@@ -16,14 +16,22 @@ import { events, jobTypes, intervals, providers, labels } from '@/features/autom
 
 export type Editor = { kind: 'jobs'; row?: ScheduledJob } | { kind: 'channels'; row?: NotificationChannelSummary }
 
+type AutomationFieldKey = 'name' | 'environment_id' | 'retention_days' | 'endpoint'
+type AutomationErrors = Partial<Record<AutomationFieldKey, string>>
+
 function JobFields({
   row,
+  errors,
+  clearError,
   onInvalidStackChange,
 }: {
   row?: ScheduledJob
+  errors: AutomationErrors
+  clearError: (key: AutomationFieldKey) => void
   onInvalidStackChange: (invalid: boolean) => void
 }) {
   const { t } = useTranslation()
+  const fieldId = useId()
   const { environments, active } = useEnvironmentContext()
   const [kind, setKind] = useState(row?.job_type ?? jobTypes[0])
   const cleanup = kind === 'activity_cleanup'
@@ -43,6 +51,7 @@ function JobFields({
   const changeEnvironment = (next: string) => {
     if (next !== environment) setStackId('')
     setEnvironment(next)
+    clearError('environment_id')
   }
   const [interval, setIntervalValue] = useState(String(row?.interval_secs ?? 3600))
   const intervalOptions = Object.entries(intervals).map(([value, label]) => ({ value, label }))
@@ -62,6 +71,8 @@ function JobFields({
           onValueChange={(next) => {
             const nextCleanup = next === 'activity_cleanup'
             if (cleanup !== nextCleanup) changeEnvironment(defaultEnvironment(nextCleanup))
+            clearError('environment_id')
+            clearError('retention_days')
             setKind(next)
           }}
           options={jobTypes.map((value) => ({ value, label: t(labels[value]) }))}
@@ -82,6 +93,11 @@ function JobFields({
             ...environments.map(({ id, name }) => ({ value: id, label: name })),
           ]}
         />
+        {errors.environment_id && (
+          <p id={fieldId + '-env-error'} role="alert" className="text-xs text-destructive">
+            {errors.environment_id}
+          </p>
+        )}
       </div>
       <div className="grid gap-1.5">
         {t('ui.automation.interval')}
@@ -104,9 +120,17 @@ function JobFields({
             placeholder="30"
             type="number"
             min="1"
+            aria-invalid={!!errors.retention_days}
+            aria-describedby={errors.retention_days ? fieldId + '-retention-error' : undefined}
             className="tabular-nums"
             defaultValue={config.retention_days ?? 30}
+            onChange={() => clearError('retention_days')}
           />
+          {errors.retention_days && (
+            <p id={fieldId + '-retention-error'} role="alert" className="text-xs text-destructive">
+              {errors.retention_days}
+            </p>
+          )}
         </label>
       )}
       {kind === 'git_sync' && (
@@ -158,8 +182,17 @@ function JobFields({
   )
 }
 
-function ChannelFields({ row }: { row?: NotificationChannelSummary }) {
+function ChannelFields({
+  row,
+  errors,
+  clearError,
+}: {
+  row?: NotificationChannelSummary
+  errors: AutomationErrors
+  clearError: (key: AutomationFieldKey) => void
+}) {
   const { t } = useTranslation()
+  const fieldId = useId()
   const [provider, setProvider] = useState(row?.provider ?? 'webhook')
   return (
     <>
@@ -181,9 +214,17 @@ function ChannelFields({ row }: { row?: NotificationChannelSummary }) {
           type="url"
           name="endpoint"
           required={!row}
+          aria-invalid={!!errors.endpoint}
+          aria-describedby={errors.endpoint ? fieldId + '-endpoint-error' : undefined}
           autoComplete="off"
           placeholder={row ? t('ui.automation.keep') : 'https://example.org/webhook'}
+          onChange={() => clearError('endpoint')}
         />
+        {errors.endpoint && (
+          <p id={fieldId + '-endpoint-error'} role="alert" className="text-xs text-destructive">
+            {errors.endpoint}
+          </p>
+        )}
       </label>
       <fieldset className="grid gap-2 sm:grid-cols-2">
         <legend className="mb-2">{t('ui.automation.events')}</legend>
@@ -204,6 +245,10 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
   const jobs = editor.kind === 'jobs'
   const { row } = editor
   const [invalidStack, setInvalidStack] = useState(false)
+  const [errors, setErrors] = useState<AutomationErrors>({})
+  function clearError(key: AutomationFieldKey) {
+    setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
+  }
   const save = useInvalidatingMutation({
     gcTime: 0,
     mutationFn: async (form: FormData) => {
@@ -273,11 +318,38 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
     >
       <form
         id={id}
+        noValidate
         className="grid gap-4 text-xs"
         onSubmit={(event) => {
           event.preventDefault()
           if (invalidStack) return
-          save.mutate(new FormData(event.currentTarget))
+          const form = new FormData(event.currentTarget)
+          const read = (key: string) => String(form.get(key) ?? '').trim()
+          const nextErrors: AutomationErrors = {}
+          if (!read('name')) nextErrors.name = t('ui.validation.nameRequired')
+          if (editor.kind === 'jobs') {
+            const jobType = read('job_type')
+            if (jobType !== 'activity_cleanup' && !read('environment_id')) {
+              nextErrors.environment_id = t('ui.validation.environmentRequired')
+            }
+            if (jobType === 'activity_cleanup') {
+              const days = Number(read('retention_days'))
+              if (!Number.isInteger(days) || days < 1) {
+                nextErrors.retention_days = t('ui.validation.retentionDaysMin')
+              }
+            }
+          } else {
+            const endpoint = read('endpoint')
+            if ((!row && !endpoint) || (endpoint && !/^[a-z][a-z\d+.-]*:\/\/\S+/i.test(endpoint))) {
+              nextErrors.endpoint = t('ui.validation.endpointInvalid')
+            }
+          }
+          if (Object.keys(nextErrors).length) {
+            setErrors(nextErrors)
+            return
+          }
+          setErrors({})
+          save.mutate(form)
         }}
       >
         <label className="grid gap-1.5">
@@ -288,12 +360,20 @@ export function AutomationDialog({ editor, close }: { editor: Editor; close: () 
             defaultValue={row?.name}
             required
             pattern=".*\S.*"
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? id + '-name-error' : undefined}
+            onChange={() => clearError('name')}
           />
+          {errors.name && (
+            <p id={id + '-name-error'} role="alert" className="text-xs text-destructive">
+              {errors.name}
+            </p>
+          )}
         </label>
         {editor.kind === 'jobs' ? (
-          <JobFields row={editor.row} onInvalidStackChange={setInvalidStack} />
+          <JobFields row={editor.row} errors={errors} clearError={clearError} onInvalidStackChange={setInvalidStack} />
         ) : (
-          <ChannelFields row={editor.row} />
+          <ChannelFields row={editor.row} errors={errors} clearError={clearError} />
         )}
       </form>
     </StandardDialog>

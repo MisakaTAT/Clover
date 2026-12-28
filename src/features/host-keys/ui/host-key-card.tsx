@@ -90,6 +90,7 @@ export function HostKeyCard({
             type="button"
             variant="ghost"
             size="icon-sm"
+            aria-label={`${t('ui.hostKeys.recheck')} ${address}`}
             title={t('ui.hostKeys.recheck')}
             disabled={probing || probeDisabled}
             onClick={onProbe}
@@ -98,27 +99,29 @@ export function HostKeyCard({
               probeDisabled && !probing ? 'text-muted-foreground/40' : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            <RefreshCw className={cn('size-3.5', probing && 'animate-spin')} />
+            <RefreshCw aria-hidden className={cn('size-3.5', probing && 'animate-spin')} />
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
+            aria-label={`${t('ui.hostKeys.copyFingerprint')} ${address}`}
             title={t('ui.hostKeys.copyFingerprint')}
             onClick={onCopy}
             className="text-muted-foreground hover:text-foreground"
           >
-            <Copy className="size-3.5" />
+            <Copy aria-hidden className="size-3.5" />
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
+            aria-label={`${t('ui.common.delete')} ${address}`}
             title={t('ui.common.delete')}
             onClick={onDelete}
             className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
-            <Trash2 className="size-3.5" />
+            <Trash2 aria-hidden className="size-3.5" />
           </Button>
         </div>
       </div>

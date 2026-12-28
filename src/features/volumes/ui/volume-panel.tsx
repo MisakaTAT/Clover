@@ -15,7 +15,7 @@ import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { FileBrowser } from '@/features/files/ui/file-browser'
 import { useTransfers } from '@/features/files/api/use-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
-import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
+import { StandardDialog } from '@/shared/components/standard-dialog'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu'
 import VolumeCreateDialog from '@/features/volumes/ui/volume-create-dialog'
 import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
@@ -280,22 +280,20 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         </DialogPresence>
         <DialogPresence>
           {browse && (
-            <Dialog
+            <StandardDialog
               open
               onOpenChange={(value) => {
                 if (!value) requestLeave(() => setBrowse(null))
               }}
+              title={<span title={browse}>{browse}</span>}
+              subtitle={t('ui.files.browse')}
+              icon={FolderOpen}
+              widthClassName="w-[95vw]"
+              heightClassName="h-[88vh] max-h-[88vh]"
+              bodyClassName="flex flex-col overflow-hidden p-0"
             >
-              <DialogContent className="h-[88vh] w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-0 sm:max-w-[95vw]">
-                <DialogTitle className="flex min-w-0 items-baseline gap-3 px-4 pt-4 pr-12">
-                  <span className="truncate" title={browse}>
-                    {browse}
-                  </span>
-                  <span className="shrink-0 text-xs font-normal text-muted-foreground">{t('ui.files.browse')}</span>
-                </DialogTitle>
-                <FileBrowser key={browse} target={{ kind: 'volume', id: browse }} envId={envId} />
-              </DialogContent>
-            </Dialog>
+              <FileBrowser key={browse} target={{ kind: 'volume', id: browse }} envId={envId} />
+            </StandardDialog>
           )}
         </DialogPresence>
 

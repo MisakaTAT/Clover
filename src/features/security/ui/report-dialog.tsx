@@ -3,7 +3,7 @@ import { formatDateTimeString } from '@/shared/lib/datetime'
 import { compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { useMemo, useState } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { commands, type VulnerabilityScanSummary, type VulnerabilityFinding } from '@/types/app-bindings'
@@ -12,7 +12,7 @@ import { getErrorMessage, openExternalUrl } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
 import { LoadingState, DataTable, SearchInput, ToneBadge, type ColumnDef } from '@/shared/components'
 import { Switch } from '@/shared/ui/switch'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/shared/ui/dialog'
+import { StandardDialog } from '@/shared/components/standard-dialog'
 import { scannerName } from '@/features/security/model/scanner'
 import {
   advisoryUrl,
@@ -147,92 +147,90 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
   )
   const controls = useResourceTable('findings', columns)
   return (
-    <Dialog
+    <StandardDialog
       open
       onOpenChange={(open) => {
         if (!open) close()
       }}
+      title={t('ui.security.report')}
+      icon={ShieldAlert}
+      widthClassName="w-[min(1024px,94vw)]"
+      heightClassName="h-[min(85vh,680px)] max-h-[85vh]"
+      bodyClassName="flex flex-col gap-3 overflow-hidden"
     >
-      <DialogContent className="flex h-[min(85vh,680px)] max-h-[85vh] flex-col overflow-hidden sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>{t('ui.security.report')}</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
-            {summary && (
-              <>
-                <code className="mr-auto wrap-anywhere text-foreground">{summary.image_ref}</code>
-                <span>{scannerName(summary.scanner)}</span>
-                <time dateTime={summary.scanned_at} className="tabular-nums">
-                  {formatDateTimeString(summary.scanned_at)}
-                </time>
-              </>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {report.isPending && <LoadingState />}
-        {report.error && <p role="alert">{getErrorMessage(report.error)}</p>}
-        {report.data && (
-          <>
-            <div className="flex flex-wrap gap-1.5">
-              {(['all', ...levels] as const).map((v) => (
-                <Button
-                  key={v}
-                  size="sm"
-                  className="rounded-full tabular-nums"
-                  aria-pressed={level === v}
-                  variant={level === v ? 'default' : 'outline'}
-                  onClick={() => {
-                    setLevel(v)
-                    setLimit(100)
-                  }}
-                >
-                  {t(labels[v])} {v === 'all' ? report.data.findings.length : report.data.summary[`${v}_count`]}
-                </Button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <SearchInput
-                className="min-w-48 flex-1"
-                placeholder={t('ui.security.search')}
-                value={query}
-                onChange={(value) => {
-                  setQuery(value)
+      {summary && (
+        <div className="flex shrink-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <code className="mr-auto wrap-anywhere text-foreground">{summary.image_ref}</code>
+          <span>{scannerName(summary.scanner)}</span>
+          <time dateTime={summary.scanned_at} className="tabular-nums">
+            {formatDateTimeString(summary.scanned_at)}
+          </time>
+        </div>
+      )}
+      {report.isPending && <LoadingState />}
+      {report.error && <p role="alert">{getErrorMessage(report.error)}</p>}
+      {report.data && (
+        <>
+          <div className="flex shrink-0 flex-wrap gap-1.5">
+            {(['all', ...levels] as const).map((v) => (
+              <Button
+                key={v}
+                size="sm"
+                className="rounded-full tabular-nums"
+                aria-pressed={level === v}
+                variant={level === v ? 'default' : 'outline'}
+                onClick={() => {
+                  setLevel(v)
+                  setLimit(100)
+                }}
+              >
+                {t(labels[v])} {v === 'all' ? report.data.findings.length : report.data.summary[`${v}_count`]}
+              </Button>
+            ))}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-4">
+            <SearchInput
+              className="min-w-48 flex-1"
+              placeholder={t('ui.security.search')}
+              value={query}
+              onChange={(value) => {
+                setQuery(value)
+                setLimit(100)
+              }}
+            />
+            <label className="flex items-center gap-2">
+              <Switch
+                checked={fixed}
+                onCheckedChange={(value) => {
+                  setFixed(value)
                   setLimit(100)
                 }}
               />
-              <label className="flex items-center gap-2">
-                <Switch
-                  checked={fixed}
-                  onCheckedChange={(value) => {
-                    setFixed(value)
-                    setLimit(100)
-                  }}
-                />
-                {t('ui.security.fixedOnly')}
-              </label>
-              <div className="ml-auto">
-                <ColumnSettings {...controls} />
-              </div>
+              {t('ui.security.fixedOnly')}
+            </label>
+            <div className="ml-auto">
+              <ColumnSettings {...controls} />
             </div>
-            <div className="flex min-h-0 flex-1 flex-col">
-              <DataTable
-                label={t('ui.security.report')}
-                getRowId={(finding) => findingIds.get(finding)!}
-                {...controls}
-                rowLimit={limit}
-                data={rows}
-                className="flex-auto rounded-lg border"
-                tableClassName="text-xs"
-                empty={{ compact: true, illustration: 'search', title: t('ui.security.noMatches') }}
-              />
-              {rows.length > limit && (
-                <Button variant="outline" className="mt-3" onClick={() => setLimit(limit + 100)}>
-                  {t('ui.security.more')}
-                </Button>
-              )}
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <DataTable
+              label={t('ui.security.report')}
+              getRowId={(finding) => findingIds.get(finding)!}
+              {...controls}
+              rowLimit={limit}
+              data={rows}
+              className="flex-auto rounded-lg border"
+              tableClassName="text-xs"
+              empty={{ compact: true, illustration: 'search', title: t('ui.security.noMatches') }}
+            />
+            {rows.length > limit && (
+              <Button variant="outline" className="mt-3" onClick={() => setLimit(limit + 100)}>
+                {t('ui.security.more')}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </StandardDialog>
   )
 }

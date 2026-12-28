@@ -1,21 +1,24 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, Download, FileText, GitBranch, Loader2, Package, RefreshCw } from 'lucide-react'
 import { useAppUpdate } from '@/app/app-updater'
 import { useAppSettings, type UpdateCheckInterval } from '@/app/settings-store'
 import { SettingsActionRow, SettingsGroup } from '@/pages/settings/settings-panel-shell'
 import { FilterSelect } from '@/shared/components'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
 import { SegmentedControl } from '@/shared/components/segmented-control'
+import { StandardDialog } from '@/shared/components/standard-dialog'
 import { REPOSITORY_URL } from '@/shared/lib/app-info'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { openExternalUrl } from '@/shared/lib/errors'
 import { formatBytes } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 import { Switch } from '@/shared/ui/switch'
 
 export function GeneralUpdatesSection({ update }: { update: ReturnType<typeof useAppUpdate> }) {
   const { t } = useTranslation()
+  const [notesOpen, setNotesOpen] = useState(false)
   const { settings, setAutoCheckUpdates, setAutoDownloadUpdates, setUpdateCheckInterval, setUpdateChannel } =
     useAppSettings()
   const {
@@ -171,18 +174,27 @@ export function GeneralUpdatesSection({ update }: { update: ReturnType<typeof us
           icon={FileText}
           title={t('ui.settings.about.releaseNotes')}
           action={
-            <Dialog>
-              <DialogTrigger render={<Button variant="outline" />}>{t('ui.settings.about.releaseNotes')}</DialogTrigger>
-              <DialogContent className="flex h-[min(85vh,760px)] max-h-[85vh] flex-col overflow-hidden sm:max-w-5xl">
-                <DialogHeader className="pr-8">
-                  <DialogTitle>{t('ui.settings.about.releaseNotes')}</DialogTitle>
-                </DialogHeader>
-                <div className="min-h-0 flex-1 overflow-auto overscroll-contain pr-2 wrap-anywhere select-text [&_div>*:first-child]:mt-0">
-                  <MarkdownViewer content={notes} baseUrl={releaseUrl} />
-                </div>
-                <div className="flex justify-end border-t pt-3">{releaseLink}</div>
-              </DialogContent>
-            </Dialog>
+            <>
+              <Button variant="outline" onClick={() => setNotesOpen(true)}>
+                {t('ui.settings.about.releaseNotes')}
+              </Button>
+              <DialogPresence>
+                {notesOpen && (
+                  <StandardDialog
+                    open
+                    onOpenChange={setNotesOpen}
+                    title={t('ui.settings.about.releaseNotes')}
+                    icon={FileText}
+                    widthClassName="w-[min(1024px,94vw)]"
+                    heightClassName="h-[min(85vh,760px)] max-h-[85vh]"
+                    bodyClassName="overscroll-contain wrap-anywhere select-text [&_div>*:first-child]:mt-0"
+                    footer={<div className="flex justify-end">{releaseLink}</div>}
+                  >
+                    <MarkdownViewer content={notes} baseUrl={releaseUrl} />
+                  </StandardDialog>
+                )}
+              </DialogPresence>
+            </>
           }
         />
       )}

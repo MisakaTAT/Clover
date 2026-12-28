@@ -10,6 +10,7 @@ interface StandardDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: ReactNode
+  subtitle?: ReactNode
   icon?: LucideIcon
   headerActions?: ReactNode
   children: ReactNode
@@ -28,6 +29,7 @@ export function StandardDialog({
   open,
   onOpenChange,
   title,
+  subtitle,
   icon,
   headerActions,
   children,
@@ -55,6 +57,7 @@ export function StandardDialog({
       >
         <DialogHeaderBar
           title={title}
+          subtitle={subtitle}
           icon={icon}
           onClose={showCloseButton ? () => onOpenChange(false) : undefined}
           disableClose={disableClose}

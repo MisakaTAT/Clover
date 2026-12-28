@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Bell, Download, GitBranch, Globe, Loader2, Stone, Zap, type LucideIcon } from 'lucide-react'
-import { RegistryIcon } from '@/shared/lib/resource-icons'
+import { Bell, Download, GitBranch, Globe, Loader2, Zap, type LucideIcon } from 'lucide-react'
+import { RegistryIcon, TemplateIcon } from '@/shared/lib/resource-icons'
 import { useNetworkSettings } from '@/features/network-settings/api/use-network-settings'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import { LoadingState, MonoInput } from '@/shared/components'
@@ -42,8 +42,8 @@ export function NetworkSettingsPanel() {
     },
     {
       scope: 'appstore',
-      icon: Stone,
-      title: t('ui.settings.network.appstore'),
+      icon: TemplateIcon,
+      title: t('ui.settings.nav.appstore'),
       description: t('ui.settings.network.appstoreDesc'),
     },
     {

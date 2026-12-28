@@ -143,14 +143,14 @@
           "message": "Couldn't read the apps directory"
         },
         "cache_clear_failed": {
-          "message": "Couldn't clear the app store cache"
+          "message": "Couldn't clear the template cache"
         },
         "cache_parent_missing": {
-          "message": "Couldn't locate the parent of the app store cache directory"
+          "message": "Couldn't locate the parent of the template cache directory"
         },
         "cache_recover_rename_failed": {
           "action": "Close any program using that directory, then try again",
-          "message": "Couldn't clean up an unfinished app store cache"
+          "message": "Couldn't clean up an unfinished template cache"
         },
         "compose_template_read_failed": {
           "message": "Couldn't read the deployment template"
@@ -191,19 +191,19 @@
           "message": "Couldn't read data.yml"
         },
         "no_enabled_source": {
-          "message": "No app store source is enabled"
+          "message": "No template source is enabled"
         },
         "settings_parse_failed": {
-          "message": "Couldn't parse the app store settings"
+          "message": "Couldn't parse the template source settings"
         },
         "source_not_found": {
-          "message": "App store source not found: {{source_id}}"
+          "message": "Template source not found: {{source_id}}"
         },
         "sync_failed": {
-          "message": "Couldn't sync the app store"
+          "message": "Couldn't sync the template repositories"
         },
         "sync_join_failed": {
-          "message": "The app store sync task failed"
+          "message": "The template sync task failed"
         },
         "version_invalid": {
           "message": "The version contains invalid characters: {{value}}"
@@ -212,10 +212,10 @@
           "message": "No docker-compose.yml for {{app}} version {{version}}"
         },
         "source_id_invalid": {
-          "message": "Invalid or duplicate app store source ID"
+          "message": "Invalid or duplicate template source ID"
         },
         "repo_url_required": {
-          "message": "Enter the app store repository URL."
+          "message": "Enter the template repository URL."
         }
       },
       "config": {
@@ -1097,13 +1097,13 @@
       "install": "Install",
       "noDescription": "No description",
       "noMatch": "No matching apps",
-      "notSyncedBody": "Once synced, you can browse and search hundreds of curated apps, pick a version and deploy it to a server in one step",
-      "notSyncedTitle": "App store not synced yet",
-      "openSettings": "Open app store settings",
-      "selectSource": "Select a source",
+      "notSyncedBody": "Sync the template repositories to browse and search hundreds of curated apps, choose a version and deploy it to a server in one step",
+      "notSyncedTitle": "App templates haven't been synced yet",
+      "openSettings": "Open app template settings",
+      "selectSource": "Select a template source",
       "sync": "Sync",
       "syncing": "Syncing",
-      "syncingTitle": "Syncing the app store",
+      "syncingTitle": "Syncing app templates",
       "syncNow": "Sync now",
       "checking": "Checking for updates",
       "downloading": "Downloading",
@@ -1137,6 +1137,7 @@
       "export": "Export",
       "install": "Install",
       "labels": "Labels",
+      "listSeparator": ", ",
       "loading": "Loading…",
       "moreActions": "More actions",
       "name": "Name",
@@ -1586,7 +1587,40 @@
       "themeDark": "Switch to dark theme",
       "themeLight": "Switch to light theme",
       "hintSelect": "Select",
-      "hintClose": "Close"
+      "hintClose": "Close",
+      "search": {
+        "aliases": {
+          "container": "container",
+          "dockerPs": "docker ps",
+          "image": "image",
+          "stack": "stack",
+          "compose": "compose",
+          "volume": "volume",
+          "network": "network",
+          "ssh": "ssh",
+          "shell": "shell",
+          "appTemplates": "app templates",
+          "registry": "registry",
+          "cron": "cron",
+          "scheduledTask": "scheduled task",
+          "alerts": "alerts"
+        },
+        "keywords": {
+          "open": "open",
+          "switchEnvironment": "switch environment",
+          "runContainer": "run create container",
+          "pullImage": "pull image",
+          "createStack": "create stack",
+          "createNetwork": "create network",
+          "createVolume": "create volume",
+          "addEnvironment": "add environment",
+          "forwardPort": "port forward",
+          "addGitRepo": "add git repository",
+          "addRegistry": "add registry docker",
+          "addHostKey": "ssh add host key",
+          "theme": "theme dark light"
+        }
+      }
     },
     "portForward": {
       "bindAddress": "Bind address",
@@ -1894,18 +1928,18 @@
           "add": "Add source",
           "delete": "Delete source",
           "deleteDesc": "Delete template source \"{{name}}\"? Existing containers and stacks will not be affected.",
-          "description": "Maintain the list of available repositories, then pick the active one on the store page",
+          "description": "Maintain the list of template repositories, then pick the active one on the template page",
           "namePlaceholder": "Repository name",
-          "title": "Sources"
+          "title": "Template sources"
         },
         "toast": {
-          "cacheCleared": "App store cache cleared",
+          "cacheCleared": "Template cache cleared",
           "keepOneEnabled": "Keep at least one source enabled",
-          "reset": "App store settings restored to defaults",
-          "saved": "App store settings saved",
-          "sourceDisabled": "Source disabled",
-          "sourceEnabled": "Source enabled",
-          "sourceRemoved": "Source deleted"
+          "reset": "App template settings restored to defaults",
+          "saved": "App template settings saved",
+          "sourceDisabled": "Template source disabled",
+          "sourceEnabled": "Template source enabled",
+          "sourceRemoved": "Template source deleted"
         }
       },
       "debug": {
@@ -2120,9 +2154,8 @@
         "bypassHint": "Separate domains, IP addresses or CIDR ranges with commas",
         "saved": "Network settings saved",
         "registries": "Image registries",
-        "registriesDesc": "Check for image updates and test registry connections. Docker Engine handles image pulls and pushes.",
-        "appstore": "App store",
-        "appstoreDesc": "Sync application template repositories.",
+        "registriesDesc": "Check for image updates and test registry connections. Docker Engine handles image pulls and pushes",
+        "appstoreDesc": "Sync application template repositories",
         "username": "Username (optional)",
         "password": "Password (optional)",
         "keep": "Leave blank to keep the saved password",
@@ -2132,15 +2165,15 @@
         "connected": "Connected to Docker Hub",
         "off": "Off",
         "inherit": "Inherit",
-        "systemDesc": "Use the system proxy for all modules without a separate configuration.",
-        "offDesc": "Proxy disabled. Modules without a separate configuration connect directly.",
+        "systemDesc": "Use the system proxy for all modules without a separate configuration",
+        "offDesc": "Proxy disabled. Modules without a separate configuration connect directly",
         "manualDesc": "Current proxy: {{url}}",
         "appUpdate": "App updates",
-        "appUpdateDesc": "Check for new versions and download update packages.",
+        "appUpdateDesc": "Check for new versions and download update packages",
         "gitops": "GitOPS",
-        "gitopsDesc": "Validate and sync HTTP/HTTPS Git repositories.",
+        "gitopsDesc": "Validate and sync HTTP/HTTPS Git repositories",
         "notifications": "Notifications",
-        "notificationsDesc": "Send webhook alerts and test messages.",
+        "notificationsDesc": "Send webhook alerts and test messages",
         "optional": "Optional",
         "protocols": "Supported protocols: HTTP, HTTPS, SOCKS5, SOCKS5H (examples: <example>http://127.0.0.1:7890</example>, <example>socks5://127.0.0.1:7890</example>)",
         "resetDesc": "Restore network settings to defaults and clear saved proxy passwords",
@@ -2891,7 +2924,7 @@
       "channels": "Notification channels",
       "jobs": "Scheduled jobs",
       "network": "Network proxies",
-      "sources": "App store sources",
+      "sources": "Template sources",
       "hosts": "SSH host fingerprints",
       "preferences": "Preferences",
       "pick": "Choose backup file",

@@ -4,7 +4,6 @@ import {
   GitBranch,
   History,
   LayoutDashboard,
-  PanelsTopLeft,
   Server,
   Settings2,
   ShieldCheck,
@@ -12,7 +11,15 @@ import {
   Timer,
   Workflow,
 } from 'lucide-react'
-import { ContainerIcon, ImageIcon, NetworkIcon, RegistryIcon, StackIcon, VolumeIcon } from '@/shared/lib/resource-icons'
+import {
+  ContainerIcon,
+  ImageIcon,
+  NetworkIcon,
+  RegistryIcon,
+  StackIcon,
+  TemplateIcon,
+  VolumeIcon,
+} from '@/shared/lib/resource-icons'
 import { APP_PATHS } from '@/shared/lib/app-router'
 
 export const ENVIRONMENT_NAV = [
@@ -22,7 +29,7 @@ export const ENVIRONMENT_NAV = [
     items: [
       { section: 'stacks', icon: StackIcon, title: 'ui.nav.stacks' },
       { section: 'containers', icon: ContainerIcon, title: 'ui.workspace.tabContainers' },
-      { section: 'templates', icon: PanelsTopLeft, title: 'ui.nav.templates' },
+      { section: 'templates', icon: TemplateIcon, title: 'ui.nav.templates' },
     ],
   },
   {

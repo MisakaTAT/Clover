@@ -45,12 +45,12 @@ Clover 基于 Tauri、Rust 与 React 构建，通过本地 Socket、SSH 或 TCP�
 - **数据卷、网络与拓扑**：支持卷内文件管理与 `.tar.gz` 备份恢复；提供网络拓扑图直观呈现容器关联，并基于共享事件流实时跟踪 Engine 状态。
 - **Daemon 配置**：在本地或 SSH 环境下直接编辑目标主机的 Docker Daemon 配置并重启引擎服务。
 
-### 编排、应用商店与 GitOPS
+### 编排、应用模板与 GitOPS
 
 Clover 将多容器应用统一抽象为 **Stack**，覆盖三种常见部署方式：
 
 - **Compose 编排与接管**：内置 `compose.yml` 与 `.env`（支持敏感变量标记）编辑器，流式输出部署日志；可自动发现并接管主机上已运行的外部 Compose 项目。
-- **应用商店**：兼容 1Panel 应用仓库规范，内置 `1Panel-dev/appstore` 与 `okxlin/appstore` 源，支持自定义 Git 源、代理与本地缓存，通过表单填写参数即可一键部署。
+- **应用模板**：兼容 1Panel 应用仓库规范，内置 `1Panel-dev/appstore` 与 `okxlin/appstore` 源，支持自定义模板仓库、代理与本地缓存，通过表单填写参数即可一键部署。
 - **GitOPS 持续同步**：支持公开仓库、HTTPS Token 与 SSH 密钥认证，将 Stack 绑定到指定仓库与分支，按周期自动拉取新提交并重新部署（也可手动触发）。
 
 ### 终端与 SSH 端口转发
@@ -67,14 +67,15 @@ Clover 将多容器应用统一抽象为 **Stack**，覆盖三种常见部署方
 
 前往 [GitHub Releases](https://github.com/MisakaTAT/Clover/releases) 下载对应平台的安装包，客户端内置自动更新检查。
 
-| 平台 | 架构 | 安装包格式 |
-| --- | --- | --- |
-| **macOS** | Apple Silicon (`aarch64`) / Intel (`x64`) | `.dmg` |
-| **Windows** | `x64` / `ARM64` | `setup.exe`（NSIS） |
-| **Linux** | `x64` / `ARM64` | `.AppImage` / `.deb` / `.rpm` |
+| 平台        | 架构                                      | 安装包格式                    |
+| ----------- | ----------------------------------------- | ----------------------------- |
+| **macOS**   | Apple Silicon (`aarch64`) / Intel (`x64`) | `.dmg`                        |
+| **Windows** | `x64` / `ARM64`                           | `setup.exe`（NSIS）           |
+| **Linux**   | `x64` / `ARM64`                           | `.AppImage` / `.deb` / `.rpm` |
 
 > [!TIP]
 > **macOS 首次打开提示**：当前构建采用自签名（未经过 Apple 公证），若系统提示“已损坏”或“无法验证开发者”，拖入“应用程序”后执行以下命令再启动：
+>
 > ```bash
 > xattr -cr /Applications/Clover.app
 > ```
@@ -83,11 +84,11 @@ Clover 将多容器应用统一抽象为 **Stack**，覆盖三种常见部署方
 
 Clover 会根据连接协议自动启用或隐藏依赖宿主机权限的功能模块：
 
-| 连接方式 | 认证与接入 | 宿主机终端 / Daemon / 端口转发 | 漏洞扫描方式 |
-| --- | --- | :---: | --- |
-| **本地 Socket** | 自动探测常见路径或自定义路径 | 终端与 Daemon 支持（无端口转发） | 本机 CLI / 容器回退 / 报告导入 |
-| **SSH** | 密码、私钥（含口令）、SSH Agent、`ProxyJump`、`~/.ssh/config`、自定义 `DOCKER_HOST` | 全部支持 | 远程 CLI / 容器回退 / 报告导入 |
-| **TCP / TLS** | 明文 TCP、自定义 CA 或双向 TLS（mTLS） | 不支持 | 导入 JSON 扫描报告 |
+| 连接方式        | 认证与接入                                                                          |  宿主机终端 / Daemon / 端口转发  | 漏洞扫描方式                   |
+| --------------- | ----------------------------------------------------------------------------------- | :------------------------------: | ------------------------------ |
+| **本地 Socket** | 自动探测常见路径或自定义路径                                                        | 终端与 Daemon 支持（无端口转发） | 本机 CLI / 容器回退 / 报告导入 |
+| **SSH**         | 密码、私钥（含口令）、SSH Agent、`ProxyJump`、`~/.ssh/config`、自定义 `DOCKER_HOST` |             全部支持             | 远程 CLI / 容器回退 / 报告导入 |
+| **TCP / TLS**   | 明文 TCP、自定义 CA 或双向 TLS（mTLS）                                              |              不支持              | 导入 JSON 扫描报告             |
 
 - 保存连接配置前支持直接测试草稿连通性；SSH 连接内置 Known Hosts 指纹校验，首次连接或指纹变更时弹窗确认，支持集中查看与清理。
 

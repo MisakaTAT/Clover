@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { PackagePlus, Stone, Loader2 } from 'lucide-react'
+import { Loader2, PackagePlus } from 'lucide-react'
 import { useVisibleAppIcons } from '@/features/appstore/api/use-appstore'
 import { pickAppShortDesc } from '@/features/appstore/model/app-locale'
 import { usePageParams } from '@/shared/hooks/use-page-params'
+import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 import type { AppListItem, StackSummary } from '@/types/app-bindings'
 
@@ -129,7 +130,7 @@ function AppCard({
           {icon ? (
             <img src={`data:image/png;base64,${icon}`} alt={app.name} className="size-full object-cover" />
           ) : (
-            <Stone className="size-5 text-muted-foreground" />
+            <TemplateIcon className="size-5 text-muted-foreground" />
           )}
         </div>
         <div className="min-w-0 flex-1">

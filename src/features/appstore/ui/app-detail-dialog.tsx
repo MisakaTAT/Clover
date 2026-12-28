@@ -7,8 +7,9 @@ import { defaultStackName, validStackName } from '@/features/stacks/model/env-va
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
 import { getErrorMessage } from '@/shared/lib/errors'
+import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { Controller, useForm } from 'react-hook-form'
-import { BookOpen, ChevronDown, FileCode2, Globe, RefreshCw, Stone } from 'lucide-react'
+import { BookOpen, ChevronDown, FileCode2, Globe, RefreshCw } from 'lucide-react'
 import { useAppDetail } from '@/features/appstore/api/use-appstore'
 import { AppTags } from '@/features/appstore/ui/app-tags'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
@@ -155,7 +156,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
           (detail?.name ?? appKey)
         )
       }
-      icon={icon ? undefined : Stone}
+      icon={icon ? undefined : TemplateIcon}
       widthClassName="w-[min(640px,94vw)]"
       heightClassName="h-[min(80vh,640px)]"
       footer={

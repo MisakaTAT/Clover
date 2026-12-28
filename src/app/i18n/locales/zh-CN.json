@@ -143,14 +143,14 @@
           "message": "读取 apps 目录失败"
         },
         "cache_clear_failed": {
-          "message": "清除应用商店缓存失败"
+          "message": "清除应用模板缓存失败"
         },
         "cache_parent_missing": {
-          "message": "无法定位应用商店缓存目录的父目录"
+          "message": "无法定位应用模板缓存目录的父目录"
         },
         "cache_recover_rename_failed": {
           "action": "请关闭占用该目录的程序后重试",
-          "message": "清理未完成的应用商店缓存失败"
+          "message": "清理未完成的应用模板缓存失败"
         },
         "compose_template_read_failed": {
           "message": "读取部署模板失败"
@@ -191,19 +191,19 @@
           "message": "读取 data.yml 失败"
         },
         "no_enabled_source": {
-          "message": "没有已启用的应用商店源"
+          "message": "没有已启用的模板源"
         },
         "settings_parse_failed": {
-          "message": "解析应用商店设置失败"
+          "message": "解析模板源设置失败"
         },
         "source_not_found": {
-          "message": "应用商店源不存在: {{source_id}}"
+          "message": "模板源不存在: {{source_id}}"
         },
         "sync_failed": {
-          "message": "同步应用商店失败"
+          "message": "同步模板仓库失败"
         },
         "sync_join_failed": {
-          "message": "等待应用商店同步任务失败"
+          "message": "等待模板仓库同步任务失败"
         },
         "version_invalid": {
           "message": "版本号包含非法字符：{{value}}"
@@ -212,10 +212,10 @@
           "message": "应用 {{app}} 版本 {{version}} 的 docker-compose.yml 不存在"
         },
         "source_id_invalid": {
-          "message": "应用商店源 ID 无效或重复"
+          "message": "模板源 ID 无效或重复"
         },
         "repo_url_required": {
-          "message": "请填写应用商店仓库地址"
+          "message": "请填写模板仓库地址"
         }
       },
       "config": {
@@ -1097,13 +1097,13 @@
       "install": "安装",
       "noDescription": "暂无描述",
       "noMatch": "未找到匹配的应用",
-      "notSyncedBody": "同步应用仓库后，可在此浏览和搜索数百款精选应用，选择您需要的版本并一键部署到服务器",
-      "notSyncedTitle": "尚未同步应用商店",
-      "openSettings": "打开应用商店设置",
-      "selectSource": "选择应用源",
+      "notSyncedBody": "同步模板仓库后，可在此浏览和搜索数百款精选应用，选择您需要的版本并一键部署到服务器",
+      "notSyncedTitle": "尚未同步应用模板",
+      "openSettings": "打开应用模板设置",
+      "selectSource": "选择模板源",
       "sync": "同步",
       "syncing": "同步中",
-      "syncingTitle": "正在同步应用商店",
+      "syncingTitle": "正在同步应用模板",
       "syncNow": "立即同步",
       "checking": "检查更新",
       "downloading": "下载中",
@@ -1137,6 +1137,7 @@
       "export": "导出",
       "install": "安装",
       "labels": "标签",
+      "listSeparator": "、",
       "loading": "正在读取…",
       "moreActions": "更多操作",
       "name": "名称",
@@ -1586,7 +1587,40 @@
       "themeDark": "切换到深色主题",
       "themeLight": "切换到浅色主题",
       "hintSelect": "选择",
-      "hintClose": "关闭"
+      "hintClose": "关闭",
+      "search": {
+        "aliases": {
+          "container": "容器",
+          "dockerPs": "docker ps",
+          "image": "镜像",
+          "stack": "应用栈",
+          "compose": "compose",
+          "volume": "存储卷",
+          "network": "网络",
+          "ssh": "ssh",
+          "shell": "终端",
+          "appTemplates": "应用模板",
+          "registry": "镜像仓库",
+          "cron": "cron",
+          "scheduledTask": "定时任务",
+          "alerts": "告警"
+        },
+        "keywords": {
+          "open": "打开",
+          "switchEnvironment": "切换环境",
+          "runContainer": "运行 创建容器",
+          "pullImage": "拉取镜像",
+          "createStack": "创建应用栈",
+          "createNetwork": "创建网络",
+          "createVolume": "创建存储卷",
+          "addEnvironment": "添加环境",
+          "forwardPort": "创建端口转发",
+          "addGitRepo": "添加 Git 仓库",
+          "addRegistry": "添加镜像仓库",
+          "addHostKey": "添加主机指纹",
+          "theme": "主题 深色 浅色"
+        }
+      }
     },
     "portForward": {
       "bindAddress": "绑定地址",
@@ -1884,7 +1918,7 @@
       "appstore": {
         "cache": {
           "clear": "清除缓存",
-          "clearDesc": "删除本地缓存，下次进入商店时会重新拉取",
+          "clearDesc": "删除本地模板缓存，下次访问应用模板时会重新拉取",
           "clearing": "正在清除…",
           "dirTitle": "缓存目录",
           "sizeTitle": "缓存大小"
@@ -1894,18 +1928,18 @@
           "add": "添加源",
           "delete": "删除源",
           "deleteDesc": "确定要删除模板源 \"{{name}}\" 吗？已安装的容器或应用栈不受影响。",
-          "description": "在应用模板页面可切换已启用的仓库",
+          "description": "在应用模板页面可切换已启用的模板源",
           "namePlaceholder": "仓库名称",
-          "title": "应用源"
+          "title": "模板源"
         },
         "toast": {
-          "cacheCleared": "应用商店缓存已清除",
+          "cacheCleared": "应用模板缓存已清除",
           "keepOneEnabled": "至少保留一个启用源",
-          "reset": "应用商店设置已恢复默认",
-          "saved": "应用商店设置已保存",
-          "sourceDisabled": "应用商店源已禁用",
-          "sourceEnabled": "应用商店源已启用",
-          "sourceRemoved": "应用商店源已删除"
+          "reset": "应用模板设置已恢复默认",
+          "saved": "应用模板设置已保存",
+          "sourceDisabled": "模板源已禁用",
+          "sourceEnabled": "模板源已启用",
+          "sourceRemoved": "模板源已删除"
         }
       },
       "debug": {
@@ -2120,9 +2154,8 @@
         "bypassHint": "用英文逗号分隔域名、IP 地址或网段",
         "saved": "网络设置已保存",
         "registries": "镜像仓库",
-        "registriesDesc": "检查镜像更新与测试仓库连通性；镜像拉取与推送由 Docker 引擎执行。",
-        "appstore": "应用商店",
-        "appstoreDesc": "同步应用模板仓库。",
+        "registriesDesc": "检查镜像更新与测试仓库连通性；镜像拉取与推送由 Docker 引擎执行",
+        "appstoreDesc": "同步应用模板仓库",
         "username": "用户名（可选）",
         "password": "密码（可选）",
         "keep": "留空保留原密码",
@@ -2132,15 +2165,15 @@
         "connected": "已连接到 Docker Hub",
         "off": "关闭",
         "inherit": "同上",
-        "systemDesc": "跟随系统代理，未单独配置的模块将沿用此设置。",
-        "offDesc": "已关闭，未单独配置的模块将直接连接。",
+        "systemDesc": "跟随系统代理，未单独配置的模块将沿用此设置",
+        "offDesc": "已关闭，未单独配置的模块将直接连接",
         "manualDesc": "当前代理：{{url}}",
         "appUpdate": "应用更新",
-        "appUpdateDesc": "检查应用新版本并下载安装包。",
+        "appUpdateDesc": "检查应用新版本并下载安装包",
         "gitops": "GitOPS",
-        "gitopsDesc": "校验并同步 HTTP/HTTPS Git 仓库。",
+        "gitopsDesc": "校验并同步 HTTP/HTTPS Git 仓库",
         "notifications": "通知推送",
-        "notificationsDesc": "发送 Webhook 告警与测试消息。",
+        "notificationsDesc": "发送 Webhook 告警与测试消息",
         "optional": "可选",
         "protocols": "支持协议：HTTP、HTTPS、SOCKS5、SOCKS5H（示例：<example>http://127.0.0.1:7890</example>、<example>socks5://127.0.0.1:7890</example>）",
         "resetDesc": "将网络设置恢复为默认值，并清除已保存的代理密码",
@@ -2891,7 +2924,7 @@
       "channels": "通知渠道",
       "jobs": "计划任务",
       "network": "网络代理",
-      "sources": "应用商店源",
+      "sources": "模板源",
       "hosts": "SSH 主机指纹",
       "preferences": "偏好设置",
       "pick": "选择备份文件",

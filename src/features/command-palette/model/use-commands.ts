@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { ArrowDownToLine, Moon, Plus, Server, Sun, type LucideIcon } from 'lucide-react'
@@ -11,24 +12,61 @@ import { SETTINGS_SECTIONS, settingsPath } from '@/shared/lib/settings-sections'
 import { canOpenSection, switchEnvironmentPath } from '@/shared/lib/workspace-nav'
 import type { Command } from '@/features/command-palette/model/command'
 
-const pageAliases: Record<string, string[]> = {
-  containers: ['container', 'docker ps'],
-  images: ['image'],
-  stacks: ['stack', 'compose'],
-  volumes: ['volume'],
-  networks: ['network'],
-  terminal: ['ssh', 'shell'],
-  templates: ['app store', '应用商店'],
-  registries: ['registry'],
-  automation: ['cron', '定时任务', '告警'],
+const searchKeys = {
+  container: 'ui.palette.search.aliases.container',
+  dockerPs: 'ui.palette.search.aliases.dockerPs',
+  image: 'ui.palette.search.aliases.image',
+  stack: 'ui.palette.search.aliases.stack',
+  compose: 'ui.palette.search.aliases.compose',
+  volume: 'ui.palette.search.aliases.volume',
+  network: 'ui.palette.search.aliases.network',
+  ssh: 'ui.palette.search.aliases.ssh',
+  shell: 'ui.palette.search.aliases.shell',
+  appTemplates: 'ui.palette.search.aliases.appTemplates',
+  registry: 'ui.palette.search.aliases.registry',
+  cron: 'ui.palette.search.aliases.cron',
+  scheduledTask: 'ui.palette.search.aliases.scheduledTask',
+  alerts: 'ui.palette.search.aliases.alerts',
+  open: 'ui.palette.search.keywords.open',
+  switchEnvironment: 'ui.palette.search.keywords.switchEnvironment',
+  runContainer: 'ui.palette.search.keywords.runContainer',
+  pullImage: 'ui.palette.search.keywords.pullImage',
+  createStack: 'ui.palette.search.keywords.createStack',
+  createNetwork: 'ui.palette.search.keywords.createNetwork',
+  createVolume: 'ui.palette.search.keywords.createVolume',
+  addEnvironment: 'ui.palette.search.keywords.addEnvironment',
+  forwardPort: 'ui.palette.search.keywords.forwardPort',
+  addGitRepo: 'ui.palette.search.keywords.addGitRepo',
+  addRegistry: 'ui.palette.search.keywords.addRegistry',
+  addHostKey: 'ui.palette.search.keywords.addHostKey',
+  theme: 'ui.palette.search.keywords.theme',
+} as const
+
+type SearchTermKey = (typeof searchKeys)[keyof typeof searchKeys]
+const SEARCH_LANGUAGES = ['en', 'zh-CN', 'ja'] as const
+
+function searchTerms(t: TFunction, key: SearchTermKey) {
+  return SEARCH_LANGUAGES.map((lng) => t(key, { lng })).join(' ')
+}
+
+const pageAliases: Record<string, readonly SearchTermKey[]> = {
+  containers: [searchKeys.container, searchKeys.dockerPs],
+  images: [searchKeys.image],
+  stacks: [searchKeys.stack, searchKeys.compose],
+  volumes: [searchKeys.volume],
+  networks: [searchKeys.network],
+  terminal: [searchKeys.ssh, searchKeys.shell],
+  templates: [searchKeys.appTemplates],
+  registries: [searchKeys.registry],
+  automation: [searchKeys.cron, searchKeys.scheduledTask, searchKeys.alerts],
 }
 
 const workspaceActions = [
-  ['containers', 'ui.containers.run', 'run create container 创建容器'],
-  ['images', 'ui.images.pull', 'pull image 拉取镜像'],
-  ['stacks', 'ui.stacks.create', 'create stack compose 创建应用栈'],
-  ['networks', 'ui.networks.createTitle', 'create network 创建网络'],
-  ['volumes', 'ui.volumes.createTitle', 'create volume 创建存储卷'],
+  ['containers', 'ui.containers.run', searchKeys.runContainer],
+  ['images', 'ui.images.pull', searchKeys.pullImage],
+  ['stacks', 'ui.stacks.create', searchKeys.createStack],
+  ['networks', 'ui.networks.createTitle', searchKeys.createNetwork],
+  ['volumes', 'ui.volumes.createTitle', searchKeys.createVolume],
 ] as const
 
 export function useCommands(): Command[] {
@@ -53,8 +91,16 @@ export function useCommands(): Command[] {
       title: t('ui.palette.open', {
         page: key.startsWith('ui.settings.nav.') ? t('ui.nav.settings') + ' / ' + t(key) : t(key),
       }),
-      aliases: [t(key), t(key, { lng: 'en' }), t(key, { lng: 'zh-CN' }), ...(pageAliases[id] ?? [])],
-      keywords: [id, 'open', '打开', t('ui.palette.open', { lng: 'zh-CN', page: t(key, { lng: 'zh-CN' }) })].join(' '),
+      aliases: [
+        t(key),
+        ...SEARCH_LANGUAGES.map((lng) => t(key, { lng })),
+        ...(pageAliases[id] ?? []).map((alias) => searchTerms(t, alias)),
+      ],
+      keywords: [
+        id,
+        searchTerms(t, searchKeys.open),
+        t('ui.palette.open', { lng: 'zh-CN', page: t(key, { lng: 'zh-CN' }) }),
+      ].join(' '),
       execute: () => navigate(path),
     })
   }
@@ -78,7 +124,7 @@ export function useCommands(): Command[] {
       title: env.name,
       icon: Server,
       context: current ? t('ui.env.current') : t(environmentTypeKey(env)),
-      keywords: ['switch environment 切换环境', env.group_name, ...env.tags].join(' '),
+      keywords: [searchTerms(t, searchKeys.switchEnvironment), env.group_name, ...env.tags].join(' '),
       execute: () => navigate(switchEnvironmentPath(location, env)),
     })
   }
@@ -89,13 +135,13 @@ export function useCommands(): Command[] {
     | 'ui.palette.addGitRepo'
     | 'ui.palette.addRegistry'
     | 'ui.hostKeys.addTitle'
-  const create = (id: string, path: string, key: ActionLabel, keywords: string, context?: string) => {
+  const create = (id: string, path: string, key: ActionLabel, keywords: SearchTermKey, context?: string) => {
     commands.push({
       id: 'new:' + id,
       kind: 'action',
       title: t(key),
       aliases: [t(key, { lng: 'en' }), t(key, { lng: 'zh-CN' })],
-      keywords,
+      keywords: searchTerms(t, keywords),
       context,
       icon: id === 'images' ? ArrowDownToLine : Plus,
       execute: () => {
@@ -112,7 +158,7 @@ export function useCommands(): Command[] {
       },
     })
   }
-  create('environment', APP_PATHS.environments, 'ui.env.add', 'add environment 添加环境')
+  create('environment', APP_PATHS.environments, 'ui.env.add', searchKeys.addEnvironment)
   if (active) {
     for (const [section, key, keywords] of workspaceActions) {
       if (canOpenSection(section, active))
@@ -120,16 +166,16 @@ export function useCommands(): Command[] {
     }
   }
   if (environments.some((env) => env.capabilities.port_forward))
-    create('forward', APP_PATHS.portForward, 'ui.portForward.create', 'port forward 创建端口转发')
-  create('gitops', APP_PATHS.gitops, 'ui.palette.addGitRepo', 'gitops add repository 添加仓库')
-  create('registry', APP_PATHS.registries, 'ui.palette.addRegistry', 'registry add docker 添加镜像仓库')
-  create('host-key', settingsPath('ssh-security'), 'ui.hostKeys.addTitle', 'ssh add host key 添加指纹')
+    create('forward', APP_PATHS.portForward, 'ui.portForward.create', searchKeys.forwardPort)
+  create('gitops', APP_PATHS.gitops, 'ui.palette.addGitRepo', searchKeys.addGitRepo)
+  create('registry', APP_PATHS.registries, 'ui.palette.addRegistry', searchKeys.addRegistry)
+  create('host-key', settingsPath('ssh-security'), 'ui.hostKeys.addTitle', searchKeys.addHostKey)
   commands.push({
     id: 'theme',
     kind: 'action',
     icon: light ? Moon : Sun,
     title: t(light ? 'ui.palette.themeDark' : 'ui.palette.themeLight'),
-    keywords: 'theme dark light 主题 深色 浅色',
+    keywords: searchTerms(t, searchKeys.theme),
     execute: () => setTheme(light ? 'dark' : 'light'),
   })
   return commands

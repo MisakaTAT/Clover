@@ -143,14 +143,14 @@
           "message": "apps ディレクトリを読み取れませんでした"
         },
         "cache_clear_failed": {
-          "message": "アプリストアのキャッシュを削除できませんでした"
+          "message": "テンプレートキャッシュを削除できませんでした"
         },
         "cache_parent_missing": {
-          "message": "アプリストアのキャッシュディレクトリの親ディレクトリを特定できませんでした"
+          "message": "テンプレートキャッシュディレクトリの親ディレクトリを特定できませんでした"
         },
         "cache_recover_rename_failed": {
           "action": "そのディレクトリを使用しているプログラムを終了してから再試行してください",
-          "message": "未完了のアプリストアキャッシュを整理できませんでした"
+          "message": "未完了のテンプレートキャッシュを整理できませんでした"
         },
         "compose_template_read_failed": {
           "message": "デプロイテンプレートを読み取れませんでした"
@@ -191,19 +191,19 @@
           "message": "data.yml を読み取れませんでした"
         },
         "no_enabled_source": {
-          "message": "有効なアプリストアソースがありません"
+          "message": "有効なテンプレートソースがありません"
         },
         "settings_parse_failed": {
-          "message": "アプリストアの設定を解析できませんでした"
+          "message": "テンプレートソースの設定を解析できませんでした"
         },
         "source_not_found": {
-          "message": "アプリストアソースが見つかりません: {{source_id}}"
+          "message": "テンプレートソースが見つかりません: {{source_id}}"
         },
         "sync_failed": {
-          "message": "アプリストアの同期に失敗しました"
+          "message": "テンプレートリポジトリの同期に失敗しました"
         },
         "sync_join_failed": {
-          "message": "アプリストアの同期タスクに失敗しました"
+          "message": "テンプレート同期タスクに失敗しました"
         },
         "version_invalid": {
           "message": "バージョンに使用できない文字が含まれています: {{value}}"
@@ -212,10 +212,10 @@
           "message": "{{app}} バージョン {{version}} の docker-compose.yml が見つかりません"
         },
         "source_id_invalid": {
-          "message": "アプリストアのソース ID が無効か重複しています"
+          "message": "テンプレートソース ID が無効か重複しています"
         },
         "repo_url_required": {
-          "message": "アプリストアのリポジトリ URL を入力してください。"
+          "message": "テンプレートリポジトリの URL を入力してください。"
         }
       },
       "config": {
@@ -1097,13 +1097,13 @@
       "install": "インストール",
       "noDescription": "説明はありません",
       "noMatch": "一致するアプリがありません",
-      "notSyncedBody": "同期すると、厳選された数百のアプリを閲覧・検索し、バージョンを選んでサーバーへ配置できます",
-      "notSyncedTitle": "アプリストアが未同期です",
-      "openSettings": "アプリストアの設定を開く",
-      "selectSource": "ソースを選択",
+      "notSyncedBody": "テンプレートリポジトリを同期すると、厳選された数百のアプリを閲覧・検索し、バージョンを選んでサーバーへ配置できます",
+      "notSyncedTitle": "アプリテンプレートが未同期です",
+      "openSettings": "アプリテンプレート設定を開く",
+      "selectSource": "テンプレートソースを選択",
       "sync": "同期",
       "syncing": "同期中",
-      "syncingTitle": "アプリストアを同期しています",
+      "syncingTitle": "アプリテンプレートを同期しています",
       "syncNow": "今すぐ同期",
       "checking": "更新を確認中",
       "downloading": "ダウンロード中",
@@ -1137,6 +1137,7 @@
       "export": "エクスポート",
       "install": "インストール",
       "labels": "ラベル",
+      "listSeparator": "、",
       "loading": "読み込み中…",
       "moreActions": "その他の操作",
       "name": "名前",
@@ -1586,7 +1587,40 @@
       "themeDark": "ダークテーマに切り替え",
       "themeLight": "ライトテーマに切り替え",
       "hintSelect": "選択",
-      "hintClose": "閉じる"
+      "hintClose": "閉じる",
+      "search": {
+        "aliases": {
+          "container": "コンテナ",
+          "dockerPs": "docker ps",
+          "image": "イメージ",
+          "stack": "スタック",
+          "compose": "Compose",
+          "volume": "ボリューム",
+          "network": "ネットワーク",
+          "ssh": "ssh",
+          "shell": "シェル",
+          "appTemplates": "アプリテンプレート",
+          "registry": "レジストリ",
+          "cron": "cron",
+          "scheduledTask": "スケジュールタスク",
+          "alerts": "アラート"
+        },
+        "keywords": {
+          "open": "開く",
+          "switchEnvironment": "環境を切り替え",
+          "runContainer": "実行 コンテナを作成",
+          "pullImage": "イメージを取得",
+          "createStack": "スタックを作成",
+          "createNetwork": "ネットワークを作成",
+          "createVolume": "ボリュームを作成",
+          "addEnvironment": "環境を追加",
+          "forwardPort": "ポート転送を作成",
+          "addGitRepo": "Git リポジトリを追加",
+          "addRegistry": "レジストリを追加",
+          "addHostKey": "ホストキーを追加",
+          "theme": "テーマ ダーク ライト"
+        }
+      }
     },
     "portForward": {
       "bindAddress": "バインドアドレス",
@@ -1884,7 +1918,7 @@
       "appstore": {
         "cache": {
           "clear": "キャッシュを削除",
-          "clearDesc": "ローカルキャッシュを削除します。次回ストアを開くと再取得されます",
+          "clearDesc": "ローカルのテンプレートキャッシュを削除します。次回テンプレートを開くと再取得されます",
           "clearing": "削除中…",
           "dirTitle": "キャッシュディレクトリ",
           "sizeTitle": "キャッシュサイズ"
@@ -1894,18 +1928,18 @@
           "add": "ソースを追加",
           "delete": "ソースを削除",
           "deleteDesc": "テンプレートソース「{{name}}」を削除しますか？既存のコンテナやスタックには影響しません。",
-          "description": "利用可能なリポジトリを管理します。使用するソースはストアページで選択します",
+          "description": "利用可能なテンプレートリポジトリを管理します。使用するソースはテンプレートページで選択します",
           "namePlaceholder": "リポジトリ名",
-          "title": "アプリソース"
+          "title": "テンプレートソース"
         },
         "toast": {
-          "cacheCleared": "アプリストアのキャッシュを削除しました",
+          "cacheCleared": "テンプレートキャッシュを削除しました",
           "keepOneEnabled": "有効なソースを 1 つ以上残してください",
-          "reset": "アプリストアの設定をデフォルトに戻しました",
-          "saved": "アプリストアの設定を保存しました",
-          "sourceDisabled": "ソースを無効にしました",
-          "sourceEnabled": "ソースを有効にしました",
-          "sourceRemoved": "ソースを削除しました"
+          "reset": "アプリテンプレート設定を初期値に戻しました",
+          "saved": "アプリテンプレート設定を保存しました",
+          "sourceDisabled": "テンプレートソースを無効にしました",
+          "sourceEnabled": "テンプレートソースを有効にしました",
+          "sourceRemoved": "テンプレートソースを削除しました"
         }
       },
       "debug": {
@@ -2120,9 +2154,8 @@
         "bypassHint": "ドメイン、IP アドレス、CIDR 範囲を半角カンマで区切ります",
         "saved": "ネットワーク設定を保存しました",
         "registries": "イメージレジストリ",
-        "registriesDesc": "イメージの更新確認とレジストリへの接続テストを行います。イメージのプルとプッシュは Docker エンジンが実行します。",
-        "appstore": "アプリストア",
-        "appstoreDesc": "アプリテンプレートのリポジトリを同期します。",
+        "registriesDesc": "イメージの更新確認とレジストリへの接続テストを行います。イメージのプルとプッシュは Docker エンジンが実行します",
+        "appstoreDesc": "アプリテンプレートのリポジトリを同期します",
         "username": "ユーザー名（任意）",
         "password": "パスワード（任意）",
         "keep": "空欄で保存済みのパスワードを使用",
@@ -2132,15 +2165,15 @@
         "connected": "Docker Hub に接続しました",
         "off": "オフ",
         "inherit": "継承",
-        "systemDesc": "個別に設定していないモジュールはシステムのプロキシ設定に従います。",
-        "offDesc": "プロキシはオフです。個別に設定していないモジュールは直接接続します。",
+        "systemDesc": "個別に設定していないモジュールはシステムのプロキシ設定に従います",
+        "offDesc": "プロキシはオフです。個別に設定していないモジュールは直接接続します",
         "manualDesc": "現在のプロキシ：{{url}}",
         "appUpdate": "アプリの更新",
-        "appUpdateDesc": "アプリの新しいバージョンを確認し、更新パッケージをダウンロードします。",
+        "appUpdateDesc": "アプリの新しいバージョンを確認し、更新パッケージをダウンロードします",
         "gitops": "GitOPS",
-        "gitopsDesc": "HTTP/HTTPS の Git リポジトリを検証し、同期します。",
+        "gitopsDesc": "HTTP/HTTPS の Git リポジトリを検証し、同期します",
         "notifications": "通知",
-        "notificationsDesc": "Webhook でアラートとテストメッセージを送信します。",
+        "notificationsDesc": "Webhook でアラートとテストメッセージを送信します",
         "optional": "任意",
         "protocols": "対応プロトコル：HTTP、HTTPS、SOCKS5、SOCKS5H（例：<example>http://127.0.0.1:7890</example>、<example>socks5://127.0.0.1:7890</example>）",
         "resetDesc": "ネットワーク設定を初期値に戻し、保存済みのプロキシパスワードを削除します",
@@ -2891,7 +2924,7 @@
       "channels": "通知チャンネル",
       "jobs": "スケジュールタスク",
       "network": "ネットワークプロキシ",
-      "sources": "アプリストアのソース",
+      "sources": "テンプレートソース",
       "hosts": "SSH ホストのフィンガープリント",
       "preferences": "環境設定",
       "pick": "バックアップファイルを選択",

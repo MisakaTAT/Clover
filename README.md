@@ -45,12 +45,12 @@ Clover is built with Tauri, Rust, and React. It connects directly to target Dock
 - **Volumes, networks, and topology**: Browse and manage files inside volumes with `.tar.gz` backup and restore; visualize container relationships with a network topology graph; track engine state in real time over a shared event stream.
 - **Daemon configuration**: Edit the target host's Docker daemon configuration directly and restart the engine service in local or SSH environments.
 
-### Orchestration, App Store, and GitOPS
+### Orchestration, App Templates, and GitOPS
 
 Clover unifies multi-container applications under the **Stack** abstraction, supporting three common deployment workflows:
 
 - **Compose authoring and adoption**: Built-in `compose.yml` and `.env` (with sensitive variable marking) editors with streaming deployment logs. Automatically discover and adopt existing external Compose projects running on the host.
-- **App Store**: Compatible with the 1Panel app repository specification, preconfigured with `1Panel-dev/appstore` and `okxlin/appstore`. Supports custom Git sources, proxies, and local caching, with form-based one-click deployment.
+- **App Templates**: Compatible with the 1Panel app repository specification, preconfigured with `1Panel-dev/appstore` and `okxlin/appstore`. Supports custom template repositories, proxies, and local caching, with form-based one-click deployment.
 - **GitOPS continuous sync**: Supports public repositories, HTTPS tokens, and SSH key authentication. Bind a Stack to a repository and branch to automatically pull new commits and redeploy on a schedule (or trigger manually).
 
 ### Terminal and SSH Port Forwarding
@@ -67,14 +67,15 @@ Clover unifies multi-container applications under the **Stack** abstraction, sup
 
 Download the installer for your platform from [GitHub Releases](https://github.com/MisakaTAT/Clover/releases). The client includes built-in update checking.
 
-| Platform | Architecture | Installer |
-| --- | --- | --- |
-| **macOS** | Apple Silicon (`aarch64`) / Intel (`x64`) | `.dmg` |
-| **Windows** | `x64` / `ARM64` | `setup.exe` (NSIS) |
-| **Linux** | `x64` / `ARM64` | `.AppImage` / `.deb` / `.rpm` |
+| Platform    | Architecture                              | Installer                     |
+| ----------- | ----------------------------------------- | ----------------------------- |
+| **macOS**   | Apple Silicon (`aarch64`) / Intel (`x64`) | `.dmg`                        |
+| **Windows** | `x64` / `ARM64`                           | `setup.exe` (NSIS)            |
+| **Linux**   | `x64` / `ARM64`                           | `.AppImage` / `.deb` / `.rpm` |
 
 > [!TIP]
 > **First launch on macOS**: Current builds are self-signed (not notarized by Apple). If macOS warns that the app is "damaged" or that the "developer cannot be verified", move it to Applications and run:
+>
 > ```bash
 > xattr -cr /Applications/Clover.app
 > ```
@@ -83,11 +84,11 @@ Download the installer for your platform from [GitHub Releases](https://github.c
 
 Clover automatically enables or hides features that depend on host-level access based on the connection protocol:
 
-| Connection Mode | Authentication & Access | Host Terminal / Daemon / Port Forwarding | Vulnerability Scanning |
-| --- | --- | :---: | --- |
-| **Local Socket** | Auto-detects common paths or accepts a custom path | Terminal and daemon supported (no port forwarding) | Local CLI / container fallback / report import |
-| **SSH** | Password, private key (with passphrase), SSH agent, `ProxyJump`, `~/.ssh/config`, custom `DOCKER_HOST` | All supported | Remote CLI / container fallback / report import |
-| **TCP / TLS** | Plain TCP, custom CA, or mutual TLS (mTLS) | Not supported | JSON scan report import |
+| Connection Mode  | Authentication & Access                                                                                |      Host Terminal / Daemon / Port Forwarding      | Vulnerability Scanning                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------ | :------------------------------------------------: | ----------------------------------------------- |
+| **Local Socket** | Auto-detects common paths or accepts a custom path                                                     | Terminal and daemon supported (no port forwarding) | Local CLI / container fallback / report import  |
+| **SSH**          | Password, private key (with passphrase), SSH agent, `ProxyJump`, `~/.ssh/config`, custom `DOCKER_HOST` |                   All supported                    | Remote CLI / container fallback / report import |
+| **TCP / TLS**    | Plain TCP, custom CA, or mutual TLS (mTLS)                                                             |                   Not supported                    | JSON scan report import                         |
 
 - Test draft connectivity directly before saving a connection profile. SSH connections include Known Hosts fingerprint verification with a confirmation prompt on first connect or fingerprint changes, plus centralized viewing and cleanup.
 

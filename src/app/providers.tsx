@@ -5,6 +5,7 @@ import { ThemeProvider } from 'next-themes'
 import { useTheme } from '@/app/theme'
 import { commands } from '@/types/app-bindings'
 import { Toaster } from '@/shared/ui/sonner'
+import { TooltipProvider } from '@/shared/components/tooltip'
 import { createQueryClient } from '@/shared/api/query-client'
 import { HostKeyGuard } from '@/features/host-keys/ui/host-key-guard'
 import { useAutoUpdates } from '@/app/app-updater'
@@ -43,8 +44,10 @@ export function AppProviders({ children }: AppProvidersProps) {
       <AppSettingsProvider>
         <AutoUpdateCheck />
         <QueryClientProvider client={queryClient}>
-          {children}
-          <HostKeyGuard />
+          <TooltipProvider>
+            {children}
+            <HostKeyGuard />
+          </TooltipProvider>
         </QueryClientProvider>
         <Toaster position="bottom-right" />
       </AppSettingsProvider>

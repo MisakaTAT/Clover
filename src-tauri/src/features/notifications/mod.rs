@@ -354,10 +354,10 @@ fn dispatch_alert_with_key(
                 #[cfg(test)]
                 AppEvents::Mock(_) => None,
             };
-            if let Some(app) = app {
-                if let Err(error) = desktop::show(app, &event, &title, &body, env.as_deref(), env_name.as_deref()) {
-                    log::debug!("could not show desktop notification; event={event}: {error}");
-                }
+            if let Some(app) = app
+                && let Err(error) = desktop::show(app, &event, &title, &body, env.as_deref(), env_name.as_deref())
+            {
+                log::debug!("could not show desktop notification; event={event}: {error}");
             }
         }
         let msg = body.provider_message();

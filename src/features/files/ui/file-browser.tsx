@@ -9,6 +9,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -76,6 +77,7 @@ const SPLIT_STORAGE_KEY = 'clover.files.split'
 const DEFAULT_SPLIT = 40
 const MIN_SPLIT = 22
 const MAX_SPLIT = 72
+const FILE_ROW_HEIGHT = 36
 
 function clampSplit(value: number) {
   return Math.max(MIN_SPLIT, Math.min(MAX_SPLIT, Math.round(value * 10) / 10))
@@ -283,9 +285,9 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     count: entries.length,
     getScrollElement: () => listContainerRef.current,
     getItemKey: getEntryKey,
-    estimateSize: () => 33,
+    estimateSize: () => FILE_ROW_HEIGHT,
     initialRect: { width: 0, height: 600 },
-    overscan: 6,
+    overscan: 12,
   })
   const virtualItems = virtualEnabled ? rowVirtualizer.getVirtualItems() : []
   const firstItem = virtualItems[0]
@@ -293,7 +295,10 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
   const start = virtualEnabled ? (firstItem?.index ?? 0) : 0
   const end = virtualEnabled ? (lastItem ? lastItem.index + 1 : 0) : entries.length
   const beforeHeight = virtualEnabled ? (firstItem?.start ?? 0) : 0
-  const afterHeight = virtualEnabled && lastItem ? rowVirtualizer.getTotalSize() - lastItem.end : 0
+  const afterHeight = virtualEnabled && lastItem ? Math.max(0, rowVirtualizer.getTotalSize() - lastItem.end) : 0
+  useLayoutEffect(() => {
+    if (virtualEnabled && !expanded && !list.isPending) rowVirtualizer.measure()
+  }, [virtualEnabled, expanded, list.isPending, rowVirtualizer])
   useEffect(() => {
     if (listContainerRef.current) listContainerRef.current.scrollTop = 0
   }, [dir])
@@ -482,9 +487,11 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
           <Table
             aria-label={t('ui.workbench.files')}
             containerRef={listContainerRef}
-            containerClassName="min-h-0 overflow-auto"
+            containerClassName={
+              'min-h-0 overflow-auto [overflow-anchor:none]' + (!list.isPending && entries.length > 0 ? ' flex-1' : '')
+            }
             hidden={list.isPending}
-            className="text-xs"
+            className="border-separate border-spacing-0 text-xs [&_tbody_tr_td]:border-b [&_tbody_tr_td]:border-border/60 [&_tbody_tr:last-child_td]:border-b-0 [&_thead_th]:border-b [&_thead_th]:border-border"
           >
             <TableHeader className="sticky top-0 z-10 bg-surface-subtle">
               <TableRow>
@@ -507,7 +514,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                   <SortableHeader label={t('ui.files.modified')} sortKey="modified" sort={sort} onToggle={toggleSort} />
                 </TableHead>
                 <TableHead className="w-14 @max-md:hidden">{t('ui.files.mode')}</TableHead>
-                <TableHead pinned className="w-16">
+                <TableHead pinned className="z-20 w-16">
                   {t('ui.common.actions')}
                 </TableHead>
               </TableRow>
@@ -525,10 +532,11 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                 return (
                   <TableRow
                     key={entry.path}
+                    ref={virtualEnabled ? rowVirtualizer.measureElement : undefined}
                     data-index={start + idx}
                     aria-selected={entry.path === open?.entry.path}
-                    style={virtualEnabled ? { height: 33 } : undefined}
-                    className="group border-border/60 aria-selected:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] [&>td]:py-1"
+                    style={{ height: FILE_ROW_HEIGHT }}
+                    className="group border-0 aria-selected:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] [&>td]:py-0"
                   >
                     <TableCell className="max-w-0">
                       <button

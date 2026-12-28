@@ -31,12 +31,17 @@ export interface ContainerTableProps {
   onStack: (name: string) => void
 }
 
-export const TableState = createContext<
-  | (ContainerTableProps & {
-      stats: ReturnType<typeof useInlineStats>['stats']
-    })
-  | null
->(null)
+export const ContainerActionsContext = createContext<Pick<
+  ContainerTableProps,
+  'onDetails' | 'stackIds' | 'onStack'
+> | null>(null)
+
+export const ContainerSelectionContext = createContext<Pick<
+  ContainerTableProps,
+  'data' | 'selected' | 'setSelected' | 'selectedCount'
+> | null>(null)
+
+export const ContainerStatsContext = createContext<ReturnType<typeof useInlineStats>['stats']>(undefined)
 
 function getContainerHealth(status: string): 'healthy' | 'unhealthy' | 'unknown' {
   const s = status.toLowerCase()
@@ -54,7 +59,7 @@ export function useContainerTable() {
         id: 'select',
         ...fixed(44),
         header: function SelectAll() {
-          const { data: filtered, selectedCount, setSelected } = useContext(TableState)!
+          const { data: filtered, selectedCount, setSelected } = useContext(ContainerSelectionContext)!
           return (
             <Checkbox
               aria-label={t('ui.workbench.selectAll')}
@@ -65,7 +70,7 @@ export function useContainerTable() {
           )
         },
         cell: function SelectRow({ row }) {
-          const { selected, setSelected } = useContext(TableState)!
+          const { selected, setSelected } = useContext(ContainerSelectionContext)!
           return (
             <Checkbox
               aria-label={row.original.name}
@@ -88,7 +93,7 @@ export function useContainerTable() {
         enableHiding: false,
         header: t('ui.common.name'),
         cell: function Name({ row }) {
-          const { onDetails } = useContext(TableState)!
+          const { onDetails } = useContext(ContainerActionsContext)!
           const c = row.original
           return (
             <>
@@ -136,7 +141,7 @@ export function useContainerTable() {
         ...compact('cpu'),
         header: 'CPU',
         cell: function Cpu({ row }) {
-          const { stats } = useContext(TableState)!
+          const stats = useContext(ContainerStatsContext)
           const value = stats?.get(row.original.id)?.cpu_percent
           return <span className="tabular-nums">{formatMetric(value, '%')}</span>
         },
@@ -146,7 +151,7 @@ export function useContainerTable() {
         ...compact('memory'),
         header: 'RAM',
         cell: function Memory({ row }) {
-          const { stats } = useContext(TableState)!
+          const stats = useContext(ContainerStatsContext)
           const s = stats?.get(row.original.id)
           return s ? (
             <div title={s.mem_usage + ' / ' + s.mem_limit}>
@@ -173,7 +178,7 @@ export function useContainerTable() {
         ...flex(84, 1, 260),
         header: t('ui.table.stack'),
         cell: function Stack({ row }) {
-          const { stackIds, onStack } = useContext(TableState)!
+          const { stackIds, onStack } = useContext(ContainerActionsContext)!
           const name = row.original.stack
           if (!name) return MISSING_VALUE
           if (!stackIds) return <TableText value={name} />

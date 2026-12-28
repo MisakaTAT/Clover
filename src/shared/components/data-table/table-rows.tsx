@@ -90,29 +90,82 @@ export function TableRows<T extends RowData>({
   const after = last ? virtual.getTotalSize() - last.end : 0
   const span = layout.cells.length + Number(layout.spacer >= 0)
 
-  // Observe mounted data rows only. Overscan and spacer rows must not request stats.
+  const observerRef = useRef<IntersectionObserver | null>(null)
+  const observedRef = useRef<Set<HTMLTableRowElement>>(new Set())
+  const visibleRef = useRef<Set<string>>(new Set())
+  const emitRef = useRef<(() => void) | null>(null)
+  const visibleCallbackRef = useRef(onVisibleRowsChange)
+  const trackVisibility = Boolean(onVisibleRowsChange)
+
   useEffect(() => {
-    if (!onVisibleRowsChange || !body.current) return
-    const visible = new Set<string>()
-    let timer: ReturnType<typeof setTimeout>
+    visibleCallbackRef.current = onVisibleRowsChange
+  }, [onVisibleRowsChange])
+
+  // Keep a persistent IntersectionObserver across virtual window shifts so scrolling
+  // does not disconnect and re-observe unchanged visible rows.
+  useEffect(() => {
+    if (!trackVisibility || !body.current) return
+    const visible = visibleRef.current
+    const observed = observedRef.current
+    visible.clear()
+    observed.clear()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const scheduleEmit = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => visibleCallbackRef.current?.([...visible]), 100)
+    }
+    emitRef.current = scheduleEmit
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const id = (entry.target as HTMLTableRowElement).dataset.rowId!
+          const id = (entry.target as HTMLTableRowElement).dataset.rowId
+          if (!id) continue
           if (entry.isIntersecting) visible.add(id)
           else visible.delete(id)
         }
-        clearTimeout(timer)
-        timer = setTimeout(() => onVisibleRowsChange([...visible]), 100)
+        scheduleEmit()
       },
       { root: body.current.closest('[data-table-viewport]'), rootMargin: '-36px 0px 0px' }
     )
-    for (const row of body.current.rows) if (row.dataset.rowId) observer.observe(row)
+    observerRef.current = observer
     return () => {
       observer.disconnect()
+      observerRef.current = null
+      emitRef.current = null
+      observed.clear()
+      visible.clear()
       clearTimeout(timer)
     }
-  }, [rows, start, end, onVisibleRowsChange])
+  }, [trackVisibility])
+
+  // Diff mounted data rows against the persistent observer.
+  useEffect(() => {
+    const observer = observerRef.current
+    const tbody = body.current
+    if (!observer || !tbody) return
+    const observed = observedRef.current
+    const visible = visibleRef.current
+    const currentRows = new Set<HTMLTableRowElement>()
+    for (const row of tbody.rows) {
+      if (row.dataset.rowId) currentRows.add(row)
+    }
+    let removedVisible = false
+    for (const row of observed) {
+      if (!currentRows.has(row)) {
+        observer.unobserve(row)
+        observed.delete(row)
+        const id = row.dataset.rowId
+        if (id && visible.delete(id)) removedVisible = true
+      }
+    }
+    for (const row of currentRows) {
+      if (!observed.has(row)) {
+        observed.add(row)
+        observer.observe(row)
+      }
+    }
+    if (removedVisible) emitRef.current?.()
+  }, [rows, start, end, trackVisibility])
 
   return (
     <TableBody ref={body}>

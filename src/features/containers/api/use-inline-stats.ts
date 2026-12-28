@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { qk } from '@/shared/api/query-keys'
 import { commands, type Container, type ContainerInlineStats } from '@/types/app-bindings'
 
@@ -23,9 +23,13 @@ export function useInlineStats(envId: string, rows: Container[], enabled: boolea
     queryFn: () => commands.listContainersInlineStats(envId, running),
     select: indexStats,
     enabled: running.length > 0,
+    placeholderData: keepPreviousData,
     refetchInterval: 4000,
-    gcTime: 0,
+    gcTime: 10_000,
     retry: false,
   })
-  return { onVisibleRowsChange: enabled ? setIds : undefined, stats: query.isError ? undefined : query.data }
+  return {
+    onVisibleRowsChange: enabled ? setIds : undefined,
+    stats: query.isError || !running.length ? undefined : query.data,
+  }
 }

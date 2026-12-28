@@ -42,37 +42,7 @@ pub async fn init_pool(data_dir: &Path) -> AppResult<SqlitePool> {
 }
 
 async fn migrate(pool: &SqlitePool) -> Result<(), sqlx::migrate::MigrateError> {
-    use sqlx::{
-        AssertSqlSafe, SqlSafeStr,
-        migrate::{MigrateError, Migration},
-    };
-
-    let mut migrator = sqlx::migrate!("./migrations");
-    match migrator.run(pool).await {
-        Err(MigrateError::VersionMismatch(2)) => {
-            // Early v2 installations used inherit for notifications. Validate that exact
-            // migration with SQLx, preserving both its history and subsequent user edits.
-            let v2 = migrator
-                .migrations
-                .to_mut()
-                .iter_mut()
-                .find(|m| m.version == 2)
-                .ok_or(MigrateError::VersionMismatch(2))?;
-            let original = v2.sql.as_str().replace(
-                "'notifications', json_object('mode', 'direct'",
-                "'notifications', json_object('mode', 'inherit'",
-            );
-            *v2 = Migration::new(
-                v2.version,
-                v2.description.clone(),
-                v2.migration_type,
-                AssertSqlSafe(original).into_sql_str(),
-                v2.no_tx,
-            );
-            migrator.run(pool).await
-        }
-        result => result,
-    }
+    sqlx::migrate!("./migrations").run(pool).await
 }
 
 pub(crate) fn now() -> String {

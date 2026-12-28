@@ -1,5 +1,11 @@
-if [ -e /etc/docker/daemon.json ] || [ -L /etc/docker/daemon.json ] || { [ -d /etc/docker ] && [ ! -x /etc/docker ]; }; then
-  cat /etc/docker/daemon.json
-else
-  echo '{}'
-fi
+for cfg in \
+  /var/packages/ContainerManager/etc/dockerd.json \
+  /var/packages/Docker/etc/dockerd.json \
+  /etc/docker/daemon.json; do
+  dir=${cfg%/*}
+  if [ -e "$cfg" ] || [ -L "$cfg" ] || { [ -d "$dir" ] && [ ! -x "$dir" ]; }; then
+    cat "$cfg"
+    exit $?
+  fi
+done
+echo '{}'

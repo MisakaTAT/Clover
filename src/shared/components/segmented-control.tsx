@@ -22,7 +22,10 @@ export function SegmentedControl<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className={cn('inline-flex max-w-full flex-wrap rounded-lg bg-muted p-0.5', className)}
+      className={cn(
+        'inline-flex max-w-full flex-wrap rounded-lg bg-muted p-0.5 dark:bg-black/25 dark:ring-1 dark:ring-white/[0.06]',
+        className
+      )}
     >
       {options.map((option) => {
         const selected = option.value === value
@@ -38,7 +41,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               'inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 @md:px-2.5',
               selected
-                ? 'bg-background text-foreground shadow-xs ring-1 ring-border/60'
+                ? 'bg-card text-foreground shadow-xs ring-1 ring-border/60 dark:bg-secondary dark:ring-white/10'
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >

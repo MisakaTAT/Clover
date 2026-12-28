@@ -82,7 +82,7 @@ export function ToolbarFilters({ label, children }: { label: string; children: R
     <div
       role="group"
       aria-label={label}
-      className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5 [&>button]:rounded-md [&>button]:text-muted-foreground [&>button:hover]:text-foreground [&>button[aria-pressed=true]]:bg-background [&>button[aria-pressed=true]]:text-foreground"
+      className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5 dark:bg-black/25 dark:ring-1 dark:ring-white/[0.06] [&>button]:rounded-md [&>button]:text-muted-foreground [&>button:hover]:text-foreground [&>button[aria-pressed=true]]:bg-card [&>button[aria-pressed=true]]:text-foreground [&>button[aria-pressed=true]]:shadow-xs [&>button[aria-pressed=true]]:ring-1 [&>button[aria-pressed=true]]:ring-border/60 dark:[&>button[aria-pressed=true]]:bg-secondary dark:[&>button[aria-pressed=true]]:ring-white/10"
     >
       {children}
     </div>

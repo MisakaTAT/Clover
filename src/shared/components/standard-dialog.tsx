@@ -65,7 +65,11 @@ export function StandardDialog({
           <div className={cn('min-h-0 flex-auto overflow-auto p-4', bodyClassName)}>{children}</div>
         )}
 
-        {footer ? <div className="shrink-0 border-t border-border bg-muted/20 px-4 py-3">{footer}</div> : null}
+        {footer ? (
+          <div className="shrink-0 border-t border-border bg-muted/30 px-4 py-3 dark:bg-surface-subtle/70">
+            {footer}
+          </div>
+        ) : null}
       </DialogContent>
     </Dialog>
   )

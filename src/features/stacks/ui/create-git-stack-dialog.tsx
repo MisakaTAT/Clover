@@ -155,6 +155,7 @@ export function CreateGitStackDialog({
       title={t(initialRepository ? 'ui.gitops.createStack' : 'ui.gitops.fromGit')}
       icon={GitBranch}
       widthClassName="w-[min(660px,95vw)]"
+      heightClassName="h-[min(80vh,620px)]"
       disableClose={create.isPending}
       footer={
         <div className="flex items-center justify-between">
@@ -180,7 +181,7 @@ export function CreateGitStackDialog({
       {repos.error ? (
         <QueryErrorAlert compact error={repos.error} onRetry={repos.refetch} />
       ) : repos.isPending ? (
-        <LoadingState className="min-h-32" />
+        <LoadingState />
       ) : !repos.data.length ? (
         <div className="grid justify-items-start gap-3 text-sm">
           {t('ui.gitops.empty')}

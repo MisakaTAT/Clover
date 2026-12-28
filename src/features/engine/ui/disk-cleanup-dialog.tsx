@@ -69,6 +69,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
       }}
       icon={HardDrive}
       widthClassName="w-[min(800px,94vw)]"
+      heightClassName="h-[min(80vh,640px)]"
       title={t('ui.dashboard.usage')}
       headerActions={
         preview ? (
@@ -97,7 +98,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
       }
     >
       {busy || details.isFetching ? (
-        <LoadingState className="min-h-60" />
+        <LoadingState />
       ) : failure ? (
         <p role="alert" className="text-sm break-all text-destructive">
           {getErrorMessage(failure)}

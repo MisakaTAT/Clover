@@ -1,5 +1,5 @@
 import { MISSING_VALUE } from '@/shared/lib/format'
-import { RowAction } from '@/features/resources/ui/row-actions'
+import { RowMenu, RowMenuTrigger } from '@/features/resources/ui/row-actions'
 import { actions, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { createdColumn, driverColumns } from '@/features/resources/ui/resource-columns'
@@ -9,20 +9,14 @@ import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Ellipsis, Eraser, FolderOpen, LoaderCircle, Plus, ScanSearch, Trash2 } from 'lucide-react'
+import { Eraser, FolderOpen, Plus, ScanSearch, Trash2 } from 'lucide-react'
 import type { Volume } from '@/types/app-bindings'
 import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { FileBrowser } from '@/features/files/ui/file-browser'
 import { useTransfers } from '@/features/files/api/use-transfers'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu'
 import VolumeCreateDialog from '@/features/volumes/ui/volume-create-dialog'
 import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
 import { Button } from '@/shared/ui/button'
@@ -53,23 +47,14 @@ interface VolumePanelProps {
   envId: string
 }
 
-interface VolumeActionsState {
-  transfers: ReadonlyMap<string, unknown>
-  pruning: boolean
-  removing: readonly string[]
-  onBrowse: (name: string) => void
-  onInspect: (volume: Volume) => void
-  onRemove: (volume: Volume) => void
-}
-
 const VolumeOpenContext = createContext<(name: string) => void>(() => {})
-const VolumeActionsContext = createContext<VolumeActionsState | null>(null)
+const VolumeTransfersContext = createContext<ReadonlyMap<string, unknown>>(new Map())
 
 function VolumeNameCell({ name }: { name: string }) {
   const openDetail = useContext(VolumeOpenContext)
   return (
     <button type="button" className="block w-full cursor-pointer text-left" onClick={() => openDetail(name)}>
-      <TableText value={name} className="font-medium text-foreground" />
+      <TableText value={name} className="font-medium text-primary hover:underline" />
     </button>
   )
 }
@@ -78,53 +63,19 @@ function VolumeUsedByCell({ volume, value }: { volume: Volume; value: string }) 
   const openDetail = useContext(VolumeOpenContext)
   return volume.mounts.length ? (
     <button type="button" className="block w-full cursor-pointer text-left" onClick={() => openDetail(volume.name)}>
-      <TableText value={value} />
+      <TableText value={value} className="hover:text-primary hover:underline" />
     </button>
   ) : (
     MISSING_VALUE
   )
 }
 
-function VolumeRowActions({ volume }: { volume: Volume }) {
+function VolumeRowMenuTrigger({ name }: { name: string }) {
   const { t } = useTranslation()
-  const { transfers, pruning, removing, onBrowse, onInspect, onRemove } = useContext(VolumeActionsContext)!
-  const deleting = pruning || removing.includes(volume.name)
-  const transferring = transfers.has(volume.name)
-  const blocked = volume.mounts.length ? t('ui.volumes.inUse') : transferring ? t('ui.volumes.transferring') : null
+  const transfers = useContext(VolumeTransfersContext)
+  const transferring = transfers.has(name)
   return (
-    <div className="flex items-center justify-center">
-      <RowAction disabled={deleting} title={t('ui.files.browse')} onClick={() => onBrowse(volume.name)}>
-        <FolderOpen />
-      </RowAction>
-      <RowAction title={t('ui.workbench.inspect')} onClick={() => onInspect(volume)}>
-        <ScanSearch />
-      </RowAction>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <RowAction
-              title={transferring ? t('ui.volumes.transferring') : t('ui.common.moreActions')}
-              aria-label={t('ui.common.moreActions')}
-            />
-          }
-        >
-          {transferring ? <LoaderCircle className="animate-spin text-primary" /> : <Ellipsis />}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-40">
-          <VolumeTransfers disabled={deleting} menu name={volume.name} />
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={deleting || !!blocked}
-            title={blocked ?? t('ui.common.delete')}
-            onClick={() => onRemove(volume)}
-          >
-            <Trash2 />
-            {t('ui.common.delete')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+    <RowMenuTrigger id={name} busy={transferring} title={transferring ? t('ui.volumes.transferring') : undefined} />
   )
 }
 
@@ -171,18 +122,6 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
     )
   }, [volumes, search])
 
-  const actionsState = useMemo<VolumeActionsState>(
-    () => ({
-      transfers,
-      pruning,
-      removing,
-      onBrowse: setBrowse,
-      onInspect: setInspectTarget,
-      onRemove: setRemoveTarget,
-    }),
-    [transfers, pruning, removing]
-  )
-
   const columns: ColumnDef<Volume>[] = useMemo(
     () => [
       {
@@ -220,9 +159,9 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
       createdColumn<Volume>(t),
       {
         id: 'actions',
-        ...actions(3),
+        ...actions(1),
         header: t('ui.common.actions'),
-        cell: ({ row }) => <VolumeRowActions volume={row.original} />,
+        cell: ({ row }) => <VolumeRowMenuTrigger name={row.original.name} />,
       },
     ],
     [t]
@@ -261,28 +200,66 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
         </PageToolbar>
         <PageContent ref={ref} bleed>
           <VolumeOpenContext value={openDetail}>
-            <VolumeActionsContext value={actionsState}>
-              <DataTable<Volume>
-                label={t('ui.workspace.tabVolumes')}
-                rowHeight={49}
-                pinning={{ end: ['actions'] }}
-                {...controls}
+            <VolumeTransfersContext value={transfers}>
+              <RowMenu
                 data={filtered}
                 getRowId={(v) => v.name}
-                loading={isPending}
-                error={error}
-                empty={
-                  filtering
-                    ? { illustration: 'search', title: t('ui.volumes.noMatch', { query: search }) }
-                    : {
-                        illustration: 'volumes',
-                        title: t('ui.volumes.empty'),
-                        description: t('ui.volumes.emptyBody'),
-                        action: createButton,
-                      }
-                }
-              />
-            </VolumeActionsContext>
+                renderActions={(v) => {
+                  const deleting = pruning || removing.includes(v.name)
+                  const transferring = transfers.has(v.name)
+                  const blocked = v.mounts.length
+                    ? t('ui.volumes.inUse')
+                    : transferring
+                      ? t('ui.volumes.transferring')
+                      : null
+                  return (
+                    <DropdownMenuContent align="end" className="w-auto min-w-44">
+                      <DropdownMenuItem disabled={deleting} onClick={() => setBrowse(v.name)}>
+                        <FolderOpen />
+                        {t('ui.files.browse')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setInspectTarget(v)}>
+                        <ScanSearch />
+                        {t('ui.workbench.inspect')}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <VolumeTransfers disabled={deleting} menu name={v.name} />
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={deleting || !!blocked}
+                        title={blocked ?? t('ui.common.delete')}
+                        onClick={() => setRemoveTarget(v)}
+                      >
+                        <Trash2 />
+                        {t('ui.common.delete')}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  )
+                }}
+              >
+                <DataTable<Volume>
+                  label={t('ui.workspace.tabVolumes')}
+                  rowHeight={49}
+                  pinning={{ start: ['name'], end: ['actions'] }}
+                  {...controls}
+                  data={filtered}
+                  getRowId={(v) => v.name}
+                  loading={isPending}
+                  error={error}
+                  empty={
+                    filtering
+                      ? { illustration: 'search', title: t('ui.volumes.noMatch', { query: search }) }
+                      : {
+                          illustration: 'volumes',
+                          title: t('ui.volumes.empty'),
+                          description: t('ui.volumes.emptyBody'),
+                          action: createButton,
+                        }
+                  }
+                />
+              </RowMenu>
+            </VolumeTransfersContext>
           </VolumeOpenContext>
         </PageContent>
 

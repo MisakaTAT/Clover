@@ -189,7 +189,12 @@ export default function Terminal({ envId, containerId, onSessionChange }: Termin
         </DropdownMenuContent>
       </ContextMenu.Root>
       {searchOpen && terminalVisible && (
-        <TerminalSearch searchInputRef={searchInputRef} searchAddonRef={searchAddonRef} close={closeSearch} />
+        <TerminalSearch
+          searchInputRef={searchInputRef}
+          searchAddonRef={searchAddonRef}
+          background={terminalThemeBackground}
+          close={closeSearch}
+        />
       )}
 
       <div

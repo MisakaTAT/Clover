@@ -159,44 +159,44 @@ export function EngineDetailsDialog({ info, onClose }: { info: DockerEngineInfo;
       title={t('ui.engineDetails.title')}
       icon={Server}
       widthClassName="w-[min(760px,94vw)]"
+      heightClassName="h-[min(80vh,680px)]"
+      bodyClassName="flex flex-col gap-3 overflow-hidden"
       headerActions={
         <DialogAction label={t('ui.common.copyJson')} onClick={copy}>
           <Copy />
         </DialogAction>
       }
     >
-      <div className="flex h-[min(64vh,620px)] flex-col gap-3">
-        <SearchInput
-          className="shrink-0"
-          placeholder={t('ui.engineDetails.search')}
-          value={search}
-          onChange={setSearch}
-        />
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border" key={query}>
-          {sections.length === 0 && <EmptyState compact illustration="search" title={t('ui.common.noMatch')} />}
-          {sections.map(({ name, title, rows }) => (
-            <section key={name} className="not-first:border-t">
-              <h3 className="sticky top-0 border-b bg-surface-subtle px-3 py-2 text-xs font-semibold">{title}</h3>
-              <dl className="divide-y divide-border/70 px-3 text-xs leading-5 select-text">
-                {rows.map(({ key, label, values }) => (
-                  <div key={key} className="grid grid-cols-[30%_minmax(0,1fr)] gap-4 py-2">
-                    <dt className="wrap-anywhere text-muted-foreground" title={key}>
-                      {label}
-                    </dt>
-                    <dd
-                      className={cn(
-                        'wrap-anywhere whitespace-pre-wrap tabular-nums',
-                        values.length > 0 && monoFields.has(key) && 'font-mono'
-                      )}
-                    >
-                      {values.length ? values.join('\n') : MISSING_VALUE}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
+      <SearchInput
+        className="shrink-0"
+        placeholder={t('ui.engineDetails.search')}
+        value={search}
+        onChange={setSearch}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border" key={query}>
+        {sections.length === 0 && <EmptyState compact illustration="search" title={t('ui.common.noMatch')} />}
+        {sections.map(({ name, title, rows }) => (
+          <section key={name} className="not-first:border-t">
+            <h3 className="sticky top-0 border-b bg-surface-subtle px-3 py-2 text-xs font-semibold">{title}</h3>
+            <dl className="divide-y divide-border/70 px-3 text-xs leading-5 select-text">
+              {rows.map(({ key, label, values }) => (
+                <div key={key} className="grid grid-cols-[30%_minmax(0,1fr)] gap-4 py-2">
+                  <dt className="wrap-anywhere text-muted-foreground" title={key}>
+                    {label}
+                  </dt>
+                  <dd
+                    className={cn(
+                      'wrap-anywhere whitespace-pre-wrap tabular-nums',
+                      values.length > 0 && monoFields.has(key) && 'font-mono'
+                    )}
+                  >
+                    {values.length ? values.join('\n') : MISSING_VALUE}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
       </div>
     </StandardDialog>
   )

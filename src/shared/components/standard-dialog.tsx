@@ -16,6 +16,7 @@ interface StandardDialogProps {
   footer?: ReactNode
 
   widthClassName?: string
+  heightClassName?: string
   bodyClassName?: string
 
   animateHeight?: boolean
@@ -32,11 +33,14 @@ export function StandardDialog({
   children,
   footer,
   widthClassName = 'w-[520px]',
+  heightClassName,
   bodyClassName,
   animateHeight = true,
   disableClose = false,
   showCloseButton = true,
 }: StandardDialogProps) {
+  const shouldAnimateHeight = animateHeight && !heightClassName
+
   return (
     <Dialog
       open={open}
@@ -46,7 +50,7 @@ export function StandardDialog({
       }}
     >
       <DialogContent
-        className={cn(modalDialogContent, 'max-h-[80vh]', widthClassName, 'max-w-none!')}
+        className={cn(modalDialogContent, 'max-h-[80vh]', widthClassName, heightClassName, 'max-w-none!')}
         showCloseButton={false}
       >
         <DialogHeaderBar
@@ -57,7 +61,7 @@ export function StandardDialog({
         >
           {headerActions}
         </DialogHeaderBar>
-        {animateHeight ? (
+        {shouldAnimateHeight ? (
           <AutoHeight className="flex-auto" innerClassName={cn('p-4', bodyClassName)}>
             {children}
           </AutoHeight>

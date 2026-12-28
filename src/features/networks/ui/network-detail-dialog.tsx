@@ -60,10 +60,11 @@ export default function NetworkDetailDialog({
       title={t('ui.networks.details')}
       icon={NetworkIcon}
       widthClassName="w-[min(780px,94vw)]"
+      heightClassName="h-[min(80vh,600px)]"
       disableClose={change.isPending}
     >
       {detail.isPending ? (
-        <LoadingState className="min-h-32" />
+        <LoadingState />
       ) : !n || detail.error ? (
         <QueryErrorAlert error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (

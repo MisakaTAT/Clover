@@ -82,6 +82,7 @@ export function AdoptStackDialog({
       title={t(initialProjectName ? 'ui.stacks.adopt' : 'ui.stacks.discover')}
       icon={ScanSearch}
       widthClassName={multiple ? 'w-[min(960px,95vw)] min-w-0' : 'w-[min(680px,95vw)] min-w-0'}
+      heightClassName="h-[min(80vh,600px)]"
       disableClose={busy}
       headerActions={
         <DialogAction
@@ -109,7 +110,7 @@ export function AdoptStackDialog({
       }
     >
       {projects.isPending ? (
-        <LoadingState className="min-h-40" />
+        <LoadingState />
       ) : projects.error ? (
         <QueryErrorAlert
           className="min-h-40"

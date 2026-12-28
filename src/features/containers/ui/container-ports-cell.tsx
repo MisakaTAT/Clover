@@ -56,11 +56,13 @@ export function ContainerPortsCell({ ports }: { ports: string }) {
   if (!bindings.length) return emptyHostPort
 
   const published = bindings.find((binding) => binding.hostPort)
-  const extra = bindings.length - 1
+  const badgeCount = published ? bindings.length - 1 : bindings.length
   const label = t('ui.containers.colPorts')
+  const title = bindings.map((binding) => binding.raw).join(', ')
   return (
     <Popover>
       <PopoverTrigger
+        title={title}
         aria-label={published ? undefined : label + ' (' + bindings.length + ')'}
         className="-mx-1.5 inline-flex h-7 w-max cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted data-popup-open:text-foreground"
       >
@@ -70,11 +72,11 @@ export function ContainerPortsCell({ ports }: { ports: string }) {
             <span className="text-[11px] opacity-75">/{published.protocol}</span>
           </span>
         ) : (
-          emptyHostPort
+          <span className="text-muted-foreground">{emptyHostPort}</span>
         )}
-        {published && extra > 0 && (
+        {badgeCount > 0 && (
           <span className="rounded-md bg-muted px-1.5 text-[11px] leading-5 font-medium">
-            {extra > 999 ? '999+' : '+' + extra}
+            {badgeCount > 999 ? '999+' : '+' + badgeCount}
           </span>
         )}
       </PopoverTrigger>

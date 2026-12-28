@@ -42,6 +42,7 @@ export default function VolumeDetailDialog({
       title={t('ui.volumes.details')}
       icon={VolumeIcon}
       widthClassName="w-[min(720px,94vw)]"
+      heightClassName="h-[min(80vh,560px)]"
       headerActions={
         v && !error && !pending ? (
           <>
@@ -57,7 +58,7 @@ export default function VolumeDetailDialog({
       }
     >
       {pending ? (
-        <LoadingState className="min-h-32" />
+        <LoadingState />
       ) : !v || error ? (
         <QueryErrorAlert {...(error ? { error } : { message: t('ui.volumes.missing') })} onRetry={retry} />
       ) : (

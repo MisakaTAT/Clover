@@ -59,7 +59,7 @@ export function GitReviewDialog({ mode, envId, binding, disabled, onClose, onApp
       title={t(preview ? 'ui.gitops.check' : 'ui.gitops.history')}
       icon={preview ? FileDiff : History}
       widthClassName={preview ? 'w-[min(1140px,94vw)]' : 'w-[min(720px,94vw)]'}
-      animateHeight={false}
+      heightClassName="h-[min(80vh,640px)]"
       footer={
         preview &&
         data &&
@@ -80,7 +80,7 @@ export function GitReviewDialog({ mode, envId, binding, disabled, onClose, onApp
       {query.error ? (
         <QueryErrorAlert error={query.error} busy={query.isFetching} onRetry={query.refetch} />
       ) : !data ? (
-        <LoadingState className="min-h-32" />
+        <LoadingState />
       ) : Array.isArray(data) ? (
         <>
           <div className="mb-2 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">

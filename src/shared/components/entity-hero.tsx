@@ -54,10 +54,22 @@ export function EntityHero({
           ) : null}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{title}</h1>
+              <h1
+                className="truncate text-lg font-semibold tracking-tight text-foreground"
+                title={typeof title === 'string' ? title : undefined}
+              >
+                {title}
+              </h1>
               {status}
             </div>
-            {subtitle != null ? <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div> : null}
+            {subtitle != null ? (
+              <div
+                className="mt-0.5 truncate text-xs text-muted-foreground"
+                title={typeof subtitle === 'string' ? subtitle : undefined}
+              >
+                {subtitle}
+              </div>
+            ) : null}
           </div>
         </div>
         {actions != null ? (

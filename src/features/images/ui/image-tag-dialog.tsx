@@ -35,6 +35,7 @@ export function ImageTagDialog({ envId, image, isBusy, close }: Props) {
     invalidate: [qk.images(envId)],
     onSuccess: close,
   })
+  const refLabel = imageRefLabel(image)
   return (
     <StandardDialog open onOpenChange={close} title={t('ui.images.tag')} icon={Tag} disableClose={save.isPending}>
       <form
@@ -44,7 +45,9 @@ export function ImageTagDialog({ envId, image, isBusy, close }: Props) {
           if (!conflict) save.mutate()
         }}
       >
-        <p className="truncate font-mono text-xs text-muted-foreground">{imageRefLabel(image)}</p>
+        <p className="truncate font-mono text-xs text-muted-foreground" title={refLabel}>
+          {refLabel}
+        </p>
         <label className="grid gap-1.5">
           {t('ui.images.colRepository')}
           <MonoInput

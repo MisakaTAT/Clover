@@ -155,7 +155,7 @@ it('keeps the ID below the name and previews the first published port without re
 })
 
 it.each([
-  ['53/udp', '—'],
+  ['53/udp', '—+1'],
   ['[::]:8053->53/udp', '8053/UDP'],
   ['0.0.0.0:8053->53/udp, 80/tcp', '8053/UDP+1'],
 ])('opens %s from the host port cell and leaves empty rows without a trigger', async (ports, preview) => {

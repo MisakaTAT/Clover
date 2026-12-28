@@ -1,5 +1,5 @@
 import { MISSING_VALUE } from '@/shared/lib/format'
-import { RowAction } from '@/features/resources/ui/row-actions'
+import { RowMenu, RowMenuTrigger } from '@/features/resources/ui/row-actions'
 import { actions, content, compact, flex, TableText, ColumnSettings } from '@/shared/components/data-table'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { isBuiltInNetwork } from '@/features/networks/model/network-create-schema'
@@ -21,6 +21,7 @@ import NetworkDetailDialog from '@/features/networks/ui/network-detail-dialog'
 import NetworkCreateDialog from '@/features/networks/ui/network-create-dialog'
 import ResourceInspectDialog from '@/features/resources/ui/resource-inspect-dialog'
 import { Button } from '@/shared/ui/button'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu'
 import {
   ConfirmDialog,
   DataTable,
@@ -39,48 +40,18 @@ interface NetworkPanelProps {
   envId: string
 }
 
-interface NetworkActionsState {
-  openDetail: (id: string) => void
-  onInspect: (network: Network) => void
-  onRemove: (network: Network) => void
-}
-
-const NetworkActionsContext = createContext<NetworkActionsState | null>(null)
+const NetworkOpenContext = createContext<(id: string) => void>(() => {})
 
 function NetworkNameCell({ network }: { network: Network }) {
-  const { openDetail } = useContext(NetworkActionsContext)!
+  const openDetail = useContext(NetworkOpenContext)
   return (
     <button type="button" className="block w-full cursor-pointer text-left" onClick={() => openDetail(network.id)}>
       <TableText
         value={network.name}
         title={`${network.name} · ${network.id}`}
-        className="font-medium text-foreground"
+        className="font-medium text-primary hover:underline"
       />
     </button>
-  )
-}
-
-function NetworkRowActions({ network }: { network: Network }) {
-  const { t } = useTranslation()
-  const { openDetail, onInspect, onRemove } = useContext(NetworkActionsContext)!
-  const builtIn = isBuiltInNetwork(network.name)
-  return (
-    <div className="flex justify-center">
-      <RowAction title={t('ui.networks.manage')} onClick={() => openDetail(network.id)}>
-        <Cable />
-      </RowAction>
-      <RowAction title={t('ui.workbench.inspect')} onClick={() => onInspect(network)}>
-        <ScanSearch />
-      </RowAction>
-      <RowAction
-        disabled={builtIn}
-        title={builtIn ? t('ui.networks.builtIn') : t('ui.common.delete')}
-        onClick={() => onRemove(network)}
-        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-      >
-        <Trash2 />
-      </RowAction>
-    </div>
   )
 }
 
@@ -131,15 +102,6 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
     )
   }, [networks, search])
 
-  const actionsState = useMemo<NetworkActionsState>(
-    () => ({
-      openDetail,
-      onInspect: setInspectTarget,
-      onRemove: setRemoveTarget,
-    }),
-    [openDetail]
-  )
-
   const columns: ColumnDef<Network>[] = useMemo(
     () => [
       {
@@ -179,9 +141,21 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         accessorFn: (network) => network.gateways[0] ?? '',
         ...content(116),
         header: t('ui.networks.colGateways'),
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
           const gateway = getValue<string>()
-          return gateway ? <span className="font-mono text-xs select-text">{gateway}</span> : MISSING_VALUE
+          if (!gateway) return MISSING_VALUE
+          const allGateways = row.original.gateways.filter(Boolean)
+          const extra = allGateways.length - 1
+          return (
+            <span className="inline-flex max-w-full items-center gap-1.5" title={allGateways.join(', ')}>
+              <span className="truncate font-mono text-xs select-text">{gateway}</span>
+              {extra > 0 && (
+                <span className="shrink-0 rounded-md bg-muted px-1.5 text-[11px] leading-5 font-medium tabular-nums">
+                  +{extra}
+                </span>
+              )}
+            </span>
+          )
         },
       },
       ...driverColumns<Network>(t),
@@ -200,9 +174,9 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
       createdColumn<Network>(t),
       {
         id: 'actions',
-        ...actions(3),
+        ...actions(1),
         header: t('ui.common.actions'),
-        cell: ({ row }) => <NetworkRowActions network={row.original} />,
+        cell: ({ row }) => <RowMenuTrigger id={row.id} />,
       },
     ],
     [t]
@@ -244,28 +218,58 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
         <ToolbarSearch placeholder={t('ui.pageSearch.networks')} value={search} onChange={setSearch} />
       </PageToolbar>
       <PageContent ref={ref} bleed>
-        <NetworkActionsContext value={actionsState}>
-          <DataTable<Network>
-            label={t('ui.workspace.tabNetworks')}
-            rowHeight={49}
-            pinning={{ end: ['actions'] }}
-            {...controls}
+        <NetworkOpenContext value={openDetail}>
+          <RowMenu
             data={filtered}
             getRowId={(n) => n.id}
-            loading={isPending}
-            error={error}
-            empty={
-              filtering
-                ? { illustration: 'search', title: t('ui.networks.noMatch', { query: search }) }
-                : {
-                    illustration: 'networks',
-                    title: t('ui.networks.empty'),
-                    description: t('ui.networks.emptyBody'),
-                    action: createButton,
-                  }
-            }
-          />
-        </NetworkActionsContext>
+            renderActions={(n) => {
+              const builtIn = isBuiltInNetwork(n.name)
+              return (
+                <DropdownMenuContent align="end" className="w-auto min-w-40">
+                  <DropdownMenuItem onClick={() => openDetail(n.id)}>
+                    <Cable />
+                    {t('ui.networks.manage')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setInspectTarget(n)}>
+                    <ScanSearch />
+                    {t('ui.workbench.inspect')}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={builtIn}
+                    title={builtIn ? t('ui.networks.builtIn') : t('ui.common.delete')}
+                    onClick={() => setRemoveTarget(n)}
+                  >
+                    <Trash2 />
+                    {t('ui.common.delete')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              )
+            }}
+          >
+            <DataTable<Network>
+              label={t('ui.workspace.tabNetworks')}
+              rowHeight={49}
+              pinning={{ start: ['name'], end: ['actions'] }}
+              {...controls}
+              data={filtered}
+              getRowId={(n) => n.id}
+              loading={isPending}
+              error={error}
+              empty={
+                filtering
+                  ? { illustration: 'search', title: t('ui.networks.noMatch', { query: search }) }
+                  : {
+                      illustration: 'networks',
+                      title: t('ui.networks.empty'),
+                      description: t('ui.networks.emptyBody'),
+                      action: createButton,
+                    }
+              }
+            />
+          </RowMenu>
+        </NetworkOpenContext>
       </PageContent>
 
       <DialogPresence>

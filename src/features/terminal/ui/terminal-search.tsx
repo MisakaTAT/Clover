@@ -1,32 +1,75 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import type { ISearchResultChangeEvent, SearchAddon } from '@xterm/addon-search'
 import { SearchInput } from '@/shared/components/search-input'
 import { Button } from '@/shared/ui/button'
 
-const decorations = {
-  matchBackground: '#3b82f633',
-  matchOverviewRuler: '#3b82f6',
-  activeMatchBackground: '#f59e0b55',
-  activeMatchBorder: '#f59e0b',
+const darkDecorations = {
+  matchBackground: '#3b82f644',
+  matchBorder: '#60a5fa88',
+  matchOverviewRuler: '#60a5fa',
+  activeMatchBackground: '#f59e0b66',
+  activeMatchBorder: '#fbbf24',
   activeMatchColorOverviewRuler: '#f59e0b',
+}
+
+const lightDecorations = {
+  matchBackground: '#2563eb38',
+  matchBorder: '#2563eb99',
+  matchOverviewRuler: '#2563eb',
+  activeMatchBackground: '#f59e0b66',
+  activeMatchBorder: '#b45309',
+  activeMatchColorOverviewRuler: '#d97706',
+}
+
+function isLightColor(color?: string): boolean {
+  if (!color) return false
+  const value = color.trim()
+  let r: number
+  let g: number
+  let b: number
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value)
+  if (hex) {
+    const digits = hex[1]
+    if (digits.length === 3) {
+      r = parseInt(digits[0] + digits[0], 16)
+      g = parseInt(digits[1] + digits[1], 16)
+      b = parseInt(digits[2] + digits[2], 16)
+    } else {
+      r = parseInt(digits.slice(0, 2), 16)
+      g = parseInt(digits.slice(2, 4), 16)
+      b = parseInt(digits.slice(4, 6), 16)
+    }
+  } else {
+    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(value)
+    if (!rgb) return false
+    r = Number(rgb[1])
+    g = Number(rgb[2])
+    b = Number(rgb[3])
+  }
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150
 }
 
 interface TerminalSearchProps {
   searchInputRef: RefObject<HTMLInputElement | null>
   searchAddonRef: RefObject<SearchAddon | null>
+  background?: string
   close: () => void
 }
 
-export function TerminalSearch({ searchInputRef, searchAddonRef, close }: TerminalSearchProps) {
+export function TerminalSearch({ searchInputRef, searchAddonRef, background, close }: TerminalSearchProps) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [{ resultIndex, resultCount }, setResults] = useState<ISearchResultChangeEvent>({
     resultIndex: -1,
     resultCount: 0,
   })
+  const decorations = isLightColor(background) ? lightDecorations : darkDecorations
   const term = query.trim() ? query : ''
+  const termRef = useRef(term)
+  termRef.current = term
+  const prevDecorationsRef = useRef(decorations)
   const canNavigate = !!term && resultCount > 0
   let summary = ''
   if (term) {
@@ -42,6 +85,12 @@ export function TerminalSearch({ searchInputRef, searchAddonRef, close }: Termin
       addon?.clearDecorations()
     }
   }, [searchAddonRef])
+
+  useEffect(() => {
+    if (prevDecorationsRef.current === decorations) return
+    prevDecorationsRef.current = decorations
+    if (termRef.current) searchAddonRef.current?.findNext(termRef.current, { decorations, incremental: true })
+  }, [decorations, searchAddonRef])
 
   function clearMatches() {
     // An empty search also clears xterm's selection underneath the active match.

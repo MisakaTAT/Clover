@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { MoreHorizontal } from 'lucide-react'
+import { LoaderCircle, MoreHorizontal } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib/utils'
@@ -20,7 +20,7 @@ export function RowAction({ className, title, ...props }: ComponentProps<'button
   )
 }
 
-export function RowMenuTrigger({ id }: { id: string }) {
+export function RowMenuTrigger({ id, busy, title }: { id: string; busy?: boolean; title?: string }) {
   const { t } = useTranslation()
   const label = t('ui.common.moreActions')
   return (
@@ -28,10 +28,10 @@ export function RowMenuTrigger({ id }: { id: string }) {
       payload={id}
       data-slot="dropdown-menu-trigger"
       className={actionClass}
-      title={label}
+      title={title ?? label}
       aria-label={label}
     >
-      <MoreHorizontal />
+      {busy ? <LoaderCircle className="animate-spin text-primary" /> : <MoreHorizontal />}
     </Menu.Trigger>
   )
 }

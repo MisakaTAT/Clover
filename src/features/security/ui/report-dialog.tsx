@@ -151,7 +151,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         if (!open) close()
       }}
     >
-      <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-5xl">
+      <DialogContent className="flex h-[min(85vh,680px)] max-h-[85vh] flex-col overflow-hidden sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>{t('ui.security.report')}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
@@ -166,7 +166,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
             )}
           </DialogDescription>
         </DialogHeader>
-        {report.isPending && <LoadingState className="min-h-32" />}
+        {report.isPending && <LoadingState />}
         {report.error && <p role="alert">{getErrorMessage(report.error)}</p>}
         {report.data && (
           <>
@@ -211,7 +211,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
                 <ColumnSettings {...controls} />
               </div>
             </div>
-            <div className="flex min-h-0 flex-col">
+            <div className="flex min-h-0 flex-1 flex-col">
               <DataTable
                 label={t('ui.security.report')}
                 getRowId={(finding) => findingIds.get(finding)!}

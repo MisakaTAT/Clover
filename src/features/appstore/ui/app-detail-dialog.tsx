@@ -157,7 +157,8 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
         )
       }
       icon={icon ? undefined : Stone}
-      widthClassName={cn('w-[640px]', mode === 'readme' && 'h-[min(80vh,640px)]')}
+      widthClassName="w-[min(640px,94vw)]"
+      heightClassName="h-[min(80vh,640px)]"
       footer={
         !detail || mode === 'readme' || !canInstall || !versions.length ? null : (
           <div className="flex justify-end gap-2">
@@ -174,7 +175,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
       {!detail && error ? (
         <p role="alert">{getErrorMessage(error)}</p>
       ) : !detail ? (
-        <LoadingState className={mode === 'readme' ? 'absolute inset-x-0 top-11 bottom-0 h-auto' : 'min-h-32'} />
+        <LoadingState />
       ) : mode === 'readme' ? (
         /* Readme 浏览 */
         <div className="space-y-4">

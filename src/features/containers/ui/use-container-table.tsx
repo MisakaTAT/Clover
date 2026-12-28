@@ -99,7 +99,7 @@ export function useContainerTable() {
             <>
               <button
                 type="button"
-                className="block w-full cursor-pointer truncate text-left text-primary"
+                className="block w-full cursor-pointer truncate text-left text-primary hover:underline"
                 title={c.name}
                 onClick={() => onDetails(c.id)}
               >
@@ -205,7 +205,13 @@ export function useContainerTable() {
         ...content(104),
         header: 'IP',
         cell: ({ row }) =>
-          row.original.ip ? <span className="font-mono text-xs">{row.original.ip}</span> : MISSING_VALUE,
+          row.original.ip ? (
+            <span className="block truncate font-mono text-xs" title={row.original.ip}>
+              {row.original.ip}
+            </span>
+          ) : (
+            MISSING_VALUE
+          ),
       },
       {
         id: 'ports',

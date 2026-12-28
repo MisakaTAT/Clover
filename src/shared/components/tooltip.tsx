@@ -47,7 +47,7 @@ export function Tooltip({
             )}
           >
             <span>{content}</span>
-            {shortcut ? <Kbd className="h-4 min-w-4 px-1 font-hotkey text-[11px]">{shortcut}</Kbd> : null}
+            {shortcut ? <Kbd className="h-4 min-w-4 px-1 font-hotkey text-2xs">{shortcut}</Kbd> : null}
           </TooltipPrimitive.Popup>
         </TooltipPrimitive.Positioner>
       </TooltipPrimitive.Portal>

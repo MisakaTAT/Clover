@@ -69,7 +69,7 @@ function LogRow({ entry, resource, action, environment, time }: LogRowProps) {
           <Icon className="size-4" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex min-w-0 items-center gap-2 text-[13px]">
+          <span className="flex min-w-0 items-center gap-2 text-compact">
             <span className="max-w-[55%] shrink-0 truncate font-medium">{resource}</span>
             <span className="truncate text-foreground/80">{action}</span>
             {entry.resource_id && (

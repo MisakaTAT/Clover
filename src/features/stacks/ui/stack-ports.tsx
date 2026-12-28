@@ -77,7 +77,7 @@ export function StackServicePorts({ ports }: { ports: string }) {
         <Popover>
           <PopoverTrigger
             aria-label={`${t('ui.containers.colPorts')} (+${extra})`}
-            className="shrink-0 cursor-pointer rounded-md bg-muted px-1.5 py-0.5 font-sans text-[11px] leading-4 font-medium text-muted-foreground tabular-nums transition-colors hover:text-foreground"
+            className="shrink-0 cursor-pointer rounded-md bg-muted px-1.5 py-0.5 font-sans text-2xs leading-4 font-medium text-muted-foreground tabular-nums transition-colors hover:text-foreground"
           >
             +{extra}
           </PopoverTrigger>

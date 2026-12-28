@@ -177,7 +177,7 @@ export function GitSyncBar({
         {fields.map(({ label, value, title }) => (
           <div key={label} className="min-w-0 space-y-1">
             <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="flex min-w-0 items-center text-[13px] font-medium text-foreground" title={title}>
+            <dd className="flex min-w-0 items-center text-compact font-medium text-foreground" title={title}>
               {value}
             </dd>
           </div>

@@ -39,7 +39,7 @@ export function MetricAreaChart<T extends { sampled_at: number }>({
       <AreaChart
         data={samples}
         margin={{ top: showAxes ? 8 : 4, right: 0, bottom: 2, left: 0 }}
-        className="text-[11px] tabular-nums"
+        className="text-2xs tabular-nums"
       >
         {showAxes && <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />}
         <YAxis

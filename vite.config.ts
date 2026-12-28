@@ -33,9 +33,10 @@ export default defineConfig(async () => ({
     },
   },
   resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
-    },
+    alias: [
+      { find: '@', replacement: path.resolve(import.meta.dirname, './src') },
+      { find: /^cn$/, replacement: path.resolve(import.meta.dirname, './src/shared/lib/cn.ts') },
+    ],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
@@ -62,7 +63,10 @@ export default defineConfig(async () => ({
   test: {
     environment: 'jsdom',
     // The ligatures package ships only its ESM entry, while Vitest resolves main by default.
-    alias: { '@xterm/addon-ligatures': '@xterm/addon-ligatures/lib/addon-ligatures.mjs' },
+    alias: [
+      { find: '@xterm/addon-ligatures', replacement: '@xterm/addon-ligatures/lib/addon-ligatures.mjs' },
+      { find: /^cn$/, replacement: path.resolve(import.meta.dirname, './src/shared/lib/cn.ts') },
+    ],
     globals: false,
     setupFiles: ['./src/test-setup.ts'],
   },

@@ -24,7 +24,7 @@ function LayerRow({ layer }: { layer: ImagePullViewModel['layers'][number] }) {
         {active && layer.percent != null && <span>{Math.round(layer.percent)}%</span>}
       </div>
       {active && (
-        <div className="mt-1.5 flex items-center gap-3 pl-3.5 text-[11px] text-muted-foreground">
+        <div className="mt-1.5 flex items-center gap-3 pl-3.5 text-2xs text-muted-foreground">
           {layer.percent != null && (
             <ProgressBar value={layer.percent} className="h-1 flex-1" indicatorClassName="duration-300" />
           )}

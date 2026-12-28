@@ -284,7 +284,7 @@ export function LogViewer({
       <div
         role="log"
         aria-live="off"
-        className="min-h-0 flex-1 bg-[#0d1117] py-2 text-[13px] leading-5 text-slate-200 select-text"
+        className="min-h-0 flex-1 bg-[#0d1117] py-2 text-compact leading-5 text-slate-200 select-text"
       >
         {status === 'loading' && !lines.length ? (
           <LoadingState className="text-slate-400" label={t('ui.logs.connecting')} />

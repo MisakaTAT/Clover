@@ -71,7 +71,7 @@ export function EnvironmentRow({
             </h2>
             <EnvironmentType environment={env} />
             {current && (
-              <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+              <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-2xs font-medium text-primary">
                 {t('ui.env.current')}
               </span>
             )}

@@ -245,7 +245,7 @@ export function EnvironmentFormDialog({ environment, initialValues, initialImpor
                       }
                       onClick={() => setActiveGroup(group)}
                       className={cn(
-                        'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring sm:h-9 sm:text-[13px]',
+                        'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring sm:h-9 sm:text-compact',
                         selected
                           ? 'text-foreground max-sm:bg-background max-sm:shadow-xs max-sm:ring-1 max-sm:ring-border/60'
                           : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'

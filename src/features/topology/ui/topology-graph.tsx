@@ -132,14 +132,14 @@ const GraphNode = memo(function GraphNode({
           y={43}
           className={
             node.kind === 'container' && node.subtitle
-              ? 'fill-muted-foreground font-mono text-[11px]'
-              : 'fill-muted-foreground text-[11px]'
+              ? 'fill-muted-foreground font-mono text-2xs'
+              : 'fill-muted-foreground text-2xs'
           }
         >
           {subText}
         </text>
         {statusText && (
-          <text x={NODE_TEXT_X + NODE_TEXT_WIDTH} y={43} textAnchor="end" className="fill-foreground/80 text-[11px]">
+          <text x={NODE_TEXT_X + NODE_TEXT_WIDTH} y={43} textAnchor="end" className="fill-foreground/80 text-2xs">
             {statusText}
           </text>
         )}

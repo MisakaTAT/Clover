@@ -156,7 +156,7 @@ function MetadataSection({ kind, entries }: { kind: 'env' | 'labels'; entries: {
             </div>
           ) : (
             <div className="wrap-anywhere" key={key}>
-              <div className="text-[11px] text-muted-foreground">{key}</div>
+              <div className="text-2xs text-muted-foreground">{key}</div>
               <div className="mt-0.5">{value || MISSING_VALUE}</div>
             </div>
           )
@@ -218,7 +218,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b py-3 text-xs">
         <div className="flex min-w-0 items-center">
           <span className="mr-1 shrink-0 text-muted-foreground">{t('ui.containers.colImage')}</span>
-          <span title={d.image_id} className="font-mono text-[13px] wrap-anywhere select-text">
+          <span title={d.image_id} className="font-mono text-compact wrap-anywhere select-text">
             {d.image || d.image_id || MISSING_VALUE}
           </span>
         </div>
@@ -313,7 +313,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
                     </>
                   )}
                   <span>{port.container_port}</span>
-                  <span className="rounded bg-muted px-1.5 text-[11px] leading-5 text-muted-foreground uppercase">
+                  <span className="rounded bg-muted px-1.5 text-2xs leading-5 text-muted-foreground uppercase">
                     {port.protocol}
                   </span>
                   {environment.connection.kind === 'ssh' && d.state === 'running' && port.protocol === 'tcp' && (
@@ -369,7 +369,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
                     )}{' '}
                     → {mount.destination}
                   </span>
-                  <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">
+                  <span className="rounded bg-muted px-1.5 text-2xs text-muted-foreground">
                     {mount.read_only ? 'RO' : 'RW'}
                   </span>
                 </li>

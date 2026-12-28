@@ -27,7 +27,7 @@ export function EnvironmentGroupPanel({
       id={id + group}
       hidden={active !== group}
       aria-labelledby={id + group + '-tab'}
-      className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-4 text-[13px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-2 sm:p-5"
+      className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-4 text-compact motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-2 sm:p-5"
     >
       {children}
     </section>
@@ -81,7 +81,7 @@ export function EnvironmentFormField({
       invalid={!!message}
       error={message}
       errorId={errorId}
-      className="min-w-0 content-start gap-1.5 text-[13px]"
+      className="min-w-0 content-start gap-1.5 text-compact"
       labelClassName={cn(
         'font-medium',
         name === 'name' || name === 'docker_host_override' ? 'text-sm font-semibold' : 'text-xs text-muted-foreground'

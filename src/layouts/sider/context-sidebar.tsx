@@ -49,7 +49,7 @@ export function ContextSidebar({ onNavigate, onClose }: ContextSidebarProps) {
       aria-label={label}
       aria-current={selected ? 'page' : undefined}
       className={cn(
-        'h-8 w-full justify-start gap-2.5 rounded-lg px-3 py-1 text-[13px] [&_svg]:size-4',
+        'h-8 w-full justify-start gap-2.5 rounded-lg px-3 py-1 text-compact [&_svg]:size-4',
         selected
           ? 'bg-primary/10 font-medium text-primary hover:bg-primary/15 hover:text-primary dark:bg-primary/15 dark:hover:bg-primary/20'
           : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground'
@@ -87,9 +87,7 @@ export function ContextSidebar({ onNavigate, onClose }: ContextSidebarProps) {
           (active ? (
             ENVIRONMENT_NAV.map(({ title, items }) => (
               <div key={title} className="space-y-0.5">
-                <h2 className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground">
-                  {t(title)}
-                </h2>
+                <h2 className="px-3 pt-2 pb-1 text-2xs font-medium tracking-wide text-muted-foreground">{t(title)}</h2>
                 {items.map(
                   ({ section, icon, title }) =>
                     canOpenSection(section, active) &&

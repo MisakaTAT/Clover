@@ -26,7 +26,7 @@ export function TagFilterBar({ tags, selected, onToggle }: TagFilterBarProps) {
       className="flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary motion-safe:transition-colors"
     >
       <span className="truncate">{tag}</span>
-      <span className="text-[10px] tabular-nums opacity-70">{count}</span>
+      <span className="text-2xs tabular-nums opacity-70">{count}</span>
     </button>
   )
 

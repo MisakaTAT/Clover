@@ -84,7 +84,7 @@ export function EnvironmentSwitcher({ variant = 'sidebar', onNavigate }: Environ
         <span
           className={cn(
             'truncate',
-            !topbar && 'flex-1 text-[13px] font-semibold tracking-tight text-sidebar-foreground'
+            !topbar && 'flex-1 text-compact font-semibold tracking-tight text-sidebar-foreground'
           )}
         >
           {active.name}

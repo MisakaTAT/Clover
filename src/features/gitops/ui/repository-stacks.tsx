@@ -44,7 +44,7 @@ export function RepositoryStacks({
   return (
     <section className="@container overflow-hidden rounded-xl border bg-card">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <h2 className="text-[15px] font-semibold tracking-tight">{t('ui.gitops.linked')}</h2>
+        <h2 className="text-base font-semibold tracking-tight">{t('ui.gitops.linked')}</h2>
         {env && (
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <FilterSelect

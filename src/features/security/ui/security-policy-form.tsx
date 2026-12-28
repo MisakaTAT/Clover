@@ -98,7 +98,7 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
                 })}
           </p>
           <label
-            className="flex w-fit cursor-pointer items-center gap-2 pt-1 text-[13px]"
+            className="flex w-fit cursor-pointer items-center gap-2 pt-1 text-compact"
             title={t('ui.security.ignoreHint')}
           >
             <Checkbox checked={ignore} disabled={busy} onCheckedChange={(ignore) => setDraft({ ...draft, ignore })} />

@@ -172,7 +172,7 @@ export default function PortForwardPage() {
                 {filters.map((f) => (
                   <TabsTrigger key={f} value={f}>
                     {t(filterLabels[f])}
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                    <span className="text-2xs text-muted-foreground tabular-nums">
                       {matched.filter((r) => matchesStatus(r, f)).length}
                     </span>
                   </TabsTrigger>

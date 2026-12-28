@@ -146,7 +146,7 @@ export function TerminalSearch({ searchInputRef, searchAddonRef, background, clo
       />
       <span
         role="status"
-        className="mx-2 shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums @max-xs:mx-1 @max-xs:text-[11px]"
+        className="mx-2 shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums @max-xs:mx-1 @max-xs:text-2xs"
       >
         {summary}
       </span>

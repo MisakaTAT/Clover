@@ -150,7 +150,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
             <span className="inline-flex max-w-full items-center gap-1.5" title={allGateways.join(', ')}>
               <span className="truncate font-mono text-xs select-text">{gateway}</span>
               {extra > 0 && (
-                <span className="shrink-0 rounded-md bg-muted px-1.5 text-[11px] leading-5 font-medium tabular-nums">
+                <span className="shrink-0 rounded-md bg-muted px-1.5 text-2xs leading-5 font-medium tabular-nums">
                   +{extra}
                 </span>
               )}

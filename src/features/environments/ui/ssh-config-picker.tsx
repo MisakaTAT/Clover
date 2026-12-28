@@ -63,7 +63,7 @@ export function SshConfigPicker({ open, onOpenChange, onSelect }: Props) {
             <ComboboxItem
               key={host.alias}
               value={host}
-              className="flex-col items-stretch gap-1 px-2.5 py-2 text-[13px]"
+              className="flex-col items-stretch gap-1 px-2.5 py-2 text-compact"
             >
               <div className="flex items-baseline justify-between gap-2">
                 <span className="truncate font-medium" title={host.alias}>

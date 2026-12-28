@@ -45,11 +45,11 @@ export function PortForwardTrafficChart({ samples }: PortForwardTrafficChartProp
     <div className="border-t border-border">
       <div className="flex h-8 items-center gap-3 px-3">
         <span className="text-xs font-medium text-muted-foreground">{t('ui.portForward.traffic')}</span>
-        <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="ml-auto inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
           <span className="size-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" aria-hidden />
           {t('ui.portForward.kpiTx')}
         </span>
-        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
           <span className="size-1.5 rounded-full bg-sky-600 dark:bg-sky-400" aria-hidden />
           {t('ui.portForward.kpiRx')}
         </span>

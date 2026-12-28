@@ -11,7 +11,7 @@ export function LocalSockets({ value, onSelect }: { value: string; onSelect: (pa
   const sockets = data?.filter((socket) => !/^(tcp|https?):\/\//.test(socket.path))
   return (
     <div className="space-y-1.5 text-xs">
-      <div className="flex items-center justify-between text-[13px] font-medium">
+      <div className="flex items-center justify-between text-compact font-medium">
         {t('ui.environmentDialog.detected')}
         <Button
           type="button"
@@ -48,7 +48,7 @@ export function LocalSockets({ value, onSelect }: { value: string; onSelect: (pa
                 {value === socket.path && <Check className="size-3 text-primary-foreground" strokeWidth={3} />}
               </span>
               <span className="grid min-w-0 flex-1 items-center gap-x-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
-                <span className="truncate text-[13px] font-medium" title={socket.label}>
+                <span className="truncate text-compact font-medium" title={socket.label}>
                   {socket.label === 'System Default' ? t('ui.common.default') : socket.label}
                 </span>
                 <code dir="ltr" className="truncate text-xs text-muted-foreground" title={socket.path}>

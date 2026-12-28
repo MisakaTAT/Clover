@@ -92,7 +92,7 @@ export function Topbar({ collapsed, onToggle }: { collapsed: boolean; onToggle: 
           </Button>
         </Tooltip>
       )}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-[13px] font-medium sm:gap-2.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-compact font-medium sm:gap-2.5">
         {route && active && (collapsed || !wideLayout) && (
           <>
             <EnvironmentSwitcher variant="topbar" />

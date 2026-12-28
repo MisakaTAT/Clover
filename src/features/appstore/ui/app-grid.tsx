@@ -155,7 +155,7 @@ function AppCard({
               )}
             </button>
           </div>
-          <p className="mt-0.5 line-clamp-1 text-[11px] leading-relaxed text-muted-foreground">
+          <p className="mt-0.5 line-clamp-1 text-2xs leading-relaxed text-muted-foreground">
             {pickAppShortDesc(app, i18n.language) || t('ui.appstore.noDescription')}
           </p>
         </div>
@@ -167,7 +167,7 @@ function AppCard({
 function InstalledLink({ stacks, onStack }: { stacks: StackSummary[]; onStack: (id: string) => void }) {
   const { t } = useTranslation()
   const label = t('ui.appstore.installedBadge')
-  const className = 'shrink-0 cursor-pointer text-[11px] font-medium text-primary hover:underline'
+  const className = 'shrink-0 cursor-pointer text-2xs font-medium text-primary hover:underline'
   if (stacks.length === 1) {
     const [stack] = stacks
     return (

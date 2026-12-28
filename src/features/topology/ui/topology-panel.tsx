@@ -358,7 +358,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
               </div>
 
               {visible.nodes.length > 0 && (
-                <div className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto border-t bg-background px-4 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
+                <div className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto border-t bg-background px-4 text-2xs whitespace-nowrap text-muted-foreground tabular-nums">
                   {legendKinds.map((kind) => {
                     const [, title, Icon, color] = resources[kind]
                     return (

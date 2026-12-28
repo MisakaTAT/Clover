@@ -188,7 +188,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
               />
             )}
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-[13px] leading-relaxed text-muted-foreground">
+              <p className="text-compact leading-relaxed text-muted-foreground">
                 {pickAppShortDesc(detail, i18n.language)}
               </p>
               <AppTags tags={pickAppTags(detail, i18n.language)} />

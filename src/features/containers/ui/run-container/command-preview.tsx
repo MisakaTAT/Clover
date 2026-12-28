@@ -11,7 +11,7 @@ function MappingRow({ source, target, mode }: { source: ReactNode; target: strin
       <span className="min-w-0 wrap-anywhere">{source}</span>
       <ArrowRight aria-hidden className="mt-0.5 size-3.5 self-start text-muted-foreground" />
       <span className="min-w-0 wrap-anywhere">{target}</span>
-      <span className="rounded bg-muted px-1.5 text-center text-[11px] font-medium text-muted-foreground">{mode}</span>
+      <span className="rounded bg-muted px-1.5 text-center text-2xs font-medium text-muted-foreground">{mode}</span>
     </li>
   )
 }

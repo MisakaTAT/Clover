@@ -69,13 +69,13 @@ export function ContainerPortsCell({ ports }: { ports: string }) {
         {published ? (
           <span className="font-mono">
             {published.hostPort}
-            <span className="text-[11px] opacity-75">/{published.protocol}</span>
+            <span className="text-2xs opacity-75">/{published.protocol}</span>
           </span>
         ) : (
           <span className="text-muted-foreground">{emptyHostPort}</span>
         )}
         {badgeCount > 0 && (
-          <span className="rounded-md bg-muted px-1.5 text-[11px] leading-5 font-medium">
+          <span className="rounded-md bg-muted px-1.5 text-2xs leading-5 font-medium">
             {badgeCount > 999 ? '999+' : '+' + badgeCount}
           </span>
         )}

@@ -113,7 +113,7 @@ export default function EnvironmentOverview({
             {canMonitorHost && (
               <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
                 <div className="sm:min-w-30">
-                  <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.uptime')}</dt>
+                  <dt className="text-2xs leading-tight text-muted-foreground">{t('ui.dashboard.uptime')}</dt>
                   <dd className="mt-0.5 text-xs leading-tight font-medium text-foreground">
                     {uptime == null
                       ? MISSING_VALUE
@@ -126,7 +126,7 @@ export default function EnvironmentOverview({
                 </div>
                 <span aria-hidden className="hidden h-6 w-px bg-border sm:block" />
                 <div className="sm:min-w-30" title={t('ui.dashboard.minutes')}>
-                  <dt className="text-[11px] leading-tight text-muted-foreground">{t('ui.dashboard.load')}</dt>
+                  <dt className="text-2xs leading-tight text-muted-foreground">{t('ui.dashboard.load')}</dt>
                   <dd className="mt-0.5 flex items-baseline gap-1 text-xs leading-tight">
                     {(metrics?.load_avg ?? [null, null, null]).map((n, idx) => (
                       <span key={idx} className="inline-flex items-baseline gap-1">

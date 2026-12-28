@@ -83,7 +83,7 @@ function CommandList({ commands, onClose }: { commands: Command[]; onClose: () =
           placeholder={t('ui.palette.placeholder')}
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
         />
         <DialogClose
           aria-label={t('ui.palette.hintClose')}
@@ -129,7 +129,7 @@ function CommandList({ commands, onClose }: { commands: Command[]; onClose: () =
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => run(item)}
                     className={cn(
-                      'flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-[13px] motion-safe:transition-colors motion-safe:duration-100',
+                      'flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-compact motion-safe:transition-colors motion-safe:duration-100',
                       highlighted && 'bg-primary/10'
                     )}
                   >

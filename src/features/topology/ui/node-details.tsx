@@ -75,7 +75,7 @@ export function NodeDetails({ node, graph, focused, onFocus, onOpen, onSelect, o
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{n.label}</span>
                   {links.get(n.id) && (
-                    <span className="mt-1 block font-mono text-[11px] wrap-anywhere text-muted-foreground">
+                    <span className="mt-1 block font-mono text-2xs wrap-anywhere text-muted-foreground">
                       {links.get(n.id)}
                     </span>
                   )}

@@ -54,6 +54,7 @@
 }
 
 :root {
+  color-scheme: light;
   --app-font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
   --app-font-mono:
     'Geist Mono Variable', ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, system-ui, sans-serif, monospace;
@@ -94,6 +95,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --rail: oklch(0.148 0.005 255);
   --rail-foreground: oklch(0.72 0.008 252);
   --rail-border: oklch(1 0 0 / 7%);

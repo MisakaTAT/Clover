@@ -7,10 +7,11 @@ import { cn } from '@/shared/lib/utils'
 
 interface SiderProps {
   collapsed?: boolean
+  onToggle?: () => void
   onClose?: () => void
 }
 
-export default function Sider({ collapsed, onClose }: SiderProps) {
+export default function Sider({ collapsed, onToggle, onClose }: SiderProps) {
   const { t } = useTranslation()
   const [location, navigate] = useLocation()
   const hideContext = !hasContextSidebar(location) || Boolean(collapsed)
@@ -20,7 +21,7 @@ export default function Sider({ collapsed, onClose }: SiderProps) {
   }
   return (
     <nav aria-label={t('ui.nav.navigation')} className={onClose ? 'flex min-w-0' : 'hidden shrink-0 lg:flex'}>
-      <DomainRail onNavigate={go} onClose={onClose} />
+      <DomainRail onNavigate={go} onToggleSidebar={onToggle} onClose={onClose} />
       {onClose ? (
         <ContextSidebar onNavigate={go} onClose={onClose} />
       ) : (

@@ -953,6 +953,19 @@ function expectContextSidebar(hidden: boolean) {
   expect(panel.firstElementChild?.classList.contains('-translate-x-2.5')).toBe(hidden)
 }
 
+async function tooltipText(el: HTMLElement) {
+  await act(async () => {
+    el.focus()
+    await Promise.resolve()
+  })
+  const text = document.querySelector('[data-slot="tooltip-content"]')?.textContent ?? ''
+  await act(async () => {
+    el.blur()
+    await Promise.resolve()
+  })
+  return text
+}
+
 it('opens each global page directly from the rail and restores the workspace with the same terminal', async () => {
   const node = await mount('/env/ssh/terminal', [ssh, tls])
   const terminal = node.querySelector('[data-terminal="ssh"]')
@@ -974,7 +987,7 @@ it('opens each global page directly from the rail and restores the workspace wit
     expect(workspace.hasAttribute('aria-current')).toBe(false)
     expect(node.querySelectorAll(`${rail} [aria-current]`)).toHaveLength(1)
     expect(labeled(rail, label)?.getAttribute('aria-current')).toBe('page')
-    expect(labeled(rail, label)?.title).toBe(label)
+    expect(await tooltipText(labeled(rail, label)!)).toBe(label)
     expectContextSidebar(true)
     expect(labeled(bar, i18n.t('ui.nav.collapse'))).toBeNull()
     expect(labeled(bar, i18n.t('ui.nav.expand'))).toBeNull()
@@ -1001,9 +1014,20 @@ it('opens each global page directly from the rail and restores the workspace wit
 it('keeps the settings button name and shows only the release hint on hover', async () => {
   vi.spyOn(await import('@/app/app-updater'), 'useUpdateBadge').mockReturnValue('1.2.0')
   await mount('/environments', [])
-  expect(labeled(rail, i18n.t('ui.nav.settings'))?.title).toBe(
+  expect(await tooltipText(labeled(rail, i18n.t('ui.nav.settings'))!)).toBe(
     i18n.t('ui.settings.general.update.availableDesc', { version: '1.2.0' })
   )
+})
+
+it('toggles the context sidebar when clicking workspace while already in the workspace', async () => {
+  await mount('/env/local/containers', [local])
+  expectContextSidebar(false)
+  await click(rail, i18n.t('ui.nav.workspace'))
+  expect(currentPath().pathname).toBe('/env/local/containers')
+  expectContextSidebar(true)
+  await click(rail, i18n.t('ui.nav.workspace'))
+  expect(currentPath().pathname).toBe('/env/local/containers')
+  expectContextSidebar(false)
 })
 
 it('restores the settings sidebar from a global page and shows the active section in the breadcrumb', async () => {
@@ -1096,7 +1120,7 @@ it('opens the rail palette without querying business resources and honors the co
   const apps = vi.spyOn(commands, 'listApps')
   await mount('/env/local/dashboard', [local])
   const trigger = labeled(rail, i18n.t('ui.palette.title'))!
-  expect(trigger.title).toContain(formatHotkeyLabel('Mod+Shift+K'))
+  expect(await tooltipText(trigger)).toContain(formatHotkeyLabel('Mod+Shift+K'))
   expect(labeled(bar, i18n.t('ui.common.search'))).toBeNull()
   await act(async () => trigger.click())
   expect(paletteInput().placeholder).toBe(i18n.t('ui.palette.placeholder'))
@@ -1131,7 +1155,7 @@ it('honors a cleared palette shortcut and a reassigned page search shortcut', as
   )
   const node = await mount('/settings?tab=ssh-security', [])
   const input = node.querySelector<HTMLInputElement>('main input[data-page-search]')!
-  expect(labeled(rail, i18n.t('ui.palette.title'))!.title).toBe(i18n.t('ui.palette.title'))
+  expect(await tooltipText(labeled(rail, i18n.t('ui.palette.title'))!)).toBe(i18n.t('ui.palette.title'))
   await keyDown('f', mod)
   expect(document.activeElement).not.toBe(input)
   await keyDown('k', mod)

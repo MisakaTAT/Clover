@@ -10,6 +10,7 @@ import { WorkspaceTasks } from '@/layouts/topbar/workspace-tasks'
 import { ForwardStatus, WorkspaceStatus } from '@/layouts/topbar/status-pills'
 import { useSettingsSections } from '@/shared/lib/settings-sections'
 import { environmentPath, parseEnvironmentPath, type EnvironmentRoute } from '@/shared/lib/app-router'
+import { Tooltip } from '@/shared/components/tooltip'
 import { Button } from '@/shared/ui/button'
 
 function useWideLayout() {
@@ -79,16 +80,17 @@ export function Topbar({ collapsed, onToggle }: { collapsed: boolean; onToggle: 
     <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border bg-background px-4">
       <NavigationDrawer />
       {wideLayout && (
-        <Button
-          variant="secondary"
-          size="icon"
-          title={toggleLabel}
-          aria-label={toggleLabel}
-          aria-expanded={!collapsed}
-          onClick={onToggle}
-        >
-          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </Button>
+        <Tooltip content={toggleLabel} side="bottom">
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label={toggleLabel}
+            aria-expanded={!collapsed}
+            onClick={onToggle}
+          >
+            {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </Button>
+        </Tooltip>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-[13px] font-medium sm:gap-2.5">
         {route && active && (collapsed || !wideLayout) && (

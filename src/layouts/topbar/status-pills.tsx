@@ -7,6 +7,7 @@ import { matchesStatus } from '@/features/port-forward/model/forward-state'
 import { usePortForwards } from '@/features/port-forward/api/use-port-forwards'
 import { useWorkspaceStatus } from '@/layouts/topbar/use-workspace-status'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
+import { Tooltip } from '@/shared/components/tooltip'
 import { EventStatusContext } from '@/pages/workspace/event-status-context'
 import { APP_PATHS, environmentPath } from '@/shared/lib/app-router'
 import { cn } from '@/shared/lib/utils'
@@ -29,29 +30,31 @@ export function WorkspaceStatus({ id }: { id: string }) {
   return (
     <>
       {stream && (
-        <button
-          type="button"
-          className={statusButton()}
-          title={t(stream.label)}
-          aria-label={t(stream.label)}
-          onClick={() => navigate(environmentPath(id, 'events'))}
-        >
-          <span className={cn('size-2 rounded-full', toneDotColor({ tone: stream.tone }))} />
-          <span className="hidden md:inline">{t(stream.label)}</span>
-        </button>
+        <Tooltip content={t(stream.label)} side="bottom">
+          <button
+            type="button"
+            className={statusButton()}
+            aria-label={t(stream.label)}
+            onClick={() => navigate(environmentPath(id, 'events'))}
+          >
+            <span className={cn('size-2 rounded-full', toneDotColor({ tone: stream.tone }))} />
+            <span className="hidden md:inline">{t(stream.label)}</span>
+          </button>
+        </Tooltip>
       )}
       {warnings.length > 0 && <EngineWarnings key={id} warnings={warnings} />}
       {count > 0 && (
-        <button
-          type="button"
-          className={statusButton({ tone: 'warning' })}
-          title={problems}
-          aria-label={problems}
-          onClick={() => navigate(environmentPath(id, 'containers') + '?state=problem')}
-        >
-          <TriangleAlert aria-hidden />
-          {count}
-        </button>
+        <Tooltip content={problems} side="bottom">
+          <button
+            type="button"
+            className={statusButton({ tone: 'warning' })}
+            aria-label={problems}
+            onClick={() => navigate(environmentPath(id, 'containers') + '?state=problem')}
+          >
+            <TriangleAlert aria-hidden />
+            {count}
+          </button>
+        </Tooltip>
       )}
     </>
   )
@@ -62,10 +65,12 @@ function EngineWarnings({ warnings }: { warnings: string[] }) {
   const label = t('ui.topbar.engineWarnings', { count: warnings.length })
   return (
     <Popover>
-      <PopoverTrigger aria-label={label} title={label} className={statusButton()}>
-        <Info aria-hidden />
-        {warnings.length}
-      </PopoverTrigger>
+      <Tooltip content={label} side="bottom">
+        <PopoverTrigger aria-label={label} className={statusButton()}>
+          <Info aria-hidden />
+          {warnings.length}
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent align="end" sideOffset={8} className="w-[26rem] max-w-(--available-width) gap-0 p-0">
         <PopoverTitle className="border-b px-4 py-3">{label}</PopoverTitle>
         <ul className="max-h-[min(50vh,24rem)] divide-y overflow-y-auto overscroll-contain px-4 text-xs leading-5 select-text">
@@ -98,31 +103,32 @@ export function ForwardStatus() {
     .filter(Boolean)
     .join(' · ')
   return (
-    <button
-      type="button"
-      className={statusButton({ tone: issues && !count && !starting ? 'warning' : 'link' })}
-      title={label}
-      aria-label={label}
-      onClick={() => navigate(APP_PATHS.portForward)}
-    >
-      {count > 0 && (
-        <>
-          <ArrowLeftRight aria-hidden />
-          {count}
-        </>
-      )}
-      {starting > 0 && (
-        <>
-          <Loader2 aria-hidden className="motion-safe:animate-spin" />
-          {starting}
-        </>
-      )}
-      {issues > 0 && (
-        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
-          <TriangleAlert aria-hidden />
-          {issues}
-        </span>
-      )}
-    </button>
+    <Tooltip content={label} side="bottom">
+      <button
+        type="button"
+        className={statusButton({ tone: issues && !count && !starting ? 'warning' : 'link' })}
+        aria-label={label}
+        onClick={() => navigate(APP_PATHS.portForward)}
+      >
+        {count > 0 && (
+          <>
+            <ArrowLeftRight aria-hidden />
+            {count}
+          </>
+        )}
+        {starting > 0 && (
+          <>
+            <Loader2 aria-hidden className="motion-safe:animate-spin" />
+            {starting}
+          </>
+        )}
+        {issues > 0 && (
+          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+            <TriangleAlert aria-hidden />
+            {issues}
+          </span>
+        )}
+      </button>
+    </Tooltip>
   )
 }

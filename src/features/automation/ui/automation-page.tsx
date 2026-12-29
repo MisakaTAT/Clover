@@ -200,7 +200,6 @@ export function AutomationPage() {
             qk.images(row.environment_id),
             qk.volumes(row.environment_id),
             qk.networks(row.environment_id),
-            qk.externalStacks(row.environment_id),
             qk.dashboard(row.environment_id),
             qk.topology(row.environment_id)
           )
@@ -212,7 +211,6 @@ export function AutomationPage() {
             qk.volumes(row.environment_id),
             qk.networks(row.environment_id),
             qk.stacks(row.environment_id),
-            qk.externalStacks(row.environment_id),
             qk.dashboard(row.environment_id),
             qk.topology(row.environment_id),
             qk.dockerDiskUsage(row.environment_id),

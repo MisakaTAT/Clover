@@ -1,6 +1,6 @@
+import { AppSettingsProvider } from '@/app/settings-provider'
 import { discardTasks } from '@/features/tasks/model/tasks'
 import { openFilter } from '@/shared/components/__tests__/filter-select-helpers'
-import { openUrl } from '@tauri-apps/plugin-opener'
 import { AppRouter } from '@/shared/components/app-router'
 import { appLocation } from '@/shared/lib/app-router'
 import { useLocation } from 'wouter'
@@ -24,12 +24,12 @@ import {
 } from '@/types/app-bindings'
 import { StackListPage } from '@/features/stacks/ui/stack-list-page'
 import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
+import CreateStackPage from '@/features/stacks/ui/create-stack-page'
 import { actionLabels } from '@/features/activity/ui/activity-labels'
 import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import { AppDetailDialog } from '@/features/appstore/ui/app-detail-dialog'
 import type { Environment } from '@/features/environments/model/environment-schema'
 
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }))
 vi.mock('@/features/stacks/ui/stack-diff', () => ({
   default: ({ original, modified }: { original: string; modified: string }) => (
     <div data-testid="diff">
@@ -61,14 +61,39 @@ const stack: StackSummary = {
   name: 'website',
   working_dir: '/srv/site',
   compose_file: 'compose.yaml',
-  source_type: 'manual',
+  source_type: 'local',
   status: 'running',
   running_containers: 2,
   total_containers: 2,
+  service_count: 1,
+  editable: true,
+  registered: true,
   ports: ['0.0.0.0:8080->80/tcp'],
+  volumes: ['site_data', 'redis_data'],
+  networks: ['site_default'],
   source_meta: null,
   created_at: '',
   updated_at: '2026-01-01T00:00:00Z',
+}
+const discoveredStack: StackSummary = {
+  environment_id: env.id,
+  id: 'legacy',
+  name: 'legacy',
+  working_dir: '/srv/legacy',
+  compose_file: 'custom.yml',
+  source_type: 'discovered',
+  status: 'partial',
+  running_containers: 1,
+  total_containers: 2,
+  service_count: 2,
+  editable: true,
+  registered: false,
+  ports: [],
+  volumes: [],
+  networks: ['legacy_net', 'proxy'],
+  source_meta: null,
+  created_at: '',
+  updated_at: '',
 }
 const detail: StackDetail = {
   summary: stack,
@@ -78,6 +103,7 @@ const detail: StackDetail = {
   missing_env_vars: [],
   compose_yaml: 'services: {}',
   env_vars: [{ key: 'TOKEN', value: 'abc', secret: true }],
+  disk_status: 'ready',
 }
 const serviceContainer = {
   id: 'a',
@@ -87,23 +113,22 @@ const serviceContainer = {
   ip: '',
   ports: '',
   volumes: [],
+  networks: [],
   status: '',
   created_at: '',
   created_ago: '',
   state: 'running',
 }
-const external = {
-  project_name: 'legacy',
-  working_dir: '/srv/legacy',
-  compose_file: 'custom.yml',
-  running_containers: 1,
-  total_containers: 2,
-  services: ['cache', 'db'],
-}
 const client = createQueryClient()
 let root: Root
 function render(page: ReactNode) {
-  act(() => root.render(<QueryClientProvider client={client}>{page}</QueryClientProvider>))
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <AppSettingsProvider>{page}</AppSettingsProvider>
+      </QueryClientProvider>
+    )
+  )
 }
 function button(text: string) {
   const buttons = Array.from(document.querySelectorAll('button'))
@@ -167,11 +192,7 @@ function installed(id = stack.id) {
 }
 beforeEach(() => {
   vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
-  vi.spyOn(commands, 'checkStackDrift').mockResolvedValue({
-    compose_drifted: false,
-    env_drifted: false,
-    compose_exists: true,
-  })
+  vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
   vi.spyOn(commands, 'cancelDeployment').mockResolvedValue(null)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const node = document.createElement('div')
@@ -179,11 +200,11 @@ beforeEach(() => {
   root = createRoot(node)
   vi.spyOn(commands, 'listImages').mockResolvedValue([])
   vi.spyOn(commands, 'listContainers').mockResolvedValue([])
+  vi.spyOn(commands, 'listContainersRestartCounts').mockResolvedValue([])
   vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
   vi.spyOn(commands, 'listStacks').mockResolvedValue([stack])
-  vi.spyOn(commands, 'discoverExternalStacks').mockResolvedValue([external])
+  vi.spyOn(commands, 'listGitStackBindings').mockResolvedValue([])
   client.setQueryData(qk.stacks(env.id), [stack])
-  client.setQueryData(qk.externalStacks(env.id), [external])
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -196,106 +217,147 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('groups all first-stack actions below the illustration without duplicating toolbar actions', async () => {
+it('shows a single create CTA in the empty state and navigates to the new stack page', async () => {
   client.setQueryData(qk.stacks(env.id), [])
   vi.mocked(commands.listStacks).mockResolvedValue([])
   render(<StackListPage environment={env} />)
-  const empty = document.querySelector('h1')!.parentElement!
-  expect(empty.querySelector('[aria-hidden=true] svg')).not.toBeNull()
-  for (const label of [i18n.t('ui.stacks.create'), i18n.t('ui.stacks.discover'), i18n.t('ui.gitops.fromGit')]) {
-    const actions = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.startsWith(label))
-    expect(actions).toHaveLength(1)
-    expect(empty.contains(actions[0])).toBe(true)
-  }
-  await click(i18n.t('ui.stacks.discover'))
-  expect(document.querySelector('[role=dialog]')?.textContent).toContain('legacy')
+  const createButtons = Array.from(document.querySelectorAll('button')).filter((b) =>
+    b.textContent?.startsWith(i18n.t('ui.stacks.create'))
+  )
+  expect(createButtons).toHaveLength(1)
+  await act(async () => createButtons[0].click())
+  expect(location.pathname).toBe('/env/dev/stacks/new')
 })
 
-it('offers configuration-only stacks for adoption without invented service counts', async () => {
-  const project = { ...external, services: [], running_containers: 0, total_containers: 0 }
-  client.setQueryData(qk.externalStacks(env.id), [project])
+it('renders local and discovered stacks without host paths, supports filtering and opens discovered projects directly', async () => {
+  client.setQueryData(qk.stacks(env.id), [stack, discoveredStack])
+  vi.mocked(commands.listStacks).mockResolvedValue([stack, discoveredStack])
   render(<StackListPage environment={env} />)
-  await click(i18n.t('ui.stacks.discover'))
-  const dialog = document.querySelector('[role=dialog]')!
-  expect(dialog.textContent).toContain(i18n.t('ui.stacks.configOnly'))
-  expect(dialog.querySelector('h4')).toBeNull()
-  expect(dialog.querySelector('input')?.value).toBe(project.working_dir)
-  expect(button(i18n.t('ui.stacks.adopt')).disabled).toBe(false)
-})
-
-it('renders managed stacks, lets the operator correct a discovered path and opens the adopted stack', async () => {
-  const adopt = vi
-    .spyOn(commands, 'adoptStack')
-    .mockResolvedValue({ ...detail, summary: { ...stack, id: 's2', name: 'legacy' } })
-  render(<StackListPage environment={env} />)
-  expect(document.body.textContent).toContain('website')
-  expect(document.body.textContent).toContain(i18n.t('ui.stacks.running'))
-  expect(document.body.textContent).not.toContain('2/2')
-  expect(button(stack.ports[0]).title).toContain('http://localhost:8080')
-  expect(button(i18n.t('ui.stacks.discover')).textContent).toContain('1')
-  await click(i18n.t('ui.stacks.discover'))
-  const dialog = document.querySelector('[role=dialog]')!
-  expect(dialog.textContent).toContain('legacy')
-  expect(Array.from(dialog.querySelectorAll('li'), (item) => item.textContent)).toEqual(['cache', 'db'])
-  const directory = dialog.querySelector('input')!
-  expect(directory.value).toBe('/srv/legacy')
-  input(directory, '/srv/fixed')
-  await click(i18n.t('ui.stacks.adopt'))
-  await settle()
-  expect(adopt).toHaveBeenCalledWith('dev', {
-    project_name: 'legacy',
-    working_dir: '/srv/fixed',
-    compose_file: 'custom.yml',
-  })
-  expect(location.pathname).toBe('/env/dev/stacks/s2')
-})
-
-it('keeps adoption drafts separate when switching projects and only submits the visible selection', async () => {
-  const second = { ...external, project_name: 'metrics', working_dir: null, compose_file: null, services: ['grafana'] }
-  client.setQueryData(qk.externalStacks(env.id), [external, second])
-  const adopt = vi.spyOn(commands, 'adoptStack').mockResolvedValue(detail)
-  render(<StackListPage environment={env} />)
-  await click(i18n.t('ui.stacks.discover'))
-  const dialog = document.querySelector('[role=dialog]')!
-  const search = dialog.querySelector('input')!
-  const directory = () => dialog.querySelector<HTMLInputElement>('input[required]')!
-  const submit = button(i18n.t('ui.stacks.adopt'))
-  input(directory(), '/srv/fixed')
-  await click('metrics')
-  expect(directory().value).toBe('')
-  expect(submit.disabled).toBe(true)
-  input(directory(), ' /srv/monitoring ')
+  const tbody = document.querySelector('tbody')!
+  expect(tbody.textContent).toContain('website')
+  expect(tbody.textContent).toContain('legacy')
+  expect(tbody.textContent).not.toContain('/srv/site')
+  expect(tbody.textContent).not.toContain('/srv/legacy')
+  expect(tbody.textContent).toContain(i18n.t('ui.stacks.running'))
+  expect(tbody.textContent).toContain(i18n.t('ui.stacks.discovered'))
+  expect(tbody.textContent).toContain('8080/TCP')
+  const volIdx = document.querySelector<HTMLTableCellElement>('th[data-column="volumes"]')!.cellIndex
+  const netIdx = document.querySelector<HTMLTableCellElement>('th[data-column="networks"]')!.cellIndex
+  expect(document.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="s1"]')!.cells[volIdx].textContent).toBe('2')
+  expect(document.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="s1"]')!.cells[netIdx].textContent).toBe('1')
+  expect(document.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="legacy"]')!.cells[volIdx].textContent).toBe(
+    '0'
+  )
+  expect(document.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="legacy"]')!.cells[netIdx].textContent).toBe(
+    '2'
+  )
+  await click(i18n.t('ui.stacks.problem'))
+  expect(document.body.textContent).toContain('legacy')
+  expect(document.body.textContent).not.toContain('website')
   await click('legacy')
-  expect(directory().value).toBe('/srv/fixed')
-  input(search, 'not-found')
-  expect(dialog.textContent).toContain(i18n.t('ui.common.noMatch'))
-  expect(submit.disabled).toBe(true)
-  input(search, 'GRAFANA')
-  expect(dialog.querySelector('h3')?.textContent).toBe('metrics')
-  input(search, '')
-  expect(directory().value).toBe(' /srv/monitoring ')
-  await click(i18n.t('ui.stacks.adopt'))
-  await settle()
-  expect(adopt).toHaveBeenCalledWith(env.id, {
-    project_name: 'metrics',
-    working_dir: '/srv/monitoring',
-    compose_file: null,
-  })
+  expect(location.pathname).toBe('/env/dev/stacks/legacy')
 })
 
-it('separates port numbers and opens additional published ports without navigating to the stack', async () => {
+it('renders ports using the container table format and opens the binding popover without navigating', async () => {
   const ports = ['0.0.0.0:8080->80/tcp', '127.0.0.1:5353->53/udp', '[::]:8443->443/tcp', '3306/tcp']
   client.setQueryData(qk.stacks(env.id), [{ ...stack, ports }])
-  vi.mocked(openUrl).mockResolvedValue(undefined)
   render(<StackListPage environment={env} />)
-  expect(button(ports[0]).querySelector('span + svg + span')?.textContent).toBe('80')
-  expect(document.querySelector('article')?.textContent).toContain('53/udp')
-  expect(document.querySelector('article')?.textContent).not.toContain('8443')
-  await click('+2')
-  expect(document.querySelector('[data-slot=popover-content]')?.textContent).toContain('3306/tcp')
-  await click(ports[2])
-  expect(openUrl).toHaveBeenCalledWith('https://localhost:8443')
+  const row = document.querySelector('tbody tr')!
+  expect(row.textContent).toContain('8080/TCP')
+  expect(row.textContent).toContain('+3')
+  expect(row.textContent).not.toContain('8443')
+  const trigger = row.querySelector<HTMLButtonElement>('button[title*="8080"]')!
+  await act(async () => trigger.click())
+  const popover = document.querySelector('[data-slot=popover-content]')!
+  expect(popover.textContent).toContain('3306')
+  expect(popover.textContent).toContain('8443')
+  expect(popover.textContent).toContain('5353')
   expect(location.pathname).toBe('/')
+})
+
+it('merges inline CPU, RAM, net I/O and disk I/O sampling across visible stack containers', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      private callback: IntersectionObserverCallback
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback
+      }
+      observe(target: Element) {
+        this.callback(
+          [{ target, isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver
+        )
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+  const containers = [
+    { ...serviceContainer, id: 'a', name: 'web-1', stack: stack.name, state: 'running' },
+    { ...serviceContainer, id: 'b', name: 'web-2', stack: stack.name, state: 'running' },
+    { ...serviceContainer, id: 'c', name: 'legacy-1', stack: discoveredStack.name, state: 'exited' },
+  ]
+  client.setQueryData(qk.stacks(env.id), [stack, discoveredStack])
+  client.setQueryData(qk.containers(env.id), containers)
+  vi.mocked(commands.listStacks).mockResolvedValue([stack, discoveredStack])
+  vi.mocked(commands.listContainers).mockResolvedValue(containers)
+  const statsSpy = vi.spyOn(commands, 'listContainersInlineStats').mockResolvedValue([
+    {
+      container_id: 'a',
+      cpu_percent: 10,
+      mem_percent: 25,
+      mem_used_bytes: 134217728,
+      mem_limit_bytes: 536870912,
+      mem_usage: '128 MiB',
+      mem_limit: '512 MiB',
+      net_rx_bytes: 2048,
+      net_tx_bytes: 1024,
+      blk_read_bytes: 1048576,
+      blk_write_bytes: 524288,
+    },
+    {
+      container_id: 'b',
+      cpu_percent: 5,
+      mem_percent: 12.5,
+      mem_used_bytes: 67108864,
+      mem_limit_bytes: 536870912,
+      mem_usage: '64 MiB',
+      mem_limit: '512 MiB',
+      net_rx_bytes: 1024,
+      net_tx_bytes: 512,
+      blk_read_bytes: 524288,
+      blk_write_bytes: 262144,
+    },
+  ])
+
+  render(<StackListPage environment={env} />)
+  expect(document.querySelector('th[data-column="cpu"]')).not.toBeNull()
+  expect(document.querySelector('th[data-column="ram"]')).not.toBeNull()
+  expect(document.querySelector('th[data-column="netIo"]')).not.toBeNull()
+  expect(document.querySelector('th[data-column="diskIo"]')).not.toBeNull()
+
+  await vi.waitFor(() => expect(statsSpy).toHaveBeenCalledWith('dev', ['a', 'b']))
+  const cpuIdx = document.querySelector<HTMLTableCellElement>('th[data-column="cpu"]')!.cellIndex
+  const ramIdx = document.querySelector<HTMLTableCellElement>('th[data-column="ram"]')!.cellIndex
+  const netIdx = document.querySelector<HTMLTableCellElement>('th[data-column="netIo"]')!.cellIndex
+  const diskIdx = document.querySelector<HTMLTableCellElement>('th[data-column="diskIo"]')!.cellIndex
+  const rowMain = document.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="s1"]')!
+  const rowLegacy = document.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="legacy"]')!
+
+  await vi.waitFor(() => expect(rowMain.cells[cpuIdx].textContent).toBe('15.0%'))
+  expect(rowMain.cells[ramIdx].textContent).toContain('192 MiB')
+  expect(rowMain.cells[ramIdx].textContent).toContain('37.5%')
+  expect(rowMain.cells[netIdx].textContent).toContain('3 KiB')
+  expect(rowMain.cells[netIdx].textContent).toContain('1.5 KiB')
+  expect(rowMain.cells[diskIdx].textContent).toContain('1.5 MiB')
+  expect(rowMain.cells[diskIdx].textContent).toContain('768 KiB')
+  expect(rowLegacy.cells[cpuIdx].textContent).toBe('—')
+  expect(rowLegacy.cells[netIdx].textContent).toBe('—')
+
+  await click(i18n.t('ui.workbench.inline'))
+  expect(document.querySelector('th[data-column="cpu"]')).toBeNull()
+  expect(document.querySelector('th[data-column="netIo"]')).toBeNull()
 })
 
 it.each([true, false])(
@@ -355,6 +417,7 @@ it('checks only the distinct images of the selected stack and confirms before de
     created_at: '',
     created_ago: '',
     volumes: [],
+    networks: [],
   }
   const replicas = [web, { ...web, id: 'b', name: 'web-2', image: 'docker.io/library/nginx:latest' }]
   client.setQueryData(qk.containers(env.id), [...replicas, { ...web, id: 'c', stack: 'other', image: 'db' }])
@@ -412,6 +475,7 @@ it('applies a locally updated service when one replica still uses the previous i
     ip: '',
     ports: '',
     volumes: [],
+    networks: [],
     created_at: '',
     created_ago: '',
   }
@@ -424,8 +488,8 @@ it('applies a locally updated service when one replica still uses the previous i
   client.setQueryData(qk.images(env.id), [{ id: 'sha256:2', repository: 'web', tag: 'latest' }])
   client.setQueryData(qk.stackDetail(env.id, stack.id), page)
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
-  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services&update=web&container=a')
-  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview&update=web&container=a')
+  render(<StackDetailPage environment={env} envId={env.id} stackId={stack.id} />)
   await settle()
   const dialog = document.querySelector('[role=dialog]')!
   expect(dialog.textContent).toContain(i18n.t('ui.images.pending'))
@@ -443,8 +507,8 @@ it('confirms only the selected service and preserves its deployment scope', asyn
   const page = { ...detail, services: ['web', 'db'] }
   client.setQueryData(qk.stackDetail(env.id, stack.id), page)
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
-  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services')
-  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview')
+  render(<StackDetailPage environment={env} envId={env.id} stackId={stack.id} />)
   await settle()
   const items = await openRowMenu('web')
   expect(items.map((item) => item.textContent)).toEqual([i18n.t('ui.stacks.updateService'), i18n.t('ui.stacks.scale')])
@@ -537,7 +601,7 @@ const saveAll = () => button(i18n.t('ui.stacks.saveAll'))
 it('keeps container controls available when Compose is missing and rechecks it beside the warning', async () => {
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
   const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue('web | running')
-  const partial = { ...stack, status: 'partial' as const, running_containers: 1, source_type: 'adopted' as const }
+  const partial = { ...stack, status: 'partial' as const, running_containers: 1, source_type: 'discovered' as const }
   const data = { ...detail, summary: partial }
   client.setQueryData(qk.stackDetail(env.id, stack.id), data)
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue(data)
@@ -545,7 +609,7 @@ it('keeps container controls available when Compose is missing and rechecks it b
     .spyOn(commands, 'detectComposeCli')
     .mockRejectedValueOnce({ ...failure, code: 'stack.compose_cli_missing', detail: 'docker: command not found' })
     .mockResolvedValue({ binary: 'docker compose', version: '2.20' })
-  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  render(<StackDetailPage environment={env} envId={env.id} stackId={stack.id} />)
   await settle()
   const alert = document.querySelector('[role=alert]')!
   expect(alert.textContent).toContain(i18n.t('ui.stacks.composeMissing'))
@@ -569,7 +633,7 @@ it('keeps container controls available when Compose is missing and rechecks it b
 it('distinguishes a failed Compose check from a missing CLI', async () => {
   client.setQueryData(qk.stackDetail(env.id, stack.id), detail)
   vi.spyOn(commands, 'detectComposeCli').mockRejectedValue(failure)
-  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  render(<StackDetailPage environment={env} envId={env.id} stackId={stack.id} />)
   await settle()
   const alert = document.querySelector('[role=alert]')!
   expect(alert.textContent).toContain(i18n.t('ui.stacks.composeCheckFailed'))
@@ -581,13 +645,12 @@ it('distinguishes a failed Compose check from a missing CLI', async () => {
 it('deploys both drafts together, streams progress and keeps secret metadata', async () => {
   const update = editStack()
   const { deploy, emit } = stream({ type: 'saved' })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   const header = document.querySelector('header')!
   expect(header.textContent).toContain('/srv/site/compose.yaml')
+  await click(i18n.t('ui.stacks.tabEditor'))
   expect(header.contains(saveAll())).toBe(true)
   expect(saveAll().disabled).toBe(true)
-  await click(i18n.t('ui.stacks.env'))
-  expect(header.textContent).toContain('/srv/site/.env')
   expect(document.querySelector('input[type=password]')).toBeTruthy()
   await click(i18n.t('ui.stacks.raw'))
   const textarea = document.querySelector('textarea')!
@@ -595,13 +658,12 @@ it('deploys both drafts together, streams progress and keeps secret metadata', a
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'TOKEN=changed')
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await click(i18n.t('ui.workspace.tabContainers'))
+  await click(i18n.t('ui.stacks.tabOverview'))
   expect(saveAll().disabled).toBe(false)
-  await click(i18n.t('ui.stacks.compose'))
+  await click(i18n.t('ui.stacks.tabEditor'))
   expect(saveAll().disabled).toBe(false)
-  input(yamlField(), changedYaml)
-  await click(i18n.t('ui.stacks.env'))
   expect(document.querySelector('textarea')?.value).toBe('TOKEN=changed')
+  input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(update).not.toHaveBeenCalled()
   expect(deploy).toHaveBeenCalledWith(
@@ -619,19 +681,17 @@ it('deploys both drafts together, streams progress and keeps secret metadata', a
   expect(button(i18n.t('ui.containers.restart')).disabled).toBe(true)
 })
 
-it('focuses invalid env drafts and saves both files from the Compose tab', async () => {
+it('focuses invalid env drafts and saves both files from the editor tab', async () => {
   const update = editStack()
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.stacks.tabEditor'))
   input(yamlField(), changedYaml)
-  await click(i18n.t('ui.stacks.env'))
   const key = () => document.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t('ui.stacks.key')}"]`)!
   input(key(), 'bad key')
-  await click(i18n.t('ui.stacks.compose'))
   await click(i18n.t('ui.stacks.saveAll'))
   expect(update).not.toHaveBeenCalled()
   expect(key().value).toBe('bad key')
   input(key(), 'UPDATED')
-  await click(i18n.t('ui.stacks.compose'))
   await click(i18n.t('ui.stacks.saveAll'))
   await settle()
   expect(update).toHaveBeenCalledWith('dev', 's1', {
@@ -658,12 +718,13 @@ it('cancels navigation, preserves drafts on save failure, then leaves after a su
   render(
     <AppRouter>
       <SwitchEnvironment />
-      <StackDetailPage envId="dev" stackId="s1" />
+      <StackDetailPage environment={env} envId="dev" stackId="s1" />
     </AppRouter>
   )
   await click('switch')
   expect(document.querySelector('output')?.textContent).toBe('/env/prod/dashboard')
   act(() => appLocation.navigate('/env/dev/stacks/s1'))
+  await click(i18n.t('ui.stacks.tabEditor'))
   input(yamlField(), changedYaml)
   await click('switch')
   await click(i18n.t('ui.common.keepEditing'))
@@ -926,7 +987,8 @@ it('adds missing runtime variables to the draft without overwriting or submittin
   client.setQueryData(qk.composeCli(env.id), { binary: 'docker compose', version: '2.20' })
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue(data)
   const save = vi.spyOn(commands, 'updateStack')
-  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  render(<StackDetailPage environment={env} envId={env.id} stackId={stack.id} />)
+  await click(i18n.t('ui.stacks.tabEditor'))
   await click(i18n.t('ui.stacks.addRuntimeVars'))
   await click(i18n.t('ui.stacks.raw'))
   expect(document.querySelector('textarea')?.value).toBe('TOKEN=abc\nHOST_IP=127.0.0.1\nCODE_DIR=""')
@@ -981,23 +1043,22 @@ it('opens the registered stack when the first template deployment fails', async 
   await click(i18n.t('ui.common.install'))
   await settle()
   expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.stacks(env.id) })
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.externalStacks(env.id) })
   await click(i18n.t('ui.stacks.go'))
   expect(location.pathname).toBe('/env/dev/stacks/partial')
 })
 
-it('only adopts conflicting template files on explicit request and uses the reported directory', async () => {
+it('only opens conflicting template directories on explicit request and uses the reported path', async () => {
   const params = { working_dir: '/home/user/clover/stacks/my-app', compose_file: 'docker-compose.yml' }
   vi.spyOn(commands, 'startDeployment').mockRejectedValue({ kind: 'conflict', code: 'stack.files_exist', params })
-  const adopt = vi.spyOn(commands, 'adoptStack').mockResolvedValue(detail)
+  const register = vi.spyOn(commands, 'registerStackDir').mockResolvedValue(detail)
   renderTemplate(env)
   await click(i18n.t('ui.common.install'))
   await settle()
   expect(document.querySelector('[role=alert]')?.textContent).toContain(params.working_dir)
-  expect(adopt).not.toHaveBeenCalled()
-  await click(i18n.t('ui.stacks.adopt'))
+  expect(register).not.toHaveBeenCalled()
+  await click(i18n.t('ui.stacks.openExisting'))
   await settle()
-  expect(adopt).toHaveBeenCalledWith(env.id, { project_name: 'my-app', ...params })
+  expect(register).toHaveBeenCalledWith(env.id, { project_name: 'my-app', ...params })
   expect(location.pathname).toBe('/env/dev/stacks/s1')
 })
 
@@ -1015,7 +1076,7 @@ it('filters aggregate logs by service, highlights literal matches and exports th
   const text = 'web | [OK] listening\n'.repeat(510)
   const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue(text)
   const save = vi.spyOn(dialogs, 'saveTextFile').mockResolvedValue(true)
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   await settle()
   expect(logs).toHaveBeenCalledWith('dev', 's1', 100, false, null)
   const service = await openFilter(i18n.t('ui.stacks.allServices'))
@@ -1045,7 +1106,7 @@ it('renders ANSI 256 colors in Compose snapshots, searches and copies text, and 
   vi.spyOn(commands, 'getStackLogs').mockResolvedValue(raw)
   const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true)
   const save = vi.spyOn(dialogs, 'saveTextFile').mockResolvedValue(true)
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   await settle()
   const log = document.querySelector('[role=log]')!
   expect(log.textContent).toBe(plain.trimEnd())
@@ -1070,6 +1131,7 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
     ip: '',
     ports: '',
     volumes: [],
+    networks: [],
     status: '',
     created_at: '',
     created_ago: '',
@@ -1095,14 +1157,14 @@ it.each(['start', 'stop'] as const)('uses %s only for eligible existing stack co
 })
 
 it('keeps single-container actions available when Compose commands are disabled', async () => {
-  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services')
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview')
   const page = { ...detail, container_services: { a: 'web' }, containers: [serviceContainer] }
   client.setQueryData(qk.stackDetail(env.id, stack.id), page)
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
   vi.spyOn(commands, 'detectComposeCli').mockRejectedValue({ ...failure, code: 'stack.compose_cli_missing' })
   const restart = vi.spyOn(commands, 'restartContainer').mockResolvedValue(null)
   const { deploy } = stream()
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   await settle()
   const items = await openRowMenu('blue')
   expect(items.filter((item) => item.hasAttribute('data-disabled')).map((item) => item.textContent)).toEqual([
@@ -1116,13 +1178,13 @@ it('keeps single-container actions available when Compose commands are disabled'
 })
 
 it('offers unpause for paused containers in the stack service menu', async () => {
-  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services')
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview')
   const paused = { ...serviceContainer, state: 'paused' }
   const page = { ...detail, container_services: { a: 'web' }, containers: [paused] }
   client.setQueryData(qk.stackDetail(env.id, stack.id), page)
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue(page)
   const unpause = vi.spyOn(commands, 'unpauseContainer').mockResolvedValue(null)
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   await settle()
   const items = await openRowMenu('blue')
   expect(items[0].textContent).toBe(i18n.t('ui.containers.unpause'))
@@ -1142,8 +1204,8 @@ it('keeps service operations on the group when a search narrows the list to one 
   }
   client.setQueryData(qk.stackDetail(env.id, stack.id), page)
   vi.mocked(commands.getStackDetail).mockResolvedValue(page)
-  history.replaceState(null, '', '/env/dev/stacks/s1?tab=services&q=green')
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview&q=green')
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   const items = await openRowMenu('green')
   expect(items.map((item) => item.textContent)).toEqual([
     i18n.t('ui.containers.stop'),
@@ -1164,10 +1226,9 @@ it('shows containers without service mappings individually and limits them to co
     ...detail,
     containers: [serviceContainer, { ...serviceContainer, id: 'b', name: 'green', state: 'dead' }],
   })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.workspace.tabContainers'))
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   expect(rowActions('web').closest('section')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
-  expect(rowActions('blue').querySelectorAll('button')).toHaveLength(2)
+  expect(rowActions('blue').querySelectorAll('button')).toHaveLength(3)
   const items = await openRowMenu('green')
   expect(items.map((item) => item.textContent)).toEqual([
     i18n.t('ui.containers.start'),
@@ -1189,8 +1250,7 @@ it('shows unknown status instead of empty or stale running counts when the Docke
       { ...serviceContainer, id: 'c', name: 'data' },
     ],
   })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.workspace.tabContainers'))
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   expect(button('web').textContent).toContain(i18n.t('ui.stacks.unknown'))
   expect(button('web').textContent).not.toContain('2/2')
   expect(button('data').closest('[data-service-row]')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
@@ -1213,8 +1273,7 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
       { ...common, id: 'e', name: 'postgres', ports: '' },
     ],
   })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.workspace.tabContainers'))
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   const group = button('web').closest('section')!
   const running = i18n.t('ui.stacks.runningReplicas', { running: 1, total: 2 })
   expect(button('web').textContent).toContain(running)
@@ -1222,7 +1281,7 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
   expect(group.textContent).not.toContain('blue')
   expect(button('worker').textContent).toContain(i18n.t('ui.stacks.runningReplicas', { running: 2, total: 2 }))
   expect(button('postgres').parentElement?.textContent).toContain('db')
-  expect(rowActions('postgres').querySelectorAll('button')).toHaveLength(2)
+  expect(rowActions('postgres').querySelectorAll('button')).toHaveLength(3)
   expect(rowActions('scheduler').closest('section')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
   await click('web')
   expect(group.contains(button('blue'))).toBe(true)
@@ -1253,31 +1312,32 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
     group.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.containers.logs') + '"]')!.click()
   )
   expect(location.pathname).toBe('/env/dev/containers/b')
-  expect(new URLSearchParams(location.search).get('from')).toBe('/env/dev/stacks/s1?tab=services&q=green')
+  expect(new URLSearchParams(location.search).get('from')).toBe('/env/dev/stacks/s1?tab=overview&q=green')
   expect(new URLSearchParams(location.search).get('tab')).toBe('logs')
 })
 
 it('opens a read-only comparison for both drafts without exposing secret values', async () => {
   const update = editStack()
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.stacks.tabEditor'))
   input(yamlField(), changedYaml)
-  await click(i18n.t('ui.stacks.env'))
   input(document.querySelector('input[type=password]')!, 'private-value')
   await click(i18n.t('ui.stacks.compare'))
   await settle()
   const diff = () => document.querySelector('[data-testid=diff]')?.textContent
-  expect(diff()).toContain(i18n.t('ui.stacks.valueChanged'))
-  expect(diff()).not.toMatch(/abc|private-value/)
-  await click(stack.compose_file)
   expect(diff()).toContain(changedYaml)
   expect(diff()).toContain(detail.compose_yaml)
+  await click('.env')
+  expect(diff()).toContain(i18n.t('ui.stacks.valueChanged'))
+  expect(diff()).not.toMatch(/abc|private-value/)
   expect(update).not.toHaveBeenCalled()
 })
 
 it('keeps receiving output after navigation and retries an accepted operation without replaying drafts', async () => {
   editStack()
   const { deploy, emit } = stream({ type: 'saved' })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.stacks.tabEditor'))
   input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(document.querySelector('[role=dialog] [data-slot=loading-state]')).toBeTruthy()
@@ -1300,7 +1360,8 @@ it('keeps a rejected draft editable and retries with the latest changes', async 
   const deploy = vi
     .spyOn(commands, 'startDeployment')
     .mockRejectedValue({ kind: 'validation', code: 'stack.config_invalid', detail: 'web: invalid property' })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.stacks.tabEditor'))
   input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(document.querySelector('[role=alert]')?.textContent).toContain('invalid property')
@@ -1382,7 +1443,7 @@ it('refetches the Git binding cleanly after syncing from the Git tab without mis
     synced_at: syncedBinding.last_sync_at,
   })
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=git')
-  render(<StackDetailPage envId={env.id} stackId={stack.id} />)
+  render(<StackDetailPage environment={env} envId={env.id} stackId={stack.id} />)
   await settle()
   expect(document.body.textContent).toContain('11111111')
   await click(i18n.t('ui.gitops.sync'))
@@ -1392,15 +1453,12 @@ it('refetches the Git binding cleanly after syncing from the Git tab without mis
   expect(document.body.textContent).not.toContain('Missing queryFn')
 })
 
-it('registers a new stack once and uses the same deployment dialog for immediate deployment', async () => {
+it('creates and deploys a new stack on CreateStackPage and retries via up', async () => {
   const create = vi.spyOn(commands, 'createStack').mockResolvedValue(stack)
   const { deploy: up } = stream({ type: 'registered', payload: stack.id }, { type: 'done', payload: failure })
-  render(<StackListPage environment={env} />)
-  await click(i18n.t('ui.stacks.create'))
-  const dialog = document.querySelector('[role=dialog]')!
-  input(dialog.querySelector('input[required]')!, stack.name)
-  await act(async () => dialog.querySelector<HTMLElement>('[role=checkbox]')!.click())
-  await click(i18n.t('ui.common.create'))
+  render(<CreateStackPage envId="dev" />)
+  input(document.querySelector<HTMLInputElement>('input[required]')!, stack.name)
+  await click(i18n.t('ui.stacks.createAndDeploy'))
   await settle()
   expect(document.querySelector('[role=alert]')?.textContent).toContain('compose failed')
   await click(i18n.t('ui.common.retry'))
@@ -1443,60 +1501,78 @@ it('reopens the active template stream and does not report unconfirmed SSH cance
   expect(deploy).toHaveBeenCalledOnce()
 })
 
-it('keeps the create form editable if registration fails', async () => {
-  stream({ type: 'done', payload: { ...failure, code: 'stack.already_exists' } })
-  render(<StackListPage environment={env} />)
-  await click(i18n.t('ui.stacks.create'))
+it('probes and registers an existing host directory on CreateStackPage', async () => {
+  const preview = vi.spyOn(commands, 'previewHostDir').mockResolvedValue({
+    working_dir: '/srv/legacy',
+    compose_file: 'docker-compose.yml',
+    project_name: 'legacy',
+    services: ['api', 'db'],
+    compose_yaml: 'services:\n  api:\n    image: nginx\n',
+    env_count: 1,
+  })
+  const register = vi
+    .spyOn(commands, 'registerStackDir')
+    .mockResolvedValue({ ...detail, summary: { ...discoveredStack, id: 's2', registered: true } })
+  render(<CreateStackPage envId="dev" />)
+  await click(i18n.t('ui.stacks.createMode.existing'))
+  const dirInput = document.querySelector<HTMLInputElement>('input[required]')!
+  input(dirInput, '/srv/legacy')
+  await click(i18n.t('ui.stacks.probeDir'))
+  await settle()
+  expect(preview).toHaveBeenCalledWith('dev', '/srv/legacy', null)
+  expect(document.body.textContent).toContain('api')
+  await click(i18n.t('ui.stacks.addExistingDir'))
+  await settle()
+  expect(register).toHaveBeenCalledWith('dev', {
+    project_name: 'legacy',
+    working_dir: '/srv/legacy',
+    compose_file: 'docker-compose.yml',
+  })
+  expect(location.pathname).toBe('/env/dev/stacks/s2')
+})
+
+it('shows read-only missing-file state and lets unregistered stacks bind a host directory', async () => {
+  const unregistered = {
+    ...detail,
+    summary: { ...discoveredStack, working_dir: '', editable: false },
+    disk_status: 'missing_dir' as const,
+  }
+  client.setQueryData(qk.stackDetail('dev', 'legacy'), unregistered)
+  client.setQueryData(qk.composeCli('dev'), { binary: 'docker compose', version: '2.20' })
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(unregistered)
+  const register = vi
+    .spyOn(commands, 'registerStackDir')
+    .mockResolvedValue({ ...detail, summary: { ...discoveredStack, id: 's9', registered: true } })
+  render(<StackDetailPage environment={env} envId="dev" stackId="legacy" />)
+  await settle()
+  expect(document.body.textContent).toContain(i18n.t('ui.stacks.diskMissingDir'))
+  await click(i18n.t('ui.stacks.bindHostDir'))
   const dialog = document.querySelector('[role=dialog]')!
-  input(dialog.querySelector('input[required]')!, 'draft-name')
-  await act(async () => dialog.querySelector<HTMLElement>('[role=checkbox]')!.click())
-  await click(i18n.t('ui.common.create'))
-  await click(i18n.t('ui.appstore.editConfig'))
-  expect(document.querySelector<HTMLInputElement>('[role=dialog] input[required]')?.value).toBe('draft-name')
+  input(dialog.querySelector<HTMLInputElement>('input[required]')!, '/srv/bound')
+  await click(i18n.t('ui.common.confirm'))
+  await settle()
+  expect(register).toHaveBeenCalledWith('dev', {
+    project_name: 'legacy',
+    working_dir: '/srv/bound',
+    compose_file: 'custom.yml',
+  })
+  expect(location.pathname).toBe('/env/dev/stacks/s9')
 })
 
-it('hides reload when the Compose file is missing', async () => {
+it('detects undefined compose variables in the workbench and adds them to .env with one click', async () => {
   editStack()
-  vi.mocked(commands.checkStackDrift).mockResolvedValue({
-    compose_exists: false,
-    compose_drifted: true,
-    env_drifted: false,
-  })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
-  await settle()
-  expect(document.body.textContent).toContain(i18n.t('backend.errors.stack.compose_file_missing.message'))
-  expect(document.body.textContent).not.toContain(i18n.t('ui.stacks.reloadDisk'))
-})
-
-it('retains unsaved edits until a disk reload is confirmed and succeeds', async () => {
-  editStack()
-  const disk = 'services: {db: {image: postgres}}'
-  vi.mocked(commands.checkStackDrift).mockResolvedValueOnce({
-    compose_drifted: true,
-    env_drifted: false,
-    compose_exists: true,
-  })
-  const reload = vi.spyOn(commands, 'reloadStackFromDisk').mockResolvedValue({ ...detail, compose_yaml: disk })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
-  await settle()
-  input(yamlField(), changedYaml)
-  await click(i18n.t('ui.stacks.reloadDisk'))
-  expect(reload).not.toHaveBeenCalled()
-  await click(i18n.t('ui.common.cancel'))
-  expect(yamlField().value).toBe(changedYaml)
-  await click(i18n.t('ui.stacks.reloadDisk'))
-  await click(i18n.t('ui.common.reload'))
-  await settle()
-  expect(reload).toHaveBeenCalledWith('dev', 's1')
-  expect(yamlField().value).toBe(disk)
-  expect(saveAll().disabled).toBe(true)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await click(i18n.t('ui.stacks.tabEditor'))
+  input(yamlField(), 'services:\n  web:\n    image: nginx\n    environment:\n      - API_SECRET=${API_SECRET}\n')
+  await click(i18n.t('ui.stacks.workbench.addMissingVars'))
+  await click(i18n.t('ui.stacks.raw'))
+  expect(document.querySelector('textarea')?.value).toContain('API_SECRET=""')
 })
 
 it.each([0, 2])('scales a declared service to %i replicas and preserves the service on retry', async (count) => {
   editStack()
   const { deploy } = stream({ type: 'done', payload: failure })
-  render(<StackDetailPage envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.workspace.tabContainers'))
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   const items = await openRowMenu('web')
   await act(async () => items.find((item) => item.textContent === i18n.t('ui.stacks.scale'))!.click())
   const replicas = document.querySelector<HTMLInputElement>('input[type=number]')!
@@ -1538,7 +1614,7 @@ function mockLogStream() {
 async function openStream() {
   measureLogs()
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
-  render(<StackDetailPage envId="dev" stackId="s1" />)
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   await settle()
   await click(i18n.t('ui.logs.follow'))
   return document.querySelector<HTMLElement>('[role=log]')!

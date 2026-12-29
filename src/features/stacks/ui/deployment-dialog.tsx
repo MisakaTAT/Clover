@@ -16,7 +16,7 @@ import { useEnvironmentContext } from '@/features/environments/model/environment
 import { isActive, taskStateLabels } from '@/features/tasks/model/tasks'
 import type { DeploymentTask } from '@/features/stacks/model/deployment'
 import { composeDetail } from '@/features/stacks/model/compose-output'
-import { useAdoptStack } from '@/features/stacks/api/use-stacks'
+import { useRegisterStackDir } from '@/features/stacks/api/use-stacks'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { StackIcon } from '@/shared/lib/resource-icons'
 function DeploymentOutput({ text, truncated }: { text: string; truncated: boolean }) {
@@ -65,7 +65,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
   useSyncExternalStore(d.subscribe, d.snapshot)
   const { environments } = useEnvironmentContext()
   const { start, current } = useStackOperation(d.envId)
-  const adopt = useAdoptStack(d.envId)
+  const registerDir = useRegisterStackDir(d.envId)
   const active = isActive(task),
     failed = task.state === 'failed',
     success = task.state === 'completed',
@@ -127,22 +127,22 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
     !active && ((edit && !d.stackId) || target || conflict) ? (
       <div className="flex justify-end gap-2">
         {edit && !d.stackId && (
-          <Button variant="outline" onClick={edit} disabled={adopt.isPending}>
+          <Button variant="outline" onClick={edit} disabled={registerDir.isPending}>
             {t('ui.appstore.editConfig')}
           </Button>
         )}
         {target && <Button onClick={() => openStack(target)}>{t('ui.stacks.go')}</Button>}
         {conflict && (
           <Button
-            disabled={adopt.isPending}
+            disabled={registerDir.isPending}
             onClick={() =>
-              adopt.mutate(
+              registerDir.mutate(
                 { project_name: d.name, working_dir: conflict.working_dir, compose_file: conflict.compose_file },
                 { onSuccess: ({ summary }) => openStack(summary.id) }
               )
             }
           >
-            {t('ui.stacks.adopt')}
+            {t('ui.stacks.openExisting')}
           </Button>
         )}
       </div>
@@ -155,14 +155,14 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
       icon={StackIcon}
       widthClassName="w-[min(780px,94vw)] min-w-0"
       showCloseButton={false}
-      disableClose={adopt.isPending}
+      disableClose={registerDir.isPending}
       footer={footer}
       headerActions={
         <div className="flex flex-row-reverse items-center gap-2">
           <DialogAction
             label={t(active ? 'ui.tasks.background' : 'ui.common.close')}
             onClick={close}
-            disabled={adopt.isPending}
+            disabled={registerDir.isPending}
           >
             <X />
           </DialogAction>
@@ -252,7 +252,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
             className="max-h-32 overflow-auto rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm wrap-anywhere whitespace-pre-wrap text-destructive select-text"
           >
             {formatAppError(error, text.includes(detail) ? null : detail)}
-            {conflict && <p>{t('ui.stacks.adoptHint')}</p>}
+            {conflict && <p>{t('ui.stacks.existingDirHint')}</p>}
           </div>
         )}
       </div>

@@ -2,7 +2,6 @@ import { environmentPath, parseEnvironmentPath, type EnvironmentSection } from '
 import type { EnvironmentSummary } from '@/types/app-bindings'
 
 export function canOpenSection(section: EnvironmentSection, environment: EnvironmentSummary) {
-  if (section === 'stacks') return environment.capabilities.host_shell
   if (section === 'terminal') return environment.connection.kind === 'ssh'
   if (section === 'engine') return environment.capabilities.daemon_config
   return true
@@ -57,7 +56,7 @@ export function detailSource(envId: string, params: URLSearchParams, target: 'st
   const [previous, ...trail] = params.getAll('from')
   if (!previous) return
   const route = parseEnvironmentPath(previous)
-  if (!route || route.envId !== envId || route.editor) return
+  if (!route || route.envId !== envId || route.editor || route.stackEditor) return
   const { section, detailId } = route
   const [location, search] = previous.split('?')
   const filters = new URLSearchParams(search)

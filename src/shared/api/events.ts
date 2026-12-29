@@ -8,7 +8,7 @@ import type { DockerResource } from '@/types/app-bindings'
 export function refreshKeys(envId: string, resources: DockerResource[]) {
   const keys = new Set<(id: string) => readonly string[]>()
   const affected = {
-    container: [qk.dashboard, qk.images, qk.volumes, qk.containers, qk.stacks, qk.externalStacks, qk.topology],
+    container: [qk.dashboard, qk.images, qk.volumes, qk.containers, qk.stacks, qk.topology],
     image: [qk.dashboard, qk.images],
     network: [qk.networks, qk.topology],
     volume: [qk.volumes, qk.topology],

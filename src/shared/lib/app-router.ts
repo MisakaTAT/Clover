@@ -27,11 +27,13 @@ const sections = [
 export type EnvironmentSection = (typeof sections)[number]
 export type ContainerEditor =
   { mode: 'create'; containerId?: never } | { mode: 'duplicate' | 'recreate'; containerId: string }
+export type StackEditor = { mode: 'create' }
 export type EnvironmentRoute = {
   envId: string
   section: EnvironmentSection
   detailId?: string
   editor?: ContainerEditor
+  stackEditor?: StackEditor
 }
 
 export function environmentPath(envId: string, section?: EnvironmentSection): string
@@ -48,6 +50,11 @@ export function containerEditorPath(envId: string, editor: ContainerEditor) {
   return editor.mode === 'create'
     ? environmentPath(envId, 'containers') + '/new'
     : environmentPath(envId, 'containers', editor.containerId) + '/' + editor.mode
+}
+
+export function stackEditorPath(envId: string, mode?: 'manual' | 'git' | 'existing') {
+  const base = environmentPath(envId, 'stacks') + '/new'
+  return mode && mode !== 'manual' ? `${base}?mode=${mode}` : base
 }
 
 export function parseEnvironmentPath(path: string): EnvironmentRoute | null {
@@ -68,6 +75,7 @@ export function parseEnvironmentPath(path: string): EnvironmentRoute | null {
       }
     }
     if (section === 'containers' && match[3] === 'new') return { ...route, editor: { mode: 'create' } }
+    if (section === 'stacks' && match[3] === 'new') return { ...route, stackEditor: { mode: 'create' } }
     return match[3] ? { ...route, detailId: decodeURIComponent(match[3]) } : route
   } catch {
     return null

@@ -23,7 +23,6 @@ export const qk = {
 
   stacks: (envId: string) => [...environment(envId), 'stacks'] as const,
   stackDetail: (envId: string, stackId: string) => [...environment(envId), 'stacks', stackId] as const,
-  externalStacks: (envId: string) => [...environment(envId), 'external-stacks'] as const,
   composeCli: (envId: string) => [...environment(envId), 'compose-cli'] as const,
   stackLogs: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null) =>
     [...environment(envId), 'stack-logs', stackId, tail, timestamps, service] as const,

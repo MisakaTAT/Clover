@@ -60,13 +60,18 @@ it('combines status, source, and case-insensitive text filters', () => {
     source_type: 'appstore',
     status: 'partial',
     ports: ['8080'],
+    volumes: [],
+    networks: [],
     source_meta: null,
     created_at: '',
     updated_at: '',
     running_containers: 1,
     total_containers: 2,
+    service_count: 2,
+    editable: true,
+    registered: true,
   }
-  const stacks = [stack, { ...stack, name: 'api-b', source_type: 'manual' as const, status: 'running' as const }]
+  const stacks = [stack, { ...stack, name: 'api-b', source_type: 'local' as const, status: 'running' as const }]
   expect(filterStacks(stacks, ' Api ', 'all', 'appstore')).toEqual([stack])
   expect(filterStacks(stacks, '8080', 'partial', 'all')).toEqual([stack])
   expect(filterStacks(stacks, '/srv', 'running', 'appstore')).toEqual([])

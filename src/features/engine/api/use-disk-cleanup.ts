@@ -86,8 +86,7 @@ export function useDiskCleanup(envId: string) {
         const queries: (readonly string[])[] = [qk.dockerDiskUsage(envId), qk.hostDiskUsage(envId), qk.dashboard(envId)]
         if (keys.includes('images') || keys.includes('containers')) queries.push(qk.images(envId))
         if (keys.includes('volumes') || keys.includes('containers')) queries.push(qk.volumes(envId))
-        if (keys.includes('containers'))
-          queries.push(qk.containers(envId), qk.networks(envId), qk.stacks(envId), qk.externalStacks(envId))
+        if (keys.includes('containers')) queries.push(qk.containers(envId), qk.networks(envId), qk.stacks(envId))
         if (keys.some((key) => key !== 'build_cache')) queries.push(qk.topology(envId))
         for (const queryKey of queries) void qc.invalidateQueries({ queryKey })
         const failed = rows.filter((row) => row.status === 'failed').length

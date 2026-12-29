@@ -112,7 +112,6 @@ export class Deployment {
       this.publish()
       for (const key of [
         qk.stacks,
-        qk.externalStacks,
         qk.containers,
         qk.images,
         qk.volumes,

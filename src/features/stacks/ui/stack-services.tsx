@@ -2,7 +2,19 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CircleArrowUp, Ellipsis, FileText, Layers, Play, RotateCw, Square } from 'lucide-react'
+import {
+  ChevronRight,
+  CircleArrowUp,
+  Ellipsis,
+  FileText,
+  HeartCrack,
+  HeartPulse,
+  Layers,
+  Play,
+  RotateCw,
+  Square,
+  Terminal,
+} from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
@@ -15,6 +27,7 @@ import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-
 import { deploymentBadges } from '@/features/images/lib/image-updates'
 import { EmptyState, StatusLabel, ToneBadge, ToolbarSearch, ToolbarButton } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
+import { formatMetric, MISSING_VALUE } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -26,7 +39,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
-import type { Container, StackDetail } from '@/types/app-bindings'
+import type { Container, ContainerInlineStats, StackDetail } from '@/types/app-bindings'
+
+function getHealth(status: string): 'healthy' | 'unhealthy' | 'unknown' {
+  const s = status.toLowerCase()
+  if (s.includes('(healthy)')) return 'healthy'
+  if (s.includes('(unhealthy)')) return 'unhealthy'
+  return 'unknown'
+}
 
 function visibleServices(detail: StackDetail, query: string) {
   const groups = new Map<string, Container[]>(detail.services.map((name) => [name, []]))
@@ -78,6 +98,9 @@ export function StackServices({
   onUpdate,
   composeBusy,
   busy,
+  stats,
+  restartCounts,
+  showLiveStats = false,
 }: {
   detail: StackDetail
   action: ReturnType<typeof useContainerAction>
@@ -86,6 +109,9 @@ export function StackServices({
   run: ReturnType<typeof useStackOperation>['run']
   composeBusy: boolean
   busy: boolean
+  stats?: ReadonlyMap<string, ContainerInlineStats>
+  restartCounts?: ReadonlyMap<string, number>
+  showLiveStats?: boolean
 }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
@@ -98,7 +124,7 @@ export function StackServices({
   const count = Number(replicas)
   const valid = replicas !== '' && Number.isInteger(count) && count >= 0 && count <= 50
   const filters = new URLSearchParams(params)
-  filters.set('tab', 'services')
+  filters.set('tab', 'overview')
   if (search) filters.set('q', search)
   else filters.delete('q')
   const { environment_id: envId, id, status } = detail.summary
@@ -108,8 +134,12 @@ export function StackServices({
   const hasGroups = visible.some((row) => row.all.length > 1)
   const emptyLabel = status === 'unknown' ? 'ui.stacks.unknown' : 'ui.stacks.noContainer'
   const unknown = <StatusLabel tone="warning">{t('ui.stacks.unknown')}</StatusLabel>
-  const rowLayout =
-    'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-muted/30 @3xl:grid @3xl:grid-cols-[minmax(0,1.4fr)_8.5rem_minmax(0,1.2fr)_minmax(9rem,12rem)_4.25rem] @3xl:gap-x-4 @3xl:gap-y-0'
+
+  const gridCols = showLiveStats
+    ? '@4xl:grid @4xl:grid-cols-[minmax(0,1.3fr)_8rem_4.5rem_7.5rem_minmax(0,1.1fr)_minmax(8rem,10.5rem)_6.25rem] @4xl:gap-x-3 @4xl:gap-y-0'
+    : '@3xl:grid @3xl:grid-cols-[minmax(0,1.35fr)_8.5rem_4.5rem_minmax(0,1.15fr)_minmax(8.5rem,11rem)_6.25rem] @3xl:gap-x-4 @3xl:gap-y-0'
+
+  const rowLayout = `flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-muted/30 ${gridCols}`
 
   function stateUnavailable(c: Container) {
     return status === 'unknown' || !c.state || c.state === 'unknown'
@@ -130,6 +160,9 @@ export function StackServices({
     const stop = isActiveContainer(c.state)
     const primaryAction = c.state === 'paused' ? 'unpause' : stop ? 'stop' : 'start'
     const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
+    const health = getHealth(c.status)
+    const restarts = restartCounts?.get(c.id)
+    const metric = stats?.get(c.id)
     const mutate = (command: 'start' | 'stop' | 'restart' | 'unpause') =>
       action.mutate(
         { action: command, containerId: c.id },
@@ -152,9 +185,33 @@ export function StackServices({
             {c.name}
           </button>
         </div>
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center gap-1.5">
           {stateUnavailable(c) ? unknown : <ContainerStateBadge state={c.state} status={c.status} plain />}
+          {health === 'healthy' && <HeartPulse className="size-3.5 shrink-0 text-chart-3" aria-label="healthy" />}
+          {health === 'unhealthy' && (
+            <HeartCrack className="size-3.5 shrink-0 text-destructive" aria-label="unhealthy" />
+          )}
         </div>
+        <div className="text-xs tabular-nums">
+          {restarts == null ? (
+            <span className="text-muted-foreground">{MISSING_VALUE}</span>
+          ) : (
+            <span className={restarts > 0 ? 'font-medium text-warning-foreground' : 'text-muted-foreground'}>
+              {restarts}
+            </span>
+          )}
+        </div>
+        {showLiveStats && (
+          <div className="text-xs text-muted-foreground tabular-nums">
+            {metric ? (
+              <span title={`${formatMetric(metric.cpu_percent, '%')} · ${metric.mem_usage} / ${metric.mem_limit}`}>
+                {formatMetric(metric.cpu_percent, '%')} · {metric.mem_usage}
+              </span>
+            ) : (
+              MISSING_VALUE
+            )}
+          </div>
+        )}
         <div className="flex min-w-0 items-center gap-2">
           <code className="truncate text-xs text-muted-foreground" title={c.image}>
             {c.image}
@@ -165,7 +222,7 @@ export function StackServices({
           <StackServicePorts ports={c.ports} />
         </div>
         <div
-          className="ml-auto flex shrink-0 items-center justify-end gap-1 @3xl:ml-0"
+          className="ml-auto flex shrink-0 items-center justify-end gap-0.5 @3xl:ml-0"
           role="group"
           aria-label={c.name}
         >
@@ -176,6 +233,15 @@ export function StackServices({
             icon={FileText}
             label={t('ui.containers.logs')}
             onClick={() => navigate(target + '&tab=logs')}
+          />
+          <ToolbarButton
+            iconOnly
+            variant="ghost"
+            size="icon-sm"
+            icon={Terminal}
+            disabled={c.state !== 'running'}
+            label={t('ui.containers.terminal')}
+            onClick={() => navigate(target + '&tab=terminal')}
           />
           <RowMenu disabled={busy}>
             <DropdownMenuItem
@@ -208,7 +274,7 @@ export function StackServices({
         {t(deploymentBadges.pending.label)}
       </ToneBadge>
     )
-    const serviceItems = detail.services.includes(name) && (
+    const serviceItems = detail.services.includes(name) && detail.summary.editable && (
       <>
         <DropdownMenuItem disabled={composeBusy} onClick={() => onUpdate(name)}>
           <CircleArrowUp />
@@ -240,12 +306,15 @@ export function StackServices({
     const open = expanded.get(name) ?? !!query
     const sharedImages = [...new Set(all.map((c) => c.image).filter(Boolean))]
     const groupImage = sharedImages.length === 1 ? sharedImages[0] : ''
+    const spanClass = showLiveStats
+      ? '@4xl:col-span-6 @4xl:grid @4xl:grid-cols-subgrid @4xl:items-center'
+      : '@3xl:col-span-5 @3xl:grid @3xl:grid-cols-subgrid @3xl:items-center'
     return (
       <section key={'service-' + name} aria-label={name}>
         <div className={rowLayout}>
           {total ? (
             <button
-              className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-left @3xl:col-span-4 @3xl:grid @3xl:grid-cols-subgrid @3xl:items-center"
+              className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-left ${spanClass}`}
               aria-expanded={open}
               onClick={() => setExpanded(new Map(expanded).set(name, !open))}
             >
@@ -258,6 +327,8 @@ export function StackServices({
                 </span>
               </span>
               <span className="flex min-w-0 items-center">{replicaStatus(all)}</span>
+              <span className="hidden text-muted-foreground @3xl:inline">-</span>
+              {showLiveStats && <span className="hidden text-muted-foreground @4xl:inline">-</span>}
               <span className="flex min-w-0 items-center gap-2">
                 {groupImage ? (
                   <code className="truncate text-xs text-muted-foreground" title={groupImage}>
@@ -282,6 +353,8 @@ export function StackServices({
                 <StatusLabel tone={status === 'unknown' ? 'warning' : 'muted'}>{t(emptyLabel)}</StatusLabel>
               </div>
               <span className="hidden text-muted-foreground @3xl:inline">-</span>
+              {showLiveStats && <span className="hidden text-muted-foreground @4xl:inline">-</span>}
+              <span className="hidden text-muted-foreground @3xl:inline">-</span>
               <span className="hidden text-muted-foreground @3xl:inline">-</span>
             </>
           )}
@@ -299,7 +372,7 @@ export function StackServices({
   }
 
   return (
-    <div className="@container space-y-3 text-sm">
+    <div className="@container space-y-3 text-xs">
       <ToolbarSearch
         value={search}
         onChange={(value) => {
@@ -312,9 +385,13 @@ export function StackServices({
         <EmptyState compact illustration="search" title={t(query ? 'ui.common.noMatch' : emptyLabel)} />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
-          <div className="hidden h-9 items-center gap-x-4 border-b bg-surface-subtle px-3 text-xs font-medium text-muted-foreground @3xl:grid @3xl:grid-cols-[minmax(0,1.4fr)_8.5rem_minmax(0,1.2fr)_minmax(9rem,12rem)_4.25rem]">
+          <div
+            className={`hidden h-9 items-center border-b bg-surface-subtle px-3 text-xs font-medium text-muted-foreground ${gridCols}`}
+          >
             <span className={cn('truncate', hasGroups && 'pl-6')}>{t('ui.common.name')}</span>
             <span>{t('ui.containers.colState')}</span>
+            <span className="truncate">{t('ui.workbench.restarts')}</span>
+            {showLiveStats && <span>CPU / RAM</span>}
             <span>{t('ui.containers.colImage')}</span>
             <span>{t('ui.containers.colPorts')}</span>
             <span className="text-right">{t('ui.common.actions')}</span>

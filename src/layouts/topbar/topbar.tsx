@@ -42,14 +42,19 @@ function WorkspaceBreadcrumbs({ route }: { route: EnvironmentRoute }) {
   const title = sectionTitle(route.section)
   const label = title && t(title)
   const isStackDetail = route.section === 'stacks' && Boolean(route.detailId)
+  const isStackEditor = route.section === 'stacks' && Boolean(route.stackEditor)
   const isContainerDetail = route.section === 'containers' && Boolean(route.detailId)
   const isContainerEditor = route.section === 'containers' && Boolean(route.editor)
 
-  if (isStackDetail || isContainerDetail || isContainerEditor) {
+  if (isStackDetail || isStackEditor || isContainerDetail || isContainerEditor) {
     let backPath: string
     let backLabel: string
     let replace = false
-    if (isContainerEditor) {
+    if (isStackEditor) {
+      backPath = environmentPath(route.envId, 'stacks')
+      backLabel = t('ui.nav.stacks')
+      replace = true
+    } else if (isContainerEditor) {
       const from = params.get('from') ?? ''
       const parsedFrom = parseEnvironmentPath(from)
       const canReturn =
@@ -74,13 +79,15 @@ function WorkspaceBreadcrumbs({ route }: { route: EnvironmentRoute }) {
       }
     }
 
-    const tail = route.editor
-      ? route.editor.mode === 'recreate'
-        ? t('ui.workbench.recreate')
-        : route.editor.mode === 'duplicate'
-          ? t('ui.workbench.duplicate')
-          : t('ui.run.title')
-      : route.detailId
+    const tail = isStackEditor
+      ? t('ui.stacks.create')
+      : route.editor
+        ? route.editor.mode === 'recreate'
+          ? t('ui.workbench.recreate')
+          : route.editor.mode === 'duplicate'
+            ? t('ui.workbench.duplicate')
+            : t('ui.run.title')
+        : route.detailId
 
     const backButton = (
       <button
@@ -103,7 +110,10 @@ function WorkspaceBreadcrumbs({ route }: { route: EnvironmentRoute }) {
           backButton
         )}
         <Separator />
-        <span className={route.editor ? 'truncate font-semibold' : 'max-w-1/2 truncate font-mono text-xs'} title={tail}>
+        <span
+          className={route.editor || isStackEditor ? 'truncate font-semibold' : 'max-w-1/2 truncate font-mono text-xs'}
+          title={tail}
+        >
           {tail}
         </span>
       </>
@@ -155,9 +165,10 @@ export function Topbar({ collapsed, onToggle }: { collapsed: boolean; onToggle: 
         <Tooltip content={toggleLabel} side="bottom">
           <Button
             variant="secondary"
-            size="icon"
+            size="icon-sm"
             aria-label={toggleLabel}
             aria-expanded={!collapsed}
+            className="text-muted-foreground hover:text-foreground aria-expanded:text-muted-foreground aria-expanded:hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:hover:text-foreground"
             onClick={onToggle}
           >
             {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}

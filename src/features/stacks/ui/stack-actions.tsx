@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CircleArrowUp,
+  Compass,
   FileText,
   ListChecks,
   Hammer,
@@ -46,18 +47,18 @@ import type { useStackOperation } from '@/features/stacks/api/use-stack-operatio
 
 export function StackStatus({ stack, showSource = true }: { stack: StackSummary; showSource?: boolean }) {
   const { t } = useTranslation()
-  const Source = stack.source_type === 'git' ? GitBranch : stack.source_type === 'appstore' ? TemplateIcon : Folder
+  const Source =
+    stack.source_type === 'git'
+      ? GitBranch
+      : stack.source_type === 'appstore'
+        ? TemplateIcon
+        : stack.source_type === 'discovered'
+          ? Compass
+          : Folder
   const tone = { running: 'success', partial: 'warning', stopped: 'muted', empty: 'muted', unknown: 'warning' } as const
   return (
     <>
-      <StatusLabel tone={tone[stack.status]}>
-        {t(statusLabels[stack.status])}
-        {stack.status === 'partial' && (
-          <span className="font-medium">
-            {stack.running_containers}/{stack.total_containers}
-          </span>
-        )}
-      </StatusLabel>
+      <StatusLabel tone={tone[stack.status]}>{t(statusLabels[stack.status])}</StatusLabel>
       {showSource && (
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <Source className="size-3.5" />
@@ -138,7 +139,7 @@ export function StackActions({
   })
   const deployLabel = t(onSaveAndDeploy ? 'ui.stacks.redeploy' : 'ui.stacks.up')
   const busy = disabled || operation.busy || power.isPending
-  const composeBusy = busy || !composeAvailable
+  const composeBusy = busy || !composeAvailable || !stack.editable
   const { images, statuses, count, localOnly } = stackImages(containers, updates)
   const needsCheck = !count && statuses.some((status) => status !== 'up_to_date')
   const check = () => updates.check.check(images)
@@ -200,14 +201,21 @@ export function StackActions({
         <PowerOff />
         {t('ui.stacks.down')}
       </DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
-        <Trash2 />
-        {t('ui.common.delete')}
-      </DropdownMenuItem>
+      {(stack.registered || stack.editable) && (
+        <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
+          <Trash2 />
+          {t('ui.common.delete')}
+        </DropdownMenuItem>
+      )}
     </DropdownMenuContent>
   )
   return (
-    <div className={cn('flex flex-wrap items-center justify-end', compact ? 'gap-0.5' : 'gap-2')}>
+    <div
+      className={cn(
+        'flex items-center justify-end',
+        compact ? 'flex-nowrap gap-0.5 whitespace-nowrap' : 'flex-wrap gap-2'
+      )}
+    >
       {current?.deployment.stackId === stack.id && (
         <Button
           variant="ghost"

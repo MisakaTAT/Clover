@@ -1205,8 +1205,9 @@ it('switches environments from a detail page without carrying the resource ID or
   expect(paletteOptions()[0].textContent).toContain('Remote')
   expect(localStorage.getItem('clover.recentCommands')).toBe('["environment:remote"]')
   const labels = paletteOptions().map((item) => item.querySelector('span')?.textContent)
-  for (const page of ['ui.workspace.tabTerminal', 'ui.nav.engine', 'ui.nav.stacks'] as const)
+  for (const page of ['ui.workspace.tabTerminal', 'ui.nav.engine'] as const)
     expect(labels).not.toContain(i18n.t('ui.palette.open', { page: i18n.t(page) }))
+  expect(labels).toContain(i18n.t('ui.palette.open', { page: i18n.t('ui.nav.stacks') }))
   expect(labels).not.toContain(i18n.t('ui.stacks.create'))
 })
 
@@ -1381,7 +1382,6 @@ async function updateStatusCache(update: () => void) {
 
 it('defers status notifications when the stacks page creates the container query during render', async () => {
   client.setQueryData(qk.stacks(local.id), [])
-  client.setQueryData(qk.externalStacks(local.id), [])
   client.setQueryData(qk.imageUpdates(local.id), [])
   await mount('/env/local/dashboard', [local])
   const errors = vi.spyOn(console, 'error')

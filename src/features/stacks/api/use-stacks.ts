@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   commands,
-  type AdoptStackInput,
   type CreateStackInput,
-  type StackSummary,
   type DeleteStackOptions,
+  type RegisterStackDirInput,
+  type StackSummary,
   type UpdateStackInput,
+  type ValidateStackConfigInput,
 } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -22,41 +23,13 @@ export function useStackDetail(envId: string, stackId: string) {
   })
 }
 
-function driftKey(envId: string, stackId: string) {
-  return [...qk.stackDetail(envId, stackId), 'drift'] as const
-}
-
-export function useStackDrift(envId: string, stackId: string, enabled: boolean) {
+export function useComposeCli(envId: string, enabled = true) {
   return useQuery({
-    queryKey: driftKey(envId, stackId),
-    queryFn: () => commands.checkStackDrift(envId, stackId),
+    queryKey: qk.composeCli(envId),
+    queryFn: () => commands.detectComposeCli(envId),
     enabled,
-    gcTime: 0,
-    staleTime: 0,
     retry: false,
   })
-}
-
-export function useReloadStack(envId: string, stackId: string) {
-  const qc = useQueryClient()
-  return useInvalidatingMutation({
-    mutationFn: () => commands.reloadStackFromDisk(envId, stackId),
-    gcTime: 0,
-    onSuccess: async (data) => {
-      await qc.cancelQueries({ queryKey: qk.stackDetail(envId, stackId) })
-      qc.setQueryData(qk.stackDetail(envId, stackId), data)
-      await qc.invalidateQueries({ queryKey: driftKey(envId, stackId) })
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
-  })
-}
-
-export function useDiscoverExternalStacks(envId: string) {
-  return useQuery({ queryKey: qk.externalStacks(envId), queryFn: () => commands.discoverExternalStacks(envId) })
-}
-
-export function useComposeCli(envId: string) {
-  return useQuery({ queryKey: qk.composeCli(envId), queryFn: () => commands.detectComposeCli(envId), retry: false })
 }
 
 export function useStackLogs(
@@ -98,17 +71,34 @@ export function useUpdateStack(envId: string, stackId: string) {
     gcTime: 0,
     onSuccess: (data) => {
       qc.setQueryData(qk.stackDetail(envId, stackId), data)
-      return qc.invalidateQueries({ queryKey: driftKey(envId, stackId) })
+      if (data.summary.id !== stackId) {
+        qc.setQueryData(qk.stackDetail(envId, data.summary.id), data)
+      }
     },
     onSettled: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
   })
 }
 
-export function useAdoptStack(envId: string) {
+export function usePreviewHostDir(envId: string) {
   return useInvalidatingMutation({
-    mutationFn: (input: AdoptStackInput) => commands.adoptStack(envId, input),
+    mutationFn: ({ workingDir, composeFile }: { workingDir: string; composeFile?: string }) =>
+      commands.previewHostDir(envId, workingDir, composeFile?.trim() || null),
     gcTime: 0,
-    invalidate: [qk.stacks(envId), qk.externalStacks(envId), qk.dashboard(envId)],
+  })
+}
+
+export function useRegisterStackDir(envId: string) {
+  return useInvalidatingMutation({
+    mutationFn: (input: RegisterStackDirInput) => commands.registerStackDir(envId, input),
+    gcTime: 0,
+    invalidate: [qk.stacks(envId), qk.dashboard(envId)],
+  })
+}
+
+export function useValidateStackConfig(envId: string) {
+  return useInvalidatingMutation({
+    mutationFn: (input: ValidateStackConfigInput) => commands.validateStackConfig(envId, input),
+    gcTime: 0,
   })
 }
 
@@ -116,7 +106,7 @@ export function useDeleteStack(envId: string, stackId: string) {
   const qc = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: (opts: DeleteStackOptions) => commands.deleteStack(envId, stackId, opts),
-    invalidate: [qk.externalStacks(envId), qk.containers(envId), qk.dashboard(envId)],
+    invalidate: [qk.containers(envId), qk.dashboard(envId)],
     // Avoid a detail request for a deleted stack while the dialog is closing.
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.stacks(envId), exact: true }),
   })

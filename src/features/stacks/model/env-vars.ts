@@ -22,21 +22,29 @@ export const statusLabels = {
   unknown: 'ui.stacks.unknown',
 } as const
 export const sourceLabels = {
-  manual: 'ui.stacks.manual',
+  local: 'ui.stacks.local',
+  discovered: 'ui.stacks.discovered',
   appstore: 'ui.stacks.appstore',
-  adopted: 'ui.stacks.adopted',
   git: 'ui.stacks.git',
 } as const
 export const statuses = ['running', 'partial', 'stopped'] as const
-export const sources = ['manual', 'adopted', 'appstore', 'git'] as const
+export const sources = ['local', 'discovered', 'appstore', 'git'] as const
 export function filterStacks(stacks: StackSummary[], search: string, status: string, source: string) {
   const q = search.trim().toLowerCase()
-  return stacks.filter(
-    (stack) =>
-      (status === 'all' || stack.status === status) &&
-      (source === 'all' || stack.source_type === source) &&
-      [stack.name, stack.working_dir, ...stack.ports].some((text) => text.toLowerCase().includes(q))
-  )
+  return stacks.filter((stack) => {
+    const matchesStatus =
+      status === 'all' ||
+      (status === 'problem'
+        ? stack.status === 'partial' || stack.status === 'unknown'
+        : status === 'stopped'
+          ? stack.status === 'stopped' || stack.status === 'empty'
+          : stack.status === status)
+    const matchesSource = source === 'all' || stack.source_type === source
+    const matchesQuery =
+      !q ||
+      [stack.name, stack.working_dir, stack.compose_file, ...stack.ports].some((text) => text.toLowerCase().includes(q))
+    return matchesStatus && matchesSource && matchesQuery
+  })
 }
 
 function readValue(raw: string): string | null {

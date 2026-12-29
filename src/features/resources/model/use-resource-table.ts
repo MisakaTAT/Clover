@@ -4,7 +4,7 @@ import { useAppSettings } from '@/app/settings-store'
 import type { RowData, ColumnVisibilityState } from '@tanstack/react-table'
 import { resolvePreferences, type TableControls } from '@/shared/components/data-table/preferences'
 
-type ResourceTable = 'containers' | 'images' | 'networks' | 'volumes' | 'events' | 'findings'
+type ResourceTable = 'containers' | 'stacks' | 'images' | 'networks' | 'volumes' | 'events' | 'findings'
 
 export function useResourceTable<T extends RowData>(
   key: ResourceTable,

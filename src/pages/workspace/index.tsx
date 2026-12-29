@@ -39,6 +39,7 @@ const StackListPage = lazy(() =>
 const StackDetailPage = lazy(() =>
   import('@/features/stacks/ui/stack-detail-page').then((m) => ({ default: m.StackDetailPage }))
 )
+const CreateStackPage = lazy(() => import('@/features/stacks/ui/create-stack-page'))
 
 const RunContainerPage = lazy(() => import('@/features/containers/ui/run-container/run-container-page'))
 
@@ -148,8 +149,10 @@ function WorkspaceContent({
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden" inert={!docker.ok}>
         {section === 'stacks' &&
-          (detailId ? (
-            <StackDetailPage key={detailId} envId={id} stackId={detailId} />
+          (route.stackEditor ? (
+            <CreateStackPage key={id + ':new'} envId={id} />
+          ) : detailId ? (
+            <StackDetailPage key={detailId} environment={environment} envId={id} stackId={detailId} />
           ) : (
             <StackListPage environment={environment} />
           ))}

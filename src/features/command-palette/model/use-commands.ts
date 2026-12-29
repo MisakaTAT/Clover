@@ -6,7 +6,7 @@ import { useIsLightMode, useTheme } from '@/app/theme'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { environmentTypeKey } from '@/features/environments/model/environment-schema'
 import { usePageParams } from '@/shared/hooks/use-page-params'
-import { APP_PATHS, containerEditorPath, environmentPath } from '@/shared/lib/app-router'
+import { APP_PATHS, containerEditorPath, environmentPath, stackEditorPath } from '@/shared/lib/app-router'
 import { ENVIRONMENT_NAV, PLATFORM_NAV } from '@/shared/lib/navigation'
 import { SETTINGS_SECTIONS, settingsPath } from '@/shared/lib/settings-sections'
 import { canOpenSection, switchEnvironmentPath } from '@/shared/lib/workspace-nav'
@@ -149,6 +149,10 @@ export function useCommands(): Command[] {
           navigate(containerEditorPath(active.id, { mode: 'create' }))
           return
         }
+        if (id === 'stacks' && active) {
+          navigate(stackEditorPath(active.id))
+          return
+        }
         const [pathname, search] = path.split('?')
         const target = new URLSearchParams(search)
         const samePage = pathname === location && target.get('tab') === params.get('tab')
@@ -161,6 +165,7 @@ export function useCommands(): Command[] {
   create('environment', APP_PATHS.environments, 'ui.env.add', searchKeys.addEnvironment)
   if (active) {
     for (const [section, key, keywords] of workspaceActions) {
+      if (section === 'stacks' && !active.capabilities.host_shell) continue
       if (canOpenSection(section, active))
         create(section, environmentPath(active.id, section), key, keywords, active.name)
     }

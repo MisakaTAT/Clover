@@ -18,6 +18,7 @@ const compactWidths = {
   services: 96,
   resourceCount: 88,
   created: 100,
+  datetime: 156,
   clock: 100,
   driver: 92,
   scope: 84,

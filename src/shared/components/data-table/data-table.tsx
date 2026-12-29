@@ -109,9 +109,9 @@ export function DataTable<TData extends RowData>({
   const lastStartId = left[left.length - 1]?.id
   const firstEndId = right[0]?.id
   const startEdgeClass =
-    '[[data-scroll-start]_&]:shadow-[8px_0_12px_-6px_rgb(0_0_0/0.09)] dark:[[data-scroll-start]_&]:shadow-[10px_0_16px_-6px_rgb(0_0_0/0.38)]'
+    'after:pointer-events-none after:absolute after:top-0 after:-right-3 after:-bottom-px after:w-3 after:bg-gradient-to-r after:from-black/[0.06] after:to-transparent after:opacity-0 after:transition-opacity after:duration-150 [[data-scroll-start]_&]:after:opacity-100 [tbody>tr:last-child_&]:after:bottom-0 dark:after:from-black/30'
   const endEdgeClass =
-    '[[data-scroll-end]_&]:shadow-[-8px_0_12px_-6px_rgb(0_0_0/0.09)] dark:[[data-scroll-end]_&]:shadow-[-10px_0_16px_-6px_rgb(0_0_0/0.38)]'
+    'before:pointer-events-none before:absolute before:top-0 before:-bottom-px before:-left-3 before:w-3 before:bg-gradient-to-l before:from-black/[0.06] before:to-transparent before:opacity-0 before:transition-opacity before:duration-150 [[data-scroll-end]_&]:before:opacity-100 [tbody>tr:last-child_&]:before:bottom-0 dark:before:from-black/30'
   const layout = useMemo(() => {
     const cells = leaves.map((column, index) => {
       const pinned = column.getIsPinned()
@@ -125,9 +125,9 @@ export function DataTable<TData extends RowData>({
         className: cn(
           'px-3 py-2.5 text-xs text-muted-foreground tabular-nums first:pl-4',
           (pinned === 'end' || kind === 'compact') && 'px-2',
-          pinned !== 'end' && kind !== 'content' && 'truncate',
+          pinned !== 'end' && kind !== 'content' && column.id !== lastStartId && 'truncate',
           autoLayout && kind !== 'content' && 'max-w-0',
-          pinned && 'sticky z-1 bg-inherit transition-shadow duration-150',
+          pinned && 'sticky z-1 bg-inherit',
           column.id === lastStartId && startEdgeClass,
           column.id === firstEndId && endEdgeClass
         ),

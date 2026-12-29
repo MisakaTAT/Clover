@@ -16,6 +16,7 @@ import {
   Save,
 } from 'lucide-react'
 import { useContainerAction } from '@/features/containers/api/use-containers'
+import { useInlineStats } from '@/features/containers/api/use-inline-stats'
 import { useRestartCounts } from '@/features/containers/api/use-restart-counts'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
@@ -30,6 +31,7 @@ import { StackChanges } from '@/features/stacks/ui/stack-changes'
 import { StackPaths } from '@/features/stacks/ui/stack-editors'
 import { StackLogs } from '@/features/stacks/ui/stack-logs'
 import { StackServices } from '@/features/stacks/ui/stack-services'
+import { useStackServicesTable } from '@/features/stacks/ui/use-stack-services-table'
 import { StackUpdateDialogs } from '@/features/stacks/ui/stack-updates'
 import { qk } from '@/shared/api/query-keys'
 import { EntityHero, PageContent, PageShell, RefreshButton, toast } from '@/shared/components'
@@ -167,9 +169,20 @@ export function StackDetailPage({
   const tab = selectedTab === 'git' && !isGit ? 'overview' : (selectedTab ?? defaultTab)
   const editing = tab === 'editor'
 
+  const serviceControls = useStackServicesTable()
+  const { visibility: serviceVisibility } = serviceControls.view
+  const servicesInline = Boolean(
+    serviceVisibility.cpu || serviceVisibility.ram || serviceVisibility.netIo || serviceVisibility.diskIo
+  )
   const containers = useMemo(() => detail.data?.containers ?? [], [detail.data?.containers])
   const containerIds = useMemo(() => containers.map((c) => c.id), [containers])
-  const restartCounts = useRestartCounts(envId, containers, containerIds, tab === 'overview')
+  const restartCounts = useRestartCounts(
+    envId,
+    containers,
+    containerIds,
+    tab === 'overview' && serviceVisibility.restarts !== false
+  )
+  const containerStats = useInlineStats(envId, containers, containerIds, tab === 'overview' && servicesInline)
 
   const directory = stack?.working_dir.replace(/\/$/, '') ?? ''
   const file = stack?.compose_file ?? ''
@@ -314,14 +327,6 @@ export function StackDetailPage({
                     {t('ui.stacks.tabEditor')}
                     {changed && <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />}
                   </TabsTrigger>
-                  <TabsTrigger
-                    disabled={!stack || cliMissing || !editable}
-                    value="logs"
-                    className="px-0 has-data-[icon=inline-end]:pr-0 has-data-[icon=inline-start]:pl-0"
-                  >
-                    <FileText />
-                    {t('ui.containers.logs')}
-                  </TabsTrigger>
                   {isGit && (
                     <TabsTrigger
                       value="git"
@@ -331,6 +336,14 @@ export function StackDetailPage({
                       {t('ui.stacks.gitSync')}
                     </TabsTrigger>
                   )}
+                  <TabsTrigger
+                    disabled={!stack || cliMissing || !editable}
+                    value="logs"
+                    className="px-0 has-data-[icon=inline-end]:pr-0 has-data-[icon=inline-start]:pl-0"
+                  >
+                    <FileText />
+                    {t('ui.containers.logs')}
+                  </TabsTrigger>
                 </TabsList>
                 {(editing || changed) && editable && (
                   <div className="ml-auto flex items-center gap-2 pb-1">
@@ -447,9 +460,10 @@ export function StackDetailPage({
         <PageContent bleed loading={detail.isPending}>
           {detail.data && stack && (
             <>
-              <TabsContent value="overview" className={`overflow-auto ${tabPadding}`}>
+              <TabsContent value="overview" className={`flex min-h-0 flex-1 flex-col overflow-hidden ${tabPadding}`}>
                 <StackServices
                   detail={detail.data}
+                  controls={serviceControls}
                   action={service}
                   busy={busy}
                   run={operation.run}
@@ -457,6 +471,7 @@ export function StackDetailPage({
                   onUpdate={(svc) => updates.setTarget({ stack, service: svc })}
                   composeBusy={busy || cliMissing || changed || !editable}
                   restartCounts={restartCounts}
+                  stats={containerStats}
                 />
               </TabsContent>
 

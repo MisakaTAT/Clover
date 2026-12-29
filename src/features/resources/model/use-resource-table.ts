@@ -4,12 +4,14 @@ import { useAppSettings } from '@/app/settings-store'
 import type { RowData, ColumnVisibilityState } from '@tanstack/react-table'
 import { resolvePreferences, type TableControls } from '@/shared/components/data-table/preferences'
 
-type ResourceTable = 'containers' | 'stacks' | 'images' | 'networks' | 'volumes' | 'events' | 'findings'
+type ResourceTable =
+  'containers' | 'stacks' | 'stack-services' | 'images' | 'networks' | 'volumes' | 'events' | 'findings'
 
 const pinning: Partial<Record<ResourceTable, { start: string[]; end: string[] }>> = {
   containers: { start: ['select', 'name'], end: ['actions'] },
   images: { start: ['repository'], end: ['actions'] },
   stacks: { start: ['name'], end: ['actions'] },
+  'stack-services': { start: ['name'], end: ['actions'] },
   networks: { start: ['name'], end: ['actions'] },
   volumes: { start: ['name'], end: ['actions'] },
 }

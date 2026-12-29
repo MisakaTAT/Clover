@@ -1,48 +1,64 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ChevronRight,
+  Activity,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CircleArrowUp,
   Ellipsis,
   FileText,
-  HeartCrack,
-  HeartPulse,
   Layers,
-  Loader2,
   Play,
   RotateCw,
   Square,
   Terminal,
 } from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
-import { isActiveContainer, parseContainerHealth } from '@/features/containers/lib/container-state'
-import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
-import { StackServicePorts } from '@/features/stacks/ui/stack-ports'
-import { qk } from '@/shared/api/query-keys'
-import { environmentPath } from '@/shared/lib/app-router'
-import { usePageParams } from '@/shared/hooks/use-page-params'
-import { linkedDetailPath } from '@/shared/lib/workspace-nav'
+import type { InlineReading } from '@/features/containers/api/use-inline-stats'
+import {
+  containerHealthOrder,
+  isActiveContainer,
+  parseContainerHealth,
+} from '@/features/containers/lib/container-state'
 import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-updates'
-import { deploymentBadges } from '@/features/images/lib/image-updates'
-import { EmptyState, StatusLabel, ToneBadge, ToolbarButton } from '@/shared/components'
-import { StandardDialog } from '@/shared/components/standard-dialog'
-import { MISSING_VALUE } from '@/shared/lib/format'
-import { cn } from '@/shared/lib/utils'
-import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
 import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu'
+  StackServicesContext,
+  StackServicesRestartsContext,
+  StackServicesStatsContext,
+  type StackServiceRow,
+  type StackServicesContextValue,
+} from '@/features/stacks/ui/use-stack-services-table'
+import { qk } from '@/shared/api/query-keys'
+import { ToolbarButton } from '@/shared/components'
+import { ColumnSettings, DataTable, type TableControls } from '@/shared/components/data-table'
+import { StandardDialog } from '@/shared/components/standard-dialog'
+import { usePageParams } from '@/shared/hooks/use-page-params'
+import { environmentPath } from '@/shared/lib/app-router'
+import { linkedDetailPath } from '@/shared/lib/workspace-nav'
+import { Button } from '@/shared/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
+import { Input } from '@/shared/ui/input'
 import type { Container, StackDetail } from '@/types/app-bindings'
 
-function visibleServices(detail: StackDetail) {
+function worstHealthContainer(containers: Container[]) {
+  let worst: Container | undefined
+  let worstOrder = Infinity
+  for (const c of containers) {
+    const h = parseContainerHealth(c.status)
+    if (h === 'none') continue
+    const order = containerHealthOrder[h]
+    if (order < worstOrder) {
+      worstOrder = order
+      worst = c
+    }
+  }
+  return worst
+}
+
+function buildRows(detail: StackDetail, updates: StackUpdates, expanded: ReadonlyMap<string, boolean>) {
   const groups = new Map<string, Container[]>(detail.services.map((name) => [name, []]))
   const unassigned: Container[] = []
   for (const container of detail.containers) {
@@ -55,9 +71,60 @@ function visibleServices(detail: StackDetail) {
     if (group) group.push(container)
     else groups.set(name, [container])
   }
-  const rows = Array.from(groups, ([name, all]) => ({ name, all }))
-  for (const container of unassigned) rows.push({ name: '', all: [container] })
-  return rows
+  const entries = Array.from(groups, ([name, all]) => ({ name, all }))
+  for (const container of unassigned) entries.push({ name: '', all: [container] })
+  const groupNames = entries.filter((entry) => Boolean(entry.name) && entry.all.length > 0).map((entry) => entry.name)
+  const hasGroups = groupNames.length > 0
+  const serviceCount = groups.size
+  const rows: StackServiceRow[] = []
+
+  for (const { name, all } of entries) {
+    const { localOnly } = stackImages(all, updates)
+    if (all.length === 0) {
+      rows.push({ kind: 'empty', id: `empty:${name}`, name })
+      continue
+    }
+    if (!name) {
+      rows.push({
+        kind: 'container',
+        id: all[0].id,
+        container: all[0],
+        indent: hasGroups,
+        isChild: false,
+        localOnly,
+      })
+      continue
+    }
+    const open = expanded.get(name) ?? true
+    const sharedImages = [...new Set(all.map((c) => c.image).filter(Boolean))]
+    rows.push({
+      kind: 'group',
+      id: `group:${name}`,
+      name,
+      all,
+      open,
+      image: sharedImages.length === 1 ? sharedImages[0] : '',
+      ports: [
+        ...new Set(
+          all
+            .flatMap((c) => c.ports.split(','))
+            .map((p) => p.trim())
+            .filter(Boolean)
+        ),
+      ].join(', '),
+      ips: [...new Set(all.map((c) => c.ip).filter((ip): ip is string => Boolean(ip)))],
+      volumes: [...new Set(all.flatMap((c) => c.volumes))],
+      networks: [...new Set(all.flatMap((c) => c.networks ?? []))],
+      worstHealth: worstHealthContainer(all),
+      localOnly,
+    })
+    if (open) {
+      for (const container of all) {
+        rows.push({ kind: 'container', id: container.id, container, indent: true, isChild: true, localOnly: false })
+      }
+    }
+  }
+  return { rows, hasGroups, groupNames, serviceCount }
 }
 
 function RowMenu({ disabled, children }: { disabled: boolean; children: ReactNode }) {
@@ -79,6 +146,7 @@ function RowMenu({ disabled, children }: { disabled: boolean; children: ReactNod
 
 export function StackServices({
   detail,
+  controls,
   action,
   run,
   updates,
@@ -86,8 +154,10 @@ export function StackServices({
   composeBusy,
   busy,
   restartCounts,
+  stats,
 }: {
   detail: StackDetail
+  controls: TableControls<StackServiceRow>
   action: ReturnType<typeof useContainerAction>
   updates: StackUpdates
   onUpdate: (service: string) => void
@@ -95,6 +165,7 @@ export function StackServices({
   composeBusy: boolean
   busy: boolean
   restartCounts?: ReadonlyMap<string, number>
+  stats?: ReadonlyMap<string, InlineReading>
 }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
@@ -105,261 +176,215 @@ export function StackServices({
   const [replicas, setReplicas] = useState('1')
   const count = Number(replicas)
   const valid = replicas !== '' && Number.isInteger(count) && count >= 0 && count <= 50
-  const filters = new URLSearchParams(params)
-  filters.set('tab', 'overview')
+  const filters = useMemo(() => {
+    const next = new URLSearchParams(params)
+    next.set('tab', 'overview')
+    return next
+  }, [params])
   const { environment_id: envId, id, status } = detail.summary
   const path = environmentPath(envId, 'stacks', id)
-  const visible = visibleServices(detail)
-  const hasGroups = visible.some((row) => row.all.length > 1)
   const emptyLabel = status === 'unknown' ? 'ui.stacks.unknown' : 'ui.stacks.noContainer'
-  const unknown = <StatusLabel tone="warning">{t('ui.stacks.unknown')}</StatusLabel>
+  const { rows, hasGroups, groupNames, serviceCount } = useMemo(
+    () => buildRows(detail, updates, expanded),
+    [detail, updates, expanded]
+  )
+  const totalContainers = detail.containers.length
+  const runningContainers = detail.containers.filter((c) => c.state === 'running').length
+  const anyExpanded = groupNames.some((name) => expanded.get(name) ?? true)
+  const { visibility } = controls.view
+  const inline = Boolean(visibility.cpu || visibility.ram || visibility.netIo || visibility.diskIo)
 
-  const gridCols =
-    '@3xl:grid @3xl:grid-cols-[minmax(0,1.35fr)_8.5rem_4.5rem_minmax(0,1.15fr)_minmax(8.5rem,11rem)_6.25rem] @3xl:gap-x-4 @3xl:gap-y-0'
-
-  const rowLayout = `flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-muted/30 ${gridCols}`
-
-  function stateUnavailable(c: Container) {
-    return status === 'unknown' || !c.state || c.state === 'unknown'
-  }
-
-  function replicaStatus(all: Container[]) {
-    if (all.some(stateUnavailable)) return unknown
-    const total = all.length
-    const running = all.filter((c) => c.state === 'running').length
-    return (
-      <StatusLabel tone={running === total ? 'success' : running ? 'warning' : 'muted'}>
-        {t('ui.stacks.runningReplicas', { running, total })}
-      </StatusLabel>
-    )
-  }
-
-  function containerRow(c: Container, service?: string, serviceItems?: ReactNode, pending?: ReactNode, indent = false) {
-    const stop = isActiveContainer(c.state)
-    const primaryAction = c.state === 'paused' ? 'unpause' : stop ? 'stop' : 'start'
-    const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
-    const health = parseContainerHealth(c.status)
-    const restarts = restartCounts?.get(c.id)
-    const mutate = (command: 'start' | 'stop' | 'restart' | 'unpause') =>
-      action.mutate(
-        { action: command, containerId: c.id },
-        { onSuccess: () => void qc.invalidateQueries({ queryKey: qk.stacks(envId) }) }
-      )
-    return (
-      <div key={c.id} data-service-row="" className={rowLayout}>
-        <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 @3xl:flex-none @3xl:basis-auto">
-          {indent && <span className="size-4 shrink-0" aria-hidden />}
-          {service && service !== c.name && (
-            <span className="max-w-1/2 shrink-0 truncate font-semibold text-foreground" title={service}>
-              {service}
-            </span>
-          )}
-          <button
-            className="min-w-0 cursor-pointer truncate text-left font-medium text-primary hover:underline"
-            title={c.name}
-            onClick={() => navigate(target)}
-          >
-            {c.name}
-          </button>
-        </div>
-        <div className="flex min-w-0 items-center gap-1.5">
-          {stateUnavailable(c) ? unknown : <ContainerStateBadge state={c.state} status={c.status} plain />}
-          {health === 'healthy' && (
-            <HeartPulse className="size-3.5 shrink-0 text-success-foreground" aria-label={t('ui.containers.healthy')} />
-          )}
-          {health === 'unhealthy' && (
-            <HeartCrack className="size-3.5 shrink-0 text-destructive" aria-label={t('ui.containers.unhealthy')} />
-          )}
-          {health === 'starting' && (
-            <Loader2
-              className="size-3.5 shrink-0 animate-spin text-warning-foreground"
-              aria-label={t('ui.containers.healthStarting')}
-            />
-          )}
-        </div>
-        <div className="text-xs tabular-nums">
-          {restarts == null ? (
-            <span className="text-muted-foreground">{MISSING_VALUE}</span>
-          ) : (
-            <span className={restarts > 0 ? 'font-medium text-warning-foreground' : 'text-muted-foreground'}>
-              {restarts}
-            </span>
-          )}
-        </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <code className="truncate text-xs text-muted-foreground" title={c.image}>
-            {c.image}
-          </code>
-          {pending}
-        </div>
-        <div className="min-w-0">
-          <StackServicePorts ports={c.ports} />
-        </div>
-        <div
-          className="ml-auto flex shrink-0 items-center justify-end gap-0.5 @3xl:ml-0"
-          role="group"
-          aria-label={c.name}
-        >
-          <ToolbarButton
-            iconOnly
-            variant="ghost"
-            size="icon-sm"
-            icon={FileText}
-            label={t('ui.containers.logs')}
-            onClick={() => navigate(target + '&tab=logs')}
-          />
-          <ToolbarButton
-            iconOnly
-            variant="ghost"
-            size="icon-sm"
-            icon={Terminal}
-            disabled={c.state !== 'running'}
-            label={t('ui.containers.terminal')}
-            onClick={() => navigate(target + '&tab=terminal')}
-          />
-          <RowMenu disabled={busy}>
+  const contextValue = useMemo<StackServicesContextValue>(() => {
+    function serviceMenuItems(name: string, total: number, localOnly: boolean) {
+      if (!name || !detail.services.includes(name) || !detail.summary.editable) return null
+      return (
+        <>
+          <DropdownMenuItem disabled={composeBusy} onClick={() => onUpdate(name)}>
+            <CircleArrowUp />
+            {t(localOnly ? 'ui.images.apply' : 'ui.stacks.updateService')}
+          </DropdownMenuItem>
+          {(total > 0 || status === 'unknown') && (
             <DropdownMenuItem
-              disabled={busy || (!stop && c.state !== 'paused' && c.state !== 'exited' && c.state !== 'created')}
-              onClick={() => mutate(primaryAction)}
-            >
-              {stop ? <Square /> : <Play />}
-              {t(`ui.containers.${primaryAction}`)}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={busy || c.state === 'removing' || c.state === 'dead'}
-              onClick={() => mutate('restart')}
+              disabled={composeBusy}
+              onClick={() => void run(detail.summary, { kind: 'restart', service: name })}
             >
               <RotateCw />
-              {t('ui.stacks.restartContainer')}
+              {t('ui.stacks.restartService')}
             </DropdownMenuItem>
-            {serviceItems && <DropdownMenuSeparator />}
-            {serviceItems}
-          </RowMenu>
-        </div>
-      </div>
-    )
-  }
-
-  function serviceRow({ name, all }: (typeof visible)[number]) {
-    const total = all.length
-    const { localOnly } = stackImages(all, updates)
-    const pending = localOnly && (
-      <ToneBadge tone={deploymentBadges.pending.tone} className={deploymentBadges.pending.badgeClass}>
-        {t(deploymentBadges.pending.label)}
-      </ToneBadge>
-    )
-    const serviceItems = detail.services.includes(name) && detail.summary.editable && (
-      <>
-        <DropdownMenuItem disabled={composeBusy} onClick={() => onUpdate(name)}>
-          <CircleArrowUp />
-          {t(localOnly ? 'ui.images.apply' : 'ui.stacks.updateService')}
-        </DropdownMenuItem>
-        {(total > 0 || status === 'unknown') && (
+          )}
           <DropdownMenuItem
             disabled={composeBusy}
-            onClick={() => void run(detail.summary, { kind: 'restart', service: name })}
+            onClick={() => {
+              setScaling(name)
+              setReplicas(String(total || 1))
+            }}
           >
-            <RotateCw />
-            {t('ui.stacks.restartService')}
+            <Layers />
+            {t('ui.stacks.scale')}
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          disabled={composeBusy}
-          onClick={() => {
-            setScaling(name)
-            setReplicas(String(total || 1))
-          }}
-        >
-          <Layers />
-          {t('ui.stacks.scale')}
-        </DropdownMenuItem>
-      </>
-    )
-    if (total === 1) return containerRow(all[0], name, serviceItems, pending, hasGroups)
+        </>
+      )
+    }
 
-    const open = expanded.get(name) ?? false
-    const sharedImages = [...new Set(all.map((c) => c.image).filter(Boolean))]
-    const groupImage = sharedImages.length === 1 ? sharedImages[0] : ''
-    const spanClass = '@3xl:col-span-5 @3xl:grid @3xl:grid-cols-subgrid @3xl:items-center'
-    return (
-      <section key={'service-' + name} aria-label={name}>
-        <div className={rowLayout}>
-          {total ? (
-            <button
-              className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-left ${spanClass}`}
-              aria-expanded={open}
-              onClick={() => setExpanded(new Map(expanded).set(name, !open))}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <ChevronRight
-                  className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
-                />
-                <span className="truncate font-semibold text-foreground" title={name}>
-                  {name}
-                </span>
-              </span>
-              <span className="flex min-w-0 items-center">{replicaStatus(all)}</span>
-              <span className="hidden text-muted-foreground @3xl:inline">-</span>
-              <span className="flex min-w-0 items-center gap-2">
-                {groupImage ? (
-                  <code className="truncate text-xs text-muted-foreground" title={groupImage}>
-                    {groupImage}
-                  </code>
-                ) : (
-                  <span className="hidden text-muted-foreground @3xl:inline">-</span>
-                )}
-                {pending}
-              </span>
-              <span className="hidden @3xl:block" />
-            </button>
-          ) : (
-            <>
-              <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 @3xl:flex-none @3xl:basis-auto">
-                {hasGroups && <span className="size-4 shrink-0" aria-hidden />}
-                <span className="truncate font-semibold text-foreground" title={name}>
-                  {name}
-                </span>
-              </div>
-              <div className="flex min-w-0 items-center">
-                <StatusLabel tone={status === 'unknown' ? 'warning' : 'muted'}>{t(emptyLabel)}</StatusLabel>
-              </div>
-              <span className="hidden text-muted-foreground @3xl:inline">-</span>
-              <span className="hidden text-muted-foreground @3xl:inline">-</span>
-              <span className="hidden text-muted-foreground @3xl:inline">-</span>
-            </>
-          )}
-          <div className="ml-auto flex shrink-0 items-center justify-end @3xl:ml-0" role="group" aria-label={name}>
-            {serviceItems && <RowMenu disabled={composeBusy}>{serviceItems}</RowMenu>}
+    return {
+      status,
+      emptyLabel,
+      hasGroups,
+      toggleGroup: (name) =>
+        setExpanded((prev) => {
+          const next = new Map(prev)
+          next.set(name, !(next.get(name) ?? true))
+          return next
+        }),
+      openContainer: (containerId, subTab) => {
+        const target = linkedDetailPath(envId, 'containers', containerId, path, filters)
+        navigate(subTab ? `${target}&tab=${subTab}` : target)
+      },
+      renderRowActions: (row) => {
+        if (row.kind === 'group' || row.kind === 'empty') {
+          const total = row.kind === 'group' ? row.all.length : 0
+          const localOnly = row.kind === 'group' ? row.localOnly : false
+          const items = serviceMenuItems(row.name, total, localOnly)
+          return (
+            <div className="flex items-center justify-end" role="group" aria-label={row.name}>
+              {items && <RowMenu disabled={busy}>{items}</RowMenu>}
+            </div>
+          )
+        }
+        const c = row.container
+        const stop = isActiveContainer(c.state)
+        const primaryAction = c.state === 'paused' ? 'unpause' : stop ? 'stop' : 'start'
+        const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
+        const mutate = (command: 'start' | 'stop' | 'restart' | 'unpause') =>
+          action.mutate(
+            { action: command, containerId: c.id },
+            { onSuccess: () => void qc.invalidateQueries({ queryKey: qk.stacks(envId) }) }
+          )
+        return (
+          <div className="flex items-center justify-end gap-0.5" role="group" aria-label={c.name}>
+            <ToolbarButton
+              iconOnly
+              variant="ghost"
+              size="icon-sm"
+              icon={FileText}
+              label={t('ui.containers.logs')}
+              onClick={() => navigate(target + '&tab=logs')}
+            />
+            <ToolbarButton
+              iconOnly
+              variant="ghost"
+              size="icon-sm"
+              icon={Terminal}
+              disabled={c.state !== 'running'}
+              label={t('ui.containers.terminal')}
+              onClick={() => navigate(target + '&tab=terminal')}
+            />
+            <RowMenu disabled={busy}>
+              <DropdownMenuItem
+                disabled={busy || (!stop && c.state !== 'paused' && c.state !== 'exited' && c.state !== 'created')}
+                onClick={() => mutate(primaryAction)}
+              >
+                {stop ? <Square /> : <Play />}
+                {t(`ui.containers.${primaryAction}`)}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={busy || c.state === 'removing' || c.state === 'dead'}
+                onClick={() => mutate('restart')}
+              >
+                <RotateCw />
+                {t('ui.stacks.restartContainer')}
+              </DropdownMenuItem>
+            </RowMenu>
           </div>
-        </div>
-        {total > 1 && open && (
-          <div className="divide-y border-t bg-muted/20">
-            {all.map((container) => containerRow(container, undefined, undefined, undefined, true))}
-          </div>
-        )}
-      </section>
-    )
-  }
+        )
+      },
+    }
+  }, [
+    action,
+    busy,
+    composeBusy,
+    detail.services,
+    detail.summary,
+    emptyLabel,
+    envId,
+    filters,
+    hasGroups,
+    navigate,
+    onUpdate,
+    path,
+    qc,
+    run,
+    status,
+    t,
+  ])
 
   return (
-    <div className="@container space-y-3 text-xs">
-      {!visible.length ? (
-        <EmptyState compact illustration="search" title={t(emptyLabel)} />
-      ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
-          <div
-            className={`hidden h-9 items-center border-b bg-surface-subtle px-3 text-xs font-medium text-muted-foreground ${gridCols}`}
-          >
-            <span className={cn('truncate', hasGroups && 'pl-6')}>{t('ui.common.name')}</span>
-            <span>{t('ui.containers.colState')}</span>
-            <span className="truncate">{t('ui.workbench.restarts')}</span>
-            <span>{t('ui.containers.colImage')}</span>
-            <span>{t('ui.containers.colPorts')}</span>
-            <span className="text-right">{t('ui.common.actions')}</span>
+    <>
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-surface-subtle/40 px-3">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            {serviceCount > 0 && <span>{t('ui.stacks.serviceCount', { count: serviceCount })}</span>}
+            {serviceCount > 0 && (
+              <span aria-hidden className="text-border">
+                ·
+              </span>
+            )}
+            {status === 'unknown' ? (
+              <span>{t('ui.stacks.unknown')}</span>
+            ) : totalContainers > 0 ? (
+              <span>{t('ui.containers.runningStats', { running: runningContainers, total: totalContainers })}</span>
+            ) : (
+              <span>{t('ui.stacks.noContainer')}</span>
+            )}
           </div>
-          <div className="divide-y">{visible.map(serviceRow)}</div>
+          <div className="ml-auto flex items-center gap-1.5">
+            {groupNames.length > 0 && (
+              <ToolbarButton
+                iconOnly
+                size="icon-sm"
+                icon={anyExpanded ? ChevronsDownUp : ChevronsUpDown}
+                label={t(anyExpanded ? 'ui.workbench.foldAll' : 'ui.workbench.unfoldAll')}
+                onClick={() => setExpanded(new Map(groupNames.map((name) => [name, !anyExpanded])))}
+              />
+            )}
+            <ToolbarButton
+              iconOnly
+              size="icon-sm"
+              icon={Activity}
+              label={t('ui.workbench.inline')}
+              aria-pressed={inline}
+              className="aria-pressed:text-primary"
+              onClick={() =>
+                controls.view.update({
+                  visibility: {
+                    ...visibility,
+                    cpu: !inline,
+                    ram: !inline,
+                    netIo: !inline,
+                    diskIo: !inline,
+                  },
+                })
+              }
+            />
+            <ColumnSettings size="icon-sm" {...controls} />
+          </div>
         </div>
-      )}
+        <StackServicesContext value={contextValue}>
+          <StackServicesStatsContext value={stats}>
+            <StackServicesRestartsContext value={restartCounts}>
+              <DataTable<StackServiceRow>
+                label={t('ui.stacks.tabOverview')}
+                className="min-h-0 flex-1"
+                rowHeight={56}
+                {...controls}
+                data={rows}
+                getRowId={(row) => row.id}
+                empty={{ illustration: 'search', title: t(emptyLabel) }}
+              />
+            </StackServicesRestartsContext>
+          </StackServicesStatsContext>
+        </StackServicesContext>
+      </section>
       {scaling && (
         <StandardDialog
           open
@@ -400,6 +425,6 @@ export function StackServices({
           </form>
         </StandardDialog>
       )}
-    </div>
+    </>
   )
 }

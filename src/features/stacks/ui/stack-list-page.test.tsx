@@ -1172,12 +1172,13 @@ it('keeps single-container actions available when Compose commands are disabled'
   const { deploy } = stream()
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
   await settle()
-  const items = await openRowMenu('blue')
-  expect(items.filter((item) => item.hasAttribute('data-disabled')).map((item) => item.textContent)).toEqual([
+  const serviceItems = await openRowMenu('web')
+  expect(serviceItems.filter((item) => item.hasAttribute('data-disabled')).map((item) => item.textContent)).toEqual([
     i18n.t('ui.stacks.updateService'),
     i18n.t('ui.stacks.restartService'),
     i18n.t('ui.stacks.scale'),
   ])
+  const items = await openRowMenu('blue')
   await act(async () => items.find((item) => item.textContent === i18n.t('ui.stacks.restartContainer'))!.click())
   expect(restart).toHaveBeenCalledWith('dev', 'a')
   expect(deploy).not.toHaveBeenCalled()
@@ -1212,7 +1213,6 @@ it('keeps service operations on the group and container operations on individual
   vi.mocked(commands.getStackDetail).mockResolvedValue(page)
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview')
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  await click('web')
   const items = await openRowMenu('green')
   expect(items.map((item) => item.textContent)).toEqual([
     i18n.t('ui.containers.stop'),
@@ -1234,7 +1234,7 @@ it('shows containers without service mappings individually and limits them to co
     containers: [serviceContainer, { ...serviceContainer, id: 'b', name: 'green', state: 'dead' }],
   })
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  expect(rowActions('web').closest('section')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
+  expect(rowActions('web').closest('tr')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
   expect(rowActions('blue').querySelectorAll('button')).toHaveLength(3)
   const items = await openRowMenu('green')
   expect(items.map((item) => item.textContent)).toEqual([
@@ -1258,10 +1258,11 @@ it('shows unknown status instead of empty or stale running counts when the Docke
     ],
   })
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  expect(button('web').textContent).toContain(i18n.t('ui.stacks.unknown'))
-  expect(button('web').textContent).not.toContain('2/2')
-  expect(button('data').closest('[data-service-row]')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
-  expect(rowActions('worker').closest('section')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
+  const webRow = button('web').closest('tr')!
+  expect(webRow.textContent).toContain(i18n.t('ui.stacks.unknown'))
+  expect(webRow.textContent).not.toContain('2/2')
+  expect(button('data').closest('tr')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
+  expect(rowActions('worker').closest('tr')?.textContent).toContain(i18n.t('ui.stacks.unknown'))
 })
 
 it('groups renamed replicas by Compose label and links to their logs with a return path', async () => {
@@ -1281,31 +1282,42 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
     ],
   })
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  const group = button('web').closest('section')!
-  const running = i18n.t('ui.stacks.runningReplicas', { running: 1, total: 2 })
-  expect(button('web').textContent).toContain(running)
-  expect(button('web').getAttribute('aria-expanded')).toBe('false')
-  expect(group.textContent).not.toContain('blue')
-  expect(button('worker').textContent).toContain(i18n.t('ui.stacks.runningReplicas', { running: 2, total: 2 }))
-  expect(button('postgres').parentElement?.textContent).toContain('db')
+  expect(button('web').closest('tr')?.textContent).toContain(i18n.t('ui.stacks.partial'))
+  expect(button('web').closest('tr')?.textContent).toContain('1/2')
+  expect(button('web').getAttribute('aria-expanded')).toBe('true')
+  expect(button('blue')).toBeTruthy()
+  expect(button('green')).toBeTruthy()
+  expect(button('worker').closest('tr')?.textContent).toContain(i18n.t('ui.stacks.running'))
+  expect(button('worker').closest('tr')?.textContent).toContain('2/2')
+  expect(button('db').getAttribute('aria-expanded')).toBe('true')
+  expect(button('db').closest('tr')?.textContent).toContain(i18n.t('ui.stacks.running'))
+  expect(button('db').closest('tr')?.textContent).toContain('1/1')
+  expect(button('postgres')).toBeTruthy()
   expect(rowActions('postgres').querySelectorAll('button')).toHaveLength(3)
-  expect(rowActions('scheduler').closest('section')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
+  expect(rowActions('scheduler').closest('tr')?.textContent).toContain(i18n.t('ui.stacks.noContainer'))
+  expect(rowActions('scheduler').closest('tr')?.textContent).toContain('0/0')
+  expect(button(i18n.t('ui.workbench.inline')).getAttribute('aria-pressed')).toBe('true')
+  expect(button(i18n.t('ui.table.columns'))).toBeTruthy()
+  await click('db')
+  expect(button('db').getAttribute('aria-expanded')).toBe('false')
+  expect(document.body.textContent).not.toContain('postgres')
+  await click('db')
+  expect(button('postgres')).toBeTruthy()
   await click('web')
-  expect(group.contains(button('blue'))).toBe(true)
-  expect(group.contains(button('green'))).toBe(true)
-  const primary = group.querySelector('[title="' + ports[0] + '"]')!
-  expect(primary.textContent).not.toContain('->')
-  const morePorts = group.querySelector<HTMLButtonElement>(
-    'button[aria-label="' + i18n.t('ui.containers.colPorts') + ' (+3)"]'
-  )!
-  await act(async () => morePorts.click())
+  expect(button('web').getAttribute('aria-expanded')).toBe('false')
+  expect(document.body.textContent).not.toContain('blue')
+  await click('web')
+  expect(button('blue')).toBeTruthy()
+  expect(button('green')).toBeTruthy()
+  const blueRow = button('blue').closest('tr')!
+  const portTrigger = blueRow.querySelector<HTMLButtonElement>('[title="' + ports.join(', ') + '"]')!
+  expect(portTrigger.textContent).toContain('5700/TCP')
+  expect(portTrigger.textContent).toContain('+3')
+  await act(async () => portTrigger.click())
   const popover = document.querySelector('[data-slot="popover-content"]')!
-  for (const port of ports) {
-    const mapping = popover.querySelector('[title="' + port + '"]')!
-    expect(mapping.querySelector('span + svg + span')?.textContent).toBe(port.split('->')[1])
-    expect(mapping.textContent).not.toContain('->')
-  }
-  await act(async () => morePorts.click())
+  expect(popover.textContent).toContain('5700')
+  expect(popover.textContent).toContain('5780')
+  await act(async () => portTrigger.click())
   const greenLogs = rowActions('green').querySelector<HTMLButtonElement>(
     'button[aria-label="' + i18n.t('ui.containers.logs') + '"]'
   )!

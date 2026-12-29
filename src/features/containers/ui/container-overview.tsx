@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { NetworkIcon } from '@/shared/lib/resource-icons'
 import type { Environment } from '@/features/environments/model/environment-schema'
+import { ContainerHealthBadge } from '@/features/containers/ui/container-state-badge'
 import { ForwardDialog } from '@/features/port-forward/ui/forward-dialog'
 import { commands, type ContainerDetail } from '@/types/app-bindings'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
@@ -181,13 +182,6 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
   const { copied, copy } = useCopyState()
   const [forwardPort, setForwardPort] = useState<number>()
 
-  const healthTone =
-    d.health_status === 'healthy'
-      ? 'text-emerald-700 dark:text-emerald-400'
-      : d.health_status === 'unhealthy'
-        ? 'text-destructive'
-        : 'text-foreground'
-
   const runtimeSpecs: Array<[string, string, boolean?]> = [
     [t('ui.workbench.hostname'), d.hostname || MISSING_VALUE, Boolean(d.hostname)],
     [t('ui.run.user'), d.user || MISSING_VALUE, Boolean(d.user)],
@@ -262,7 +256,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
         {d.health_status && (
           <span className="ml-auto flex items-center gap-2">
             <span className="text-muted-foreground">{t('ui.workbench.health')}</span>
-            <span className={healthTone}>{d.health_status}</span>
+            <ContainerHealthBadge value={d.health_status} />
           </span>
         )}
       </div>

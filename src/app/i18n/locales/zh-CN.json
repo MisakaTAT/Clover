@@ -1161,7 +1161,9 @@
     },
     "containers": {
       "copyId": "复制容器 ID",
+      "healthy": "健康",
       "unhealthy": "不健康",
+      "healthStarting": "启动中",
       "problem": "异常",
       "all": "全部",
       "colImage": "镜像",

@@ -374,6 +374,14 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
     expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!.cells[netColIdx].textContent).toBe('2')
     expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[volIdx].textContent).toBe('0')
     expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[netColIdx].textContent).toBe('0')
+    const healthIdx = node.querySelector<HTMLTableCellElement>('th[data-column="health"]')!.cellIndex
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!.cells[healthIdx].textContent).toBe(
+      i18n.t('ui.containers.healthy')
+    )
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[healthIdx].textContent).toBe(
+      i18n.t('ui.containers.unhealthy')
+    )
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="c"]')!.cells[healthIdx].textContent).toBe('—')
     expect(node.querySelector('th[data-column="netIo"]')?.textContent).toContain(i18n.t('ui.containers.colNetIo'))
     expect(node.querySelector('th[data-column="diskIo"]')?.textContent).toContain(i18n.t('ui.containers.colDiskIo'))
 

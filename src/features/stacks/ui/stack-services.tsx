@@ -10,13 +10,14 @@ import {
   HeartCrack,
   HeartPulse,
   Layers,
+  Loader2,
   Play,
   RotateCw,
   Square,
   Terminal,
 } from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
-import { isActiveContainer } from '@/features/containers/lib/container-state'
+import { isActiveContainer, parseContainerHealth } from '@/features/containers/lib/container-state'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
 import { StackServicePorts } from '@/features/stacks/ui/stack-ports'
 import { qk } from '@/shared/api/query-keys'
@@ -40,13 +41,6 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
 import type { Container, ContainerInlineStats, StackDetail } from '@/types/app-bindings'
-
-function getHealth(status: string): 'healthy' | 'unhealthy' | 'unknown' {
-  const s = status.toLowerCase()
-  if (s.includes('(healthy)')) return 'healthy'
-  if (s.includes('(unhealthy)')) return 'unhealthy'
-  return 'unknown'
-}
 
 function visibleServices(detail: StackDetail, query: string) {
   const groups = new Map<string, Container[]>(detail.services.map((name) => [name, []]))
@@ -160,7 +154,7 @@ export function StackServices({
     const stop = isActiveContainer(c.state)
     const primaryAction = c.state === 'paused' ? 'unpause' : stop ? 'stop' : 'start'
     const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
-    const health = getHealth(c.status)
+    const health = parseContainerHealth(c.status)
     const restarts = restartCounts?.get(c.id)
     const metric = stats?.get(c.id)
     const mutate = (command: 'start' | 'stop' | 'restart' | 'unpause') =>
@@ -187,9 +181,17 @@ export function StackServices({
         </div>
         <div className="flex min-w-0 items-center gap-1.5">
           {stateUnavailable(c) ? unknown : <ContainerStateBadge state={c.state} status={c.status} plain />}
-          {health === 'healthy' && <HeartPulse className="size-3.5 shrink-0 text-chart-3" aria-label="healthy" />}
+          {health === 'healthy' && (
+            <HeartPulse className="size-3.5 shrink-0 text-success-foreground" aria-label={t('ui.containers.healthy')} />
+          )}
           {health === 'unhealthy' && (
-            <HeartCrack className="size-3.5 shrink-0 text-destructive" aria-label="unhealthy" />
+            <HeartCrack className="size-3.5 shrink-0 text-destructive" aria-label={t('ui.containers.unhealthy')} />
+          )}
+          {health === 'starting' && (
+            <Loader2
+              className="size-3.5 shrink-0 animate-spin text-warning-foreground"
+              aria-label={t('ui.containers.healthStarting')}
+            />
           )}
         </div>
         <div className="text-xs tabular-nums">

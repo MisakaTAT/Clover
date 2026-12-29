@@ -1161,7 +1161,9 @@
     },
     "containers": {
       "copyId": "コンテナ ID をコピー",
+      "healthy": "正常",
       "unhealthy": "異常",
+      "healthStarting": "起動中",
       "problem": "要確認",
       "all": "すべて",
       "colImage": "イメージ",

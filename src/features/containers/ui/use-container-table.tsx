@@ -6,14 +6,15 @@ import { createContext, useContext, useMemo, type ReactNode, type Dispatch, type
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@/shared/components'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
-import { ArrowDown, ArrowUp, HeartCrack, HeartPulse } from 'lucide-react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
 import { formatBytes, formatMetric, MISSING_VALUE } from '@/shared/lib/format'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
 import type { useRestartCounts } from '@/features/containers/api/use-restart-counts'
-import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
+import { containerHealthOrder, parseContainerHealth } from '@/features/containers/lib/container-state'
+import { ContainerHealthBadge, ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
 import { ContainerPortsCell } from '@/features/containers/ui/container-ports-cell'
 
 export interface ContainerTableProps {
@@ -45,13 +46,6 @@ export const ContainerSelectionContext = createContext<Pick<
 export const ContainerStatsContext = createContext<ReturnType<typeof useInlineStats>>(undefined)
 
 export const ContainerRestartCountsContext = createContext<ReturnType<typeof useRestartCounts>>(undefined)
-
-function getContainerHealth(status: string): 'healthy' | 'unhealthy' | 'unknown' {
-  const s = status.toLowerCase()
-  if (s.includes('(healthy)')) return 'healthy'
-  if (s.includes('(unhealthy)')) return 'unhealthy'
-  return 'unknown'
-}
 
 export function useContainerTable() {
   const { t } = useTranslation()
@@ -271,19 +265,10 @@ export function useContainerTable() {
       },
       {
         id: 'health',
-        ...flex(100, 2, 220),
+        accessorFn: (c) => containerHealthOrder[parseContainerHealth(c.status)],
+        ...compact('status'),
         header: t('ui.workbench.health'),
-        cell: ({ row }) => {
-          const c = row.original
-          const health = getContainerHealth(c.status)
-          return (
-            <div className="flex items-center gap-1.5 text-xs" title={c.status}>
-              {health === 'healthy' && <HeartPulse className="size-4 shrink-0 text-chart-3" />}
-              {health === 'unhealthy' && <HeartCrack className="size-4 shrink-0 text-destructive" />}
-              <span className="truncate">{c.status || MISSING_VALUE}</span>
-            </div>
-          )
-        },
+        cell: ({ row }) => <ContainerHealthBadge value={row.original.status} title={row.original.status} />,
       },
       {
         id: 'ip',

@@ -1161,7 +1161,9 @@
     },
     "containers": {
       "copyId": "Copy container ID",
+      "healthy": "Healthy",
       "unhealthy": "Unhealthy",
+      "healthStarting": "Starting",
       "problem": "Issues",
       "all": "All",
       "colImage": "Image",

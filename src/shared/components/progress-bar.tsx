@@ -13,7 +13,7 @@ export function ProgressBar({ value, className, indicatorClassName, ...props }: 
       {...props}
       role="progressbar"
       aria-valuenow={value}
-      className={cn('block h-1.5 overflow-hidden rounded-full bg-muted', className)}
+      className={cn('block h-1.5 overflow-hidden rounded-full bg-foreground/10 dark:bg-foreground/12', className)}
     >
       <span
         className={cn('block h-full rounded-full bg-primary motion-safe:transition-[width]', indicatorClassName)}

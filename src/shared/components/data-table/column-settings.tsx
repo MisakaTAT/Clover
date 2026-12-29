@@ -7,7 +7,12 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/
 import { columnId, type TableControls } from '@/shared/components/data-table/preferences'
 import { useColumnMove } from '@/shared/components/data-table/use-column-move'
 
-export function ColumnSettings<T extends RowData>({ columns, view, pinning }: TableControls<T>) {
+export function ColumnSettings<T extends RowData>({
+  columns,
+  view,
+  pinning,
+  size = 'icon',
+}: TableControls<T> & { size?: 'icon' | 'icon-sm' }) {
   const { t } = useTranslation()
   const label = t('ui.table.columns')
   const order = view.order ?? columns.map(columnId)
@@ -15,7 +20,7 @@ export function ColumnSettings<T extends RowData>({ columns, view, pinning }: Ta
   const move = useColumnMove(order, (next) => view.update({ order: next }))
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="outline" size="icon" title={label} aria-label={label} />}>
+      <PopoverTrigger render={<Button variant="outline" size={size} title={label} aria-label={label} />}>
         <Columns3 />
       </PopoverTrigger>
       <PopoverContent align="end" className="max-h-(--available-height) w-60 gap-1 p-1">

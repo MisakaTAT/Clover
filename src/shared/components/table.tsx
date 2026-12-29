@@ -44,7 +44,7 @@ export function TableRow({ className, ...props }: ComponentProps<typeof Primitiv
   return (
     <Primitive.TableRow
       className={cn(
-        'bg-inherit hover:bg-[color-mix(in_oklab,var(--muted),var(--card))] has-aria-expanded:bg-muted',
+        'bg-inherit hover:bg-[color-mix(in_oklab,var(--muted),var(--card))] has-aria-expanded:bg-[color-mix(in_oklab,var(--muted)_45%,var(--card))]',
         className
       )}
       {...props}

@@ -26,9 +26,9 @@ import { usePageParams } from '@/shared/hooks/use-page-params'
 import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-updates'
 import { deploymentBadges } from '@/features/images/lib/image-updates'
-import { EmptyState, StatusLabel, ToneBadge, ToolbarSearch, ToolbarButton } from '@/shared/components'
+import { EmptyState, StatusLabel, ToneBadge, ToolbarButton } from '@/shared/components'
 import { StandardDialog } from '@/shared/components/standard-dialog'
-import { formatMetric, MISSING_VALUE } from '@/shared/lib/format'
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -40,9 +40,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
-import type { Container, ContainerInlineStats, StackDetail } from '@/types/app-bindings'
+import type { Container, StackDetail } from '@/types/app-bindings'
 
-function visibleServices(detail: StackDetail, query: string) {
+function visibleServices(detail: StackDetail) {
   const groups = new Map<string, Container[]>(detail.services.map((name) => [name, []]))
   const unassigned: Container[] = []
   for (const container of detail.containers) {
@@ -57,14 +57,7 @@ function visibleServices(detail: StackDetail, query: string) {
   }
   const rows = Array.from(groups, ([name, all]) => ({ name, all }))
   for (const container of unassigned) rows.push({ name: '', all: [container] })
-  return rows.flatMap(({ name, all }) => {
-    const matchesService = name.toLowerCase().includes(query)
-    const containers = matchesService
-      ? all
-      : all.filter((c) => [c.name, c.image, c.id, c.ports].some((value) => value.toLowerCase().includes(query)))
-    if (!matchesService && !containers.length) return []
-    return [{ name, all, containers }]
-  })
+  return rows
 }
 
 function RowMenu({ disabled, children }: { disabled: boolean; children: ReactNode }) {
@@ -92,9 +85,7 @@ export function StackServices({
   onUpdate,
   composeBusy,
   busy,
-  stats,
   restartCounts,
-  showLiveStats = false,
 }: {
   detail: StackDetail
   action: ReturnType<typeof useContainerAction>
@@ -103,15 +94,12 @@ export function StackServices({
   run: ReturnType<typeof useStackOperation>['run']
   composeBusy: boolean
   busy: boolean
-  stats?: ReadonlyMap<string, ContainerInlineStats>
   restartCounts?: ReadonlyMap<string, number>
-  showLiveStats?: boolean
 }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const qc = useQueryClient()
   const params = usePageParams()
-  const [search, setSearch] = useState(params.get('q') ?? '')
   const [expanded, setExpanded] = useState(new Map<string, boolean>())
   const [scaling, setScaling] = useState('')
   const [replicas, setReplicas] = useState('1')
@@ -119,19 +107,15 @@ export function StackServices({
   const valid = replicas !== '' && Number.isInteger(count) && count >= 0 && count <= 50
   const filters = new URLSearchParams(params)
   filters.set('tab', 'overview')
-  if (search) filters.set('q', search)
-  else filters.delete('q')
   const { environment_id: envId, id, status } = detail.summary
   const path = environmentPath(envId, 'stacks', id)
-  const query = search.trim().toLowerCase()
-  const visible = visibleServices(detail, query)
+  const visible = visibleServices(detail)
   const hasGroups = visible.some((row) => row.all.length > 1)
   const emptyLabel = status === 'unknown' ? 'ui.stacks.unknown' : 'ui.stacks.noContainer'
   const unknown = <StatusLabel tone="warning">{t('ui.stacks.unknown')}</StatusLabel>
 
-  const gridCols = showLiveStats
-    ? '@4xl:grid @4xl:grid-cols-[minmax(0,1.3fr)_8rem_4.5rem_7.5rem_minmax(0,1.1fr)_minmax(8rem,10.5rem)_6.25rem] @4xl:gap-x-3 @4xl:gap-y-0'
-    : '@3xl:grid @3xl:grid-cols-[minmax(0,1.35fr)_8.5rem_4.5rem_minmax(0,1.15fr)_minmax(8.5rem,11rem)_6.25rem] @3xl:gap-x-4 @3xl:gap-y-0'
+  const gridCols =
+    '@3xl:grid @3xl:grid-cols-[minmax(0,1.35fr)_8.5rem_4.5rem_minmax(0,1.15fr)_minmax(8.5rem,11rem)_6.25rem] @3xl:gap-x-4 @3xl:gap-y-0'
 
   const rowLayout = `flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-muted/30 ${gridCols}`
 
@@ -156,7 +140,6 @@ export function StackServices({
     const target = linkedDetailPath(envId, 'containers', c.id, path, filters)
     const health = parseContainerHealth(c.status)
     const restarts = restartCounts?.get(c.id)
-    const metric = stats?.get(c.id)
     const mutate = (command: 'start' | 'stop' | 'restart' | 'unpause') =>
       action.mutate(
         { action: command, containerId: c.id },
@@ -203,17 +186,6 @@ export function StackServices({
             </span>
           )}
         </div>
-        {showLiveStats && (
-          <div className="text-xs text-muted-foreground tabular-nums">
-            {metric ? (
-              <span title={`${formatMetric(metric.cpu_percent, '%')} · ${metric.mem_usage} / ${metric.mem_limit}`}>
-                {formatMetric(metric.cpu_percent, '%')} · {metric.mem_usage}
-              </span>
-            ) : (
-              MISSING_VALUE
-            )}
-          </div>
-        )}
         <div className="flex min-w-0 items-center gap-2">
           <code className="truncate text-xs text-muted-foreground" title={c.image}>
             {c.image}
@@ -268,7 +240,7 @@ export function StackServices({
     )
   }
 
-  function serviceRow({ name, all, containers }: (typeof visible)[number]) {
+  function serviceRow({ name, all }: (typeof visible)[number]) {
     const total = all.length
     const { localOnly } = stackImages(all, updates)
     const pending = localOnly && (
@@ -305,12 +277,10 @@ export function StackServices({
     )
     if (total === 1) return containerRow(all[0], name, serviceItems, pending, hasGroups)
 
-    const open = expanded.get(name) ?? !!query
+    const open = expanded.get(name) ?? false
     const sharedImages = [...new Set(all.map((c) => c.image).filter(Boolean))]
     const groupImage = sharedImages.length === 1 ? sharedImages[0] : ''
-    const spanClass = showLiveStats
-      ? '@4xl:col-span-6 @4xl:grid @4xl:grid-cols-subgrid @4xl:items-center'
-      : '@3xl:col-span-5 @3xl:grid @3xl:grid-cols-subgrid @3xl:items-center'
+    const spanClass = '@3xl:col-span-5 @3xl:grid @3xl:grid-cols-subgrid @3xl:items-center'
     return (
       <section key={'service-' + name} aria-label={name}>
         <div className={rowLayout}>
@@ -330,7 +300,6 @@ export function StackServices({
               </span>
               <span className="flex min-w-0 items-center">{replicaStatus(all)}</span>
               <span className="hidden text-muted-foreground @3xl:inline">-</span>
-              {showLiveStats && <span className="hidden text-muted-foreground @4xl:inline">-</span>}
               <span className="flex min-w-0 items-center gap-2">
                 {groupImage ? (
                   <code className="truncate text-xs text-muted-foreground" title={groupImage}>
@@ -355,7 +324,6 @@ export function StackServices({
                 <StatusLabel tone={status === 'unknown' ? 'warning' : 'muted'}>{t(emptyLabel)}</StatusLabel>
               </div>
               <span className="hidden text-muted-foreground @3xl:inline">-</span>
-              {showLiveStats && <span className="hidden text-muted-foreground @4xl:inline">-</span>}
               <span className="hidden text-muted-foreground @3xl:inline">-</span>
               <span className="hidden text-muted-foreground @3xl:inline">-</span>
             </>
@@ -366,7 +334,7 @@ export function StackServices({
         </div>
         {total > 1 && open && (
           <div className="divide-y border-t bg-muted/20">
-            {containers.map((container) => containerRow(container, undefined, undefined, undefined, true))}
+            {all.map((container) => containerRow(container, undefined, undefined, undefined, true))}
           </div>
         )}
       </section>
@@ -375,16 +343,8 @@ export function StackServices({
 
   return (
     <div className="@container space-y-3 text-xs">
-      <ToolbarSearch
-        value={search}
-        onChange={(value) => {
-          setSearch(value)
-          setExpanded(new Map())
-        }}
-        placeholder={t('ui.stacks.searchServices')}
-      />
       {!visible.length ? (
-        <EmptyState compact illustration="search" title={t(query ? 'ui.common.noMatch' : emptyLabel)} />
+        <EmptyState compact illustration="search" title={t(emptyLabel)} />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           <div
@@ -393,7 +353,6 @@ export function StackServices({
             <span className={cn('truncate', hasGroups && 'pl-6')}>{t('ui.common.name')}</span>
             <span>{t('ui.containers.colState')}</span>
             <span className="truncate">{t('ui.workbench.restarts')}</span>
-            {showLiveStats && <span>CPU / RAM</span>}
             <span>{t('ui.containers.colImage')}</span>
             <span>{t('ui.containers.colPorts')}</span>
             <span className="text-right">{t('ui.common.actions')}</span>

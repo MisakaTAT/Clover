@@ -1193,7 +1193,7 @@ it('offers unpause for paused containers in the stack service menu', async () =>
   expect(unpause).toHaveBeenCalledWith('dev', 'a')
 })
 
-it('keeps service operations on the group when a search narrows the list to one replica', async () => {
+it('keeps service operations on the group and container operations on individual replicas', async () => {
   editStack()
   const { deploy } = stream()
   const restart = vi.spyOn(commands, 'restartContainer').mockResolvedValue(null)
@@ -1204,8 +1204,9 @@ it('keeps service operations on the group when a search narrows the list to one 
   }
   client.setQueryData(qk.stackDetail(env.id, stack.id), page)
   vi.mocked(commands.getStackDetail).mockResolvedValue(page)
-  history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview&q=green')
+  history.replaceState(null, '', '/env/dev/stacks/s1?tab=overview')
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await click('web')
   const items = await openRowMenu('green')
   expect(items.map((item) => item.textContent)).toEqual([
     i18n.t('ui.containers.stop'),
@@ -1299,20 +1300,12 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
     expect(mapping.textContent).not.toContain('->')
   }
   await act(async () => morePorts.click())
-  const search = document.querySelector<HTMLInputElement>(
-    'input[placeholder="' + i18n.t('ui.stacks.searchServices') + '"]'
+  const greenLogs = rowActions('green').querySelector<HTMLButtonElement>(
+    'button[aria-label="' + i18n.t('ui.containers.logs') + '"]'
   )!
-  await click('web')
-  expect(group.textContent).not.toContain('green')
-  input(search, 'green')
-  expect(button('web').getAttribute('aria-expanded')).toBe('true')
-  expect(group.textContent).not.toContain('blue')
-  expect(button('web').textContent).toContain(running)
-  await act(async () =>
-    group.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.containers.logs') + '"]')!.click()
-  )
+  await act(async () => greenLogs.click())
   expect(location.pathname).toBe('/env/dev/containers/b')
-  expect(new URLSearchParams(location.search).get('from')).toBe('/env/dev/stacks/s1?tab=overview&q=green')
+  expect(new URLSearchParams(location.search).get('from')).toBe('/env/dev/stacks/s1?tab=overview')
   expect(new URLSearchParams(location.search).get('tab')).toBe('logs')
 })
 
@@ -1379,7 +1372,7 @@ it('keeps a rejected draft editable and retries with the latest changes', async 
   )
 })
 
-it('opens the Git sync tab from a failed deployment badge and fetches bindings once', async () => {
+it('opens the Git sync tab from the Git source cell and fetches bindings once', async () => {
   client.setQueryData(qk.stacks('dev'), [{ ...stack, source_type: 'git' }])
   const bindings = vi.spyOn(commands, 'listGitStackBindings').mockResolvedValue([
     {
@@ -1403,8 +1396,10 @@ it('opens the Git sync tab from a failed deployment badge and fetches bindings o
   render(<StackListPage environment={env} />)
   await settle()
   expect(bindings).toHaveBeenCalledTimes(1)
-  expect(button('main').textContent).toContain(i18n.t('ui.gitops.deploy_failed'))
-  await click('main')
+  const sourceBtn = button(i18n.t('ui.stacks.git'))
+  expect(sourceBtn.title).toContain('main')
+  expect(sourceBtn.title).toContain(i18n.t('ui.gitops.deploy_failed'))
+  await click(i18n.t('ui.stacks.git'))
   expect(location.pathname + location.search).toBe('/env/dev/stacks/s1?tab=git')
 })
 

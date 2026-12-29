@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { useIsMutating, useQuery } from '@tanstack/react-query'
 import {
-  Activity,
   AlertTriangle,
   Check,
   Compass,
@@ -16,7 +15,6 @@ import {
   Save,
 } from 'lucide-react'
 import { useContainerAction } from '@/features/containers/api/use-containers'
-import { useInlineStats } from '@/features/containers/api/use-inline-stats'
 import { useRestartCounts } from '@/features/containers/api/use-restart-counts'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
@@ -25,13 +23,11 @@ import { useComposeCli, useRegisterStackDir, useStackDetail, useUpdateStack } fr
 import { resolveEnv, sourceLabels, type EnvDraft } from '@/features/stacks/model/env-vars'
 import { ComposeWorkbench } from '@/features/stacks/ui/compose-workbench'
 import { DeploymentDialog } from '@/features/stacks/ui/deployment-dialog'
-import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { GitSyncBar } from '@/features/stacks/ui/git-sync-bar'
 import { StackActions, StackStatus } from '@/features/stacks/ui/stack-actions'
 import { StackChanges } from '@/features/stacks/ui/stack-changes'
 import { StackPaths } from '@/features/stacks/ui/stack-editors'
 import { StackLogs } from '@/features/stacks/ui/stack-logs'
-import { StackPorts } from '@/features/stacks/ui/stack-ports'
 import { StackServices } from '@/features/stacks/ui/stack-services'
 import { StackUpdateDialogs } from '@/features/stacks/ui/stack-updates'
 import { qk } from '@/shared/api/query-keys'
@@ -45,7 +41,6 @@ import { usePageParams } from '@/shared/hooks/use-page-params'
 import { environmentPath } from '@/shared/lib/app-router'
 import { useCopyState } from '@/shared/lib/clipboard'
 import { getErrorCode, getErrorDescription, getErrorMessage } from '@/shared/lib/errors'
-import { formatMetric } from '@/shared/lib/format'
 import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { Button } from '@/shared/ui/button'
@@ -61,18 +56,6 @@ function StackOriginBadge({
   onOpenGit: () => void
 }) {
   const { t } = useTranslation()
-  if (stack.source_type === 'git' && binding) {
-    return (
-      <button
-        type="button"
-        className="max-w-52 min-w-0 cursor-pointer truncate [&>span]:max-w-full"
-        title={binding.repository_name}
-        onClick={onOpenGit}
-      >
-        <GitStackStatus binding={binding} />
-      </button>
-    )
-  }
   const Source =
     stack.source_type === 'git'
       ? GitBranch
@@ -82,18 +65,17 @@ function StackOriginBadge({
           ? Compass
           : Folder
   let origin = ''
-  if (stack.source_type === 'appstore' && stack.source_meta && typeof stack.source_meta === 'object') {
+  if (stack.source_type === 'git' && binding) {
+    origin = [binding.repository_name, binding.branch].filter(Boolean).join(' / ')
+  } else if (stack.source_type === 'appstore' && stack.source_meta && typeof stack.source_meta === 'object') {
     const { source_id, app_key, version } = stack.source_meta as Record<string, unknown>
     const source = [source_id, app_key].filter((value) => typeof value === 'string' && value).join('/')
     const release = typeof version === 'string' ? version : ''
     origin = [source, release].filter(Boolean).join(' ')
   }
-  return (
-    <span
-      className="inline-flex max-w-72 items-center gap-1.5 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-xs text-muted-foreground"
-      title={origin || undefined}
-    >
-      <Source className="size-3 shrink-0" />
+  const content = (
+    <>
+      <Source className="size-3 shrink-0" aria-hidden />
       <span className="shrink-0">{t(sourceLabels[stack.source_type])}</span>
       {origin && (
         <>
@@ -103,6 +85,25 @@ function StackOriginBadge({
           <span className="truncate font-mono text-foreground/85 tabular-nums">{origin}</span>
         </>
       )}
+    </>
+  )
+  const className =
+    'inline-flex max-w-72 items-center gap-1.5 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-xs text-muted-foreground'
+  if (stack.source_type === 'git' && binding) {
+    return (
+      <button
+        type="button"
+        className={`${className} cursor-pointer transition-colors hover:bg-muted/80 hover:text-foreground`}
+        title={origin || undefined}
+        onClick={onOpenGit}
+      >
+        {content}
+      </button>
+    )
+  }
+  return (
+    <span className={className} title={origin || undefined}>
+      {content}
     </span>
   )
 }
@@ -140,7 +141,6 @@ export function StackDetailPage({
   const [compare, setCompare] = useState(false)
   const [compose, setCompose] = useState<string>()
   const [env, setEnv] = useState<EnvDraft>()
-  const [showLiveStats, setShowLiveStats] = useState(false)
   const [bindDirOpen, setBindDirOpen] = useState(false)
   const [bindDir, setBindDir] = useState('')
   const [bindFile, setBindFile] = useState('')
@@ -171,21 +171,7 @@ export function StackDetailPage({
 
   const containers = useMemo(() => detail.data?.containers ?? [], [detail.data?.containers])
   const containerIds = useMemo(() => containers.map((c) => c.id), [containers])
-  const stats = useInlineStats(envId, containers, containerIds, tab === 'overview' && showLiveStats)
   const restartCounts = useRestartCounts(envId, containers, containerIds, tab === 'overview')
-
-  const totalCpu = useMemo(() => {
-    if (!stats?.size) return null
-    let sum = 0
-    let any = false
-    for (const item of stats.values()) {
-      if (item.cpu_percent != null) {
-        sum += item.cpu_percent
-        any = true
-      }
-    }
-    return any ? sum : null
-  }, [stats])
 
   const directory = stack?.working_dir.replace(/\/$/, '') ?? ''
   const file = stack?.compose_file ?? ''
@@ -473,45 +459,7 @@ export function StackDetailPage({
         <PageContent bleed loading={detail.isPending}>
           {detail.data && stack && (
             <>
-              <TabsContent value="overview" className="space-y-4 overflow-auto p-5">
-                {/* Summary strip */}
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-card px-4 py-3 text-xs">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-muted-foreground">{t('ui.stacks.servicesCount')}</span>
-                    <strong className="text-sm font-semibold tabular-nums">{detail.data.services.length}</strong>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-muted-foreground">{t('ui.stacks.colContainers')}</span>
-                    <strong className="text-sm font-semibold tabular-nums">
-                      {stack.running_containers}/{stack.total_containers}
-                    </strong>
-                  </div>
-                  {showLiveStats && (
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-muted-foreground">CPU</span>
-                      <strong className="text-sm font-semibold tabular-nums">{formatMetric(totalCpu, '%')}</strong>
-                    </div>
-                  )}
-                  {stack.ports.length > 0 && (
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="shrink-0 text-muted-foreground">{t('ui.containers.colPorts')}</span>
-                      <StackPorts ports={stack.ports} environment={environment} />
-                    </div>
-                  )}
-                  <div className="ml-auto flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant={showLiveStats ? 'secondary' : 'outline'}
-                      aria-pressed={showLiveStats}
-                      onClick={() => setShowLiveStats((v) => !v)}
-                    >
-                      <Activity className="size-3.5" />
-                      {t('ui.workbench.inline')}
-                    </Button>
-                  </div>
-                </div>
-
+              <TabsContent value="overview" className="overflow-auto p-4">
                 <StackServices
                   detail={detail.data}
                   action={service}
@@ -520,9 +468,7 @@ export function StackDetailPage({
                   updates={updates}
                   onUpdate={(svc) => updates.setTarget({ stack, service: svc })}
                   composeBusy={busy || cliMissing || changed || !editable}
-                  stats={stats}
                   restartCounts={restartCounts}
-                  showLiveStats={showLiveStats}
                 />
               </TabsContent>
 
@@ -572,7 +518,7 @@ export function StackDetailPage({
               </TabsContent>
 
               {isGit && (
-                <TabsContent value="git" keepMounted className="min-h-0 overflow-auto p-5">
+                <TabsContent value="git" keepMounted className="min-h-0 overflow-auto p-4">
                   <GitSyncBar
                     disabled={changed || busy}
                     key={stackId}

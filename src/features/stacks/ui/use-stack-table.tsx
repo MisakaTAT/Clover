@@ -9,8 +9,8 @@ import { ContainerPortsCell } from '@/features/containers/ui/container-ports-cel
 import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { formatDateTimeString } from '@/shared/lib/datetime'
 import { formatBytes, formatMetric, MISSING_VALUE } from '@/shared/lib/format'
+import { statusLabels } from '@/features/gitops/model/sync-status'
 import { sourceLabels } from '@/features/stacks/model/env-vars'
-import { GitStackStatus } from '@/features/stacks/ui/git-stack-status'
 import { StackStatus } from '@/features/stacks/ui/stack-actions'
 import type { GitStackBinding, StackSummary } from '@/types/app-bindings'
 
@@ -75,20 +75,6 @@ export function useStackTable() {
           const { bindings, onOpen } = useContext(StackTableContext)!
           const stack = row.original
           const binding = bindings.get(stack.id)
-          if (stack.source_type === 'git' && binding) {
-            return (
-              <button
-                type="button"
-                className="block max-w-full cursor-pointer truncate text-left [&>span]:max-w-full"
-                title={[binding.repository_name, binding.branch, binding.last_commit_sha?.slice(0, 8)]
-                  .filter(Boolean)
-                  .join('\n')}
-                onClick={() => onOpen(stack.id, 'git')}
-              >
-                <GitStackStatus binding={binding} />
-              </button>
-            )
-          }
           const Icon =
             stack.source_type === 'git'
               ? GitBranch
@@ -97,6 +83,23 @@ export function useStackTable() {
                 : stack.source_type === 'discovered'
                   ? Compass
                   : Folder
+          if (stack.source_type === 'git' && binding) {
+            const syncLabel = binding.last_sync_status ? statusLabels.get(binding.last_sync_status) : undefined
+            const syncText = syncLabel ? t(syncLabel) : binding.last_sync_status
+            return (
+              <button
+                type="button"
+                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+                title={[binding.repository_name, binding.branch, syncText, binding.last_commit_sha?.slice(0, 8)]
+                  .filter(Boolean)
+                  .join('\n')}
+                onClick={() => onOpen(stack.id, 'git')}
+              >
+                <Icon className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{t(sourceLabels.git)}</span>
+              </button>
+            )
+          }
           return (
             <span className="inline-flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
               <Icon className="size-3.5 shrink-0" aria-hidden />

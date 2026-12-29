@@ -974,10 +974,11 @@
   },
   "ui": {
     "table": {
-      "columns": "显示列",
+      "columns": "列设置",
       "reset": "恢复默认布局",
       "resize": "调整「{{column}}」列宽",
       "resizeHint": "拖动调整列宽，双击适应内容",
+      "moveHint": "移动「{{column}}」列，拖动或按 ↑/↓",
       "driver": "驱动",
       "scope": "作用域",
       "stack": "应用栈",

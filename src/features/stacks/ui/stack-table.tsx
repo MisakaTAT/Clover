@@ -123,7 +123,6 @@ export function StackTable({
         <DataTable<StackSummary>
           label={t('ui.nav.stacks')}
           rowHeight={56}
-          pinning={{ start: ['name'], end: ['actions'] }}
           onVisibleRowsChange={statsEnabled ? setVisibleStackIds : undefined}
           {...controls}
           data={data}

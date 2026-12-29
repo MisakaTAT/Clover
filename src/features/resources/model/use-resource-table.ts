@@ -6,6 +6,14 @@ import { resolvePreferences, type TableControls } from '@/shared/components/data
 
 type ResourceTable = 'containers' | 'stacks' | 'images' | 'networks' | 'volumes' | 'events' | 'findings'
 
+const pinning: Partial<Record<ResourceTable, { start: string[]; end: string[] }>> = {
+  containers: { start: ['select', 'name'], end: ['actions'] },
+  images: { start: ['repository'], end: ['actions'] },
+  stacks: { start: ['name'], end: ['actions'] },
+  networks: { start: ['name'], end: ['actions'] },
+  volumes: { start: ['name'], end: ['actions'] },
+}
+
 export function useResourceTable<T extends RowData>(
   key: ResourceTable,
   columns: ColumnDef<T>[],
@@ -16,6 +24,7 @@ export function useResourceTable<T extends RowData>(
   const state = useMemo(() => resolvePreferences(columns, saved, defaults), [columns, saved, defaults])
   return {
     columns,
+    pinning: pinning[key],
     view: {
       ...state,
       update: (patch) => {

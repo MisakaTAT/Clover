@@ -37,7 +37,6 @@ export function ContainerTable(props: ContainerTableProps) {
               <DataTable<Container>
                 label={t('ui.workspace.tabContainers')}
                 estimatedRowHeight={59}
-                pinning={{ start: ['select', 'name'], end: ['actions'] }}
                 onVisibleRowsChange={trackVisibility ? setVisibleIds : undefined}
                 {...controls}
                 data={data}

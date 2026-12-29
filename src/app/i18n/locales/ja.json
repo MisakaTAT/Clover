@@ -974,10 +974,11 @@
   },
   "ui": {
     "table": {
-      "columns": "表示する列",
+      "columns": "列設定",
       "reset": "既定のレイアウトに戻す",
       "resize": "「{{column}}」の列幅を調整",
       "resizeHint": "ドラッグで列幅を変更、ダブルクリックで内容に合わせる",
+      "moveHint": "「{{column}}」列を移動 · ドラッグまたは ↑/↓",
       "driver": "ドライバー",
       "scope": "スコープ",
       "stack": "スタック",

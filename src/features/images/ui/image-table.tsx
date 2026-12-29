@@ -13,7 +13,6 @@ export function ImageTable(props: ImageTableProps) {
       <RowMenu data={data} getRowId={imageRefLabel} renderActions={props.renderActions}>
         <DataTable<Image>
           label={t('ui.workspace.tabImages')}
-          pinning={{ start: ['repository'], end: ['actions'] }}
           {...controls}
           data={data}
           getRowId={imageRefLabel}

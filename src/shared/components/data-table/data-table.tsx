@@ -70,7 +70,7 @@ export function DataTable<TData extends RowData>({
     state: {
       columnPinning: { start: [], end: [], ...pinning },
       columnVisibility: view?.visibility ?? {},
-      ...(view && { sorting: view.sorting }),
+      ...(view && { sorting: view.sorting, columnOrder: view.order ?? [] }),
     },
     ...(view && { onSortingChange: (updater) => view.update({ sorting: functionalUpdate(updater, view.sorting) }) }),
     enableMultiSort: false,

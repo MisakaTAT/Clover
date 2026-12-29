@@ -4,7 +4,7 @@ import { Boxes } from 'lucide-react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '@/app/i18n'
 import { Details } from '@/shared/components/expandable'
-import { fixed, flex, TableText } from '@/shared/components/data-table'
+import { ColumnSettings, fixed, flex, TableText } from '@/shared/components/data-table'
 import {
   DataTable,
   EmptyState,
@@ -414,6 +414,65 @@ it('recalculates table width and sticky offsets when metrics are toggled', () =>
   expect(host.querySelector<HTMLElement>('th:nth-child(2)')?.style.left).toBe('44px')
   expect(host.querySelector<HTMLElement>('td:nth-child(2)')?.style.left).toBe('var(--col-offset-1)')
   expect(host.querySelector('table')?.style.getPropertyValue('--col-offset-1')).toBe('44px')
+})
+
+it('reorders columns from the settings handles while keeping pinned columns and visibility intact', async () => {
+  const columns = [
+    { accessorKey: 'name', header: 'Name', enableHiding: false },
+    { accessorKey: 'status', header: 'Status', enableHiding: false },
+    { accessorKey: 'cpu', header: 'CPU' },
+    { accessorKey: 'image', header: 'Image' },
+  ]
+  const update = vi.fn()
+  function Results() {
+    const [order, setOrder] = useState<string[]>()
+    const controls = {
+      columns,
+      pinning: { start: ['name'] },
+      view: {
+        visibility: { name: true, status: true, image: true, cpu: false },
+        widths: {},
+        sorting: [],
+        order,
+        reset: () => setOrder(undefined),
+        update: (patch: { order?: string[] }) => {
+          update(patch)
+          setOrder(patch.order)
+        },
+      },
+    }
+    return (
+      <>
+        <ColumnSettings {...controls} />
+        <DataTable
+          {...controls}
+          label="Stacks"
+          data={[{ name: 'web', status: 'up', cpu: 0, image: 'nginx' }]}
+          getRowId={(row) => row.name}
+        />
+      </>
+    )
+  }
+  render(<Results />)
+  await act(async () => host.querySelector('button')!.click())
+  const items = document.querySelectorAll<HTMLElement>('[data-movable]')
+  expect([...items].map((item) => item.dataset.movable)).toEqual(['status', 'cpu', 'image'])
+  items.forEach((item, index) => {
+    vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 32, 232, 32))
+  })
+  const handle = items[0].querySelector('button')!
+  handle.setPointerCapture = vi.fn()
+  const pointer = (type: string, clientY: number) =>
+    act(() => {
+      handle.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, clientY }))
+    })
+  pointer('pointerdown', 16)
+  pointer('pointermove', 85)
+  expect(update).not.toHaveBeenCalled()
+  pointer('pointerup', 85)
+  expect(update).toHaveBeenCalledExactlyOnceWith({ order: ['name', 'cpu', 'image', 'status'] })
+  expect([...host.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['Name', 'Image', 'Status'])
+  expect([...host.querySelectorAll('td')].map((cell) => cell.textContent)).toEqual(['web', 'nginx', 'up'])
 })
 
 it('resizes live without moving earlier columns and saves only the released width', () => {

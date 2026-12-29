@@ -1,8 +1,15 @@
 import type { ColumnDef } from '@/shared/components/data-table/table-features'
 import { z } from 'zod'
-import type { RowData, SortingState, ColumnVisibilityState, ColumnSizingState } from '@tanstack/react-table'
+import type {
+  RowData,
+  ColumnPinningState,
+  SortingState,
+  ColumnVisibilityState,
+  ColumnSizingState,
+} from '@tanstack/react-table'
 
 const preferenceSchema = z.object({
+  order: z.array(z.string()).optional().catch(undefined),
   visibility: z.record(z.string(), z.boolean()).catch({}),
   widths: z.record(z.string(), z.number().int().positive().max(4096)).catch({}),
   sorting: z
@@ -14,6 +21,7 @@ const preferenceSchema = z.object({
 export const tablePreferences = z.record(z.string(), preferenceSchema).catch({})
 export type TablePreferences = z.infer<typeof preferenceSchema>
 export interface TableView {
+  order?: string[]
   visibility: ColumnVisibilityState
   widths: ColumnSizingState
   sorting: SortingState
@@ -23,6 +31,7 @@ export interface TableView {
 
 export interface TableControls<T extends RowData> {
   columns: ColumnDef<T>[]
+  pinning?: Partial<ColumnPinningState>
   view: TableView
 }
 
@@ -56,5 +65,11 @@ export function resolvePreferences<T extends RowData>(
     )
       sorting.push(saved.sorting[0])
   }
-  return { visibility, widths, sorting }
+  const result: TablePreferences = { visibility, widths, sorting }
+  if (saved?.order?.length) {
+    const ids = columns.map(columnId)
+    const known = new Set(ids)
+    result.order = [...new Set([...saved.order.filter((id) => known.has(id)), ...ids])]
+  }
+  return result
 }

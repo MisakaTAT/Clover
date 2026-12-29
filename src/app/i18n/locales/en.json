@@ -974,10 +974,11 @@
   },
   "ui": {
     "table": {
-      "columns": "Show columns",
+      "columns": "Column settings",
       "reset": "Reset table layout",
       "resize": "Resize {{column}} column",
       "resizeHint": "Drag to resize, double-click to fit content",
+      "moveHint": "Move {{column}} · Drag or press ↑/↓",
       "driver": "Driver",
       "scope": "Scope",
       "stack": "Stack",

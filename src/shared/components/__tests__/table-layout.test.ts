@@ -73,6 +73,15 @@ describe('saved table preferences', () => {
     })
   })
 
+  it('restores hidden columns in order, removes stale IDs and includes new columns', () => {
+    const saved = tablePreferences.parse({
+      containers: { order: ['select', 'name', 'cpu', 'removed', 'cpu'], visibility: { cpu: false } },
+    })
+    const view = resolvePreferences(columns, saved.containers)
+    expect(view.order).toEqual(['select', 'name', 'cpu', 'image'])
+    expect(view.visibility.cpu).toBe(false)
+  })
+
   it.each(['image', 'cpu', 'missing'])('drops sorting for hidden, display-only or removed columns (%s)', (id) => {
     expect(
       resolvePreferences(columns, {

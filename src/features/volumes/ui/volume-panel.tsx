@@ -241,7 +241,6 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                 <DataTable<Volume>
                   label={t('ui.workspace.tabVolumes')}
                   rowHeight={49}
-                  pinning={{ start: ['name'], end: ['actions'] }}
                   {...controls}
                   data={filtered}
                   getRowId={(v) => v.name}

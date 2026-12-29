@@ -6,12 +6,13 @@ import { createContext, useContext, useMemo, type ReactNode, type Dispatch, type
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@/shared/components'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
-import { HeartCrack, HeartPulse } from 'lucide-react'
+import { ArrowDown, ArrowUp, HeartCrack, HeartPulse } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
-import { formatMetric, MISSING_VALUE } from '@/shared/lib/format'
+import { formatBytes, formatMetric, MISSING_VALUE } from '@/shared/lib/format'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
+import type { useRestartCounts } from '@/features/containers/api/use-restart-counts'
 import { ContainerStateBadge } from '@/features/containers/ui/container-state-badge'
 import { ContainerPortsCell } from '@/features/containers/ui/container-ports-cell'
 
@@ -41,7 +42,9 @@ export const ContainerSelectionContext = createContext<Pick<
   'data' | 'selected' | 'setSelected' | 'selectedCount'
 > | null>(null)
 
-export const ContainerStatsContext = createContext<ReturnType<typeof useInlineStats>['stats']>(undefined)
+export const ContainerStatsContext = createContext<ReturnType<typeof useInlineStats>>(undefined)
+
+export const ContainerRestartCountsContext = createContext<ReturnType<typeof useRestartCounts>>(undefined)
 
 function getContainerHealth(status: string): 'healthy' | 'unhealthy' | 'unknown' {
   const s = status.toLowerCase()
@@ -50,7 +53,7 @@ function getContainerHealth(status: string): 'healthy' | 'unhealthy' | 'unknown'
   return 'unknown'
 }
 
-const defaultVisibility = { cpu: false, ram: false }
+const defaultVisibility = { cpu: false, ram: false, netIo: false, diskIo: false }
 export function useContainerTable() {
   const { t } = useTranslation()
   const columns: ColumnDef<Container>[] = useMemo(
@@ -137,6 +140,21 @@ export function useContainerTable() {
         },
       },
       {
+        id: 'restarts',
+        ...compact('restarts'),
+        header: t('ui.workbench.restarts'),
+        cell: function Restarts({ row }) {
+          const counts = useContext(ContainerRestartCountsContext)
+          const value = counts?.get(row.original.id)
+          if (value == null) return MISSING_VALUE
+          return (
+            <span className={value > 0 ? 'font-medium text-warning-foreground tabular-nums' : 'tabular-nums'}>
+              {value}
+            </span>
+          )
+        },
+      },
+      {
         id: 'cpu',
         ...compact('cpu'),
         header: 'CPU',
@@ -163,6 +181,68 @@ export function useContainerTable() {
             </div>
           ) : (
             MISSING_VALUE
+          )
+        },
+      },
+      {
+        id: 'netIo',
+        ...compact('io'),
+        header: t('ui.containers.colNetIo'),
+        cell: function NetIo({ row }) {
+          const stats = useContext(ContainerStatsContext)
+          const s = stats?.get(row.original.id)
+          if (!s) return MISSING_VALUE
+          const rx = formatBytes(s.net_rx_bytes)
+          const tx = formatBytes(s.net_tx_bytes)
+          return (
+            <div
+              className="space-y-0.5 text-xs tabular-nums"
+              title={`${t('ui.stats.receive')} ${rx} / ${t('ui.stats.send')} ${tx}`}
+            >
+              <div className="flex items-center gap-1">
+                <ArrowDown className="size-3 shrink-0 text-chart-1" aria-hidden />
+                <span className="sr-only">{t('ui.stats.receive')}</span>
+                <span className="truncate">{rx}</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <ArrowUp className="size-3 shrink-0 text-chart-3" aria-hidden />
+                <span className="sr-only">{t('ui.stats.send')}</span>
+                <span className="truncate">{tx}</span>
+              </div>
+            </div>
+          )
+        },
+      },
+      {
+        id: 'diskIo',
+        ...compact('io'),
+        header: t('ui.containers.colDiskIo'),
+        cell: function DiskIo({ row }) {
+          const stats = useContext(ContainerStatsContext)
+          const s = stats?.get(row.original.id)
+          if (!s) return MISSING_VALUE
+          const read = formatBytes(s.blk_read_bytes)
+          const write = formatBytes(s.blk_write_bytes)
+          return (
+            <div
+              className="space-y-0.5 text-xs tabular-nums"
+              title={`${t('ui.workbench.read')} ${read} / ${t('ui.workbench.write')} ${write}`}
+            >
+              <div className="flex items-center gap-1">
+                <span className="w-3 shrink-0 text-center font-mono text-2xs font-medium text-chart-4" aria-hidden>
+                  R
+                </span>
+                <span className="sr-only">{t('ui.workbench.read')}</span>
+                <span className="truncate">{read}</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-3 shrink-0 text-center font-mono text-2xs font-medium text-chart-2" aria-hidden>
+                  W
+                </span>
+                <span className="sr-only">{t('ui.workbench.write')}</span>
+                <span className="truncate">{write}</span>
+              </div>
+            </div>
           )
         },
       },

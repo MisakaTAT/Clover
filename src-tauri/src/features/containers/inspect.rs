@@ -436,6 +436,71 @@ pub async fn get_container_recreate_spec(ctx: &AppState, env_id: &str, container
     })?
 }
 
+pub async fn list_containers_restart_counts(
+    ctx: &AppState,
+    env_id: &str,
+    container_ids: Vec<String>,
+) -> AppResult<Vec<ContainerRestartCount>> {
+    let mut counts = Vec::with_capacity(container_ids.len());
+    let mut missing = Vec::new();
+    for id in container_ids {
+        if let Some(restart_count) = ctx.runtime.cached_container_restart_count(env_id, &id) {
+            counts.push(ContainerRestartCount {
+                container_id: id,
+                restart_count,
+            });
+        } else {
+            missing.push(id);
+        }
+    }
+    if missing.is_empty() {
+        return Ok(counts);
+    }
+    let docker = docker_client(ctx, env_id).await?;
+    let mut requests = futures_util::stream::iter(missing)
+        .map(|id| {
+            let docker = docker.clone();
+            async move {
+                let result = docker.inspect_container(&id, None).await;
+                (id, result)
+            }
+        })
+        .buffer_unordered(4);
+    let mut first_error = None;
+    while let Some((container_id, result)) = requests.next().await {
+        match result {
+            Ok(raw) => {
+                let restart_count = raw.restart_count.unwrap_or_default().max(0) as u32;
+                ctx.runtime
+                    .cache_container_restart_count(env_id, container_id.clone(), restart_count);
+                counts.push(ContainerRestartCount {
+                    container_id,
+                    restart_count,
+                });
+            }
+            Err(error) => {
+                let error: AppError = error.into();
+                log::debug!(
+                    "container inspect unavailable; env_id={env_id} container_id={container_id} code={}",
+                    error.code
+                );
+                if !matches!(
+                    error.kind,
+                    crate::AppErrorKind::NotFound | crate::AppErrorKind::Conflict
+                ) {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+    }
+    if counts.is_empty()
+        && let Some(error) = first_error
+    {
+        return Err(error);
+    }
+    Ok(counts)
+}
+
 pub async fn get_container_detail(ctx: &AppState, env_id: &str, container_id: &str) -> AppResult<ContainerDetail> {
     let raw = inspect(ctx, env_id, container_id).await?;
     let raw_inspect_json = pretty_json(&raw)?;

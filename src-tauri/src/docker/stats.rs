@@ -21,6 +21,14 @@ pub struct ContainerInlineStats {
     pub mem_percent: f64,
     pub mem_usage: String,
     pub mem_limit: String,
+    #[specta(type = specta_typescript::Number)]
+    pub net_rx_bytes: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub net_tx_bytes: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub blk_read_bytes: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub blk_write_bytes: u64,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -175,6 +183,8 @@ fn cpu_percent(frame: &ContainerStatsResponse, previous: Option<CpuCounters>) ->
 impl DockerClient {
     pub(crate) async fn container_inline_stats(&self, container_id: String) -> AppResult<ContainerInlineStats> {
         let mut frame = self.stats_frame(&container_id).await?;
+        let (net_rx_bytes, net_tx_bytes) = net_totals(&frame);
+        let (blk_read_bytes, blk_write_bytes) = blk_totals(&frame);
         let cpu_percent = self.samples.record(&container_id, &mut frame, false).cpu;
         let (used, limit, mem_percent) = memory(&frame);
         Ok(ContainerInlineStats {
@@ -183,6 +193,10 @@ impl DockerClient {
             mem_percent,
             mem_usage: format_bytes_u64(used),
             mem_limit: format_bytes_u64(limit),
+            net_rx_bytes,
+            net_tx_bytes,
+            blk_read_bytes,
+            blk_write_bytes,
         })
     }
 
@@ -236,6 +250,20 @@ fn memory(raw: &ContainerStatsResponse) -> (u64, u64, f64) {
     (mem_usage, mem_limit, mem_percent)
 }
 
+fn net_totals(raw: &ContainerStatsResponse) -> (u64, u64) {
+    raw.networks
+        .as_ref()
+        .map(|networks| {
+            networks.values().fold((0u64, 0u64), |(rx, tx), net| {
+                (
+                    rx.saturating_add(net.rx_bytes.unwrap_or(0)),
+                    tx.saturating_add(net.tx_bytes.unwrap_or(0)),
+                )
+            })
+        })
+        .unwrap_or((0, 0))
+}
+
 fn blk_totals(raw: &ContainerStatsResponse) -> (u64, u64) {
     raw.blkio_stats
         .as_ref()
@@ -245,9 +273,9 @@ fn blk_totals(raw: &ContainerStatsResponse) -> (u64, u64) {
                 let op = e.op.as_deref().unwrap_or_default();
                 let value = e.value.unwrap_or(0);
                 if op.eq_ignore_ascii_case("read") {
-                    (r + value, w)
+                    (r.saturating_add(value), w)
                 } else if op.eq_ignore_ascii_case("write") {
-                    (r, w + value)
+                    (r, w.saturating_add(value))
                 } else {
                     (r, w)
                 }
@@ -322,5 +350,30 @@ mod tests {
         assert_eq!(cpu_percent(&second, None), Some(50.0));
         assert_eq!(cpu_percent(&frame(100, 1800), previous), Some(0.0));
         assert_eq!(cpu_percent(&frame(20, 1800), previous), None);
+    }
+
+    #[test]
+    fn net_and_blk_totals_sum_all_matching_entries() {
+        let stats: ContainerStatsResponse = serde_json::from_value(json!({
+            "networks": {
+                "eth0": {"rx_bytes": 100, "tx_bytes": 40},
+                "eth1": {"rx_bytes": 250, "tx_bytes": 60}
+            },
+            "blkio_stats": {
+                "io_service_bytes_recursive": [
+                    {"op": "read", "value": 1024},
+                    {"op": "Read", "value": 512},
+                    {"op": "Write", "value": 2048},
+                    {"op": "Total", "value": 3584}
+                ]
+            }
+        }))
+        .unwrap();
+        assert_eq!(net_totals(&stats), (350, 100));
+        assert_eq!(blk_totals(&stats), (1536, 2048));
+
+        let empty: ContainerStatsResponse = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(net_totals(&empty), (0, 0));
+        assert_eq!(blk_totals(&empty), (0, 0));
     }
 }

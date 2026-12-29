@@ -37,6 +37,7 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
           return (
             key.length === 3 ||
             ['detail', 'inspect'].includes(String(key[4])) ||
+            (key[2] === 'containers' && key[3] === 'restart-counts') ||
             (key[2] === 'stacks' && key.length === 4 && key[3] !== 'git-bindings')
           )
         },

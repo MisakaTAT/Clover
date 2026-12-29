@@ -104,7 +104,7 @@ export function TableRows<T extends RowData>({
   // Keep a persistent IntersectionObserver across virtual window shifts so scrolling
   // does not disconnect and re-observe unchanged visible rows.
   useEffect(() => {
-    if (!trackVisibility || !body.current) return
+    if (!trackVisibility || !body.current || typeof IntersectionObserver === 'undefined') return
     const visible = visibleRef.current
     const observed = observedRef.current
     visible.clear()

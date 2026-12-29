@@ -43,6 +43,7 @@ pub(crate) struct EventStreamHandle {
 
 pub(crate) type ContainerSnapshot = Arc<Vec<bollard::models::ContainerSummary>>;
 type ContainerSlot = tokio::sync::OnceCell<(Instant, AppResult<ContainerSnapshot>)>;
+type RestartCountCache = HashMap<String, (Instant, u32)>;
 
 #[derive(Default)]
 pub(crate) struct HostOsCache {
@@ -75,6 +76,7 @@ pub struct RuntimeRegistry {
     streams: Mutex<HashMap<String, StreamHandle>>,
     pub(crate) event_streams: RwLock<HashMap<String, EventStreamHandle>>,
     container_summaries: Mutex<HashMap<String, Arc<ContainerSlot>>>,
+    container_restart_counts: Mutex<HashMap<String, RestartCountCache>>,
     pub(crate) appstore_sync: tokio::sync::Mutex<()>,
     pub(crate) appstore_files: tokio::sync::RwLock<()>,
     appstore_apps: Mutex<HashMap<String, Arc<Vec<AppListItem>>>>,
@@ -90,6 +92,7 @@ impl RuntimeRegistry {
         env_id: &str,
         load: impl Future<Output = AppResult<Vec<bollard::models::ContainerSummary>>>,
     ) -> AppResult<ContainerSnapshot> {
+        let mut refreshed = false;
         let slot = {
             let mut cache = self.container_summaries.lock().unwrap_or_else(|e| e.into_inner());
             let slot = cache.entry(env_id.to_owned()).or_default();
@@ -98,9 +101,16 @@ impl RuntimeRegistry {
                 .is_some_and(|(at, rows)| rows.is_err() || at.elapsed() >= Duration::from_secs(2))
             {
                 *slot = Arc::default();
+                refreshed = true;
             }
             slot.clone()
         };
+        if refreshed {
+            self.container_restart_counts
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(env_id);
+        }
         // Invalidating removes the entire slot. A late response can only fill its own detached slot.
         let (_, rows) = slot
             .get_or_init(|| async {
@@ -116,6 +126,27 @@ impl RuntimeRegistry {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(env_id);
+        self.container_restart_counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(env_id);
+    }
+
+    pub(crate) fn cached_container_restart_count(&self, env_id: &str, container_id: &str) -> Option<u32> {
+        let cache = self.container_restart_counts.lock().unwrap_or_else(|e| e.into_inner());
+        cache
+            .get(env_id)
+            .and_then(|entries| entries.get(container_id))
+            .filter(|(at, _)| at.elapsed() < Duration::from_secs(10))
+            .map(|(_, count)| *count)
+    }
+
+    pub(crate) fn cache_container_restart_count(&self, env_id: &str, container_id: String, count: u32) {
+        let mut cache = self.container_restart_counts.lock().unwrap_or_else(|e| e.into_inner());
+        cache
+            .entry(env_id.to_owned())
+            .or_default()
+            .insert(container_id, (Instant::now(), count));
     }
 
     pub(crate) fn cached_appstore_apps(&self, source_id: &str) -> Option<Arc<Vec<AppListItem>>> {

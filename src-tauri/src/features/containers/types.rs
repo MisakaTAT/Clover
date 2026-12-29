@@ -30,6 +30,12 @@ pub enum ContainerUpdateStep {
 
 pub use crate::docker::stats::{ContainerInlineStats, ContainerStatsPoint};
 
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct ContainerRestartCount {
+    pub container_id: String,
+    pub restart_count: u32,
+}
+
 #[derive(Debug, Serialize, Deserialize, Type)]
 pub struct RunContainer {
     pub image: String,

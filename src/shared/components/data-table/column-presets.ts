@@ -12,6 +12,8 @@ const compactWidths = {
   status: 108,
   cpu: 88,
   memory: 148,
+  io: 120,
+  restarts: 104,
   created: 100,
   clock: 100,
   driver: 92,

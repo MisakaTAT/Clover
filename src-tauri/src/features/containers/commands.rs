@@ -142,3 +142,12 @@ pub async fn list_containers_inline_stats(
 ) -> AppResult<Vec<ContainerInlineStats>> {
     super::list_containers_inline_stats(ctx.inner(), &env_id, container_ids).await
 }
+
+#[tauri::command]
+pub async fn list_containers_restart_counts(
+    env_id: String,
+    container_ids: Vec<String>,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<Vec<ContainerRestartCount>> {
+    super::list_containers_restart_counts(ctx.inner(), &env_id, container_ids).await
+}

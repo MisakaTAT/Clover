@@ -31,7 +31,7 @@ mod stats;
 
 pub use super::log_stream::get_container_logs_structured;
 pub(crate) use inspect::{ForwardContainer, forward_container};
-pub use inspect::{get_container_detail, get_container_recreate_spec};
+pub use inspect::{get_container_detail, get_container_recreate_spec, list_containers_restart_counts};
 pub use recreate::recreate_container;
 #[cfg(test)]
 pub(crate) use recreate::update_container;

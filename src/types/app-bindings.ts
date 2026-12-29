@@ -37,6 +37,7 @@ export const commands = {
 	listContainers: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<Container[]>("list_containers", { envId }, options),
 	startLogStreamFiltered: (envId: string, containerId: string, query: ContainerLogsQuery, output: Channel<LogFrame>, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_log_stream_filtered", { envId, containerId, query, output }, options),
 	listContainersInlineStats: (envId: string, containerIds: string[], options?: InvokeOptions) => __TAURI_INVOKE<ContainerInlineStats[]>("list_containers_inline_stats", { envId, containerIds }, options),
+	listContainersRestartCounts: (envId: string, containerIds: string[], options?: InvokeOptions) => __TAURI_INVOKE<ContainerRestartCount[]>("list_containers_restart_counts", { envId, containerIds }, options),
 	getContainerStatsHistory: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ContainerStatsPoint[]>("get_container_stats_history", { envId, containerId }, options),
 	getContainerLogsStructured: (envId: string, containerId: string, query: ContainerLogsQuery, options?: InvokeOptions) => __TAURI_INVOKE<ContainerLogLine[]>("get_container_logs_structured", { envId, containerId, query }, options),
 	batchContainerAction: (envId: string, containerIds: string[], action: BatchContainerAction, options?: InvokeOptions) => __TAURI_INVOKE<BatchActionResult>("batch_container_action", { envId, containerIds, action }, options),
@@ -460,6 +461,10 @@ export type ContainerInlineStats = {
 	mem_percent: number | null,
 	mem_usage: string,
 	mem_limit: string,
+	net_rx_bytes: number,
+	net_tx_bytes: number,
+	blk_read_bytes: number,
+	blk_write_bytes: number,
 };
 
 export type ContainerLogLine = {
@@ -497,6 +502,11 @@ export type ContainerPortMapping = {
 	protocol: string,
 	host_ip: string,
 	host_port?: number | null,
+};
+
+export type ContainerRestartCount = {
+	container_id: string,
+	restart_count: number,
 };
 
 export type ContainerStatsPoint = {
@@ -1721,6 +1731,7 @@ export type MockCommandHandlers = {
     listContainers: (args: { envId: string }) => Container[] | Promise<Container[]>,
     startLogStreamFiltered: (args: { envId: string; containerId: string; query: ContainerLogsQuery; output: Channel<LogFrame> }) => string | Promise<string>,
     listContainersInlineStats: (args: { envId: string; containerIds: string[] }) => ContainerInlineStats[] | Promise<ContainerInlineStats[]>,
+    listContainersRestartCounts: (args: { envId: string; containerIds: string[] }) => ContainerRestartCount[] | Promise<ContainerRestartCount[]>,
     getContainerStatsHistory: (args: { envId: string; containerId: string }) => ContainerStatsPoint[] | Promise<ContainerStatsPoint[]>,
     getContainerLogsStructured: (args: { envId: string; containerId: string; query: ContainerLogsQuery }) => ContainerLogLine[] | Promise<ContainerLogLine[]>,
     batchContainerAction: (args: { envId: string; containerIds: string[]; action: BatchContainerAction }) => BatchActionResult | Promise<BatchActionResult>,
@@ -1978,6 +1989,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "list_containers": calls.push({ command: "listContainers", args }); return mockCommandHandler(mockHandlers.listContainers, "list_containers", args);
             case "start_log_stream_filtered": calls.push({ command: "startLogStreamFiltered", args }); return mockCommandHandler(mockHandlers.startLogStreamFiltered, "start_log_stream_filtered", args);
             case "list_containers_inline_stats": calls.push({ command: "listContainersInlineStats", args }); return mockCommandHandler(mockHandlers.listContainersInlineStats, "list_containers_inline_stats", args);
+            case "list_containers_restart_counts": calls.push({ command: "listContainersRestartCounts", args }); return mockCommandHandler(mockHandlers.listContainersRestartCounts, "list_containers_restart_counts", args);
             case "get_container_stats_history": calls.push({ command: "getContainerStatsHistory", args }); return mockCommandHandler(mockHandlers.getContainerStatsHistory, "get_container_stats_history", args);
             case "get_container_logs_structured": calls.push({ command: "getContainerLogsStructured", args }); return mockCommandHandler(mockHandlers.getContainerLogsStructured, "get_container_logs_structured", args);
             case "batch_container_action": calls.push({ command: "batchContainerAction", args }); return mockCommandHandler(mockHandlers.batchContainerAction, "batch_container_action", args);

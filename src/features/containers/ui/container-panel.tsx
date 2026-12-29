@@ -11,9 +11,11 @@ import { linkedDetailPath } from '@/shared/lib/workspace-nav'
 import { BatchActions } from '@/features/containers/ui/batch-actions'
 import { selectedContainers } from '@/features/containers/lib/container-workbench'
 import { useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Plus, Eraser, Activity } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
+import { qk } from '@/shared/api/query-keys'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
@@ -53,6 +55,7 @@ function parseStateFilter(raw: string | null): ContainerStateFilter {
 export default function ContainerPanel({ envId, canManageStacks }: ContainerPanelProps) {
   const controls = useContainerTable()
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const { data: containers = [], isPlaceholderData, isFetching, error, refetch } = useContainers(envId)
   const showStacks = canManageStacks && controls.view.visibility.stack !== false && containers.some((c) => c.stack)
   const stacks = useStacks(envId, showStacks)
@@ -111,7 +114,7 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
   }
   const [selected, setSelected] = useState(new Set<string>())
   const { visibility } = controls.view
-  const inline = visibility.cpu || visibility.ram
+  const inline = Boolean(visibility.cpu || visibility.ram || visibility.netIo || visibility.diskIo)
   const targets = selectedContainers(filtered, selected)
 
   const runAction = (containerId: string, kind: ContainerAction, force?: boolean) => {
@@ -140,7 +143,11 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
               label={t('ui.workbench.inline')}
               aria-pressed={inline}
               className="aria-pressed:text-primary"
-              onClick={() => controls.view.update({ visibility: { ...visibility, cpu: !inline, ram: !inline } })}
+              onClick={() =>
+                controls.view.update({
+                  visibility: { ...visibility, cpu: !inline, ram: !inline, netIo: !inline, diskIo: !inline },
+                })
+              }
             />
             <ToolbarButton
               iconOnly
@@ -149,7 +156,14 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
               onClick={() => setCleanupOpen(true)}
             />
             <ColumnSettings {...controls} />
-            <RefreshButton busy={isFetching} onClick={() => void refetch()} />
+            <RefreshButton
+              busy={isFetching}
+              onClick={() =>
+                void refetch().then(() =>
+                  queryClient.invalidateQueries({ queryKey: [...qk.containers(envId), 'restart-counts'] })
+                )
+              }
+            />
           </>
         }
       >

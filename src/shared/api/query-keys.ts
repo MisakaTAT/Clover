@@ -4,6 +4,8 @@ export const qk = {
   environment,
   activity: () => ['activity'] as const,
   inlineStats: (id: string, running: string[]) => [...environment(id), 'containers', 'inline-stats', running] as const,
+  restartCounts: (id: string, containers: string[]) =>
+    [...environment(id), 'containers', 'restart-counts', containers] as const,
   recreateSpec: (id: string, container: string) =>
     [...environment(id), 'containers', container, 'recreate-spec'] as const,
   statsHistory: (id: string, container: string) =>

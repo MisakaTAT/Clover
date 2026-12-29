@@ -39,6 +39,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::containers::commands::list_containers,
             features::log_stream::commands::start_log_stream_filtered,
             features::containers::commands::list_containers_inline_stats,
+            features::containers::commands::list_containers_restart_counts,
             features::containers::commands::get_container_stats_history,
             features::containers::commands::get_container_logs_structured,
             features::containers::commands::batch_container_action,

@@ -312,3 +312,90 @@ it('keeps batch actions scoped to selected rows matching the active state and se
     close()
   }
 })
+
+it('renders restart counts and live network/disk I/O columns for visible rows', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      private callback: IntersectionObserverCallback
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback
+      }
+      observe(target: Element) {
+        this.callback(
+          [{ target, isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver
+        )
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+  const restartSpy = vi.spyOn(commands, 'listContainersRestartCounts').mockResolvedValue([
+    { container_id: 'a', restart_count: 0 },
+    { container_id: 'b', restart_count: 4 },
+    { container_id: 'c', restart_count: 2 },
+  ])
+  const statsSpy = vi.spyOn(commands, 'listContainersInlineStats').mockResolvedValue([
+    {
+      container_id: 'a',
+      cpu_percent: 12.5,
+      mem_percent: 25,
+      mem_usage: '64 MiB',
+      mem_limit: '256 MiB',
+      net_rx_bytes: 2048,
+      net_tx_bytes: 1024,
+      blk_read_bytes: 1048576,
+      blk_write_bytes: 524288,
+    },
+  ])
+  const { node, close } = await mountPanel()
+  try {
+    expect(node.querySelector('th[data-column="restarts"]')?.textContent).toContain(i18n.t('ui.workbench.restarts'))
+    expect(node.querySelector('th[data-column="netIo"]')).toBeNull()
+    expect(node.querySelector('th[data-column="diskIo"]')).toBeNull()
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 120)))
+    await vi.waitFor(() => expect(restartSpy).toHaveBeenCalledWith('dev', ['a', 'b', 'c', 'd', 'e']))
+    const restartIdx = node.querySelector<HTMLTableCellElement>('th[data-column="restarts"]')!.cellIndex
+    await vi.waitFor(() =>
+      expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[restartIdx].textContent).toBe(
+        '4'
+      )
+    )
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!.cells[restartIdx].textContent).toBe(
+      '0'
+    )
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="c"]')!.cells[restartIdx].textContent).toBe(
+      '2'
+    )
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="d"]')!.cells[restartIdx].textContent).toBe(
+      '—'
+    )
+    expect(
+      node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[restartIdx].querySelector('span')
+        ?.className
+    ).toContain('text-warning-foreground')
+
+    const inlineButton = node.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('ui.workbench.inline')}"]`)!
+    await act(async () => inlineButton.click())
+
+    expect(node.querySelector('th[data-column="netIo"]')?.textContent).toContain(i18n.t('ui.containers.colNetIo'))
+    expect(node.querySelector('th[data-column="diskIo"]')?.textContent).toContain(i18n.t('ui.containers.colDiskIo'))
+    await vi.waitFor(() => expect(statsSpy).toHaveBeenCalledWith('dev', ['a', 'b']))
+
+    const netIdx = node.querySelector<HTMLTableCellElement>('th[data-column="netIo"]')!.cellIndex
+    const diskIdx = node.querySelector<HTMLTableCellElement>('th[data-column="diskIo"]')!.cellIndex
+    const rowA = node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!
+    const rowC = node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="c"]')!
+
+    await vi.waitFor(() => expect(rowA.cells[netIdx].textContent).toContain('2 KiB'))
+    expect(rowA.cells[netIdx].textContent).toContain('1 KiB')
+    expect(rowA.cells[diskIdx].textContent).toContain('1 MiB')
+    expect(rowA.cells[diskIdx].textContent).toContain('512 KiB')
+    expect(rowC.cells[netIdx].textContent).toBe('—')
+    expect(rowC.cells[diskIdx].textContent).toBe('—')
+  } finally {
+    close()
+  }
+})

@@ -85,7 +85,7 @@ async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io:
     } else if path.contains("/managed/json") {
         json!({"Id":"managed","Name":"/managed","State":{"Running":true},"Config":{"Image":"web:latest","Labels":{"com.docker.compose.project":"demo","com.docker.compose.service":"web"}}}).to_string()
     } else if path.contains("/old/json") {
-        json!({"Id":"old","Name":"/web","State":{"Running":true,"Status":"running","Health":{"Status":"healthy"}},
+        json!({"Id":"old","Name":"/web","RestartCount":3,"State":{"Running":true,"Status":"running","Health":{"Status":"healthy"}},
             "Config":{"Image":"web:latest","Env":["A=x=y "],"Cmd":["echo","a b"],"Entrypoint":["sh"],"Tty":true,"OpenStdin":true,"Labels":{"example":"demo"}},
             "HostConfig":{"Tmpfs":{"/cache":"size=1m"},"CpuShares":512,"NanoCpus":1500000000,"Memory":134217728,"Privileged":true,"NetworkMode":"app",
               "RestartPolicy":{"Name":"on-failure","MaximumRetryCount":3},
@@ -119,7 +119,8 @@ async fn respond(socket: tokio::net::TcpStream, engine: Arc<Engine>) -> std::io:
             "{}\n",
             json!({"read":format!("2026-01-01T00:00:00.{n}00Z"),"cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":1800,"online_cpus":4},
             "precpu_stats":{"cpu_usage":{"total_usage":100},"system_cpu_usage":1000},
-            "memory_stats":{"usage":n*100,"limit":1000},"networks":{"eth0":{"rx_bytes":42,"tx_bytes":16}}})
+            "memory_stats":{"usage":n*100,"limit":1000},"networks":{"eth0":{"rx_bytes":42,"tx_bytes":16}},
+            "blkio_stats":{"io_service_bytes_recursive":[{"op":"read","value":512},{"op":"Write","value":256},{"op":"Total","value":768}]}})
         )
     } else {
         String::new()
@@ -347,8 +348,50 @@ async fn inline_stats_keep_available_samples_and_report_total_failure() -> AppRe
     let stats = list_containers_inline_stats(&ctx, &env, vec!["broken".into(), "old".into()]).await?;
     assert_eq!(stats.len(), 1);
     assert_eq!(stats[0].container_id, "old");
+    assert_eq!((stats[0].net_rx_bytes, stats[0].net_tx_bytes), (42, 16));
+    assert_eq!((stats[0].blk_read_bytes, stats[0].blk_write_bytes), (512, 256));
     assert!(
         list_containers_inline_stats(&ctx, &env, vec!["broken".into()])
+            .await
+            .is_err()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn restart_counts_cache_until_invalidated_and_report_total_failure() -> AppResult<()> {
+    let (_dir, ctx, env, engine) = fixture("/broken/json").await?;
+    let counts =
+        list_containers_restart_counts(&ctx, &env, vec!["broken".into(), "old".into(), "managed".into()]).await?;
+    assert_eq!(counts.len(), 2);
+    assert_eq!(
+        counts
+            .iter()
+            .find(|item| item.container_id == "old")
+            .unwrap()
+            .restart_count,
+        3
+    );
+    assert_eq!(
+        counts
+            .iter()
+            .find(|item| item.container_id == "managed")
+            .unwrap()
+            .restart_count,
+        0
+    );
+    let calls_before = engine.calls.lock().unwrap().len();
+    let cached = list_containers_restart_counts(&ctx, &env, vec!["old".into(), "managed".into()]).await?;
+    assert_eq!(cached.len(), 2);
+    assert_eq!(engine.calls.lock().unwrap().len(), calls_before);
+
+    ctx.runtime.invalidate_container_summaries(&env);
+    let refreshed = list_containers_restart_counts(&ctx, &env, vec!["old".into()]).await?;
+    assert_eq!(refreshed[0].restart_count, 3);
+    assert!(engine.calls.lock().unwrap().len() > calls_before);
+
+    assert!(
+        list_containers_restart_counts(&ctx, &env, vec!["broken".into()])
             .await
             .is_err()
     );

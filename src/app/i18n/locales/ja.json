@@ -2416,7 +2416,7 @@
       "empty": "コンテナなし",
       "unknown": "不明",
       "appstore": "テンプレート",
-      "git": "Git",
+      "git": "GitOPS",
       "create": "スタックを作成",
       "none": "Compose ファイルから複数のサービスをデプロイするか、既存の Compose プロジェクトを取り込めます。",
       "name": "スタック名",

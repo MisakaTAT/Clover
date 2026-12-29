@@ -350,6 +350,7 @@ mod tests {
             created_at: String::new(),
             created_ago: String::new(),
             volumes: vec![],
+            networks: vec![],
         };
         let mut rows = vec![row("old", "app", "exited"), row("other", "app-2", "running")];
         assert!(replacement(&rows, "app").is_err());

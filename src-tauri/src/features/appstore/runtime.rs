@@ -90,15 +90,15 @@ impl Runtime {
     }
 }
 
-fn stack_runtime(row: &Stack) -> Option<Runtime> {
-    if !matches!(row.source_type.as_str(), "appstore" | "adopted") {
+fn stack_runtime(row: &Stack, compose_yaml: &str) -> Option<Runtime> {
+    if !matches!(row.source_type.as_str(), "appstore" | "local" | "discovered") {
         return None;
     }
-    detect(&row.compose_yaml)
+    detect(compose_yaml)
 }
 
-pub(crate) fn missing_vars(row: &Stack, vars: &[StackEnvVar]) -> Vec<StackEnvVar> {
-    let Some(runtime) = stack_runtime(row) else {
+pub(crate) fn missing_vars(row: &Stack, compose_yaml: &str, vars: &[StackEnvVar]) -> Vec<StackEnvVar> {
+    let Some(runtime) = stack_runtime(row, compose_yaml) else {
         return vec![];
     };
     let metadata = row
@@ -128,16 +128,21 @@ pub(super) fn validate_install(yaml: &str, vars: &[StackEnvVar]) -> AppResult<()
     Ok(())
 }
 
-pub(crate) async fn prepare_launch(ctx: &AppState, env: &EnvironmentContext, row: &Stack) -> AppResult<()> {
-    let Some(runtime) = stack_runtime(row) else {
+pub(crate) async fn prepare_launch(
+    ctx: &AppState,
+    env: &EnvironmentContext,
+    row: &Stack,
+    compose_yaml: &str,
+    vars: &[StackEnvVar],
+) -> AppResult<()> {
+    let Some(runtime) = stack_runtime(row, compose_yaml) else {
         return Ok(());
     };
-    let vars = config::decode(ctx, row.env_enc.as_deref())?;
-    let version = runtime.validate(&vars)?;
+    let version = runtime.validate(vars)?;
     let host = env.executor.as_ref();
     let script = format!("{}/run.sh", row.working_dir);
     if !host.file_exists(&script).await? {
-        // Adopted stacks have no source metadata. Only restore a missing helper
+        // Non-appstore stacks have no source metadata. Only restore a missing helper
         // from an exact template match in Clover's own deployment directory.
         let unavailable = || AppError::validation("appstore.runtime_script_missing");
         let meta = row
@@ -166,14 +171,14 @@ pub(crate) async fn prepare_launch(ctx: &AppState, env: &EnvironmentContext, row
         let helper = dir.join("run.sh");
         if !fs::symlink_metadata(&template).await.is_ok_and(|m| m.is_file())
             || !fs::symlink_metadata(&helper).await.is_ok_and(|m| m.is_file())
-            || fs::read_to_string(&template).await? != row.compose_yaml
+            || fs::read_to_string(&template).await? != compose_yaml
         {
             return Err(unavailable());
         }
         host.write_file(&script, &fs::read(helper).await?).await?;
     }
-    if row.source_type == "adopted" {
-        super::ensure_network(env, &row.working_dir, &row.compose_yaml).await?;
+    if row.source_type != "appstore" {
+        super::ensure_network(env, &row.working_dir, compose_yaml).await?;
     }
     Ok(())
 }

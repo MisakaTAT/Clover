@@ -251,7 +251,7 @@ pub async fn install_app(ctx: &AppState, env_id: &str, req: &InstallApp) -> AppR
 
         deployment::check()?;
         emit_step("network", "running", "install.network_running");
-        ensure_network(&env, &row.working_dir, &row.compose_yaml)
+        ensure_network(&env, &row.working_dir, &input.compose_yaml)
             .await
             .inspect_err(|_| emit_step("network", "error", "install.network_failed"))?;
         emit_step("network", "done", "install.network_done");

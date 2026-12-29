@@ -1,6 +1,9 @@
-use crate::{AppError, AppResult, AppState, crypto, features::stacks::types::StackEnvVar};
+use crate::{
+    AppError, AppResult,
+    features::stacks::types::{StackConfigIssue, StackConfigValidation, StackEnvVar},
+};
 use serde_yaml::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 pub(crate) fn validate_name(name: &str) -> AppResult<()> {
     if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
@@ -90,17 +93,294 @@ pub(super) fn validate_env(vars: &[StackEnvVar]) -> AppResult<()> {
     validate_env_values(vars.iter().map(|v| (&v.key, &v.value)))
 }
 
-pub(super) fn encode(ctx: &AppState, vars: &[StackEnvVar]) -> AppResult<String> {
-    validate_env(vars)?;
-    crypto::encrypt_string(&ctx.secrets.master_key()?, &serde_json::to_string(vars)?)
+pub(crate) fn secret_keys_json(vars: &[StackEnvVar]) -> String {
+    let mut keys: Vec<&str> = vars.iter().filter(|v| v.secret).map(|v| v.key.as_str()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    serde_json::to_string(&keys).unwrap_or_else(|_| "[]".into())
 }
 
-pub(crate) fn decode(ctx: &AppState, encrypted: Option<&str>) -> AppResult<Vec<StackEnvVar>> {
-    let Some(encrypted) = encrypted else {
-        return Ok(vec![]);
-    };
-    let json = crypto::decrypt_string(&ctx.secrets.master_key()?, encrypted)?;
-    Ok(serde_json::from_str(&json)?)
+pub(crate) fn apply_secret_flags(vars: &mut [StackEnvVar], secret_keys_json: Option<&str>) {
+    if let Some(json) = secret_keys_json
+        && let Ok(keys) = serde_json::from_str::<Vec<String>>(json)
+    {
+        let set: HashSet<String> = keys.into_iter().collect();
+        for var in vars {
+            var.secret = set.contains(&var.key);
+        }
+        return;
+    }
+    for var in vars {
+        var.secret = is_sensitive_env_key(&var.key);
+    }
+}
+
+fn is_sensitive_env_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    ["PASS", "SECRET", "TOKEN", "KEY", "AUTH", "CREDENTIAL", "PRIVATE", "DSN"]
+        .iter()
+        .any(|needle| upper.contains(needle))
+}
+
+pub(crate) fn extract_env_references(yaml: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    let mut required = BTreeSet::new();
+    let mut all = BTreeSet::new();
+    let bytes = yaml.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'$' {
+            i += 1;
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i + 1] == b'$' {
+            i += 2;
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i + 1] == b'{' {
+            let start = i + 2;
+            let mut end = start;
+            while end < bytes.len() && bytes[end] != b'}' && bytes[end] != b'\n' {
+                end += 1;
+            }
+            if end < bytes.len() && bytes[end] == b'}' {
+                let inner = &yaml[start..end];
+                let mut name_end = 0;
+                for (idx, ch) in inner.char_indices() {
+                    if idx == 0 {
+                        if !(ch.is_ascii_alphabetic() || ch == '_') {
+                            break;
+                        }
+                    } else if !(ch.is_ascii_alphanumeric() || ch == '_') {
+                        break;
+                    }
+                    name_end = idx + ch.len_utf8();
+                }
+                if name_end > 0 {
+                    let name = &inner[..name_end];
+                    let rest = &inner[name_end..];
+                    let has_default = rest.starts_with(":-")
+                        || rest.starts_with('-')
+                        || rest.starts_with(":+")
+                        || rest.starts_with('+');
+                    all.insert(name.to_owned());
+                    if !has_default {
+                        required.insert(name.to_owned());
+                    }
+                }
+                i = end + 1;
+                continue;
+            }
+        } else if i + 1 < bytes.len() && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_') {
+            let start = i + 1;
+            let mut end = start + 1;
+            while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
+                end += 1;
+            }
+            let name = &yaml[start..end];
+            all.insert(name.to_owned());
+            required.insert(name.to_owned());
+            i = end;
+            continue;
+        }
+        i += 1;
+    }
+    (required, all)
+}
+
+pub(crate) fn validate_static(yaml: &str, vars: &[StackEnvVar]) -> StackConfigValidation {
+    let mut issues = Vec::new();
+    let mut services_list = Vec::new();
+    let mut declared_networks = HashSet::new();
+    let mut declared_volumes = HashSet::new();
+
+    match serde_yaml::from_str::<Value>(yaml) {
+        Err(err) => {
+            issues.push(StackConfigIssue {
+                severity: "error".into(),
+                target: "compose".into(),
+                code: "yaml_syntax".into(),
+                message: err.to_string(),
+                line: err.location().map(|loc| loc.line() as u32),
+            });
+        }
+        Ok(mut root) => {
+            if let Err(err) = root.apply_merge() {
+                issues.push(StackConfigIssue {
+                    severity: "error".into(),
+                    target: "compose".into(),
+                    code: "yaml_merge".into(),
+                    message: err.to_string(),
+                    line: err.location().map(|loc| loc.line() as u32),
+                });
+            }
+            if let Some(nets) = root.get("networks").and_then(Value::as_mapping) {
+                for (key, _) in nets {
+                    if let Some(name) = key.as_str() {
+                        declared_networks.insert(name.to_owned());
+                    }
+                }
+            }
+            if let Some(vols) = root.get("volumes").and_then(Value::as_mapping) {
+                for (key, _) in vols {
+                    if let Some(name) = key.as_str() {
+                        declared_volumes.insert(name.to_owned());
+                    }
+                }
+            }
+            match root.get("services").and_then(Value::as_mapping) {
+                None => {
+                    issues.push(StackConfigIssue {
+                        severity: "error".into(),
+                        target: "compose".into(),
+                        code: "services_missing".into(),
+                        message: "Missing top-level 'services' mapping".into(),
+                        line: None,
+                    });
+                }
+                Some(services_map) if services_map.is_empty() => {
+                    issues.push(StackConfigIssue {
+                        severity: "error".into(),
+                        target: "compose".into(),
+                        code: "services_empty".into(),
+                        message: "At least one service is required".into(),
+                        line: None,
+                    });
+                }
+                Some(services_map) => {
+                    for (key, value) in services_map {
+                        let Some(name) = key.as_str() else {
+                            issues.push(StackConfigIssue {
+                                severity: "error".into(),
+                                target: "compose".into(),
+                                code: "service_invalid".into(),
+                                message: "Service name must be a string".into(),
+                                line: None,
+                            });
+                            continue;
+                        };
+                        if !service_name(name) || !value.is_mapping() {
+                            issues.push(StackConfigIssue {
+                                severity: "error".into(),
+                                target: "compose".into(),
+                                code: "service_invalid".into(),
+                                message: format!("Invalid service definition: {name}"),
+                                line: None,
+                            });
+                            continue;
+                        }
+                        services_list.push(name.to_owned());
+                        if let Some(nets) = value.get("networks") {
+                            let names: Vec<&str> = match nets {
+                                Value::Sequence(seq) => seq.iter().filter_map(Value::as_str).collect(),
+                                Value::Mapping(map) => map.keys().filter_map(Value::as_str).collect(),
+                                _ => vec![],
+                            };
+                            for net in names {
+                                if !matches!(net, "default" | "bridge" | "host" | "none")
+                                    && !declared_networks.contains(net)
+                                {
+                                    issues.push(StackConfigIssue {
+                                        severity: "warning".into(),
+                                        target: "compose".into(),
+                                        code: "undeclared_network".into(),
+                                        message: format!("Service '{name}' references undeclared network '{net}'"),
+                                        line: None,
+                                    });
+                                }
+                            }
+                        }
+                        if let Some(Value::Sequence(vols)) = value.get("volumes") {
+                            for vol in vols {
+                                let source = match vol {
+                                    Value::String(s) => s.split_once(':').map(|(src, _)| src),
+                                    Value::Mapping(m) => {
+                                        let kind = m.get("type").and_then(Value::as_str).unwrap_or("volume");
+                                        if kind == "volume" {
+                                            m.get("source").and_then(Value::as_str)
+                                        } else {
+                                            None
+                                        }
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(src) = source
+                                    && !src.is_empty()
+                                    && !src.starts_with(['/', '.', '~', '$'])
+                                    && !src.contains(['/', '\\'])
+                                    && !declared_volumes.contains(src)
+                                {
+                                    issues.push(StackConfigIssue {
+                                        severity: "warning".into(),
+                                        target: "compose".into(),
+                                        code: "undeclared_volume".into(),
+                                        message: format!("Service '{name}' references undeclared volume '{src}'"),
+                                        line: None,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut seen_keys = HashSet::with_capacity(vars.len());
+    for var in vars {
+        if !seen_keys.insert(var.key.as_str()) {
+            issues.push(StackConfigIssue {
+                severity: "error".into(),
+                target: "env".into(),
+                code: "duplicate_env_key".into(),
+                message: format!("Duplicate environment variable '{}'", var.key),
+                line: None,
+            });
+        }
+        if !is_valid_env_key(&var.key) {
+            issues.push(StackConfigIssue {
+                severity: "error".into(),
+                target: "env".into(),
+                code: "invalid_env_key".into(),
+                message: format!("Invalid environment variable name '{}'", var.key),
+                line: None,
+            });
+        }
+        if var
+            .value
+            .chars()
+            .any(|c| c == '\n' || c == '\r' || (c.is_control() && c != '\t'))
+        {
+            issues.push(StackConfigIssue {
+                severity: "error".into(),
+                target: "env".into(),
+                code: "invalid_env_value".into(),
+                message: format!("Invalid control character in '{}'", var.key),
+                line: None,
+            });
+        }
+    }
+
+    let (required_refs, all_refs) = extract_env_references(yaml);
+    let defined: HashSet<&str> = vars.iter().map(|v| v.key.as_str()).collect();
+    let undefined_vars: Vec<String> = required_refs
+        .into_iter()
+        .filter(|name| !defined.contains(name.as_str()))
+        .collect();
+    let unused_vars: Vec<String> = vars
+        .iter()
+        .map(|v| &v.key)
+        .filter(|key| !all_refs.contains(key.as_str()))
+        .cloned()
+        .collect();
+
+    let valid = !issues.iter().any(|issue| issue.severity == "error");
+    StackConfigValidation {
+        valid,
+        services: services_list,
+        undefined_vars,
+        unused_vars,
+        issues,
+    }
 }
 
 pub(crate) fn env_file(vars: &[StackEnvVar]) -> String {

@@ -16,6 +16,8 @@ pub struct Container {
     pub created_at: String,
     pub created_ago: String,
     pub volumes: Vec<String>,
+    #[serde(default)]
+    pub networks: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]

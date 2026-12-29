@@ -85,6 +85,15 @@ pub fn api_container_to_dto(c: &ContainerSummary) -> Container {
     volumes.sort();
     volumes.dedup();
 
+    let mut networks: Vec<String> = c
+        .network_settings
+        .as_ref()
+        .and_then(|settings| settings.networks.as_ref())
+        .map(|networks| networks.keys().filter(|name| !name.is_empty()).cloned().collect())
+        .unwrap_or_default();
+    networks.sort();
+    networks.dedup();
+
     let stack = c.labels.as_ref().and_then(stack_label).cloned().unwrap_or_default();
 
     Container {
@@ -100,6 +109,7 @@ pub fn api_container_to_dto(c: &ContainerSummary) -> Container {
         created_at: format_unix_seconds(c.created.unwrap_or_default()),
         created_ago: format_time_ago_from_unix(c.created.unwrap_or_default()),
         volumes,
+        networks,
     }
 }
 

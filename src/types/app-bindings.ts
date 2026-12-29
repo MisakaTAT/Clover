@@ -153,15 +153,14 @@ export const commands = {
 	createStack: (envId: string, input: CreateStackInput, options?: InvokeOptions) => __TAURI_INVOKE<StackSummary>("create_stack", { envId, input }, options),
 	updateStack: (envId: string, stackId: string, input: UpdateStackInput, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("update_stack", { envId, stackId, input }, options),
 	deleteStack: (envId: string, stackId: string, opts: DeleteStackOptions, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_stack", { envId, stackId, opts }, options),
-	discoverExternalStacks: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<DiscoveredExternalStack[]>("discover_external_stacks", { envId }, options),
-	adoptStack: (envId: string, input: AdoptStackInput, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("adopt_stack", { envId, input }, options),
+	previewHostDir: (envId: string, workingDir: string, composeFile: string | null, options?: InvokeOptions) => __TAURI_INVOKE<HostDirPreview>("preview_host_dir", { envId, workingDir, composeFile }, options),
+	registerStackDir: (envId: string, input: RegisterStackDirInput, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("register_stack_dir", { envId, input }, options),
+	validateStackConfig: (envId: string, input: ValidateStackConfigInput, options?: InvokeOptions) => __TAURI_INVOKE<StackConfigValidation>("validate_stack_config", { envId, input }, options),
 	startDeployment: (envId: string, request: DeploymentRequest, output: Channel<DeploymentFrame>, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_deployment", { envId, request, output }, options),
 	cancelDeployment: (taskId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_deployment", { taskId }, options),
 	getStackLogs: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_stack_logs", { envId, stackId, tail, timestamps, service }, options),
 	startStackLogStream: (envId: string, stackId: string, tail: number, timestamps: boolean, service: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_stack_log_stream", { envId, stackId, tail, timestamps, service }, options),
 	stopStackLogStream: (streamId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_stack_log_stream", { streamId }, options),
-	checkStackDrift: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDriftInfo>("check_stack_drift", { envId, stackId }, options),
-	reloadStackFromDisk: (envId: string, stackId: string, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("reload_stack_from_disk", { envId, stackId }, options),
 	syncAppstore: (progress: Channel<AppstoreSyncProgress>, options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSyncProgress[]>("sync_appstore", { progress }, options),
 	listApps: (sourceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AppListItem[]>("list_apps", { sourceId }, options),
 	getAppstoreSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppstoreSettings>("get_appstore_settings", undefined, options),
@@ -260,12 +259,6 @@ export type ActivityLogQuery = {
 	matching_resources: string[],
 	limit?: number | null,
 	offset?: number | null,
-};
-
-export type AdoptStackInput = {
-	project_name: string,
-	working_dir: string,
-	compose_file?: string | null,
 };
 
 export type AppDetail = {
@@ -411,6 +404,7 @@ export type Container = {
 	created_at: string,
 	created_ago: string,
 	volumes: string[],
+	networks?: string[],
 };
 
 export type ContainerDetail = {
@@ -459,6 +453,8 @@ export type ContainerInlineStats = {
 	container_id: string,
 	cpu_percent?: number | null,
 	mem_percent: number | null,
+	mem_used_bytes: number,
+	mem_limit_bytes: number,
 	mem_usage: string,
 	mem_limit: string,
 	net_rx_bytes: number,
@@ -624,15 +620,6 @@ export type DetectedLocalSocket = {
 	label: string,
 	exists: boolean,
 	accessible: boolean,
-};
-
-export type DiscoveredExternalStack = {
-	project_name: string,
-	working_dir?: string | null,
-	compose_file?: string | null,
-	running_containers: number,
-	total_containers: number,
-	services: string[],
 };
 
 export type DiskItemStatus = "reclaimable" | "in_use" | "retained" | "unknown";
@@ -980,6 +967,15 @@ export type GitSyncResult = {
 	synced_at: string,
 };
 
+export type HostDirPreview = {
+	project_name: string,
+	working_dir: string,
+	compose_file: string,
+	compose_yaml: string,
+	services: string[],
+	env_count: number,
+};
+
 export type HostDiskUsage = {
 	used_bytes: number,
 	total_bytes: number,
@@ -1279,6 +1275,12 @@ export type ProxyPasswords = {
 
 export type ProxyScope = "global" | "registries" | "appstore" | "app_update" | "gitops" | "notifications";
 
+export type RegisterStackDirInput = {
+	project_name: string,
+	working_dir: string,
+	compose_file?: string | null,
+};
+
 export type RegistrySummary = {
 	id: string,
 	name: string,
@@ -1468,8 +1470,25 @@ export type SshProxy = {
 
 export type SshProxyMode = "direct" | "app_settings" | "manual";
 
+export type StackConfigIssue = {
+	severity: string,
+	target: string,
+	code: string,
+	message: string,
+	line?: number | null,
+};
+
+export type StackConfigValidation = {
+	valid: boolean,
+	services: string[],
+	undefined_vars: string[],
+	unused_vars: string[],
+	issues: StackConfigIssue[],
+};
+
 export type StackDetail = {
 	summary: StackSummary,
+	disk_status: StackDiskStatus,
 	compose_yaml: string,
 	env_vars: StackEnvVar[],
 	missing_env_vars: StackEnvVar[],
@@ -1478,11 +1497,7 @@ export type StackDetail = {
 	container_services: { [key in string]: string },
 };
 
-export type StackDriftInfo = {
-	compose_exists: boolean,
-	compose_drifted: boolean,
-	env_drifted: boolean,
-};
+export type StackDiskStatus = "ready" | "missing_file" | "missing_dir" | "read_only";
 
 export type StackEnvVar = {
 	key: string,
@@ -1497,7 +1512,7 @@ export type StackLogChunk = {
 	error?: AppError | null,
 };
 
-export type StackSourceType = "manual" | "adopted" | "appstore" | "git";
+export type StackSourceType = "local" | "discovered" | "appstore" | "git";
 
 export type StackStatus = "running" | "partial" | "stopped" | "empty" | "unknown";
 
@@ -1511,7 +1526,12 @@ export type StackSummary = {
 	status: StackStatus,
 	running_containers: number,
 	total_containers: number,
+	service_count: number,
+	editable: boolean,
+	registered: boolean,
 	ports: string[],
+	volumes?: string[],
+	networks?: string[],
 	source_meta?: unknown | null,
 	created_at: string,
 	updated_at: string,
@@ -1594,6 +1614,13 @@ export type UpdateSecurityPolicyInput = {
 export type UpdateStackInput = {
 	compose_yaml: string,
 	env_vars: StackEnvVar[],
+};
+
+export type ValidateStackConfigInput = {
+	compose_yaml: string,
+	env_vars: StackEnvVar[],
+	stack_id?: string | null,
+	run_cli?: boolean,
 };
 
 export type Volume = {
@@ -1847,15 +1874,14 @@ export type MockCommandHandlers = {
     createStack: (args: { envId: string; input: CreateStackInput }) => StackSummary | Promise<StackSummary>,
     updateStack: (args: { envId: string; stackId: string; input: UpdateStackInput }) => StackDetail | Promise<StackDetail>,
     deleteStack: (args: { envId: string; stackId: string; opts: DeleteStackOptions }) => null | Promise<null>,
-    discoverExternalStacks: (args: { envId: string }) => DiscoveredExternalStack[] | Promise<DiscoveredExternalStack[]>,
-    adoptStack: (args: { envId: string; input: AdoptStackInput }) => StackDetail | Promise<StackDetail>,
+    previewHostDir: (args: { envId: string; workingDir: string; composeFile: string | null }) => HostDirPreview | Promise<HostDirPreview>,
+    registerStackDir: (args: { envId: string; input: RegisterStackDirInput }) => StackDetail | Promise<StackDetail>,
+    validateStackConfig: (args: { envId: string; input: ValidateStackConfigInput }) => StackConfigValidation | Promise<StackConfigValidation>,
     startDeployment: (args: { envId: string; request: DeploymentRequest; output: Channel<DeploymentFrame> }) => string | Promise<string>,
     cancelDeployment: (args: { taskId: string }) => null | Promise<null>,
     getStackLogs: (args: { envId: string; stackId: string; tail: number; timestamps: boolean; service: string | null }) => string | Promise<string>,
     startStackLogStream: (args: { envId: string; stackId: string; tail: number; timestamps: boolean; service: string | null }) => string | Promise<string>,
     stopStackLogStream: (args: { streamId: string }) => null | Promise<null>,
-    checkStackDrift: (args: { envId: string; stackId: string }) => StackDriftInfo | Promise<StackDriftInfo>,
-    reloadStackFromDisk: (args: { envId: string; stackId: string }) => StackDetail | Promise<StackDetail>,
     syncAppstore: (args: { progress: Channel<AppstoreSyncProgress> }) => AppstoreSyncProgress[] | Promise<AppstoreSyncProgress[]>,
     listApps: (args: { sourceId: string | null }) => AppListItem[] | Promise<AppListItem[]>,
     getAppstoreSettings: () => AppstoreSettings | Promise<AppstoreSettings>,
@@ -2105,15 +2131,14 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "create_stack": calls.push({ command: "createStack", args }); return mockCommandHandler(mockHandlers.createStack, "create_stack", args);
             case "update_stack": calls.push({ command: "updateStack", args }); return mockCommandHandler(mockHandlers.updateStack, "update_stack", args);
             case "delete_stack": calls.push({ command: "deleteStack", args }); return mockCommandHandler(mockHandlers.deleteStack, "delete_stack", args);
-            case "discover_external_stacks": calls.push({ command: "discoverExternalStacks", args }); return mockCommandHandler(mockHandlers.discoverExternalStacks, "discover_external_stacks", args);
-            case "adopt_stack": calls.push({ command: "adoptStack", args }); return mockCommandHandler(mockHandlers.adoptStack, "adopt_stack", args);
+            case "preview_host_dir": calls.push({ command: "previewHostDir", args }); return mockCommandHandler(mockHandlers.previewHostDir, "preview_host_dir", args);
+            case "register_stack_dir": calls.push({ command: "registerStackDir", args }); return mockCommandHandler(mockHandlers.registerStackDir, "register_stack_dir", args);
+            case "validate_stack_config": calls.push({ command: "validateStackConfig", args }); return mockCommandHandler(mockHandlers.validateStackConfig, "validate_stack_config", args);
             case "start_deployment": calls.push({ command: "startDeployment", args }); return mockCommandHandler(mockHandlers.startDeployment, "start_deployment", args);
             case "cancel_deployment": calls.push({ command: "cancelDeployment", args }); return mockCommandHandler(mockHandlers.cancelDeployment, "cancel_deployment", args);
             case "get_stack_logs": calls.push({ command: "getStackLogs", args }); return mockCommandHandler(mockHandlers.getStackLogs, "get_stack_logs", args);
             case "start_stack_log_stream": calls.push({ command: "startStackLogStream", args }); return mockCommandHandler(mockHandlers.startStackLogStream, "start_stack_log_stream", args);
             case "stop_stack_log_stream": calls.push({ command: "stopStackLogStream", args }); return mockCommandHandler(mockHandlers.stopStackLogStream, "stop_stack_log_stream", args);
-            case "check_stack_drift": calls.push({ command: "checkStackDrift", args }); return mockCommandHandler(mockHandlers.checkStackDrift, "check_stack_drift", args);
-            case "reload_stack_from_disk": calls.push({ command: "reloadStackFromDisk", args }); return mockCommandHandler(mockHandlers.reloadStackFromDisk, "reload_stack_from_disk", args);
             case "sync_appstore": calls.push({ command: "syncAppstore", args }); return mockCommandHandler(mockHandlers.syncAppstore, "sync_appstore", args);
             case "list_apps": calls.push({ command: "listApps", args }); return mockCommandHandler(mockHandlers.listApps, "list_apps", args);
             case "get_appstore_settings": calls.push({ command: "getAppstoreSettings", args }); return mockCommandHandler(mockHandlers.getAppstoreSettings, "get_appstore_settings", args);

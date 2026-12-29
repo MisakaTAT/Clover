@@ -1,21 +1,22 @@
 use crate::{
     AppResult, AppState,
-    features::{containers, system::dashboard_types::DashboardSummary},
+    features::{containers, stacks, system::dashboard_types::DashboardSummary},
 };
 use bollard::models::{
     ContainerSummary, ContainerSummaryHealthStatusEnum as Health, ContainerSummaryStateEnum as State,
 };
 
 pub async fn get_dashboard_summary(ctx: &AppState, env_id: &str) -> AppResult<DashboardSummary> {
-    let (info, summaries, stack_count) = tokio::join!(
+    let (info, summaries) = tokio::join!(
         super::get_docker_info(ctx, env_id),
         containers::container_summaries(ctx, env_id),
-        crate::db::stacks::count(&ctx.db, env_id),
     );
+    let summaries = summaries?;
+    let stack_count = stacks::unified_stack_count(ctx, env_id, &summaries).await?;
     Ok(DashboardSummary {
         info: info?,
-        problem_count: summaries?.iter().filter(|c| is_problem(c)).count() as u32,
-        stack_count: stack_count? as u32,
+        problem_count: summaries.iter().filter(|c| is_problem(c)).count() as u32,
+        stack_count,
     })
 }
 

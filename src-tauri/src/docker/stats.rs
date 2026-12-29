@@ -19,6 +19,10 @@ pub struct ContainerInlineStats {
     pub container_id: String,
     pub cpu_percent: Option<f64>,
     pub mem_percent: f64,
+    #[specta(type = specta_typescript::Number)]
+    pub mem_used_bytes: u64,
+    #[specta(type = specta_typescript::Number)]
+    pub mem_limit_bytes: u64,
     pub mem_usage: String,
     pub mem_limit: String,
     #[specta(type = specta_typescript::Number)]
@@ -191,6 +195,8 @@ impl DockerClient {
             container_id,
             cpu_percent,
             mem_percent,
+            mem_used_bytes: used,
+            mem_limit_bytes: limit,
             mem_usage: format_bytes_u64(used),
             mem_limit: format_bytes_u64(limit),
             net_rx_bytes,

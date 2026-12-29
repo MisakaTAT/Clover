@@ -85,8 +85,8 @@ pub async fn update_git_stack_binding(
     .await
 }
 
-// Only track the names of keys owned by the repository. Values (including
-// explicit overrides) stay in stacks.env_enc and never enter public metadata.
+// Only track the names of keys owned by the repository. Local overrides live directly
+// in the host's .env file (Disk-First) and are preserved on sync by excluding git_env_keys.
 fn merge_env(text: Option<&str>, mut overrides: Vec<StackEnvVar>) -> AppResult<(Vec<StackEnvVar>, String)> {
     let mut imported = config::parse_env(text.unwrap_or_default())?;
     imported.retain(|v| !overrides.iter().any(|o| o.key == v.key));
@@ -94,6 +94,17 @@ fn merge_env(text: Option<&str>, mut overrides: Vec<StackEnvVar>) -> AppResult<(
     let meta = serde_json::json!({"git_env_keys":keys}).to_string();
     overrides.extend(imported);
     Ok((overrides, meta))
+}
+
+fn git_env_keys(row: &db::stacks::Stack) -> AppResult<Vec<String>> {
+    Ok(
+        serde_json::from_str::<serde_json::Value>(row.source_meta_json.as_deref().unwrap_or("{}"))?
+            .get("git_env_keys")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default(),
+    )
 }
 
 pub async fn create_git_stack(ctx: &AppState, env_id: &str, input: CreateGitStackInput) -> AppResult<StackSummary> {
@@ -243,6 +254,7 @@ pub async fn rollback_git_stack(
 
 struct SyncPlan {
     snapshot: repositories::Snapshot,
+    local_yaml: String,
     vars: Vec<StackEnvVar>,
     meta: String,
     changed: bool,
@@ -268,21 +280,26 @@ async fn plan(
         auto_sync_interval_secs: binding.auto_sync_interval_secs,
     };
     let snapshot = repositories::fetch(ctx, &binding.repository_id, source, target).await?;
-    let current = config::decode(ctx, row.env_enc.as_deref())?;
-    let keys: Vec<String> = serde_json::from_str::<serde_json::Value>(row.source_meta_json.as_deref().unwrap_or("{}"))?
-        .get("git_env_keys")
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()?
-        .unwrap_or_default();
-    let overrides = current.iter().filter(|v| !keys.contains(&v.key)).cloned().collect();
+    let env = ctx.environment_context(&row.environment_id).await?;
+    let host = env.executor.as_ref();
+    let compose_path = format!("{}/{}", row.working_dir, row.compose_file);
+    let local_yaml = if host.file_exists(&compose_path).await.unwrap_or(false) {
+        stacks::read_yaml_disk(host, &compose_path).await.unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let mut local_env = stacks::read_env_disk(host, &row.working_dir).await.unwrap_or_default();
+    config::apply_secret_flags(&mut local_env, Some(&row.secret_keys_json));
+    let keys = git_env_keys(row)?;
+    let overrides: Vec<StackEnvVar> = local_env.iter().filter(|v| !keys.contains(&v.key)).cloned().collect();
     let (vars, meta) = merge_env(snapshot.env.as_deref(), overrides)?;
-    let env_changed = config::env_file(&vars) != config::env_file(&current);
+    let env_changed = config::env_file(&vars) != config::env_file(&local_env);
     let changed = binding.last_commit_sha.as_deref() != Some(&snapshot.commit.sha)
-        || normalized_yaml(&row.compose_yaml) != normalized_yaml(&snapshot.yaml)
+        || normalized_yaml(&local_yaml) != normalized_yaml(&snapshot.yaml)
         || env_changed;
     Ok(SyncPlan {
         snapshot,
+        local_yaml,
         vars,
         meta,
         changed,
@@ -295,6 +312,7 @@ pub async fn preview_git_stack_sync(ctx: &AppState, env_id: &str, stack_id: &str
     let binding = get_git_stack_binding(ctx, stack_id).await?;
     let SyncPlan {
         snapshot,
+        local_yaml,
         changed,
         env_changed,
         ..
@@ -306,7 +324,7 @@ pub async fn preview_git_stack_sync(ctx: &AppState, env_id: &str, stack_id: &str
         commit_author: snapshot.commit.author,
         commit_time: snapshot.commit.committed_at,
         has_changes: changed,
-        local_compose_yaml: normalized_yaml(&row.compose_yaml),
+        local_compose_yaml: normalized_yaml(&local_yaml),
         remote_compose_yaml: normalized_yaml(&snapshot.yaml),
         env_changed,
     })
@@ -360,16 +378,19 @@ async fn apply_snapshot(
     pause_auto_sync: bool,
 ) -> AppResult<(String, String)> {
     let id = &original.id;
-    let mut row = original.clone();
-    row.source_meta_json = Some(plan.meta);
+    let mut resolved = stacks::ResolvedStack {
+        row: original.clone(),
+        registered: true,
+    };
+    resolved.row.source_meta_json = Some(plan.meta);
     let mut failure = "sync_failed";
     let result = async {
-        let env = ctx.environment_context(&row.environment_id).await?;
-        let backup = stacks::save_config(ctx, &env, &mut row, plan.snapshot.yaml, &plan.vars, true).await?;
+        let env = ctx.environment_context(&resolved.row.environment_id).await?;
+        let backup = stacks::save_config(ctx, &env, &mut resolved, &plan.snapshot.yaml, &plan.vars, true).await?;
         let deploy = async {
             bindings::record_sync(&ctx.db, id, None, "deploying", None, false).await?;
             failure = "deploy_failed";
-            let op = compose::deploy_checked_config(ctx, &env, &row, force).await?;
+            let op = compose::deploy_checked_config(ctx, &env, &resolved.row, force).await?;
             failure = "sync_failed";
             let synced_at = bindings::record_sync(
                 &ctx.db,
@@ -428,9 +449,13 @@ pub(crate) async fn verify_history(ctx: &AppState, env_id: &str, id: &str, secon
     assert_eq!(history[1].message, "two");
     assert_eq!(list_git_stack_commits(ctx, env_id, id, Some(0)).await?.len(), 1);
     let original = stacks::load(ctx, env_id, id).await?;
-    let mut changed = original.clone();
-    changed.compose_yaml = format!("{}\r\n", original.compose_yaml.replace('\n', "\r\n"));
-    db::stacks::update(&ctx.db, &changed).await?;
+    let dir = std::path::Path::new(&original.working_dir);
+    let orig_yaml = tokio::fs::read_to_string(dir.join(&original.compose_file)).await?;
+    tokio::fs::write(
+        dir.join(&original.compose_file),
+        format!("{}\r\n", orig_yaml.replace('\n', "\r\n")),
+    )
+    .await?;
     {
         let _guard = ctx.runtime.deployments.acquire(env_id).await;
         let preview = tokio::time::timeout(
@@ -442,7 +467,7 @@ pub(crate) async fn verify_history(ctx: &AppState, env_id: &str, id: &str, secon
         assert!(!preview.has_changes);
         assert_eq!(preview.local_compose_yaml, preview.remote_compose_yaml);
     }
-    db::stacks::update(&ctx.db, &original).await?;
+    tokio::fs::write(dir.join(&original.compose_file), &orig_yaml).await?;
     for invalid in [&second[..8], &"z".repeat(40), &"0".repeat(40)] {
         assert_eq!(
             rollback_git_stack(ctx, env_id, id, invalid, None)
@@ -493,13 +518,20 @@ pub(crate) async fn verify_history(ctx: &AppState, env_id: &str, id: &str, secon
         assert_eq!(tokio::fs::read_to_string(dir.join(".env")).await?, host_env);
         assert_eq!(
             tokio::fs::read_to_string(dir.join(&before.compose_file)).await?,
-            before.compose_yaml
+            orig_yaml
         );
     }
     db::stacks::update(&ctx.db, &original).await?;
     rollback_git_stack(ctx, env_id, id, second, Some(false)).await?;
     assert_eq!(get_git_stack_binding(ctx, id).await?.auto_sync_interval_secs, Some(60));
+    // Verify a local .env edit made directly on host disk is preserved across Git sync (Disk-First).
+    tokio::fs::write(dir.join(".env"), "HOST_MANUAL=kept\nPORT=443\nTAG=two").await?;
     sync_git_stack(ctx, env_id, id, false).await?;
+    assert_eq!(
+        tokio::fs::read_to_string(dir.join(".env")).await?,
+        "HOST_MANUAL=kept\nPORT=443\nTAG=three"
+    );
+    tokio::fs::write(dir.join(".env"), "PORT=443\nTAG=three").await?;
     let rolled = rollback_git_stack(ctx, env_id, id, second, None).await?;
     assert!(rolled.changed && rolled.deployed);
     assert_eq!(rolled.current_commit, second);
@@ -530,13 +562,13 @@ pub(crate) async fn verify_history(ctx: &AppState, env_id: &str, id: &str, secon
     detach_git_stack_binding(ctx, env_id, id).await?;
     assert!(get_git_stack_binding(ctx, id).await.is_err());
     let manual = stacks::load(ctx, env_id, id).await?;
-    assert_eq!(manual.source_type, "manual");
+    assert_eq!(manual.source_type, "local");
     assert!(manual.source_meta_json.is_none());
-    assert_eq!(manual.env_enc, row.env_enc);
     assert_eq!(tokio::fs::read_to_string(dir.join(".env")).await?, "PORT=443\nTAG=two");
-    assert_eq!(
-        tokio::fs::read_to_string(dir.join(&row.compose_file)).await?,
-        row.compose_yaml
+    assert!(
+        tokio::fs::read_to_string(dir.join(&row.compose_file))
+            .await?
+            .contains("nginx:two")
     );
     let audit = db::activity::list(&ctx.db, Some(env_id), 10).await?;
     for action in ["git_rollback", "git_binding_detach"] {

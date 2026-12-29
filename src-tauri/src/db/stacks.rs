@@ -10,10 +10,8 @@ pub struct Stack {
     pub source_type: String,
     pub working_dir: String,
     pub compose_file: String,
-    pub compose_yaml: String,
-    pub env_enc: Option<String>,
+    pub secret_keys_json: String,
     pub source_meta_json: Option<String>,
-    pub status: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -21,9 +19,9 @@ pub struct Stack {
 pub async fn insert(db: impl SqliteExecutor<'_>, row: &Stack) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO stacks (
-             id, environment_id, name, source_type, working_dir, compose_file, compose_yaml,
-             env_enc, source_meta_json, status, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             id, environment_id, name, source_type, working_dir, compose_file,
+             secret_keys_json, source_meta_json, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&row.id)
     .bind(&row.environment_id)
@@ -31,10 +29,8 @@ pub async fn insert(db: impl SqliteExecutor<'_>, row: &Stack) -> AppResult<()> {
     .bind(&row.source_type)
     .bind(&row.working_dir)
     .bind(&row.compose_file)
-    .bind(&row.compose_yaml)
-    .bind(&row.env_enc)
+    .bind(&row.secret_keys_json)
     .bind(&row.source_meta_json)
-    .bind(&row.status)
     .bind(&row.created_at)
     .bind(&row.updated_at)
     .execute(db)
@@ -42,11 +38,23 @@ pub async fn insert(db: impl SqliteExecutor<'_>, row: &Stack) -> AppResult<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub async fn get(db: impl SqliteExecutor<'_>, id: &str) -> AppResult<Option<Stack>> {
     Ok(sqlx::query_as("SELECT * FROM stacks WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
         .await?)
+}
+
+pub async fn find(db: impl SqliteExecutor<'_>, environment_id: &str, key: &str) -> AppResult<Option<Stack>> {
+    Ok(
+        sqlx::query_as("SELECT * FROM stacks WHERE environment_id = ? AND (id = ? OR name = ?)")
+            .bind(environment_id)
+            .bind(key)
+            .bind(key)
+            .fetch_optional(db)
+            .await?,
+    )
 }
 
 pub async fn identities(db: impl SqliteExecutor<'_>, environment_id: &str) -> AppResult<Vec<(String, String)>> {
@@ -69,7 +77,7 @@ pub async fn update(db: impl SqliteExecutor<'_>, row: &Stack) -> AppResult<bool>
     let result = sqlx::query(
         "UPDATE stacks SET
              environment_id = ?, name = ?, source_type = ?, working_dir = ?, compose_file = ?,
-             compose_yaml = ?, env_enc = ?, source_meta_json = ?, status = ?, updated_at = ?
+             secret_keys_json = ?, source_meta_json = ?, updated_at = ?
          WHERE id = ?",
     )
     .bind(&row.environment_id)
@@ -77,10 +85,8 @@ pub async fn update(db: impl SqliteExecutor<'_>, row: &Stack) -> AppResult<bool>
     .bind(&row.source_type)
     .bind(&row.working_dir)
     .bind(&row.compose_file)
-    .bind(&row.compose_yaml)
-    .bind(&row.env_enc)
+    .bind(&row.secret_keys_json)
     .bind(&row.source_meta_json)
-    .bind(&row.status)
     .bind(&row.updated_at)
     .bind(&row.id)
     .execute(db)
@@ -94,11 +100,4 @@ pub async fn delete(db: impl SqliteExecutor<'_>, id: &str) -> AppResult<bool> {
         .execute(db)
         .await?;
     Ok(result.rows_affected() != 0)
-}
-
-pub async fn count(db: impl SqliteExecutor<'_>, env_id: &str) -> AppResult<i64> {
-    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM stacks WHERE environment_id=?")
-        .bind(env_id)
-        .fetch_one(db)
-        .await?)
 }

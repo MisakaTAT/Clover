@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum StackSourceType {
-    Manual,
-    Adopted,
+    Local,
+    Discovered,
     Appstore,
     Git,
 }
@@ -15,8 +15,8 @@ pub enum StackSourceType {
 impl StackSourceType {
     pub(super) fn as_str(self) -> &'static str {
         match self {
-            Self::Manual => "manual",
-            Self::Adopted => "adopted",
+            Self::Local => "local",
+            Self::Discovered => "discovered",
             Self::Appstore => "appstore",
             Self::Git => "git",
         }
@@ -28,13 +28,22 @@ impl std::str::FromStr for StackSourceType {
 
     fn from_str(value: &str) -> crate::AppResult<Self> {
         match value {
-            "manual" => Ok(Self::Manual),
-            "adopted" => Ok(Self::Adopted),
+            "local" | "manual" | "adopted" => Ok(Self::Local),
+            "discovered" => Ok(Self::Discovered),
             "appstore" => Ok(Self::Appstore),
             "git" => Ok(Self::Git),
             _ => Err(crate::AppError::internal("stack.source_invalid").with_detail(value)),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum StackDiskStatus {
+    Ready,
+    MissingFile,
+    MissingDir,
+    ReadOnly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -86,7 +95,14 @@ pub struct StackSummary {
     pub status: StackStatus,
     pub running_containers: u32,
     pub total_containers: u32,
+    pub service_count: u32,
+    pub editable: bool,
+    pub registered: bool,
     pub ports: Vec<String>,
+    #[serde(default)]
+    pub volumes: Vec<String>,
+    #[serde(default)]
+    pub networks: Vec<String>,
     #[specta(type = Option<specta_typescript::Unknown>)]
     pub source_meta: Option<serde_json::Value>,
     pub created_at: String,
@@ -96,6 +112,7 @@ pub struct StackSummary {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct StackDetail {
     pub summary: StackSummary,
+    pub disk_status: StackDiskStatus,
     pub compose_yaml: String,
     pub env_vars: Vec<StackEnvVar>,
     pub missing_env_vars: Vec<StackEnvVar>,
@@ -120,10 +137,20 @@ pub struct UpdateStackInput {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct AdoptStackInput {
+pub struct RegisterStackDirInput {
     pub project_name: String,
     pub working_dir: String,
     pub compose_file: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct HostDirPreview {
+    pub project_name: String,
+    pub working_dir: String,
+    pub compose_file: String,
+    pub compose_yaml: String,
+    pub services: Vec<String>,
+    pub env_count: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
@@ -134,20 +161,31 @@ pub struct DeleteStackOptions {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct DiscoveredExternalStack {
-    pub project_name: String,
-    pub working_dir: Option<String>,
-    pub compose_file: Option<String>,
-    pub running_containers: u32,
-    pub total_containers: u32,
-    pub services: Vec<String>,
+pub struct ValidateStackConfigInput {
+    pub compose_yaml: String,
+    pub env_vars: Vec<StackEnvVar>,
+    #[serde(default)]
+    pub stack_id: Option<String>,
+    #[serde(default)]
+    pub run_cli: bool,
 }
 
-#[derive(Debug, Serialize, Type)]
-pub struct StackDriftInfo {
-    pub compose_exists: bool,
-    pub compose_drifted: bool,
-    pub env_drifted: bool,
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct StackConfigIssue {
+    pub severity: String,
+    pub target: String,
+    pub code: String,
+    pub message: String,
+    pub line: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct StackConfigValidation {
+    pub valid: bool,
+    pub services: Vec<String>,
+    pub undefined_vars: Vec<String>,
+    pub unused_vars: Vec<String>,
+    pub issues: Vec<StackConfigIssue>,
 }
 
 #[derive(Deserialize, Type)]

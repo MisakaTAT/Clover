@@ -112,13 +112,11 @@ async fn stack_and_forward_crud_respect_uniqueness_and_parent_lifetime() -> AppR
         id: "s".into(),
         environment_id: "e".into(),
         name: "web".into(),
-        source_type: "manual".into(),
+        source_type: "local".into(),
         working_dir: "/apps".into(),
         compose_file: "compose.yaml".into(),
-        compose_yaml: "services: {}".into(),
-        env_enc: Some("encrypted".into()),
+        secret_keys_json: "[\"TOKEN\"]".into(),
         source_meta_json: None,
-        status: "unknown".into(),
         created_at: now(),
         updated_at: now(),
     };
@@ -126,12 +124,14 @@ async fn stack_and_forward_crud_respect_uniqueness_and_parent_lifetime() -> AppR
     environments::insert(&db, &environment("e")).await?;
     stacks::insert(&db, &stack).await?;
     assert_eq!(stacks::get(&db, "s").await?.unwrap(), stack);
+    assert_eq!(stacks::find(&db, "e", "web").await?.unwrap(), stack);
+    assert_eq!(stacks::find(&db, "e", "s").await?.unwrap(), stack);
     let duplicate = stacks::Stack {
         id: "other".into(),
         ..stack.clone()
     };
     assert!(stacks::insert(&db, &duplicate).await.is_err());
-    stack.status = "running".into();
+    stack.compose_file = "docker-compose.yml".into();
     assert!(stacks::update(&db, &stack).await?);
     assert_eq!(stacks::list(&db, "e").await?, [stack.clone()]);
     assert!(stacks::delete(&db, "s").await?);

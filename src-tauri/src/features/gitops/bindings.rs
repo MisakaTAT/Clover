@@ -100,7 +100,7 @@ pub(super) async fn record_sync(
 pub(super) async fn detach(pool: &SqlitePool, env_id: &str, stack_id: &str) -> AppResult<()> {
     let mut tx = pool.begin().await?;
     let updated = sqlx::query(
-        "UPDATE stacks SET source_type='manual', source_meta_json=NULL, updated_at=?
+        "UPDATE stacks SET source_type='local', source_meta_json=NULL, updated_at=?
          WHERE id=? AND environment_id=? AND source_type='git'",
     )
     .bind(db::now())

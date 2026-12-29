@@ -157,10 +157,18 @@ async fn local_crud_encryption_adoption_and_safe_delete() -> AppResult<()> {
     create.env_vars.pop();
     let stack = create_stack(&ctx, &id, create.clone()).await?;
     assert_eq!(stack.status, StackStatus::Unknown);
-    assert_eq!(stack.source_type, StackSourceType::Manual);
-    assert_eq!(list_stacks(&ctx, &id).await?.len(), 1);
+    assert_eq!(stack.source_type, StackSourceType::Local);
+    assert_eq!(
+        list_stacks(&ctx, &id)
+            .await?
+            .into_iter()
+            .filter(|s| s.registered)
+            .count(),
+        1
+    );
     let row = load(&ctx, &id, &stack.id).await?;
-    assert!(!row.env_enc.as_ref().unwrap().contains("secret"));
+    assert!(row.secret_keys_json.contains("TOKEN"));
+    assert!(!row.secret_keys_json.contains("quote"));
     assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, YAML);
     assert_eq!(
         config::parse_env(&fs::read_to_string(dir.join(".env")).await?)?,
@@ -190,19 +198,19 @@ async fn local_crud_encryption_adoption_and_safe_delete() -> AppResult<()> {
     assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=8888");
     delete_stack(&ctx, &id, &stack.id, DeleteStackOptions::default()).await?;
     assert!(dir.exists());
-    let adopt = AdoptStackInput {
+    let register = RegisterStackDirInput {
         project_name: "legacy".into(),
         working_dir: stack.working_dir,
         compose_file: Some("custom.yml".into()),
     };
-    let adopted = adopt_stack(&ctx, &id, adopt).await?;
-    assert_eq!(adopted.summary.source_type, StackSourceType::Adopted);
-    assert_eq!(adopted.env_vars[0].value, "8888");
+    let registered = register_stack_dir(&ctx, &id, register).await?;
+    assert_eq!(registered.summary.source_type, StackSourceType::Local);
+    assert_eq!(registered.env_vars[0].value, "8888");
     assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=8888");
     delete_stack(
         &ctx,
         &id,
-        &adopted.summary.id,
+        &registered.summary.id,
         DeleteStackOptions {
             remove_files: true,
             ..Default::default()
@@ -210,13 +218,13 @@ async fn local_crud_encryption_adoption_and_safe_delete() -> AppResult<()> {
     )
     .await?;
     assert!(!dir.exists());
-    assert!(list_stacks(&ctx, &id).await?.is_empty());
+    assert!(list_stacks(&ctx, &id).await?.into_iter().all(|s| !s.registered));
     fs::create_dir(&dir).await?;
     fs::write(dir.join("compose.yaml"), YAML).await?;
-    let detail = adopt_stack(
+    let detail = register_stack_dir(
         &ctx,
         &id,
-        AdoptStackInput {
+        RegisterStackDirInput {
             project_name: "external".into(),
             working_dir: dir.display().to_string(),
             compose_file: None,
@@ -460,7 +468,7 @@ async fn unset_variables_block_launch_and_restore_both_files() -> AppResult<()> 
     assert_eq!(error.code, "stack.unset_variables");
     assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, YAML);
     assert_eq!(fs::read_to_string(dir.join(".env")).await?, "# existing\nPORT=80");
-    assert_eq!(load(&ctx, &id, &stack.id).await?.compose_yaml, YAML);
+    assert_eq!(get_stack_detail(&ctx, &id, &stack.id).await?.compose_yaml, YAML);
     assert!(
         compose::deploy(&ctx, &id, &stack.id, compose::Action::PullRedeploy, None)
             .await
@@ -487,7 +495,10 @@ async fn save_and_deploy_checks_config_once_before_up() -> AppResult<()> {
         env_vars: vec![],
     };
     compose::deploy(&ctx, &id, &stack.id, compose::Action::Up, Some(draft.clone())).await?;
-    assert_eq!(load(&ctx, &id, &stack.id).await?.compose_yaml, draft.compose_yaml);
+    assert_eq!(
+        get_stack_detail(&ctx, &id, &stack.id).await?.compose_yaml,
+        draft.compose_yaml
+    );
     let calls = host.calls.lock().unwrap();
     assert_eq!(calls.len(), 3);
     assert!(calls[1].ends_with("'config' '--quiet'"));
@@ -576,12 +587,10 @@ async fn installation_records_actual_source_and_preserves_template() -> AppResul
         Some(json!({"source_id":"okxlin","app_key":"My.App","version":"1"}))
     );
     let row = load(&ctx, &id, &result.id).await?;
-    assert_eq!(row.compose_yaml, template);
-    assert!(!row.env_enc.as_ref().unwrap().contains(&request.env_values["TOKEN"]));
-    assert_eq!(
-        config::decode(&ctx, row.env_enc.as_deref())?[0].value,
-        request.env_values["TOKEN"]
-    );
+    assert!(row.secret_keys_json.contains("TOKEN"));
+    let installed_detail = get_stack_detail(&ctx, &id, &result.id).await?;
+    assert_eq!(installed_detail.compose_yaml, template);
+    assert_eq!(installed_detail.env_vars[0].value, request.env_values["TOKEN"]);
     assert_eq!(
         fs::read_to_string(temp.path().join("clover/stacks/my-app/data/sub/config")).await?,
         "payload"
@@ -651,29 +660,34 @@ async fn discovers_and_adopts_unregistered_files_without_containers() -> AppResu
         create_stack(&ctx, &id, create).await.unwrap_err().code,
         "stack.env_file_exists"
     );
-    let mut candidates = discover_external_stacks(&ctx, &id).await?;
-    assert_eq!(candidates.len(), 1);
-    let candidate = candidates.pop().unwrap();
-    assert_eq!(candidate.project_name, "dotnet");
-    assert_eq!(candidate.total_containers, 0);
-    assert_eq!(candidate.compose_file.as_deref(), Some(DEFAULT_FILE));
-    let detail = adopt_stack(
-        &ctx,
-        &id,
-        AdoptStackInput {
-            project_name: candidate.project_name,
-            working_dir: candidate.working_dir.unwrap(),
-            compose_file: candidate.compose_file,
-        },
-    )
-    .await?;
+    let listed = list_stacks(&ctx, &id).await?;
+    assert_eq!(listed.len(), 2);
+    let discovered = listed.iter().find(|s| s.name == "dotnet").unwrap();
+    assert_eq!(discovered.source_type, StackSourceType::Discovered);
+    assert!(!discovered.registered);
+    assert_eq!(discovered.compose_file, DEFAULT_FILE);
+    // Discovered stacks can be opened and edited directly without manual adoption.
+    let detail = get_stack_detail(&ctx, &id, "dotnet").await?;
     assert_eq!(detail.compose_yaml, YAML);
     assert_eq!(detail.env_vars[0].value, "8000");
-    assert!(detail.env_vars[0].secret);
+    assert!(!detail.env_vars[0].secret);
     assert_eq!(
         fs::read_to_string(orphan.join(".env")).await?,
         "# preserve comment\nPORT=8000"
     );
+    // Saving automatically registers the stack in SQLite.
+    let updated = update_stack(
+        &ctx,
+        &id,
+        "dotnet",
+        UpdateStackInput {
+            compose_yaml: YAML.replace("nginx", "caddy"),
+            env_vars: detail.env_vars,
+        },
+    )
+    .await?;
+    assert!(updated.summary.registered);
+    assert_eq!(updated.summary.source_type, StackSourceType::Local);
     assert_eq!(list_stacks(&ctx, &id).await?.len(), 2);
     Ok(())
 }
@@ -1005,16 +1019,7 @@ networks:
     fs::create_dir_all(&orphan).await?;
     fs::write(orphan.join(DEFAULT_FILE), yaml).await?;
     fs::write(orphan.join(".env"), "CONTAINER_NAME=original").await?;
-    let old = adopt_stack(
-        &ctx,
-        &id,
-        AdoptStackInput {
-            project_name: "dotnet".into(),
-            working_dir: orphan.display().to_string(),
-            compose_file: None,
-        },
-    )
-    .await?;
+    let old = get_stack_detail(&ctx, &id, "dotnet").await?;
     assert_eq!(old.missing_env_vars.len(), 6);
     assert!(old.missing_env_vars.iter().all(|v| v.key != "CONTAINER_NAME"));
     assert!(!orphan.join("run.sh").exists());
@@ -1039,9 +1044,18 @@ networks:
         "CONTAINER_NAME=original"
     );
     compose::deploy(&ctx, &id, &old.summary.id, compose::Action::Up, Some(input.clone())).await?;
-    let repaired = get_stack_detail(&ctx, &id, &old.summary.id).await?;
+    let repaired = get_stack_detail(&ctx, &id, "dotnet").await?;
+    assert!(repaired.summary.registered);
     assert!(repaired.missing_env_vars.is_empty());
-    assert_eq!(repaired.env_vars[0].value, "original");
+    assert_eq!(
+        repaired
+            .env_vars
+            .iter()
+            .find(|v| v.key == "CONTAINER_NAME")
+            .unwrap()
+            .value,
+        "original"
+    );
     assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# fixture");
     assert!(
         host.calls
@@ -1051,7 +1065,7 @@ networks:
             .any(|s| s.contains("'network' 'create' '1panel-network'"))
     );
     fs::write(orphan.join("run.sh"), "# user file").await?;
-    compose::deploy(&ctx, &id, &old.summary.id, compose::Action::Up, Some(input)).await?;
+    compose::deploy(&ctx, &id, &repaired.summary.id, compose::Action::Up, Some(input)).await?;
     assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# user file");
     Ok(())
 }

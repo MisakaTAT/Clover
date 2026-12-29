@@ -1,11 +1,11 @@
 use super::deployment;
-use super::{config, load};
+use super::{config, read_env_disk, read_yaml_disk, resolve};
 use crate::events::{DeploymentFrame as Frame, StackLogChunk};
 use crate::{
     AppError, AppResult, AppState,
     db::stacks::Stack,
     features::activity,
-    features::stacks::types::{ComposeCliInfo, UpdateStackInput},
+    features::stacks::types::{ComposeCliInfo, StackEnvVar, UpdateStackInput},
     transport::{EnvironmentContext, HostExecutor},
 };
 use uuid::Uuid;
@@ -202,6 +202,80 @@ pub(super) async fn check_config(env: &EnvironmentContext, row: &Stack) -> AppRe
     Ok(())
 }
 
+pub(super) async fn validate_yaml_with_cli(
+    env: &EnvironmentContext,
+    yaml: &str,
+    vars: &[StackEnvVar],
+    stack_id: Option<&str>,
+    ctx: &AppState,
+    env_id: &str,
+) -> AppResult<()> {
+    let host = env.executor.as_ref();
+    let binary = &cli(env).await?.binary;
+    let working_dir = if let Some(id) = stack_id {
+        let resolved = resolve(ctx, env_id, id).await?;
+        if !resolved.row.working_dir.is_empty() {
+            resolved.row.working_dir
+        } else {
+            config::default_root(&host.home_dir().await?)
+        }
+    } else {
+        config::default_root(&host.home_dir().await?)
+    };
+    let nonce = Uuid::new_v4().simple().to_string();
+    let tmp_dir = format!("{}/.clover-validate-{nonce}", working_dir.trim_end_matches('/'));
+    let compose_path = format!("{tmp_dir}/compose.yaml");
+    let env_path = format!("{tmp_dir}/.env");
+    host.mkdir_all(&tmp_dir).await?;
+    let write_res = async {
+        host.write_file(&compose_path, yaml.as_bytes()).await?;
+        host.write_file(&env_path, config::env_file(vars).as_bytes()).await?;
+        Ok::<(), AppError>(())
+    }
+    .await;
+    if let Err(err) = write_res {
+        let _ = host.remove_dir_all(&tmp_dir).await;
+        return Err(err);
+    }
+    let tmp_row = Stack {
+        id: String::new(),
+        environment_id: env_id.into(),
+        name: "validate".into(),
+        source_type: "local".into(),
+        working_dir: tmp_dir.clone(),
+        compose_file: "compose.yaml".into(),
+        secret_keys_json: "[]".into(),
+        source_meta_json: None,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    let mut argv = project_args(binary, &tmp_row);
+    argv.extend(["config", "--quiet"]);
+    let result = host
+        .exec_docker(&tmp_dir, env.docker_host.as_deref(), &argv, None, Box::new(|_| {}))
+        .await;
+    let _ = host.remove_dir_all(&tmp_dir).await;
+    let result = result?;
+    let missing = result
+        .stderr
+        .lines()
+        .filter(|line| {
+            (line.contains("variable is not set") && line.contains("blank string"))
+                || (line.contains("required variable ") && line.contains(" is missing a value"))
+        })
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        return Err(AppError::validation("stack.unset_variables").with_detail(missing.join("\n")));
+    }
+    if let Err(error) = result.checked() {
+        return Err(AppError {
+            detail: error.detail,
+            ..AppError::validation("stack.config_invalid")
+        });
+    }
+    Ok(())
+}
+
 async fn execute(
     ctx: &AppState,
     env: &EnvironmentContext,
@@ -228,7 +302,12 @@ async fn execute(
         if !config_checked {
             check_config(env, row).await?;
         }
-        crate::features::appstore::runtime::prepare_launch(ctx, env, row).await?;
+        let host = env.executor.as_ref();
+        let yaml = read_yaml_disk(host, &format!("{}/{}", row.working_dir, row.compose_file))
+            .await
+            .unwrap_or_default();
+        let vars = read_env_disk(host, &row.working_dir).await.unwrap_or_default();
+        crate::features::appstore::runtime::prepare_launch(ctx, env, row, &yaml, &vars).await?;
     }
     let mut output = String::new();
     for command in commands {
@@ -313,35 +392,62 @@ pub(super) async fn deploy_to(
 ) -> AppResult<()> {
     deployment::check()?;
     let preflight = async {
-        let row = load(ctx, env_id, stack_id).await?;
-        let yaml = config.as_ref().map_or(&row.compose_yaml, |draft| &draft.compose_yaml);
-        validate_service(yaml, service)?;
-        Ok((ctx.environment_context(env_id).await?, row))
+        let mut resolved = resolve(ctx, env_id, stack_id).await?;
+        let env = ctx.environment_context(env_id).await?;
+        if resolved.row.working_dir.trim().is_empty() {
+            return Err(AppError::validation("stack.working_dir_invalid"));
+        }
+        if resolved.row.compose_file.is_empty() {
+            let (_, scan) = env.executor.directory_scan().await?;
+            resolved.row.compose_file = scan
+                .first_file(&resolved.row.working_dir, super::COMPOSE_FILES)
+                .await?
+                .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?;
+        }
+        let yaml = match &config {
+            Some(draft) => draft.compose_yaml.clone(),
+            None => {
+                read_yaml_disk(
+                    env.executor.as_ref(),
+                    &format!("{}/{}", resolved.row.working_dir, resolved.row.compose_file),
+                )
+                .await?
+            }
+        };
+        validate_service(&yaml, service)?;
+        Ok((env, resolved))
     }
     .await;
     if preflight.is_err() {
         activity::audit(ctx, Some(env_id), "stack", Some(stack_id), action.name(), &preflight).await;
     }
-    let (env, mut row) = preflight?;
+    let (env, mut resolved) = preflight?;
     let op = Uuid::new_v4().to_string();
     if let Err(error) = cli(&env).await {
-        finish(ctx, &row, &action, &op, Err(error)).await?;
+        finish(ctx, &resolved.row, &action, &op, Err(error)).await?;
+    }
+    // Register discovered stacks before `down` so removing containers won't drop them from the list.
+    if matches!(action, Action::Down(_)) && !resolved.registered {
+        let vars = read_env_disk(env.executor.as_ref(), &resolved.row.working_dir)
+            .await
+            .ok();
+        super::ensure_registered(ctx, &env, &mut resolved, vars.as_deref()).await?;
     }
     // Keep the same environment lock from the file write through Compose up.
     let config_checked = config.is_some();
     if let Some(config) = config {
         deployment::check()?;
         deployment::step("save");
-        let saved = super::save_config(ctx, &env, &mut row, config.compose_yaml, &config.env_vars, true).await;
-        activity::audit(ctx, Some(env_id), "stack", Some(stack_id), "update", &saved).await;
+        let saved = super::save_config(ctx, &env, &mut resolved, &config.compose_yaml, &config.env_vars, true).await;
+        activity::audit(ctx, Some(env_id), "stack", Some(&resolved.row.id), "update", &saved).await;
         saved?;
         deployment::emit(Frame::Saved);
     }
-    let result = execute(ctx, &env, &row, &action, config_checked, service).await;
+    let result = execute(ctx, &env, &resolved.row, &action, config_checked, service).await;
     if result.is_ok() && matches!(action, Action::PullRedeploy) {
-        super::projects::forget_pulled_images(ctx, &row, service).await;
+        super::projects::forget_pulled_images(ctx, &resolved.row, service).await;
     }
-    finish(ctx, &row, &action, &op, result).await.map(|_| ())
+    finish(ctx, &resolved.row, &action, &op, result).await.map(|_| ())
 }
 
 pub async fn get_stack_logs(
@@ -352,12 +458,29 @@ pub async fn get_stack_logs(
     timestamps: bool,
     service: Option<String>,
 ) -> AppResult<String> {
-    let row = load(ctx, env_id, stack_id).await?;
-    validate_service(&row.compose_yaml, service.as_deref())?;
+    let mut resolved = resolve(ctx, env_id, stack_id).await?;
     let env = ctx.environment_context(env_id).await?;
+    if resolved.row.working_dir.trim().is_empty() {
+        return Err(AppError::validation("stack.working_dir_invalid"));
+    }
+    if resolved.row.compose_file.is_empty() {
+        let (_, scan) = env.executor.directory_scan().await?;
+        resolved.row.compose_file = scan
+            .first_file(&resolved.row.working_dir, super::COMPOSE_FILES)
+            .await?
+            .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?;
+    }
+    if let Some(svc) = service.as_deref() {
+        let yaml = read_yaml_disk(
+            env.executor.as_ref(),
+            &format!("{}/{}", resolved.row.working_dir, resolved.row.compose_file),
+        )
+        .await?;
+        validate_service(&yaml, Some(svc))?;
+    }
     let action = Action::Logs { tail, timestamps };
-    let result = execute(ctx, &env, &row, &action, false, service.as_deref()).await;
-    finish(ctx, &row, &action, &Uuid::new_v4().to_string(), result).await
+    let result = execute(ctx, &env, &resolved.row, &action, false, service.as_deref()).await;
+    finish(ctx, &resolved.row, &action, &Uuid::new_v4().to_string(), result).await
 }
 
 pub async fn start_stack_log_stream(
@@ -368,11 +491,29 @@ pub async fn start_stack_log_stream(
     timestamps: bool,
     service: Option<String>,
 ) -> AppResult<String> {
-    let row = load(ctx, env_id, stack_id).await?;
-    config::validate_name(&row.name)?;
-    config::validate_file(&row.compose_file)?;
-    validate_service(&row.compose_yaml, service.as_deref())?;
+    let mut resolved = resolve(ctx, env_id, stack_id).await?;
     let env = ctx.environment_context(env_id).await?;
+    if resolved.row.working_dir.trim().is_empty() {
+        return Err(AppError::validation("stack.working_dir_invalid"));
+    }
+    if resolved.row.compose_file.is_empty() {
+        let (_, scan) = env.executor.directory_scan().await?;
+        resolved.row.compose_file = scan
+            .first_file(&resolved.row.working_dir, super::COMPOSE_FILES)
+            .await?
+            .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?;
+    }
+    config::validate_name(&resolved.row.name)?;
+    config::validate_file(&resolved.row.compose_file)?;
+    if let Some(svc) = service.as_deref() {
+        let yaml = read_yaml_disk(
+            env.executor.as_ref(),
+            &format!("{}/{}", resolved.row.working_dir, resolved.row.compose_file),
+        )
+        .await?;
+        validate_service(&yaml, Some(svc))?;
+    }
+    let row = resolved.row;
     let binary = cli(&env).await?.binary.clone();
     let stream_id = Uuid::new_v4().to_string();
     let id = stream_id.clone();
@@ -424,7 +565,11 @@ mod tests {
             create_environment,
             types::{EnvironmentConnection, EnvironmentInput},
         },
-        stacks::{check_stack_drift, create_stack, reload_stack_from_disk, types::CreateStackInput},
+        stacks::{
+            create_stack, get_stack_detail, preview_host_dir,
+            types::{CreateStackInput, StackDiskStatus, ValidateStackConfigInput},
+            validate_stack_config,
+        },
     };
     use tokio::fs;
 
@@ -514,7 +659,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn detects_and_reloads_disk_changes_without_writing_host_files() -> AppResult<()> {
+    async fn disk_first_reads_live_files_and_validates_config() -> AppResult<()> {
         let root = tempfile::tempdir()?;
         let ctx = AppState::for_test(root.path(), [17; 32]).await?;
         let env = create_environment(
@@ -530,7 +675,7 @@ mod tests {
         )
         .await?;
         let dir = root.path().join("site");
-        let yaml = "services:\n  web: {image: nginx}";
+        let yaml = "services:\n  web:\n    image: nginx:${TAG}\n    volumes:\n      - data:/data\n";
         let stack = create_stack(
             &ctx,
             &env.id,
@@ -539,76 +684,57 @@ mod tests {
                 compose_yaml: yaml.into(),
                 compose_file: Some("site.yaml".into()),
                 working_dir: Some(dir.display().to_string()),
-                env_vars: config::parse_env("B=1\nA=2")?,
+                env_vars: vec![StackEnvVar {
+                    key: "TAG".into(),
+                    value: "alpine".into(),
+                    secret: true,
+                }],
             },
         )
         .await?;
-        let check = || check_stack_drift(&ctx, &env.id, &stack.id);
-        fs::write(dir.join(".env"), "# keep\nB=1\nA=2").await?;
-        fs::write(dir.join("site.yaml"), "services:\r\n  web: {image: nginx}\r\n\r\n").await?;
-        let guard = ctx.runtime.deployments.acquire(&env.id).await;
-        let same = tokio::time::timeout(std::time::Duration::from_secs(2), check())
-            .await
-            .expect("a deployment must not block drift checks")?;
-        drop(guard);
-        assert!(same.compose_exists && !same.compose_drifted && !same.env_drifted);
-        let changed = "services: {db: {image: postgres}}";
-        fs::write(dir.join("site.yaml"), changed).await?;
-        let compose = check().await?;
-        assert!(compose.compose_exists && compose.compose_drifted && !compose.env_drifted);
-        for invalid in ["B=1\nB=2", "1BAD=1", "invalid", "A='unfinished"] {
-            fs::write(dir.join(".env"), invalid).await?;
-            let both = check().await?;
-            assert!(both.compose_drifted && both.env_drifted);
-            assert!(reload_stack_from_disk(&ctx, &env.id, &stack.id).await.is_err());
-            assert_eq!(load(&ctx, &env.id, &stack.id).await?.compose_yaml, yaml);
-        }
-        fs::remove_file(dir.join(".env")).await?;
-        fs::create_dir(dir.join(".env")).await?;
-        let unreadable = check().await?;
-        assert!(unreadable.compose_drifted && unreadable.env_drifted);
-        assert!(reload_stack_from_disk(&ctx, &env.id, &stack.id).await.is_err());
-        fs::remove_dir(dir.join(".env")).await?;
-        fs::write(dir.join("site.yaml"), yaml).await?;
-        let text = "# keep\nTOKEN=updated-secret";
-        fs::write(dir.join(".env"), text).await?;
-        let vars = check().await?;
-        assert!(!vars.compose_drifted && vars.env_drifted);
-        fs::write(dir.join("site.yaml"), changed).await?;
-        let detail = reload_stack_from_disk(&ctx, &env.id, &stack.id).await?;
-        assert_eq!(detail.compose_yaml, changed);
-        assert_eq!(detail.env_vars[0].value, "updated-secret");
-        assert_eq!(fs::read_to_string(dir.join(".env")).await?, text);
-        let row = load(&ctx, &env.id, &stack.id).await?;
-        assert!(!row.env_enc.unwrap().contains("updated-secret"));
-        let same = check().await?;
-        assert!(!same.compose_drifted && !same.env_drifted);
-        fs::remove_file(dir.join(".env")).await?;
-        assert!(check().await?.env_drifted);
-        fs::remove_file(dir.join("site.yaml")).await?;
-        let missing = check().await?;
-        assert!(missing.compose_drifted && !missing.compose_exists);
-        assert_eq!(
-            reload_stack_from_disk(&ctx, &env.id, &stack.id).await.unwrap_err().code,
-            "stack.compose_file_missing"
-        );
-        let audit = crate::db::activity::list(&ctx.db, Some(&env.id), 10).await?;
-        assert!(audit.iter().any(|a| a.action == "reload_from_disk" && a.status == "ok"));
+        // External edits on disk are immediately visible without any drift/reload step.
+        let updated = "services:\n  db:\n    image: postgres:16\n";
+        fs::write(dir.join("site.yaml"), updated).await?;
+        fs::write(dir.join(".env"), "# comment\nTAG=latest\nEXTRA=1\n").await?;
+        let detail = get_stack_detail(&ctx, &env.id, &stack.id).await?;
+        assert_eq!(detail.disk_status, StackDiskStatus::Ready);
+        assert_eq!(detail.compose_yaml, updated);
+        assert_eq!(detail.services, ["db"]);
         assert!(
-            audit
+            detail
+                .env_vars
                 .iter()
-                .all(|a| !a.detail.as_deref().unwrap_or_default().contains("updated-secret"))
+                .any(|v| v.key == "TAG" && v.value == "latest" && v.secret)
         );
-        let mut row = load(&ctx, &env.id, &stack.id).await?;
-        for source in ["git", "appstore"] {
-            row.source_type = source.into();
-            assert!(crate::db::stacks::update(&ctx.db, &row).await?);
-            assert_eq!(check().await.unwrap_err().code, "stack.source_invalid");
-            assert_eq!(
-                reload_stack_from_disk(&ctx, &env.id, &stack.id).await.unwrap_err().code,
-                "stack.source_invalid"
-            );
-        }
+        assert!(detail.env_vars.iter().any(|v| v.key == "EXTRA" && !v.secret));
+
+        let preview = preview_host_dir(&ctx, &env.id, dir.display().to_string(), Some("site.yaml".into())).await?;
+        assert_eq!(preview.services, ["db"]);
+        assert_eq!(preview.env_count, 2);
+
+        let validation = validate_stack_config(
+            &ctx,
+            &env.id,
+            ValidateStackConfigInput {
+                compose_yaml: yaml.into(),
+                env_vars: vec![StackEnvVar {
+                    key: "UNUSED".into(),
+                    value: "1".into(),
+                    secret: false,
+                }],
+                stack_id: None,
+                run_cli: false,
+            },
+        )
+        .await?;
+        assert!(validation.valid);
+        assert_eq!(validation.undefined_vars, ["TAG"]);
+        assert_eq!(validation.unused_vars, ["UNUSED"]);
+        assert!(validation.issues.iter().any(|i| i.code == "undeclared_volume"));
+
+        fs::remove_file(dir.join("site.yaml")).await?;
+        let missing = get_stack_detail(&ctx, &env.id, &stack.id).await?;
+        assert_eq!(missing.disk_status, StackDiskStatus::MissingFile);
         Ok(())
     }
 }

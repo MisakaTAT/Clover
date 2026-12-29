@@ -6,8 +6,8 @@ mod projects;
 pub(crate) mod types;
 
 pub use compose::{detect_compose_cli, get_stack_logs, start_stack_log_stream, stop_stack_log_stream};
-pub(crate) use projects::current_summary;
-pub use projects::{discover_external_stacks, get_stack_detail, list_stacks};
+pub(crate) use projects::{current_summary, resolve, unified_stack_count};
+pub use projects::{get_stack_detail, list_stacks};
 
 use crate::{
     AppError, AppResult, AppState,
@@ -21,16 +21,19 @@ use crate::{
 use uuid::Uuid;
 
 const DEFAULT_FILE: &str = "docker-compose.yml";
+pub(crate) const COMPOSE_FILES: &[&str] = &["compose.yaml", "compose.yml", "docker-compose.yaml", DEFAULT_FILE];
+
+pub(crate) struct ResolvedStack {
+    pub(crate) row: Stack,
+    pub(crate) registered: bool,
+}
 
 fn missing() -> AppError {
     AppError::not_found("stack.not_found")
 }
 
 pub(crate) async fn load(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<Stack> {
-    stacks::get(&ctx.db, stack_id)
-        .await?
-        .filter(|row| row.environment_id == env_id)
-        .ok_or_else(missing)
+    stacks::find(&ctx.db, env_id, stack_id).await?.ok_or_else(missing)
 }
 
 async fn check_available(ctx: &AppState, env_id: &str, name: &str, dir: &str) -> AppResult<()> {
@@ -44,16 +47,11 @@ async fn check_available(ctx: &AppState, env_id: &str, name: &str, dir: &str) ->
     Ok(())
 }
 
-fn new_row(
-    ctx: &AppState,
-    env_id: &str,
-    input: &CreateStackInput,
-    dir: String,
-    source: StackSourceType,
-) -> AppResult<Stack> {
+fn new_row(env_id: &str, input: &CreateStackInput, dir: String, source: StackSourceType) -> AppResult<Stack> {
     let file = input.compose_file.as_deref().unwrap_or(DEFAULT_FILE);
     config::validate_file(file)?;
     config::services(&input.compose_yaml)?;
+    config::validate_env(&input.env_vars)?;
     let now = db::now();
     Ok(Stack {
         id: Uuid::new_v4().to_string(),
@@ -62,17 +60,15 @@ fn new_row(
         source_type: source.as_str().into(),
         working_dir: dir,
         compose_file: file.into(),
-        compose_yaml: input.compose_yaml.clone(),
-        env_enc: Some(config::encode(ctx, &input.env_vars)?),
+        secret_keys_json: config::secret_keys_json(&input.env_vars),
         source_meta_json: None,
-        status: "unknown".into(),
         created_at: now.clone(),
         updated_at: now,
     })
 }
 
-// Preserve the actual host bytes, including comments in an adopted .env.
-// Roll back only the two files touched here, never a pre-existing directory.
+// Preserve the actual host bytes, including comments in an existing .env.
+// Roll back only the files touched here, never a pre-existing directory.
 pub(crate) struct ConfigBackup(Vec<(String, Option<Vec<u8>>)>);
 
 impl ConfigBackup {
@@ -107,6 +103,7 @@ impl ConfigBackup {
 async fn write_config(
     host: &dyn HostExecutor,
     row: &Stack,
+    yaml: &str,
     vars: &[StackEnvVar],
     create: bool,
 ) -> AppResult<ConfigBackup> {
@@ -133,7 +130,7 @@ async fn write_config(
     }
     host.mkdir_all(&row.working_dir).await?;
     let env = config::env_file(vars);
-    for (i, bytes) in [row.compose_yaml.as_bytes(), env.as_bytes()].into_iter().enumerate() {
+    for (i, bytes) in [yaml.as_bytes(), env.as_bytes()].into_iter().enumerate() {
         if let Err(error) = host.write_file(&backup.0[i].0, bytes).await {
             backup.0.truncate(i + 1);
             return Err(backup.rollback(host, error).await);
@@ -153,11 +150,57 @@ pub(crate) async fn prepare(
 ) -> AppResult<(Stack, ConfigBackup)> {
     config::validate_name(&input.name)?;
     let dir = config::working_dir(&host.home_dir().await?, input.working_dir.as_deref(), &input.name)?;
-    let row = new_row(ctx, env_id, input, dir, source)?;
+    let row = new_row(env_id, input, dir, source)?;
     check_available(ctx, env_id, &row.name, &row.working_dir).await?;
     deployment::check()?;
-    let backup = write_config(host, &row, &input.env_vars, true).await?;
+    let backup = write_config(host, &row, &input.compose_yaml, &input.env_vars, true).await?;
     Ok((row, backup))
+}
+
+pub(crate) async fn ensure_registered(
+    ctx: &AppState,
+    env: &EnvironmentContext,
+    resolved: &mut ResolvedStack,
+    vars_for_secrets: Option<&[StackEnvVar]>,
+) -> AppResult<()> {
+    if resolved.registered {
+        return Ok(());
+    }
+    let host = env.executor.as_ref();
+    let home = host.home_dir().await?;
+    if resolved.row.working_dir.trim().is_empty() {
+        return Err(AppError::validation("stack.working_dir_invalid"));
+    }
+    let dir = config::working_dir(&home, Some(&resolved.row.working_dir), &resolved.row.name)?;
+    let file = if !resolved.row.compose_file.is_empty() {
+        config::validate_file(&resolved.row.compose_file)?;
+        resolved.row.compose_file.clone()
+    } else {
+        let (_, scan) = host.directory_scan().await?;
+        scan.first_file(&dir, COMPOSE_FILES)
+            .await?
+            .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?
+    };
+    let now = db::now();
+    let secret_keys_json = vars_for_secrets
+        .map(config::secret_keys_json)
+        .unwrap_or_else(|| "[]".into());
+    let row = Stack {
+        id: Uuid::new_v4().to_string(),
+        environment_id: resolved.row.environment_id.clone(),
+        name: resolved.row.name.clone(),
+        source_type: StackSourceType::Local.as_str().into(),
+        working_dir: dir,
+        compose_file: file,
+        secret_keys_json,
+        source_meta_json: None,
+        created_at: now.clone(),
+        updated_at: now,
+    };
+    stacks::insert(&ctx.db, &row).await?;
+    resolved.row = row;
+    resolved.registered = true;
+    Ok(())
 }
 
 pub async fn create_stack(ctx: &AppState, env_id: &str, input: CreateStackInput) -> AppResult<StackSummary> {
@@ -184,7 +227,7 @@ async fn create_stack_inner(ctx: &AppState, env_id: &str, input: CreateStackInpu
 async fn create_locked(ctx: &AppState, env_id: &str, input: CreateStackInput) -> AppResult<Stack> {
     let env = ctx.environment_context(env_id).await?;
     let host = env.executor.as_ref();
-    let (row, backup) = prepare(ctx, env_id, host, &input, StackSourceType::Manual).await?;
+    let (row, backup) = prepare(ctx, env_id, host, &input, StackSourceType::Local).await?;
     if let Err(error) = async {
         deployment::check()?;
         stacks::insert(&ctx.db, &row).await
@@ -204,7 +247,15 @@ pub async fn update_stack(
 ) -> AppResult<StackDetail> {
     let result = update_stack_inner(ctx, env_id, stack_id, input).await;
 
-    super::activity::audit(ctx, Some(env_id), "stack", Some(stack_id), "update", &result).await;
+    super::activity::audit(
+        ctx,
+        Some(env_id),
+        "stack",
+        Some(result.as_ref().map_or(stack_id, |d| d.summary.id.as_str())),
+        "update",
+        &result,
+    )
+    .await;
     result
 }
 
@@ -216,32 +267,55 @@ async fn update_stack_inner(
 ) -> AppResult<StackDetail> {
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
-    let mut row = load(ctx, env_id, stack_id).await?;
-    save_config(ctx, &env, &mut row, input.compose_yaml, &input.env_vars, false).await?;
-    projects::detail(ctx, row).await
+    let mut resolved = resolve(ctx, env_id, stack_id).await?;
+    save_config(ctx, &env, &mut resolved, &input.compose_yaml, &input.env_vars, false).await?;
+    projects::detail(ctx, resolved).await
 }
 
 pub(crate) async fn save_config(
     ctx: &AppState,
     env: &EnvironmentContext,
-    row: &mut Stack,
-    yaml: String,
+    resolved: &mut ResolvedStack,
+    yaml: &str,
     vars: &[StackEnvVar],
     deploy: bool,
 ) -> AppResult<ConfigBackup> {
     let host = env.executor.as_ref();
-    config::validate_file(&row.compose_file)?;
-    config::services(&yaml)?;
-    row.compose_yaml = yaml;
-    row.env_enc = Some(config::encode(ctx, vars)?);
-    row.updated_at = db::now();
-    let backup = write_config(host, row, vars, false).await?;
-    if deploy && let Err(error) = compose::check_config(env, row).await.and_then(|_| deployment::check()) {
+    config::services(yaml)?;
+    config::validate_env(vars)?;
+    if !resolved.registered {
+        // Validate working_dir and compose_file before writing disk so we never create partial DB rows on invalid writes.
+        if resolved.row.working_dir.trim().is_empty() {
+            return Err(AppError::validation("stack.working_dir_invalid"));
+        }
+        if resolved.row.compose_file.is_empty() {
+            let (_, scan) = host.directory_scan().await?;
+            resolved.row.compose_file = scan
+                .first_file(&resolved.row.working_dir, COMPOSE_FILES)
+                .await?
+                .unwrap_or_else(|| DEFAULT_FILE.to_owned());
+        }
+    }
+    config::validate_file(&resolved.row.compose_file)?;
+    let backup = write_config(host, &resolved.row, yaml, vars, false).await?;
+    if deploy
+        && let Err(error) = compose::check_config(env, &resolved.row)
+            .await
+            .and_then(|_| deployment::check())
+    {
         return Err(backup.rollback(host, error).await);
     }
-    match stacks::update(&ctx.db, row).await {
-        Ok(true) => Ok(backup),
-        result => Err(backup.rollback(host, result.err().unwrap_or_else(missing)).await),
+    if resolved.registered {
+        resolved.row.secret_keys_json = config::secret_keys_json(vars);
+        resolved.row.updated_at = db::now();
+        match stacks::update(&ctx.db, &resolved.row).await {
+            Ok(true) => Ok(backup),
+            result => Err(backup.rollback(host, result.err().unwrap_or_else(missing)).await),
+        }
+    } else if let Err(error) = ensure_registered(ctx, env, resolved, Some(vars)).await {
+        Err(backup.rollback(host, error).await)
+    } else {
+        Ok(backup)
     }
 }
 
@@ -254,11 +328,11 @@ pub async fn delete_stack(ctx: &AppState, env_id: &str, stack_id: &str, opts: De
 
 async fn delete_stack_inner(ctx: &AppState, env_id: &str, stack_id: &str, opts: DeleteStackOptions) -> AppResult<()> {
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
-    let row = load(ctx, env_id, stack_id).await?;
+    let resolved = resolve(ctx, env_id, stack_id).await?;
     if opts.down_first || opts.remove_files {
-        cleanup_stack(ctx, &row, opts).await?;
+        cleanup_stack(ctx, &resolved.row, opts).await?;
     }
-    if !stacks::delete(&ctx.db, stack_id).await? {
+    if resolved.registered && !stacks::delete(&ctx.db, &resolved.row.id).await? {
         return Err(missing());
     }
     Ok(())
@@ -283,8 +357,6 @@ async fn cleanup_stack(ctx: &AppState, row: &Stack, opts: DeleteStackOptions) ->
         .file_exists(&format!("{}/{}", row.working_dir, row.compose_file))
         .await?
     {
-        // A partial removal can leave unrelated files behind. Only a missing directory
-        // satisfies file cleanup, and it cannot confirm that Compose down ran.
         if !opts.down_first && !host.dir_exists(&row.working_dir).await? {
             return Ok(());
         }
@@ -299,38 +371,48 @@ async fn cleanup_stack(ctx: &AppState, row: &Stack, opts: DeleteStackOptions) ->
     Ok(())
 }
 
-pub async fn adopt_stack(ctx: &AppState, env_id: &str, input: AdoptStackInput) -> AppResult<StackDetail> {
-    let result = adopt_stack_inner(ctx, env_id, input).await;
-
-    super::activity::audit(
-        ctx,
-        Some(env_id),
-        "stack",
-        result.as_ref().ok().map(|s| s.summary.id.as_str()),
-        "adopt",
-        &result,
-    )
-    .await;
-    result
-}
-
-const COMPOSE_FILES: &[&str] = &["compose.yaml", "compose.yml", "docker-compose.yaml", DEFAULT_FILE];
-
-async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput) -> AppResult<StackDetail> {
-    config::validate_name(&input.project_name)?;
-    let _guard = ctx.runtime.deployments.acquire(env_id).await;
+pub async fn preview_host_dir(
+    ctx: &AppState,
+    env_id: &str,
+    working_dir: String,
+    compose_file: Option<String>,
+) -> AppResult<HostDirPreview> {
     let env = ctx.environment_context(env_id).await?;
     let host = env.executor.as_ref();
     let (home, scan) = host.directory_scan().await?;
-    let dir = config::working_dir(&home, Some(&input.working_dir), &input.project_name)?;
-    check_available(ctx, env_id, &input.project_name, &dir).await?;
-    let file = match input.compose_file {
+    let inferred_name = working_dir
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("stack")
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>();
+    let project_name = inferred_name.trim_matches(['-', '_']).to_owned();
+    let dir = config::working_dir(
+        &home,
+        Some(&working_dir),
+        if project_name.is_empty() {
+            "stack"
+        } else {
+            &project_name
+        },
+    )?;
+    let file = match compose_file.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(file) => {
-            config::validate_file(&file)?;
+            config::validate_file(file)?;
             if !host.file_exists(&format!("{dir}/{file}")).await? {
                 return Err(AppError::not_found("stack.compose_file_missing"));
             }
-            file
+            file.to_owned()
         }
         None => scan
             .first_file(&dir, COMPOSE_FILES)
@@ -338,25 +420,116 @@ async fn adopt_stack_inner(ctx: &AppState, env_id: &str, input: AdoptStackInput)
             .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?,
     };
     drop(scan);
-    let compose_yaml = read_yaml(host, &format!("{dir}/{file}")).await?;
-    let env_vars = read_env(host, &dir).await?;
-    let input = CreateStackInput {
+    let compose_yaml = read_yaml_disk(host, &format!("{dir}/{file}")).await?;
+    let services = config::services(&compose_yaml)?;
+    let env_vars = read_env_disk(host, &dir).await.unwrap_or_default();
+    Ok(HostDirPreview {
+        project_name,
+        working_dir: dir,
+        compose_file: file,
+        compose_yaml,
+        services,
+        env_count: env_vars.len() as u32,
+    })
+}
+
+pub async fn register_stack_dir(ctx: &AppState, env_id: &str, input: RegisterStackDirInput) -> AppResult<StackDetail> {
+    let result = register_stack_dir_inner(ctx, env_id, input).await;
+
+    super::activity::audit(
+        ctx,
+        Some(env_id),
+        "stack",
+        result.as_ref().ok().map(|s| s.summary.id.as_str()),
+        "register",
+        &result,
+    )
+    .await;
+    result
+}
+
+async fn register_stack_dir_inner(
+    ctx: &AppState,
+    env_id: &str,
+    input: RegisterStackDirInput,
+) -> AppResult<StackDetail> {
+    config::validate_name(&input.project_name)?;
+    let _guard = ctx.runtime.deployments.acquire(env_id).await;
+    let env = ctx.environment_context(env_id).await?;
+    let host = env.executor.as_ref();
+    let (home, scan) = host.directory_scan().await?;
+    let dir = config::working_dir(&home, Some(&input.working_dir), &input.project_name)?;
+    check_available(ctx, env_id, &input.project_name, &dir).await?;
+    let file = match input.compose_file.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(file) => {
+            config::validate_file(file)?;
+            if !host.file_exists(&format!("{dir}/{file}")).await? {
+                return Err(AppError::not_found("stack.compose_file_missing"));
+            }
+            file.to_owned()
+        }
+        None => scan
+            .first_file(&dir, COMPOSE_FILES)
+            .await?
+            .ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?,
+    };
+    drop(scan);
+    let compose_yaml = read_yaml_disk(host, &format!("{dir}/{file}")).await?;
+    let mut env_vars = read_env_disk(host, &dir).await?;
+    config::apply_secret_flags(&mut env_vars, None);
+    let create = CreateStackInput {
         name: input.project_name,
         compose_file: Some(file),
         compose_yaml,
         env_vars,
         working_dir: None,
     };
-    let row = new_row(ctx, env_id, &input, dir, StackSourceType::Adopted)?;
+    let row = new_row(env_id, &create, dir, StackSourceType::Local)?;
     stacks::insert(&ctx.db, &row).await?;
-    projects::detail(ctx, row).await
+    projects::detail(ctx, ResolvedStack { row, registered: true }).await
 }
 
-async fn read_yaml(host: &dyn HostExecutor, path: &str) -> AppResult<String> {
+pub async fn validate_stack_config(
+    ctx: &AppState,
+    env_id: &str,
+    input: ValidateStackConfigInput,
+) -> AppResult<StackConfigValidation> {
+    let mut result = config::validate_static(&input.compose_yaml, &input.env_vars);
+    if !input.run_cli || !result.valid {
+        return Ok(result);
+    }
+    let env = ctx.environment_context(env_id).await?;
+    if let Err(err) = compose::validate_yaml_with_cli(
+        &env,
+        &input.compose_yaml,
+        &input.env_vars,
+        input.stack_id.as_deref(),
+        ctx,
+        env_id,
+    )
+    .await
+    {
+        result.valid = false;
+        result.issues.push(StackConfigIssue {
+            severity: "error".into(),
+            target: if err.code == "stack.unset_variables" {
+                "env".into()
+            } else {
+                "compose".into()
+            },
+            code: err.code.replace('.', "_"),
+            message: err.detail.unwrap_or(err.code),
+            line: None,
+        });
+    }
+    Ok(result)
+}
+
+pub(crate) async fn read_yaml_disk(host: &dyn HostExecutor, path: &str) -> AppResult<String> {
     String::from_utf8(host.read_file(path).await?).map_err(|_| AppError::validation("stack.compose_yaml_invalid"))
 }
 
-async fn read_env(host: &dyn HostExecutor, dir: &str) -> AppResult<Vec<StackEnvVar>> {
+pub(crate) async fn read_env_disk(host: &dyn HostExecutor, dir: &str) -> AppResult<Vec<StackEnvVar>> {
     let env_path = format!("{dir}/.env");
     if host.file_exists(&env_path).await? {
         let text = String::from_utf8(host.read_file(&env_path).await?)
@@ -367,80 +540,6 @@ async fn read_env(host: &dyn HostExecutor, dir: &str) -> AppResult<Vec<StackEnvV
     } else {
         Ok(Vec::new())
     }
-}
-
-struct DiskSnapshot {
-    row: Stack,
-    compose_yaml: Option<String>,
-    // A broken .env must not hide Compose changes, but must prevent a reload.
-    env_vars: AppResult<Vec<StackEnvVar>>,
-}
-
-async fn disk_snapshot(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<DiskSnapshot> {
-    let row = load(ctx, env_id, stack_id).await?;
-    if !matches!(row.source_type.as_str(), "manual" | "adopted") {
-        return Err(AppError::validation("stack.source_invalid"));
-    }
-    config::validate_file(&row.compose_file)?;
-    let env = ctx.environment_context(env_id).await?;
-    let host = env.executor.as_ref();
-    let path = format!("{}/{}", row.working_dir, row.compose_file);
-    let compose_yaml = if host.file_exists(&path).await? {
-        Some(read_yaml(host, &path).await?)
-    } else {
-        None
-    };
-    let env_vars = read_env(host, &row.working_dir).await;
-    Ok(DiskSnapshot {
-        row,
-        compose_yaml,
-        env_vars,
-    })
-}
-
-pub async fn check_stack_drift(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackDriftInfo> {
-    let disk = disk_snapshot(ctx, env_id, stack_id).await?;
-    let saved = config::decode(ctx, disk.row.env_enc.as_deref())?;
-    Ok(StackDriftInfo {
-        compose_exists: disk.compose_yaml.is_some(),
-        compose_drifted: disk.compose_yaml.as_ref().is_none_or(|yaml| {
-            yaml.replace("\r\n", "\n").trim_end_matches('\n')
-                != disk.row.compose_yaml.replace("\r\n", "\n").trim_end_matches('\n')
-        }),
-        // The host file has no secret flags or stable key order.
-        env_drifted: !disk
-            .env_vars
-            .is_ok_and(|vars| config::env_file(&vars) == config::env_file(&saved)),
-    })
-}
-
-pub async fn reload_stack_from_disk(ctx: &AppState, env_id: &str, stack_id: &str) -> AppResult<StackDetail> {
-    let result = async {
-        let _guard = ctx.runtime.deployments.acquire(env_id).await;
-        let DiskSnapshot {
-            mut row,
-            compose_yaml,
-            env_vars,
-        } = disk_snapshot(ctx, env_id, stack_id).await?;
-        row.compose_yaml = compose_yaml.ok_or_else(|| AppError::not_found("stack.compose_file_missing"))?;
-        config::services(&row.compose_yaml)?;
-        let mut vars = env_vars?;
-        let saved = config::decode(ctx, row.env_enc.as_deref())?;
-        for var in &mut vars {
-            if let Some(previous) = saved.iter().find(|old| old.key == var.key) {
-                var.secret = previous.secret;
-            }
-        }
-        row.env_enc = Some(config::encode(ctx, &vars)?);
-        row.updated_at = db::now();
-        if !stacks::update(&ctx.db, &row).await? {
-            return Err(missing());
-        }
-        Ok(row)
-    }
-    .await;
-    super::activity::audit(ctx, Some(env_id), "stack", Some(stack_id), "reload_from_disk", &result).await;
-    projects::detail(ctx, result?).await
 }
 
 #[cfg(test)]

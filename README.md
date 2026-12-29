@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./src-tauri/icons/128x128@2x.png" alt="Clover Logo" width="104" height="104" />
+  <img src="./src-tauri/icons/128x128@2x.png" alt="Clover Logo" width="88" height="88" />
   <h1>Clover</h1>
   <p>Modern, lightweight desktop client for multi-host Docker workflows.</p>
 
@@ -16,56 +16,27 @@
   </p>
 
   <p>
+    <a href="#download-and-installation">Download</a> ·
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#screenshots">Screenshots</a> ·
     <a href="#features">Features</a> ·
-    <a href="#download-and-installation">Download & Installation</a> ·
-    <a href="#connection-modes">Connection Modes</a> ·
-    <a href="#local-development">Local Development</a> ·
-    <a href="#checks-and-builds">Checks & Builds</a> ·
-    <a href="https://github.com/MisakaTAT/Clover/releases">Releases</a>
+    <a href="#faq">FAQ</a> ·
+    <a href="#local-development">Development</a>
   </p>
-
-  <!-- Screenshot placeholder: uncomment and update the path after adding a dashboard screenshot -->
-  <!-- <img src="./docs/screenshots/dashboard.png" alt="Clover dashboard preview" width="880" /> -->
 </div>
 
----
+## Why Clover?
 
-Clover is built with Tauri, Rust, and React. It connects directly to target Docker Engines over a local socket, SSH, or TCP (with optional TLS), **with no agent required on your servers**.
+Staging may track the latest commit while production runs an earlier release of the same Compose project. Clover shows which services are running on each host, which commit each Git-linked stack last synced, and what the next sync would change.
 
-- **Agentless direct connection**: Ready out of the box with no daemon installed on managed hosts. Organize development, staging, and production environments with groups and tags in a single window, with isolated sessions.
-- **Encrypted local vault**: SSH passwords and private key passphrases, TLS private keys, registry/Git credentials, and notification webhooks are encrypted on disk with AES-256-GCM, with the master key stored in the OS keychain.
-- **Lightweight cross-platform experience**: Runs on Windows, macOS, and Linux, with built-in English, Simplified Chinese, and Japanese interfaces.
-
-## Features
-
-### Containers and Infrastructure
-
-- **Containers and monitoring**: Full lifecycle management (create, recreate from existing config, batch actions, and cleanup), with real-time resource monitoring, streaming log filtering, and a built-in container file browser.
-- **Images and private registries**: Layered pull progress with cancellation, tagging, pushing, import/export, update checks, layer history inspection, and cache cleanup. Centrally manage credentials for multiple private registries.
-- **Volumes, networks, and topology**: Browse and manage files inside volumes with `.tar.gz` backup and restore; visualize container relationships with a network topology graph; track engine state in real time over a shared event stream.
-- **Daemon configuration**: Edit the target host's Docker daemon configuration directly and restart the engine service in local or SSH environments.
-
-### Orchestration, App Templates, and GitOPS
-
-Clover unifies multi-container applications under the **Stack** abstraction, supporting three common deployment workflows:
-
-- **Compose authoring and adoption**: Built-in `compose.yml` and `.env` (with sensitive variable marking) editors with streaming deployment logs. Automatically discover and adopt existing external Compose projects running on the host.
-- **App Templates**: Compatible with the 1Panel app repository specification, preconfigured with `1Panel-dev/appstore` and `okxlin/appstore`. Supports custom template repositories, proxies, and local caching, with form-based one-click deployment.
-- **GitOPS continuous sync**: Supports public repositories, HTTPS tokens, and SSH key authentication. Bind a Stack to a repository and branch to automatically pull new commits and redeploy on a schedule (or trigger manually).
-
-### Terminal and SSH Port Forwarding
-
-- **Interactive terminal**: Powered by xterm.js, supporting both host terminals (local shell / remote SSH) and container `exec` terminals, with customizable system fonts and appearance.
-- **Container-level port forwarding**: Forward remote container internal ports directly to localhost over SSH tunnels (even if not exposed on the host), with automatic recovery on launch and real-time upload/download throughput sampling.
-
-### Image Security, Scheduling, and Alerts
-
-- **Vulnerability scanning and Safe-Pull**: Automatically uses `Trivy` / `Grype` CLIs on the target host and falls back to the `aquasec/trivy` container when not installed; pure TCP or offline environments can import JSON reports (up to 16 MB). Configure per-environment blocking baselines and count thresholds such as `Critical` / `High` — image updates that fail the policy are blocked without affecting running containers.
-- **Scheduled tasks and alert auditing**: Run resource cleanup, image update checks, GitOPS sync, and log cleanup on a schedule or on demand. Built-in notification channels include `Webhook`, `Slack`, `Discord`, `Feishu`, `DingTalk`, `WeCom`, and `Apprise`, subscribing to abnormal container exits, unhealthy checks, available image updates, sync/task failures, and Safe-Pull blocks, with a full audit log.
+- **Connect directly to existing hosts.** Reach Docker Engine over a local socket, SSH, or TCP/TLS without installing a server agent. Organize development, staging, and production hosts with groups and tags.
+- **Adopt existing Compose projects.** Discover running projects on the host, keep their working directories and configuration files, and connect them to GitOPS when ready.
+- **Choose when to deploy.** Track a branch automatically in staging and review changes before syncing production by hand. Pause automatic sync when rolling back to an earlier commit.
+- **Reach private services.** Forward a container port over SSH to use your local database client with a remote PostgreSQL instance without publishing its port on the host.
 
 ## Download and Installation
 
-Download the installer for your platform from [GitHub Releases](https://github.com/MisakaTAT/Clover/releases). The client includes built-in update checking.
+Choose the package for your operating system and processor. Clover supports English, Simplified Chinese, and Japanese, with in-app update checks. [Download Clover](https://github.com/MisakaTAT/Clover/releases)
 
 | Platform    | Architecture                              | Installer                     |
 | ----------- | ----------------------------------------- | ----------------------------- |
@@ -73,29 +44,163 @@ Download the installer for your platform from [GitHub Releases](https://github.c
 | **Windows** | `x64` / `ARM64`                           | `setup.exe` (NSIS)            |
 | **Linux**   | `x64` / `ARM64`                           | `.AppImage` / `.deb` / `.rpm` |
 
-> [!TIP]
-> **First launch on macOS**: Current builds are self-signed (not notarized by Apple). If macOS warns that the app is "damaged" or that the "developer cannot be verified", move it to Applications and run:
->
-> ```bash
-> xattr -cr /Applications/Clover.app
-> ```
+<details>
+<summary>macOS reports that Clover is damaged or the developer cannot be verified</summary>
 
-## Connection Modes
+The current macOS build is self-signed. If you downloaded it from the project’s releases page, move Clover to Applications, run this command in Terminal, and reopen Clover.
 
-Clover automatically enables or hides features that depend on host-level access based on the connection protocol:
+```bash
+sudo xattr -d com.apple.quarantine /Applications/Clover.app
+```
 
-| Connection Mode  | Authentication & Access                                                                                |      Host Terminal / Daemon / Port Forwarding      | Vulnerability Scanning                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------ | :------------------------------------------------: | ----------------------------------------------- |
-| **Local Socket** | Auto-detects common paths or accepts a custom path                                                     | Terminal and daemon supported (no port forwarding) | Local CLI / container fallback / report import  |
-| **SSH**          | Password, private key (with passphrase), SSH agent, `ProxyJump`, `~/.ssh/config`, custom `DOCKER_HOST` |                   All supported                    | Remote CLI / container fallback / report import |
-| **TCP / TLS**    | Plain TCP, custom CA, or mutual TLS (mTLS)                                                             |                   Not supported                    | JSON scan report import                         |
+</details>
 
-- Test draft connectivity directly before saving a connection profile. SSH connections include Known Hosts fingerprint verification with a confirmation prompt on first connect or fingerprint changes, plus centralized viewing and cleanup.
+## Quick Start
 
-> [!NOTE]
-> Scheduled task execution, GitOPS polling, alert event listeners, and SSH port forwarding all run inside the local desktop process and are active only while Clover is running.
+1. **Add a host.** Open **Environments** → **Add environment**. Select a detected socket or enter a custom path for local Docker, enter SSH credentials for a remote server, or connect to an existing Docker API endpoint over TCP/TLS.
+2. **Verify the connection.** Select **Test connection**. Verify new or changed SSH host fingerprints before accepting them. Save and open the environment to see container status and Docker disk usage on the dashboard.
+3. **Manage your first application.** On a local socket or SSH connection, open **Stacks** to adopt an existing Compose project or choose **New stack** to add a configuration. Validate the configuration before deployment and follow the deployment logs.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/dashboard-en.png"><img src="./docs/screenshots/dashboard-en.png" alt="Host metrics and Docker disk usage" width="100%" /></a><br>
+      <strong>Dashboard</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/environments-en.png"><img src="./docs/screenshots/environments-en.png" alt="Docker hosts grouped by environment with running container counts" width="100%" /></a><br>
+      <strong>Environments</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/topology-en.png"><img src="./docs/screenshots/topology-en.png" alt="Networks and volumes for the portal stack" width="100%" /></a><br>
+      <strong>Network Topology</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/gitops-en.png"><img src="./docs/screenshots/gitops-en.png" alt="Repository, branches and stack sync status in staging" width="100%" /></a><br>
+      <strong>GitOPS Sync</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/port-forward-en.png"><img src="./docs/screenshots/port-forward-en.png" alt="SSH tunnels, local ports and live traffic across hosts" width="100%" /></a><br>
+      <strong>SSH Port Forwarding</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/automation-en.png"><img src="./docs/screenshots/automation-en.png" alt="Scheduled jobs across hosts, recent results and next runs" width="100%" /></a><br>
+      <strong>Scheduled Jobs</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/containers-en.png"><img src="./docs/screenshots/containers-en.png" alt="Container resource usage" width="100%" /></a><br>
+      <strong>Containers</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/stats-en.png"><img src="./docs/screenshots/stats-en.png" alt="CPU, memory, network and disk usage for portal-api-1" width="100%" /></a><br>
+      <strong>Container Metrics</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/logs-en.png"><img src="./docs/screenshots/logs-en.png" alt="Live request logs for portal-api-1" width="100%" /></a><br>
+      <strong>Container Logs</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/images-en.png"><img src="./docs/screenshots/images-en.png" alt="Image tags, available updates and usage" width="100%" /></a><br>
+      <strong>Images</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/volumes-en.png"><img src="./docs/screenshots/volumes-en.png" alt="Volume mount paths and attached containers" width="100%" /></a><br>
+      <strong>Volumes</strong>
+    </td>
+    <td align="center" width="33%">
+      <a href="./docs/screenshots/compose-en.png"><img src="./docs/screenshots/compose-en.png" alt="Compose editor and environment variables" width="100%" /></a><br>
+      <strong>Compose Editor</strong>
+    </td>
+  </tr>
+</table>
+
+## Features
+
+### Support by connection type
+
+| Feature | Local socket | SSH | TCP / TLS |
+| --- | --- | --- | --- |
+| Containers, images, networks, and volumes | Yes | Yes | Yes |
+| Container shell and logs | Yes | Yes | Yes |
+| Host metrics and shell | Yes | Yes | — |
+| Compose deployment | Local CLI | Remote CLI | — |
+| Engine configuration and restart | Linux only | Yes | — |
+| Container port forwarding | — | Yes | — |
+| Image scanning | Scan or import | Scan or import | Import reports |
+
+### Multi-host management and remote access
+
+- **Environments** — Search by name, address, group, or tag. Compare host availability and running container counts in one view. Each host has its own terminal sessions.
+- **SSH connections** — Use passwords, private keys, an SSH agent, `ProxyJump`, `~/.ssh/config`, or a custom `DOCKER_HOST`. Review and remove saved host fingerprints.
+- **Port forwarding** — Manage tunnels across environments. Track active connections, transfer rates, and total traffic per rule. Restore selected tunnels on startup.
+- **Engine configuration** — Edit Docker daemon settings and restart the engine on local Linux hosts or over SSH.
+
+### Stacks and GitOPS
+
+- **Compose editor** — Edit `compose.yaml` and `.env` side by side and mark sensitive variables. Build images, redeploy a stack, or update, restart, and scale individual services.
+- **GitOPS sync** — Choose a repository, branch, and configuration path for each stack. Review the synced commit, status, and last sync time. Use public repositories, HTTPS tokens, or SSH keys.
+- **App templates** — Deploy applications from a form. Clover includes `1Panel-dev/appstore` and `okxlin/appstore` and supports custom 1Panel-compatible repositories, proxies, and local caching.
+
+### Containers, networks, and storage
+
+- **Container management** — Create containers, recreate them from existing settings, and run bulk start, stop, and cleanup operations.
+- **Monitoring and diagnostics** — Inspect host load and per-container CPU, memory, network, and disk I/O trends. Investigate failures with Docker events, live logs, process lists, and container shells.
+- **Resource topology** — Trace network connections and volume mounts by stack to see which services share resources.
+- **Files and backups** — Browse and manage files in containers and volumes. Back up and restore volumes with `.tar.gz` archives.
+
+### Images and security policies
+
+- **Image management** — Manage credentials for multiple private registries, check for updates, and identify containers using an image. Track pulls by layer, cancel downloads, tag and push images, import and export archives, and clear caches.
+- **Vulnerability scans** — Run Trivy or Grype on the host, use a Trivy container, or import JSON reports up to 16 MiB.
+- **Safe-Pull** — Set severity and vulnerability count thresholds per environment. When enabled, Clover checks the candidate image’s scan results before replacing a container. If the policy blocks the update, the current container keeps running.
+
+### Automation and alerts
+
+- **Scheduled jobs** — Schedule image update checks, GitOPS syncs, and resource cleanup by environment. Set activity log retention, run jobs on demand, and review output and upcoming runs.
+- **Notifications** — Subscribe to unexpected exits, failed health checks, available updates, failed syncs or jobs, and Safe-Pull blocks. Send alerts to webhooks, Slack, Discord, Feishu, DingTalk, WeCom, or Apprise.
+- **Activity logs** — Filter by environment and resource to review what happened, when, and with what result.
+
+## FAQ
+
+<details>
+<summary><strong>Should I use SSH or TCP/TLS for a remote host?</strong></summary>
+
+Choose SSH for Compose deployments, host metrics, a host shell, or port forwarding. If you already have a Docker API endpoint and primarily manage containers, images, networks, and volumes, connect over TCP. TLS supports custom CAs and mutual authentication.
+
+</details>
+
+<details>
+<summary><strong>Docker connects, but Clover cannot find Compose. Where should I check?</strong></summary>
+
+Run `docker compose version` or `docker-compose version` on the machine that handles deployment. A local socket uses Compose on your desktop. SSH uses Compose on the remote host, so check that the command works for the SSH account configured in Clover.
+
+</details>
+
+<details>
+<summary><strong>What happens when I quit Clover?</strong></summary>
+
+Docker Engine continues to manage deployed containers. Scheduled jobs, GitOPS polling, alert listeners, and SSH tunnels run in the desktop app and stop when you quit it.
+
+</details>
+
+<details>
+<summary><strong>How does Clover store credentials?</strong></summary>
+
+Clover encrypts SSH passwords, key passphrases, TLS private keys, registry and Git credentials, and notification webhooks locally with AES-256-GCM. The operating system keychain holds the master key.
+
+</details>
 
 ## Local Development
+
+Clover is built with Tauri 2, Rust, and React 19.
 
 ### Prerequisites
 
@@ -103,7 +208,8 @@ Clover automatically enables or hides features that depend on host-level access 
 - **pnpm**: `11.3.0`
 - **Rust**: `stable` toolchain (including `rustfmt` and `clippy`)
 
-Platform build dependencies:
+<details>
+<summary>Platform build dependencies</summary>
 
 - **macOS**: Install Xcode Command Line Tools
   ```bash
@@ -122,16 +228,18 @@ Platform build dependencies:
   When packaging on Linux ARM64, also install `libssl-dev`, `libfuse2`, and `xdg-utils`.
 - **Windows**: Install Microsoft Visual Studio C++ Build Tools and WebView2 Runtime.
 
+</details>
+
 ### Running in Development
 
-From the repository root:
+Run these commands from the repository root.
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-All Tauri commands and events are registered in `src-tauri/src/bindings.rs`. Debug builds automatically regenerate `src/types/app-bindings.ts` on startup; to regenerate the bindings without launching the app window, run:
+All Tauri commands and events are registered in `src-tauri/src/bindings.rs`. Debug builds automatically regenerate `src/types/app-bindings.ts` on startup. To regenerate the bindings without opening the app, run the following command.
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --lib export_bindings
@@ -139,7 +247,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib export_bindings
 
 ## Checks and Builds
 
-Before submitting changes, run the same checks used in CI:
+Run the CI checks from the repository root.
 
 ```bash
 # Rust formatting, linting, tests, and Specta type binding consistency
@@ -156,7 +264,7 @@ pnpm check:i18n
 pnpm test
 ```
 
-Local builds and version synchronization:
+### Build and release
 
 ```bash
 # Compile the desktop binary only (no installer bundle)

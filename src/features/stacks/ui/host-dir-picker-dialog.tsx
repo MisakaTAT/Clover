@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, ChevronRight, File, FileCode2, Folder, Home, Search } from 'lucide-react'
+import { ArrowUp, Check, ChevronRight, File, FileCode2, Folder, Home, Search } from 'lucide-react'
 import { qk } from '@/shared/api/query-keys'
 import { LoadingState } from '@/shared/components'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { StandardDialog } from '@/shared/components/standard-dialog'
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { commands } from '@/types/app-bindings'
@@ -34,17 +35,20 @@ function isYamlFile(name: string) {
 export function HostDirPickerDialog({
   envId,
   initialPath,
+  requireCompose = false,
   onSelect,
   onClose,
 }: {
   envId: string
   initialPath?: string
+  requireCompose?: boolean
   onSelect: (path: string, composeFile: string | null, explicitFile?: boolean) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const [target, setTarget] = useState<string | null>(() => initialPath?.trim() || null)
   const [filter, setFilter] = useState('')
+  const [pickedFile, setPickedFile] = useState<{ dir: string; file: string } | null>(null)
 
   const query = useQuery({
     queryKey: [...qk.environment(envId), 'host-dirs', target ?? '~'],
@@ -54,6 +58,9 @@ export function HostDirPickerDialog({
 
   const data = query.data
   const currentPath = data?.path ?? target ?? ''
+  const manualFile = data && pickedFile?.dir === data.path ? pickedFile.file : null
+  const activeFile = manualFile ?? data?.compose_file ?? null
+  const canConfirm = Boolean(data?.selectable && (!requireCompose || activeFile))
   const segments = useMemo(() => (data ? pathSegments(data.path) : []), [data])
   const entries = useMemo(() => {
     const all = data?.entries ?? []
@@ -63,8 +70,26 @@ export function HostDirPickerDialog({
 
   function enter(nextPath: string | null) {
     setFilter('')
+    setPickedFile(null)
     setTarget(nextPath)
   }
+
+  function confirm(fileOverride?: string) {
+    if (!data?.selectable) return
+    const chosen = fileOverride ?? activeFile
+    if (requireCompose && !chosen) return
+    onSelect(data.path, chosen, Boolean(fileOverride || manualFile))
+    onClose()
+  }
+
+  const footerText =
+    data && !data.selectable
+      ? t('ui.stacks.dirUnselectable')
+      : data && requireCompose && !activeFile
+        ? t('ui.stacks.dirNeedCompose')
+        : activeFile && currentPath
+          ? joinPath(currentPath, activeFile)
+          : currentPath
 
   return (
     <StandardDialog
@@ -76,24 +101,13 @@ export function HostDirPickerDialog({
       title={t('ui.stacks.browseDir')}
       footer={
         <div className="flex items-center justify-end gap-2">
-          <span
-            className="mr-auto truncate font-mono text-xs text-muted-foreground"
-            title={data && !data.selectable ? t('ui.stacks.dirUnselectable') : currentPath || undefined}
-          >
-            {data && !data.selectable ? t('ui.stacks.dirUnselectable') : currentPath}
+          <span className="mr-auto truncate font-mono text-xs text-muted-foreground" title={footerText || undefined}>
+            {footerText}
           </span>
           <Button type="button" variant="outline" onClick={onClose}>
             {t('ui.common.cancel')}
           </Button>
-          <Button
-            type="button"
-            disabled={!data || !data.selectable}
-            onClick={() => {
-              if (!data?.selectable) return
-              onSelect(data.path, data.compose_file ?? null, false)
-              onClose()
-            }}
-          >
+          <Button type="button" disabled={!canConfirm} onClick={() => confirm()}>
             {t('ui.stacks.selectDir')}
           </Button>
         </div>
@@ -187,20 +201,25 @@ export function HostDirPickerDialog({
                 }
                 const yamlFile = isYamlFile(entry.name)
                 if (yamlFile && data?.selectable) {
+                  const selected = entry.name === activeFile
                   const isDetected = entry.name === data.compose_file
                   return (
                     <button
                       key={`file:${entry.name}`}
                       type="button"
-                      className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/60"
-                      onClick={() => {
-                        onSelect(data.path, entry.name, true)
-                        onClose()
-                      }}
+                      aria-pressed={selected}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/60',
+                        selected && 'bg-primary/5'
+                      )}
+                      onClick={() => setPickedFile({ dir: data.path, file: entry.name })}
+                      onDoubleClick={() => confirm(entry.name)}
                     >
                       <FileCode2
                         className={
-                          isDetected ? 'size-3.5 shrink-0 text-primary' : 'size-3.5 shrink-0 text-muted-foreground'
+                          selected || isDetected
+                            ? 'size-3.5 shrink-0 text-primary'
+                            : 'size-3.5 shrink-0 text-muted-foreground'
                         }
                         aria-hidden
                       />
@@ -208,6 +227,7 @@ export function HostDirPickerDialog({
                         {entry.name}
                       </span>
                       {isDetected && <span className="shrink-0 text-2xs text-muted-foreground">Compose</span>}
+                      {selected && <Check className="size-3.5 shrink-0 text-primary" aria-hidden />}
                     </button>
                   )
                 }

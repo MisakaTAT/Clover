@@ -2503,6 +2503,7 @@
       "dirFilter": "フォルダやファイルを絞り込み…",
       "dirEmpty": "このディレクトリは空です",
       "dirUnselectable": "プロジェクトのサブディレクトリを開いて選択してください",
+      "dirNeedCompose": "デフォルトの Compose ファイルが見つかりません",
       "saveOnly": "保存のみ",
       "createAndDeploy": "作成してデプロイ",
       "addExistingDir": "一覧に追加",

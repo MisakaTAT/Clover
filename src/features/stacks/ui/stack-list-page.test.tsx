@@ -1577,18 +1577,19 @@ it('browses and selects a remote host directory in the bind dialog and auto-fill
       compose_file: null,
       selectable: false,
       entries: [
+        { name: 'custom', is_dir: true },
         { name: 'pal', is_dir: true },
         { name: '.bashrc', is_dir: false },
       ],
     })
     .mockResolvedValueOnce({
-      path: '/home/dev/pal',
+      path: '/home/dev/custom',
       parent: '/home/dev',
       home: '/home/dev',
-      compose_file: 'docker-compose.yml',
+      compose_file: null,
       selectable: true,
       entries: [
-        { name: 'docker-compose.yml', is_dir: false },
+        { name: 'prod.yaml', is_dir: false },
         { name: '.env', is_dir: false },
       ],
     })
@@ -1616,16 +1617,18 @@ it('browses and selects a remote host directory in the bind dialog and auto-fill
   await click(i18n.t('ui.stacks.browseDir'))
   await settle()
   expect(button(i18n.t('ui.stacks.selectDir')).disabled).toBe(true)
-  await click('pal')
+  await click('custom')
   await settle()
+  expect(button(i18n.t('ui.stacks.selectDir')).disabled).toBe(true)
+  await click('prod.yaml')
   expect(button(i18n.t('ui.stacks.selectDir')).disabled).toBe(false)
   await click(i18n.t('ui.stacks.selectDir'))
   await click(i18n.t('ui.common.confirm'))
   await settle()
   expect(register).toHaveBeenCalledWith('dev', {
     project_name: 'legacy',
-    working_dir: '/home/dev/pal',
-    compose_file: 'docker-compose.yml',
+    working_dir: '/home/dev/custom',
+    compose_file: 'prod.yaml',
   })
 })
 

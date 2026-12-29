@@ -2503,6 +2503,7 @@
       "dirFilter": "筛选目录或文件…",
       "dirEmpty": "当前目录为空",
       "dirUnselectable": "请进入具体项目子目录后再选择",
+      "dirNeedCompose": "未检测到默认 Compose 文件",
       "saveOnly": "仅保存",
       "createAndDeploy": "创建并部署",
       "addExistingDir": "添加到列表",

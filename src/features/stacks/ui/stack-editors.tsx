@@ -107,6 +107,7 @@ export function StackPaths({
           <HostDirPickerDialog
             envId={envId}
             initialPath={directory}
+            requireCompose={adopting}
             onSelect={(selected, detectedFile, explicitFile) => {
               setDirectory(selected)
               if (detectedFile && (explicitFile || !file.trim())) setFile(detectedFile)

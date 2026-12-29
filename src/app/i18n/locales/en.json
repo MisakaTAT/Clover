@@ -2503,6 +2503,7 @@
       "dirFilter": "Filter folders or files…",
       "dirEmpty": "This directory is empty",
       "dirUnselectable": "Open a project subdirectory to select",
+      "dirNeedCompose": "No default Compose file found",
       "saveOnly": "Save only",
       "createAndDeploy": "Create & Deploy",
       "addExistingDir": "Add to Stacks",

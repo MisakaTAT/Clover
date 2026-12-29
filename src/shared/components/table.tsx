@@ -15,12 +15,14 @@ export function TableText({ value, title = value, className }: { value: string; 
 export function Table({
   containerClassName,
   containerRef,
+  className,
   ...props
 }: ComponentProps<typeof Primitive.Table> & {
   containerClassName?: string
   containerRef?: ComponentProps<'div'>['ref']
 }) {
-  if (!containerClassName) return <Primitive.Table {...props} />
+  const tableClassName = cn('text-xs', className)
+  if (!containerClassName) return <Primitive.Table className={tableClassName} {...props} />
 
   // Keep a single scroll container for sticky headers and columns.
   return (
@@ -29,7 +31,7 @@ export function Table({
       ref={containerRef}
       className={cn('relative w-full overflow-auto [&>[data-slot=table-container]]:contents', containerClassName)}
     >
-      <Primitive.Table {...props} />
+      <Primitive.Table className={tableClassName} {...props} />
     </div>
   )
 }

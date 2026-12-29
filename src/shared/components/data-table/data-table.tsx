@@ -106,6 +106,12 @@ export function DataTable<TData extends RowData>({
     return { ...result, tableStyle }
   }, [leaves, viewport.width, viewport.content, overrides, autoLayout])
   const spacer = unused ? leaves.length - right.length : -1
+  const lastStartId = left[left.length - 1]?.id
+  const firstEndId = right[0]?.id
+  const startEdgeClass =
+    '[[data-scroll-start]_&]:shadow-[8px_0_12px_-6px_rgb(0_0_0/0.09)] dark:[[data-scroll-start]_&]:shadow-[10px_0_16px_-6px_rgb(0_0_0/0.38)]'
+  const endEdgeClass =
+    '[[data-scroll-end]_&]:shadow-[-8px_0_12px_-6px_rgb(0_0_0/0.09)] dark:[[data-scroll-end]_&]:shadow-[-10px_0_16px_-6px_rgb(0_0_0/0.38)]'
   const layout = useMemo(() => {
     const cells = leaves.map((column, index) => {
       const pinned = column.getIsPinned()
@@ -117,16 +123,18 @@ export function DataTable<TData extends RowData>({
           ...(pinned && { [pinned === 'start' ? 'left' : 'right']: `var(--col-offset-${index})` }),
         },
         className: cn(
-          'px-3 py-2.5 text-muted-foreground tabular-nums first:pl-4',
+          'px-3 py-2.5 text-xs text-muted-foreground tabular-nums first:pl-4',
           (pinned === 'end' || kind === 'compact') && 'px-2',
           pinned !== 'end' && kind !== 'content' && 'truncate',
           autoLayout && kind !== 'content' && 'max-w-0',
-          pinned === 'start' && 'sticky z-1 bg-inherit'
+          pinned && 'sticky z-1 bg-inherit transition-shadow duration-150',
+          column.id === lastStartId && startEdgeClass,
+          column.id === firstEndId && endEdgeClass
         ),
       }
     })
     return { cells, spacer }
-  }, [leaves, autoLayout, spacer])
+  }, [leaves, autoLayout, spacer, lastStartId, firstEndId])
 
   function resizeColumn(id: string, width: number): ColumnResize {
     // Let only columns to the right absorb the drag. Keep these anchors local
@@ -199,6 +207,13 @@ export function DataTable<TData extends RowData>({
                     header={header}
                     offset={offsets[header.column.id]}
                     width={widths[header.column.id]}
+                    edgeClassName={
+                      header.column.id === lastStartId
+                        ? startEdgeClass
+                        : header.column.id === firstEndId
+                          ? endEdgeClass
+                          : undefined
+                    }
                     onPreview={(width) => setPreview(width === null ? null : resizeColumn(header.column.id, width))}
                     onResize={
                       view &&

@@ -17,17 +17,29 @@ export function useTableViewport(data: unknown[], contentIds: string, overrides?
     const el = ref.current
     if (!el) return
     let previous = -1
+    const updateScroll = () => {
+      el.toggleAttribute('data-scroll-start', el.scrollLeft > 1)
+      el.toggleAttribute('data-scroll-end', el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+    }
     const read = () => {
       const next = el.clientWidth
-      if (next === previous) return
-      previous = next
-      setWidth(next)
+      if (next !== previous) {
+        previous = next
+        setWidth(next)
+      }
+      updateScroll()
     }
     read()
     const observer = new ResizeObserver(read)
     observer.observe(el)
-    return () => observer.disconnect()
-  }, [active])
+    const table = el.querySelector('table')
+    if (table) observer.observe(table)
+    el.addEventListener('scroll', updateScroll, { passive: true })
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', updateScroll)
+    }
+  }, [active, contentIds, overrides])
 
   useLayoutEffect(() => {
     const el = ref.current

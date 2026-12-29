@@ -85,14 +85,14 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
             <button
               type="button"
               title={url}
-              className="inline-flex max-w-full cursor-pointer items-center gap-1 font-mono text-primary hover:underline"
+              className="inline-flex max-w-full cursor-pointer items-center gap-1 font-mono font-medium text-primary hover:underline"
               onClick={() => void openExternalUrl(url)}
             >
               <span className="truncate">{finding.cve_id}</span>
               <ExternalLink aria-hidden className="size-3 shrink-0 opacity-75" />
             </button>
           ) : (
-            <span className="font-mono">{finding.cve_id}</span>
+            <span className="font-mono font-medium text-foreground">{finding.cve_id}</span>
           )
         },
       },
@@ -104,7 +104,7 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         cell: ({ row }) => (
           <TableText
             value={row.original.package_name}
-            className="font-mono"
+            className="font-mono font-medium text-foreground"
             title={[row.original.package_name, row.original.target].filter(Boolean).join(' · ')}
           />
         ),

@@ -1,4 +1,3 @@
-import { readingProps } from '@/shared/lib/reading-props'
 import type { ForwardReading } from '@/features/port-forward/api/use-port-forwards'
 import { endpoint } from '@/shared/lib/endpoint'
 import { copyText } from '@/shared/lib/clipboard'
@@ -33,7 +32,7 @@ import {
 import { OutputDetails } from '@/shared/components/output-details'
 import { cn } from '@/shared/lib/utils'
 import { formatAppError, resolveAppError, openExternalUrl } from '@/shared/lib/errors'
-import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
+import { MISSING_VALUE } from '@/shared/lib/format'
 import { formatNowTime } from '@/shared/lib/datetime'
 import {
   duplicateDraft,
@@ -46,7 +45,7 @@ import {
   type groupForwards,
 } from '@/features/port-forward/model/forward-state'
 import { ForwardPath } from '@/features/port-forward/ui/forward-path'
-import { Rates } from '@/features/port-forward/ui/forward-traffic'
+import { Rates, TrafficCounters } from '@/features/port-forward/ui/forward-traffic'
 
 const icons = { start: Play, stop: Square, restart: RotateCw, delete: Trash2 }
 const colors = {
@@ -201,7 +200,6 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const Icon = retry ? RotateCcw : icons[primary]
   const action = t(retry ? 'ui.common.retry' : actionLabels[primary])
   const error = r.last_error
-  const rates = <Rates reading={speed} />
   const checked = selected.has(r.id)
   const copy = () => address && copyText(address, t('ui.portForward.copied', { address }))
   return (
@@ -216,45 +214,39 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
           onCheckedChange={(v) => toggle([r], v)}
         />
         <div className="relative grid min-w-0 flex-1 items-center gap-x-3 gap-y-1 @xl:grid-cols-[minmax(0,1fr)_8rem] @4xl:grid-cols-[minmax(0,1fr)_9rem]">
-          <div className="min-w-0 space-y-1">
-            <span className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                className="shrink-0 cursor-pointer after:absolute after:inset-0"
-                aria-expanded={open}
-                onClick={() => setOpen(!open)}
-              >
-                <ChevronRight
-                  className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-90')}
-                />
-                <span className="sr-only">
-                  {name}:{r.container_port}
-                </span>
-              </button>
-              <ForwardPath
-                local={local}
-                localTitle={localTitle}
-                name={name}
-                port={r.container_port}
-                onOpen={openInBrowser}
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center after:absolute after:inset-0"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <ChevronRight
+                className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-90')}
               />
-            </span>
-            {active && (
-              <div
-                {...readingProps(speed?.staleAt)}
-                className="flex flex-wrap gap-x-4 gap-y-1 pl-5.5 text-xs text-muted-foreground tabular-nums"
-              >
-                <span>
-                  {t('ui.portForward.activeConnections')} {speed?.active_connections ?? MISSING_VALUE}
-                </span>
-                <span>
-                  {t('ui.portForward.txTotal')} {speed ? formatBytes(speed.tx_total_bytes) : MISSING_VALUE}
-                </span>
-                <span>
-                  {t('ui.portForward.rxTotal')} {speed ? formatBytes(speed.rx_total_bytes) : MISSING_VALUE}
-                </span>
+              <span className="sr-only">
+                {name}:{r.container_port}
+              </span>
+            </button>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex min-w-0 items-center">
+                <ForwardPath
+                  local={local}
+                  localTitle={localTitle}
+                  name={name}
+                  port={r.container_port}
+                  onOpen={openInBrowser}
+                />
               </div>
-            )}
+              {active && (
+                <TrafficCounters
+                  connections={speed?.active_connections}
+                  txTotal={speed?.tx_total_bytes}
+                  rxTotal={speed?.rx_total_bytes}
+                  staleAt={speed?.staleAt}
+                />
+              )}
+            </div>
           </div>
           <span className="flex items-center gap-1.5 pl-5.5 text-xs whitespace-nowrap @xl:pl-0">
             {starting ? (
@@ -265,8 +257,8 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
             {t(statusLabels[r.status])}
           </span>
         </div>
-        <div className="hidden w-46 shrink-0 justify-end text-muted-foreground @4xl:flex">
-          {active ? rates : MISSING_VALUE}
+        <div className="hidden min-w-40 shrink-0 justify-end text-muted-foreground @4xl:flex">
+          {active ? <Rates reading={speed} /> : MISSING_VALUE}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <Button
@@ -380,14 +372,11 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
               <dd>{t(r.auto_start ? 'ui.portForward.yes' : 'ui.portForward.no')}</dd>
             </div>
           </dl>
-          {(!custom || active) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-              {!custom && (
-                <span className="flex gap-2">
-                  ID<code className="break-all text-foreground">{r.container_id}</code>
-                </span>
-              )}
-              {active && rates}
+          {!custom && (
+            <div className="flex flex-wrap items-center gap-2 border-t pt-2">
+              <span className="flex gap-2">
+                ID<code className="break-all text-foreground">{r.container_id}</code>
+              </span>
             </div>
           )}
         </div>

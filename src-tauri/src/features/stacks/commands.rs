@@ -51,6 +51,15 @@ pub async fn delete_stack(
 }
 
 #[tauri::command]
+pub async fn list_host_dirs(
+    ctx: State<'_, Arc<AppState>>,
+    env_id: String,
+    path: Option<String>,
+) -> AppResult<HostDirListing> {
+    stacks::list_host_dirs(ctx.inner(), &env_id, path).await
+}
+
+#[tauri::command]
 pub async fn preview_host_dir(
     ctx: State<'_, Arc<AppState>>,
     env_id: String,

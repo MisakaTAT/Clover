@@ -244,6 +244,22 @@ pub enum DeploymentRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct HostDirEntry {
+    pub name: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct HostDirListing {
+    pub path: String,
+    pub parent: Option<String>,
+    pub home: String,
+    pub compose_file: Option<String>,
+    pub selectable: bool,
+    pub entries: Vec<HostDirEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct ComposeCliInfo {
     pub binary: String,
     pub version: Option<String>,

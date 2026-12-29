@@ -371,6 +371,102 @@ async fn cleanup_stack(ctx: &AppState, row: &Stack, opts: DeleteStackOptions) ->
     Ok(())
 }
 
+fn normalize_browse_dir(home: &str, raw: Option<&str>) -> AppResult<String> {
+    let home = home.replace('\\', "/");
+    let home = home.trim_end_matches('/');
+    let trimmed = raw.map(str::trim).unwrap_or("");
+    if trimmed.is_empty() || trimmed == "~" {
+        return Ok(if home.is_empty() { "/".into() } else { home.into() });
+    }
+    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
+        format!("{home}/{rest}")
+    } else {
+        trimmed.replace('\\', "/")
+    };
+    if expanded.chars().any(char::is_control) {
+        return Err(AppError::validation("stack.working_dir_invalid"));
+    }
+    let normalized = if expanded == "/" {
+        "/".to_owned()
+    } else {
+        expanded.trim_end_matches('/').to_owned()
+    };
+    let absolute = normalized.starts_with('/') || (cfg!(windows) && normalized.as_bytes().get(1..3) == Some(b":/"));
+    if !absolute
+        || normalized.starts_with("//")
+        || normalized
+            .split('/')
+            .skip(1)
+            .any(|part| matches!(part, "" | "." | ".."))
+    {
+        return Err(AppError::validation("stack.working_dir_invalid"));
+    }
+    Ok(normalized)
+}
+
+fn parent_dir(path: &str) -> Option<String> {
+    if path == "/" || (cfg!(windows) && path.len() <= 3 && path.ends_with(":/")) {
+        return None;
+    }
+    let idx = path.rfind('/')?;
+    if idx == 0 {
+        Some("/".into())
+    } else {
+        Some(path[..idx].into())
+    }
+}
+
+pub async fn list_host_dirs(ctx: &AppState, env_id: &str, path: Option<String>) -> AppResult<HostDirListing> {
+    let env = ctx.environment_context(env_id).await?;
+    let host = env.executor.as_ref();
+    let (home_raw, scan) = host.directory_scan().await?;
+    let home = {
+        let h = home_raw.replace('\\', "/");
+        let h = h.trim_end_matches('/');
+        if h.is_empty() { "/".to_owned() } else { h.to_owned() }
+    };
+    let mut target = normalize_browse_dir(&home, path.as_deref()).unwrap_or_else(|_| home.clone());
+    // If the prefilled path doesn't exist yet, walk up to the nearest existing ancestor (or home).
+    let mut exists = host.dir_exists(&target).await.unwrap_or(false);
+    while !exists {
+        let Some(parent) = parent_dir(&target) else {
+            break;
+        };
+        target = parent;
+        exists = host.dir_exists(&target).await.unwrap_or(false);
+    }
+    if !exists {
+        target = home.clone();
+    }
+    let mut entries: Vec<HostDirEntry> = scan
+        .list_entries(&target)
+        .await?
+        .into_iter()
+        .map(|(name, is_dir)| HostDirEntry { name, is_dir })
+        .collect();
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.starts_with('.').cmp(&b.name.starts_with('.')))
+            .then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let compose_file = COMPOSE_FILES
+        .iter()
+        .find(|&&candidate| entries.iter().any(|entry| !entry.is_dir && entry.name == candidate))
+        .map(|&s| s.to_owned());
+    let selectable = config::working_dir(&home, Some(&target), "stack").is_ok();
+    let parent = parent_dir(&target);
+    Ok(HostDirListing {
+        path: target,
+        parent,
+        home,
+        compose_file,
+        selectable,
+        entries,
+    })
+}
+
 pub async fn preview_host_dir(
     ctx: &AppState,
     env_id: &str,

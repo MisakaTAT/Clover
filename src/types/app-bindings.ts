@@ -153,6 +153,7 @@ export const commands = {
 	createStack: (envId: string, input: CreateStackInput, options?: InvokeOptions) => __TAURI_INVOKE<StackSummary>("create_stack", { envId, input }, options),
 	updateStack: (envId: string, stackId: string, input: UpdateStackInput, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("update_stack", { envId, stackId, input }, options),
 	deleteStack: (envId: string, stackId: string, opts: DeleteStackOptions, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_stack", { envId, stackId, opts }, options),
+	listHostDirs: (envId: string, path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<HostDirListing>("list_host_dirs", { envId, path }, options),
 	previewHostDir: (envId: string, workingDir: string, composeFile: string | null, options?: InvokeOptions) => __TAURI_INVOKE<HostDirPreview>("preview_host_dir", { envId, workingDir, composeFile }, options),
 	registerStackDir: (envId: string, input: RegisterStackDirInput, options?: InvokeOptions) => __TAURI_INVOKE<StackDetail>("register_stack_dir", { envId, input }, options),
 	validateStackConfig: (envId: string, input: ValidateStackConfigInput, options?: InvokeOptions) => __TAURI_INVOKE<StackConfigValidation>("validate_stack_config", { envId, input }, options),
@@ -966,6 +967,20 @@ export type GitSyncResult = {
 	deployed: boolean,
 	op_id?: string | null,
 	synced_at: string,
+};
+
+export type HostDirEntry = {
+	name: string,
+	is_dir: boolean,
+};
+
+export type HostDirListing = {
+	path: string,
+	parent?: string | null,
+	home: string,
+	compose_file?: string | null,
+	selectable: boolean,
+	entries: HostDirEntry[],
 };
 
 export type HostDirPreview = {
@@ -1875,6 +1890,7 @@ export type MockCommandHandlers = {
     createStack: (args: { envId: string; input: CreateStackInput }) => StackSummary | Promise<StackSummary>,
     updateStack: (args: { envId: string; stackId: string; input: UpdateStackInput }) => StackDetail | Promise<StackDetail>,
     deleteStack: (args: { envId: string; stackId: string; opts: DeleteStackOptions }) => null | Promise<null>,
+    listHostDirs: (args: { envId: string; path: string | null }) => HostDirListing | Promise<HostDirListing>,
     previewHostDir: (args: { envId: string; workingDir: string; composeFile: string | null }) => HostDirPreview | Promise<HostDirPreview>,
     registerStackDir: (args: { envId: string; input: RegisterStackDirInput }) => StackDetail | Promise<StackDetail>,
     validateStackConfig: (args: { envId: string; input: ValidateStackConfigInput }) => StackConfigValidation | Promise<StackConfigValidation>,
@@ -2132,6 +2148,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "create_stack": calls.push({ command: "createStack", args }); return mockCommandHandler(mockHandlers.createStack, "create_stack", args);
             case "update_stack": calls.push({ command: "updateStack", args }); return mockCommandHandler(mockHandlers.updateStack, "update_stack", args);
             case "delete_stack": calls.push({ command: "deleteStack", args }); return mockCommandHandler(mockHandlers.deleteStack, "delete_stack", args);
+            case "list_host_dirs": calls.push({ command: "listHostDirs", args }); return mockCommandHandler(mockHandlers.listHostDirs, "list_host_dirs", args);
             case "preview_host_dir": calls.push({ command: "previewHostDir", args }); return mockCommandHandler(mockHandlers.previewHostDir, "preview_host_dir", args);
             case "register_stack_dir": calls.push({ command: "registerStackDir", args }); return mockCommandHandler(mockHandlers.registerStackDir, "register_stack_dir", args);
             case "validate_stack_config": calls.push({ command: "validateStackConfig", args }); return mockCommandHandler(mockHandlers.validateStackConfig, "validate_stack_config", args);

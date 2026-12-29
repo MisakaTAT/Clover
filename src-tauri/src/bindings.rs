@@ -155,6 +155,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::stacks::commands::create_stack,
             features::stacks::commands::update_stack,
             features::stacks::commands::delete_stack,
+            features::stacks::commands::list_host_dirs,
             features::stacks::commands::preview_host_dir,
             features::stacks::commands::register_stack_dir,
             features::stacks::commands::validate_stack_config,

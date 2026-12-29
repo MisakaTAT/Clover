@@ -139,25 +139,36 @@ pub trait HostExecutor: Send + Sync {
 #[async_trait]
 pub trait DirectoryScan: Send + Sync {
     async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>>;
+    async fn list_entries(&self, path: &str) -> AppResult<Vec<(String, bool)>>;
     async fn first_file(&self, path: &str, candidates: &[&str]) -> AppResult<Option<String>>;
 }
 
 #[async_trait]
 impl DirectoryScan for LocalHostExecutor {
     async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        Ok(self
+            .list_entries(path)
+            .await?
+            .into_iter()
+            .filter_map(|(name, is_dir)| is_dir.then_some(name))
+            .collect())
+    }
+
+    async fn list_entries(&self, path: &str) -> AppResult<Vec<(String, bool)>> {
         if !self.dir_exists(path).await? {
             return Ok(vec![]);
         }
         let mut entries = fs::read_dir(local_path(path)?).await?;
-        let mut names = vec![];
+        let mut items = vec![];
         while let Some(entry) = entries.next_entry().await? {
-            if entry.file_type().await?.is_dir()
+            let ft = entry.file_type().await?;
+            if (ft.is_dir() || ft.is_file())
                 && let Ok(name) = entry.file_name().into_string()
             {
-                names.push(name);
+                items.push((name, ft.is_dir()));
             }
         }
-        Ok(names)
+        Ok(items)
     }
 
     async fn first_file(&self, path: &str, candidates: &[&str]) -> AppResult<Option<String>> {

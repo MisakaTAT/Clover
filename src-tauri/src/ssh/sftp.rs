@@ -49,6 +49,15 @@ fn check_removal(home: &str, path: &str) -> AppResult<()> {
 #[async_trait::async_trait]
 impl DirectoryScan for SshSftpSession {
     async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        Ok(self
+            .list_entries(path)
+            .await?
+            .into_iter()
+            .filter_map(|(name, is_dir)| is_dir.then_some(name))
+            .collect())
+    }
+
+    async fn list_entries(&self, path: &str) -> AppResult<Vec<(String, bool)>> {
         if !self.dir_exists(path).await? {
             return Ok(vec![]);
         }
@@ -58,9 +67,18 @@ impl DirectoryScan for SshSftpSession {
             .await
             .map_err(map_sftp_error("sftp.read_failed"))?;
         Ok(entries
-            .filter(|entry| entry.metadata().is_dir())
-            .map(|entry| entry.file_name())
-            .filter(|name| !matches!(name.as_str(), "" | "." | "..") && !name.contains(['/', '\0']))
+            .filter_map(|entry| {
+                let meta = entry.metadata();
+                let is_dir = meta.is_dir();
+                if !is_dir && !meta.is_regular() {
+                    return None;
+                }
+                let name = entry.file_name();
+                if matches!(name.as_str(), "" | "." | "..") || name.contains(['/', '\0']) {
+                    return None;
+                }
+                Some((name, is_dir))
+            })
             .collect())
     }
 

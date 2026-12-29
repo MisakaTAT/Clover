@@ -451,6 +451,7 @@ export type ContainerExecTerminalParams = {
 
 export type ContainerInlineStats = {
 	container_id: string,
+	awaiting_delta: boolean,
 	cpu_percent?: number | null,
 	mem_percent: number | null,
 	mem_used_bytes: number,

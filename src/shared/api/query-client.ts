@@ -1,7 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
+import { trackMetricReadings } from '@/shared/api/recent-metrics'
 
 export function createQueryClient() {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 5_000,
@@ -14,4 +15,6 @@ export function createQueryClient() {
       },
     },
   })
+  trackMetricReadings(client)
+  return client
 }

@@ -351,6 +351,7 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
   const statsSpy = vi.spyOn(commands, 'listContainersInlineStats').mockResolvedValue([
     {
       container_id: 'a',
+      awaiting_delta: false,
       cpu_percent: 12.5,
       mem_percent: 25,
       mem_used_bytes: 67108864,

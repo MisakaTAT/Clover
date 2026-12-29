@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEngineEvents } from '@/shared/api/events/use-engine-events'
 import { qk } from '@/shared/api/query-keys'
+import { clearContainerReadings } from '@/shared/api/recent-metrics'
 
 import type { DockerResource } from '@/types/app-bindings'
 
@@ -25,6 +26,15 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
   const stream = useEngineEvents({
     envId,
     enabled,
+    onEvent: ({ event_type, action, actor_id }) => {
+      if (
+        event_type === 'container' &&
+        actor_id &&
+        ['start', 'stop', 'die', 'restart', 'destroy', 'pause', 'unpause'].includes(action)
+      ) {
+        clearContainerReadings(qc, envId, [actor_id])
+      }
+    },
     onRefresh: (resources) => {
       if (!resources.length) return
       const affected = new Set(refreshKeys(envId, resources).map((key) => key[2]))

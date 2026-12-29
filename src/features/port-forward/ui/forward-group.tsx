@@ -1,3 +1,5 @@
+import { readingProps } from '@/shared/lib/reading-props'
+import type { ForwardReading } from '@/features/port-forward/api/use-port-forwards'
 import { endpoint } from '@/shared/lib/endpoint'
 import { copyText } from '@/shared/lib/clipboard'
 import { Expandable } from '@/shared/components/expandable'
@@ -17,7 +19,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react'
-import type { ForwardAction, ForwardSpeed, PortForward } from '@/types/app-bindings'
+import type { ForwardAction, PortForward } from '@/types/app-bindings'
 import { surfaceCard } from '@/shared/styles/variants'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
@@ -124,7 +126,7 @@ export function ForwardGroup({
   controls,
 }: {
   group: ReturnType<typeof groupForwards>[number]
-  speeds: Map<string, ForwardSpeed>
+  speeds: Map<string, ForwardReading>
   controls: Controls
 }) {
   const { t } = useTranslation()
@@ -172,7 +174,7 @@ export function ForwardGroup({
   )
 }
 
-function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: ForwardSpeed; controls: Controls }) {
+function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: ForwardReading; controls: Controls }) {
   const { t } = useTranslation()
   const { busy, run, edit, toggle, selected } = controls
   const [open, setOpen] = useState(false)
@@ -181,7 +183,6 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const openInBrowser = url ? () => void openExternalUrl(url) : undefined
   const custom = r.target_kind === 'custom'
   const name = custom ? (r.remote_host ?? '') : r.container_name || r.container_id.slice(0, 12)
-  const stats = speed ?? r
   const port = r.bound_port ?? r.local_port
   const autoLabel = t('ui.portForward.auto')
   const localTitle = port ? endpoint(r.bind_address, port) : autoLabel
@@ -200,7 +201,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const Icon = retry ? RotateCcw : icons[primary]
   const action = t(retry ? 'ui.common.retry' : actionLabels[primary])
   const error = r.last_error
-  const rates = <Rates tx={speed?.tx ?? 0} rx={speed?.rx ?? 0} />
+  const rates = <Rates reading={speed} />
   const checked = selected.has(r.id)
   const copy = () => address && copyText(address, t('ui.portForward.copied', { address }))
   return (
@@ -239,15 +240,18 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
               />
             </span>
             {active && (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 pl-5.5 text-xs text-muted-foreground tabular-nums">
+              <div
+                {...readingProps(speed?.staleAt)}
+                className="flex flex-wrap gap-x-4 gap-y-1 pl-5.5 text-xs text-muted-foreground tabular-nums"
+              >
                 <span>
-                  {t('ui.portForward.activeConnections')} {stats.active_connections}
+                  {t('ui.portForward.activeConnections')} {speed?.active_connections ?? MISSING_VALUE}
                 </span>
                 <span>
-                  {t('ui.portForward.txTotal')} {formatBytes(stats.tx_total_bytes)}
+                  {t('ui.portForward.txTotal')} {speed ? formatBytes(speed.tx_total_bytes) : MISSING_VALUE}
                 </span>
                 <span>
-                  {t('ui.portForward.rxTotal')} {formatBytes(stats.rx_total_bytes)}
+                  {t('ui.portForward.rxTotal')} {speed ? formatBytes(speed.rx_total_bytes) : MISSING_VALUE}
                 </span>
               </div>
             )}

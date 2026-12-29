@@ -9,6 +9,7 @@ import type { EmptyStateProps } from '@/shared/components/empty-state'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Container } from '@/types/app-bindings'
 import { formatBytes, formatMetric, MISSING_VALUE } from '@/shared/lib/format'
+import { readingProps } from '@/shared/lib/reading-props'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import { Checkbox } from '@/shared/ui/checkbox'
 import type { useInlineStats } from '@/features/containers/api/use-inline-stats'
@@ -158,8 +159,12 @@ export function useContainerTable() {
         header: 'CPU',
         cell: function Cpu({ row }) {
           const stats = useContext(ContainerStatsContext)
-          const value = stats?.get(row.original.id)?.cpu_percent
-          return <span className="text-xs tabular-nums">{formatMetric(value, '%')}</span>
+          const sample = stats?.get(row.original.id)
+          return (
+            <span className="text-xs tabular-nums" {...readingProps(sample?.cpuStaleAt)}>
+              {formatMetric(sample?.cpu_percent, '%')}
+            </span>
+          )
         },
       },
       {
@@ -168,9 +173,10 @@ export function useContainerTable() {
         header: 'RAM',
         cell: function Memory({ row }) {
           const stats = useContext(ContainerStatsContext)
-          const s = stats?.get(row.original.id)
+          const reading = stats?.get(row.original.id)
+          const s = reading?.sample
           return s ? (
-            <div title={s.mem_usage + ' / ' + s.mem_limit}>
+            <div {...readingProps(reading.staleAt, s.mem_usage + ' / ' + s.mem_limit)}>
               <span className="flex items-baseline justify-between gap-1 text-xs tabular-nums">
                 <span>{s.mem_usage}</span>
                 <span className="text-muted-foreground">{s.mem_percent ?? 0}%</span>
@@ -188,14 +194,15 @@ export function useContainerTable() {
         header: t('ui.containers.colNetIo'),
         cell: function NetIo({ row }) {
           const stats = useContext(ContainerStatsContext)
-          const s = stats?.get(row.original.id)
+          const reading = stats?.get(row.original.id)
+          const s = reading?.sample
           if (!s) return MISSING_VALUE
           const rx = formatBytes(s.net_rx_bytes)
           const tx = formatBytes(s.net_tx_bytes)
           return (
             <div
               className="space-y-0.5 text-xs tabular-nums"
-              title={`${t('ui.stats.receive')} ${rx} / ${t('ui.stats.send')} ${tx}`}
+              {...readingProps(reading.staleAt, `${t('ui.stats.receive')} ${rx} / ${t('ui.stats.send')} ${tx}`)}
             >
               <div className="flex items-center gap-1">
                 <ArrowDown className="size-3 shrink-0 text-chart-1" aria-hidden />
@@ -217,14 +224,18 @@ export function useContainerTable() {
         header: t('ui.containers.colDiskIo'),
         cell: function DiskIo({ row }) {
           const stats = useContext(ContainerStatsContext)
-          const s = stats?.get(row.original.id)
+          const reading = stats?.get(row.original.id)
+          const s = reading?.sample
           if (!s) return MISSING_VALUE
           const read = formatBytes(s.blk_read_bytes)
           const write = formatBytes(s.blk_write_bytes)
           return (
             <div
               className="space-y-0.5 text-xs tabular-nums"
-              title={`${t('ui.workbench.read')} ${read} / ${t('ui.workbench.write')} ${write}`}
+              {...readingProps(
+                reading.staleAt,
+                `${t('ui.workbench.read')} ${read} / ${t('ui.workbench.write')} ${write}`
+              )}
             >
               <div className="flex items-center gap-1">
                 <span className="w-3 shrink-0 text-center font-mono text-2xs font-medium text-chart-4" aria-hidden>

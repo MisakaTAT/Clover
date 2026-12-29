@@ -655,12 +655,17 @@ it('masks failed cards independently, keeps cached values and releases each card
     host.mockRejectedValueOnce({ code: 'environment.metrics_timeout', kind: 'timeout', detail: 'SSH 192.0.2.4:22' })
     space.mockRejectedValueOnce(new Error('disk offline'))
     await refresh()
+    expectBlocked(2)
+    expect(cards[0].textContent).toContain('50.0%')
+    host.mockRejectedValueOnce({ code: 'environment.metrics_timeout', kind: 'timeout', detail: 'SSH 192.0.2.4:22' })
+    space.mockRejectedValueOnce(new Error('disk offline'))
+    await refresh()
     expectBlocked(0, 2)
     expect(cards[0].querySelector(visibleError)?.textContent).toContain(
       i18n.t('backend.errors.environment.metrics_timeout.message')
     )
     expect(cards[0].querySelector(visibleError + ' .font-mono')?.textContent).toBe('SSH 192.0.2.4:22')
-    expect(cards[0].textContent).toContain('50.0%')
+    expect(cards[0].textContent).not.toContain('50.0%')
     expect(cards[2].querySelectorAll('tbody tr')).toHaveLength(4)
     expect(cards[1].textContent).toContain('2 KiB')
     act(() => cards[2].querySelector('button')!.click())
@@ -687,7 +692,7 @@ it('masks failed cards independently, keeps cached values and releases each card
     workload.mockRejectedValueOnce(new Error('summary offline'))
     vi.mocked(commands.getDockerInfo).mockRejectedValueOnce(new Error('engine offline'))
     await refresh()
-    expectBlocked(0, 1, 2, 3)
+    expectBlocked(1, 2, 3)
     expect(cards[0].textContent).toContain('75.0%')
     expect(cards[1].textContent).toContain('12')
     expect(cards[3].textContent).toContain('28.1.0')
@@ -895,6 +900,46 @@ it('backs off after unavailable host readings, then resumes at 2s without showin
     expect(cpu()?.textContent).toBe('12.5%')
     expect(speeds()).toEqual(['12.4 MB/s', '856 KB/s'])
     expect(node.querySelector('[data-slot=loading-state]')).toBeNull()
+  } finally {
+    close()
+  }
+})
+
+it('keeps CPU and the selected interface through a new baseline without copying stale rates into the graph', async () => {
+  stubChartSize()
+  vi.useFakeTimers()
+  const client = createQueryClient()
+  client.setQueryData(qk.hostMetrics('dev'), metrics)
+  client.removeQueries({ queryKey: qk.hostMetrics('dev') })
+  await advance(15000)
+  const baseline = {
+    ...metrics,
+    awaiting_delta: true,
+    cpu_percent: null,
+    mem_percent: 40,
+    interfaces: [
+      { ...metrics.interfaces[1], history: [{ sampled_at: 1700000017, rx_per_sec: null, tx_per_sec: null }] },
+    ],
+  }
+  vi.spyOn(commands, 'getHostMetrics')
+    .mockResolvedValueOnce(baseline)
+    .mockResolvedValue({ ...metrics, cpu_percent: 0 })
+  vi.spyOn(commands, 'getHostDiskUsage').mockResolvedValue(hostDisk)
+  vi.spyOn(commands, 'getDockerDiskUsage').mockResolvedValue(usage)
+  vi.spyOn(commands, 'getDashboardSummary').mockResolvedValue(summary)
+  const { node, close } = mount(<EnvironmentOverview envId="dev" canMonitorHost />, client)
+  try {
+    await advance(10)
+    await act(async () => vi.dynamicImportSettled())
+    const card = node.querySelector('section')!
+    expect(card.textContent).toContain('40.0%')
+    expect(card.textContent).toContain('12.5%')
+    expect(card.textContent).toContain('12.4 MB/s')
+    expect(card.querySelector('dl div')?.getAttribute('title')).toContain('15')
+    expectNetworkBaseline(node, true)
+    await advance(500)
+    expect(card.textContent).toContain('0.0%')
+    expect(card.querySelector('dl div')?.hasAttribute('title')).toBe(false)
   } finally {
     close()
   }

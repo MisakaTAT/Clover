@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { dockerAccessOptions } from '@/features/engine/api/use-docker-access'
 import { hostMetricsOptions } from '@/shared/api/metrics'
+import { currentReading, staleTimestamp, useReadingTime, useRecentHost } from '@/shared/api/recent-metrics'
 import { qk } from '@/shared/api/query-keys'
 import { commands } from '@/types/app-bindings'
 
@@ -60,17 +61,51 @@ export function useDashboard(envId: string, canMonitorHost: boolean) {
 
   const metricsError = useCardError(host)
   const diskError = useCardError(hostDisk)
+  const recent = useRecentHost(envId)
+  // A successful disk sample is current for the full 30-second polling interval.
+  const diskStaleAfter = recent?.disk?.failed ? undefined : overviewOptions.refetchInterval
+  const clock = useReadingTime([
+    recent?.host?.at,
+    recent?.cpu?.at,
+    recent?.load?.at,
+    recent?.uptime?.at,
+    { at: recent?.disk?.at, staleAfter: diskStaleAfter },
+    ...Object.values(recent?.networks ?? {}).map((net) => net?.at),
+  ])
+  const { now } = clock
+  const sample = currentReading(recent?.host, clock)
+  const cpu = currentReading(recent?.cpu, clock)
+  const disk = currentReading(recent?.disk, clock)
+  const load = currentReading(recent?.load, clock)
+  const uptime = currentReading(recent?.uptime, clock)
   return {
     data: summary.data,
     engine: engine.data,
-    metrics: canMonitorHost ? host.data : null,
-    hostDisk: hostDisk.data,
+    metrics:
+      canMonitorHost && sample
+        ? {
+            ...sample.value,
+            cpu_percent: cpu?.value ?? null,
+            load_avg: load?.value,
+            uptime_secs: uptime?.value,
+          }
+        : null,
+    hostDisk: disk?.value,
+    readingTimes: {
+      host: staleTimestamp(sample?.at, now),
+      cpu: staleTimestamp(cpu?.at, now),
+      load: staleTimestamp(load?.at, now),
+      uptime: staleTimestamp(uptime?.at, now),
+      disk: staleTimestamp(disk?.at, now, diskStaleAfter),
+      networks: recent?.networks,
+      clock,
+    },
     usage: dockerDisk.data,
     loadingSummary: summary.isPending,
-    loadingHost: canMonitorHost && host.isPending,
+    loadingHost: canMonitorHost && host.isPending && !sample,
     loadingUsage: dockerDisk.isPending,
     loadingEngine: engine.isPending,
-    hostError: metricsError ?? diskError,
+    hostError: (sample ? null : metricsError) ?? (disk ? null : diskError),
     summaryError: useCardError(summary),
     usageError: useCardError(dockerDisk),
     engineError: useCardError(engine),

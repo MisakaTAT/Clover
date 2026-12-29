@@ -43,7 +43,13 @@ it('keeps browser navigation, connection details and the latest failure independ
   }
   const render = (row: PortForward) =>
     act(async () => {
-      root.render(<ForwardGroup group={groupForwards([row], [])[0]} speeds={new Map()} controls={controls} />)
+      root.render(
+        <ForwardGroup
+          group={groupForwards([row], [])[0]}
+          speeds={new Map([[row.id, { ...row, tx: null, rx: null, at }]])}
+          controls={controls}
+        />
+      )
     })
   try {
     await render(rule)

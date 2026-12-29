@@ -1,14 +1,32 @@
-import { useEffect, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { events, commands, type ForwardSpeed, type ForwardAction } from '@/types/app-bindings'
+import { useEffect } from 'react'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { events, commands, type ForwardSpeed, type PortForward, type ForwardAction } from '@/types/app-bindings'
 import i18n from '@/app/i18n'
+import {
+  currentReading,
+  readingExpiresAt,
+  readingRetention,
+  recordReading,
+  staleTimestamp,
+  useReadingTime,
+  type Reading,
+} from '@/shared/api/recent-metrics'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
 export function usePortForwards(enabled = true) {
   return useQuery({
     queryKey: qk.portForwards(),
-    queryFn: () => commands.listPortForwardsAll(),
+    queryFn: async ({ client, signal }) => {
+      const rules = await commands.listPortForwardsAll()
+      if (!signal.aborted) {
+        const active = new Set(rules.filter((rule) => rule.bound_port).map((rule) => rule.id))
+        client.setQueryData<TrafficSnapshot>(qk.recentForwardTraffic(), (old) =>
+          old?.filter((item) => active.has(item.value.id))
+        )
+      }
+      return rules
+    },
     enabled,
     refetchOnMount: true,
     retry: false,
@@ -102,22 +120,55 @@ export function useForwardEvents() {
   }, [client])
 }
 
-export function useForwardTraffic() {
-  const [speeds, setSpeeds] = useState(new Map<string, ForwardSpeed>())
+type TrafficSnapshot = Reading<ForwardSpeed>[]
+export interface ForwardReading extends ForwardSpeed {
+  at: number
+  staleAt?: number
+}
+
+export function useForwardTraffic(rules: PortForward[] = [], updatedAt = 0) {
+  const client = useQueryClient()
+  const { data = [] } = useQuery<TrafficSnapshot>({
+    queryKey: qk.recentForwardTraffic(),
+    queryFn: skipToken,
+    gcTime: readingRetention,
+  })
   useEffect(() => {
     let closed = false
     const subscription = events.forwardTraffic
       .listen(({ payload }) => {
-        if (!closed && !document.hidden) setSpeeds(new Map(payload.samples.map((sample) => [sample.id, sample])))
+        if (closed || document.hidden) return
+        const now = Date.now()
+        // Each push contains all active listeners. A missing ID means the listener stopped.
+        client.setQueryData<TrafficSnapshot>(qk.recentForwardTraffic(), (old) => {
+          const previous = new Map(old?.map((item) => [item.value.id, item]))
+          const next: TrafficSnapshot = []
+          for (const sample of payload.samples) {
+            const valid = sample.tx != null && sample.rx != null
+            const reading = recordReading(previous.get(sample.id), valid ? sample : null, now)
+            if (reading) next.push(reading)
+          }
+          return next
+        })
       })
       .catch((error) => console.error('Forward traffic subscription failed', error))
-    const clear = () => setSpeeds(new Map())
-    document.addEventListener('visibilitychange', clear)
     return () => {
       closed = true
-      document.removeEventListener('visibilitychange', clear)
       void subscription.then((unlisten) => unlisten?.())
     }
-  }, [])
+  }, [client])
+  const clock = useReadingTime([updatedAt, ...data.map((item) => item.at)])
+  const speeds = new Map<string, ForwardReading>()
+  for (const item of data) {
+    if (!currentReading(item, clock)) continue
+    speeds.set(item.value.id, { ...item.value, at: item.at, staleAt: staleTimestamp(item.at, clock.now) })
+  }
+  // A newly fetched rule includes live counters even before the first speed event.
+  if (updatedAt > 0 && clock.now < readingExpiresAt(updatedAt, clock.activeSince)) {
+    for (const rule of rules) {
+      if (!rule.bound_port || speeds.has(rule.id)) continue
+      speeds.set(rule.id, { ...rule, tx: null, rx: null, at: updatedAt, staleAt: staleTimestamp(updatedAt, clock.now) })
+    }
+  }
   return speeds
 }

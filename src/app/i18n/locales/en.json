@@ -2185,6 +2185,7 @@
       }
     },
     "stats": {
+      "lastUpdate": "Last updated {{time}}",
       "traffic": "Network",
       "receive": "Receive",
       "send": "Send",

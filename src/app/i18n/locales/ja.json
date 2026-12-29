@@ -2185,6 +2185,7 @@
       }
     },
     "stats": {
+      "lastUpdate": "最終更新 {{time}}",
       "traffic": "ネットワーク",
       "receive": "受信",
       "send": "送信",

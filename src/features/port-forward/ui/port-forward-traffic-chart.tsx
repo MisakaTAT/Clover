@@ -26,18 +26,15 @@ export function PortForwardTrafficChart({ samples }: PortForwardTrafficChartProp
   } satisfies ChartConfig
 
   const { data, peak } = useMemo(() => {
-    const padded: TrafficSample[] =
-      samples.length >= TRAFFIC_CAPACITY
-        ? samples
-        : [...Array.from({ length: TRAFFIC_CAPACITY - samples.length }, () => ({ at: 0, tx: 0, rx: 0 })), ...samples]
-
+    const visible = samples.slice(-TRAFFIC_CAPACITY)
+    const padding = Array.from({ length: Math.max(0, TRAFFIC_CAPACITY - visible.length) }, () => ({
+      label: '',
+      tx: null,
+      rx: null,
+    }))
     return {
-      peak: padded.reduce((max, sample) => Math.max(max, sample.tx, sample.rx), 0),
-      data: padded.map((sample) => ({
-        label: sample.at > 0 ? formatNowTime(sample.at) : '',
-        tx: sample.tx,
-        rx: sample.rx,
-      })),
+      peak: visible.reduce((max, sample) => Math.max(max, sample.tx, sample.rx), 0),
+      data: [...padding, ...visible.map(({ at, tx, rx }) => ({ label: formatNowTime(at), tx, rx }))],
     }
   }, [samples])
 

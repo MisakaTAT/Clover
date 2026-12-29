@@ -1,3 +1,4 @@
+import { readingProps } from '@/shared/lib/reading-props'
 import { copyText } from '@/shared/lib/clipboard'
 import { Fragment, lazy, memo, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +37,7 @@ export default function EnvironmentOverview({
     engine,
     metrics,
     hostDisk,
+    readingTimes,
     usage,
     loadingSummary,
     loadingHost,
@@ -114,7 +116,10 @@ export default function EnvironmentOverview({
               <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
                 <div className="sm:min-w-30">
                   <dt className="text-2xs leading-tight text-muted-foreground">{t('ui.dashboard.uptime')}</dt>
-                  <dd className="mt-0.5 text-xs leading-tight font-medium text-foreground">
+                  <dd
+                    {...readingProps(readingTimes.uptime)}
+                    className="mt-0.5 text-xs leading-tight font-medium text-foreground"
+                  >
                     {uptime == null
                       ? MISSING_VALUE
                       : t('ui.dashboard.duration', {
@@ -125,7 +130,7 @@ export default function EnvironmentOverview({
                   </dd>
                 </div>
                 <span aria-hidden className="hidden h-6 w-px bg-border sm:block" />
-                <div className="sm:min-w-30" title={t('ui.dashboard.minutes')}>
+                <div className="sm:min-w-30" {...readingProps(readingTimes.load, t('ui.dashboard.minutes'))}>
                   <dt className="text-2xs leading-tight text-muted-foreground">{t('ui.dashboard.load')}</dt>
                   <dd className="mt-0.5 flex items-baseline gap-1 text-xs leading-tight">
                     {(metrics?.load_avg ?? [null, null, null]).map((n, idx) => (
@@ -147,7 +152,14 @@ export default function EnvironmentOverview({
           {canMonitorHost && (
             <Suspense fallback={<DashboardCard {...hostCard} loading />}>
               <DashboardCard {...hostCard} loading={loadingHost}>
-                <HostResources key={envId} envId={envId} metrics={metrics} disk={hostDisk} ncpu={info?.ncpu} />
+                <HostResources
+                  readingTimes={readingTimes}
+                  key={envId}
+                  envId={envId}
+                  metrics={metrics}
+                  disk={hostDisk}
+                  ncpu={info?.ncpu}
+                />
               </DashboardCard>
             </Suspense>
           )}

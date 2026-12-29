@@ -1,3 +1,4 @@
+import { currentReading, staleTimestamp, type Reading, type ReadingClock } from '@/shared/api/recent-metrics'
 import { MISSING_VALUE } from '@/shared/lib/format'
 import { ChevronDown } from 'lucide-react'
 import { useEffect } from 'react'
@@ -13,19 +14,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
-import type { HostNetworkInterface } from '@/types/app-bindings'
+import type { HostNetworkInterface, NetworkSample } from '@/types/app-bindings'
 
 interface HostNetworkProps {
   envId: string
   interfaces?: HostNetworkInterface[]
+  networks?: Record<string, Reading<NetworkSample> | undefined>
+  clock?: ReadingClock
 }
 
-export function HostNetwork({ envId, interfaces }: HostNetworkProps) {
+export function HostNetwork({ envId, interfaces, networks, clock }: HostNetworkProps) {
   const { t } = useTranslation()
   const [preferred, setPreferred] = useStoredPreference('clover.networkInterface.' + envId)
   const manual = interfaces?.find((net) => net.name === preferred)
   const automatic = interfaces?.length === 1 ? interfaces[0] : interfaces?.find((net) => net.is_default)
   const active = manual ?? automatic
+  const now = clock?.now ?? Date.now()
+  const reading = active && currentReading(networks?.[active.name], clock ?? now)
   const missing = !!interfaces && !!preferred && !manual
   useEffect(() => {
     if (!missing) return
@@ -36,7 +41,12 @@ export function HostNetwork({ envId, interfaces }: HostNetworkProps) {
   if (interfaces?.length === 0) return null
   return (
     <div className="mt-4 grid grow grid-rows-[auto_minmax(7.5rem,1fr)] border-t border-border pt-3">
-      <NetworkTraffic interfaceName={active?.name} samples={active?.history ?? []}>
+      <NetworkTraffic
+        reading={networks ? (reading?.value ?? null) : undefined}
+        staleAt={staleTimestamp(reading?.at, now)}
+        interfaceName={active?.name}
+        samples={active?.history ?? []}
+      >
         <div className="flex h-6 min-w-0 items-center gap-2">
           <h3 className="text-sm font-semibold">{t('ui.stats.traffic')}</h3>
           {!interfaces || interfaces.length === 1 ? (

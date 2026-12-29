@@ -432,6 +432,7 @@ async fn registry_negotiation_invalidation_and_stats() -> AppResult<()> {
     a.docker.docker().await?;
     let inline = a.docker.container_inline_stats("1234567890ab".into()).await?;
     assert_eq!(inline.container_id, "1234567890ab");
+    assert!(inline.awaiting_delta);
     assert_eq!(inline.cpu_percent, None);
     let stats = a.docker.container_stats_point("1234567890abcdef").await?;
     assert!(!stats.awaiting_delta);

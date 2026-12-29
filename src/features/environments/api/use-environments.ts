@@ -63,6 +63,16 @@ export function useUpdateEnvironment() {
     onSuccess: (changed, { id }) => {
       if (!changed) return
       discardTasks(id)
+      void client.cancelQueries({
+        queryKey: qk.environment(id),
+        predicate: ({ queryKey }) =>
+          queryKey[2] === 'host-metrics' ||
+          queryKey[2] === 'host-disk-usage' ||
+          queryKey[3] === 'inline-stats' ||
+          queryKey[4] === 'stats-history',
+      })
+      void client.resetQueries({ queryKey: qk.recentContainers(id) })
+      void client.resetQueries({ queryKey: qk.recentHost(id) })
       void client.resetQueries({ queryKey: qk.dockerAccess(id), exact: true })
       return client.invalidateQueries({ queryKey: qk.environment(id), refetchType: 'none' })
     },

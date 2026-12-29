@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
+import { clearContainerReadings } from '@/shared/api/recent-metrics'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -28,23 +29,29 @@ interface ContainerActionVars {
   force?: boolean
 }
 
+function applyContainerAction(envId: string, { containerId, action, force }: ContainerActionVars) {
+  switch (action) {
+    case 'start':
+      return commands.startContainer(envId, containerId)
+    case 'stop':
+      return commands.stopContainer(envId, containerId)
+    case 'pause':
+      return commands.pauseContainer(envId, containerId)
+    case 'unpause':
+      return commands.unpauseContainer(envId, containerId)
+    case 'restart':
+      return commands.restartContainer(envId, containerId)
+    case 'remove':
+      return commands.removeContainer(envId, containerId, Boolean(force))
+  }
+}
+
 export function useContainerAction(envId: string) {
   return useInvalidatingMutation({
-    mutationFn: async ({ containerId, action, force }: ContainerActionVars) => {
-      switch (action) {
-        case 'start':
-          return commands.startContainer(envId, containerId)
-        case 'stop':
-          return commands.stopContainer(envId, containerId)
-        case 'pause':
-          return commands.pauseContainer(envId, containerId)
-        case 'unpause':
-          return commands.unpauseContainer(envId, containerId)
-        case 'restart':
-          return commands.restartContainer(envId, containerId)
-        case 'remove':
-          return commands.removeContainer(envId, containerId, Boolean(force))
-      }
+    mutationFn: async (vars: ContainerActionVars, { client }) => {
+      const result = await applyContainerAction(envId, vars)
+      clearContainerReadings(client, envId, [vars.containerId])
+      return result
     },
     invalidate: ({ variables }) =>
       variables.action === 'remove'

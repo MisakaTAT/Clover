@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { X, Check, CircleAlert, RotateCcw } from 'lucide-react'
 import { commands, type BatchContainerAction, type Container } from '@/types/app-bindings'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
+import { clearContainerReadings } from '@/shared/api/recent-metrics'
 import { qk } from '@/shared/api/query-keys'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { batchState } from '@/shared/lib/batch-state'
@@ -24,11 +25,16 @@ export function BatchActions({ envId, rows, setSelected }: BatchActionsProps) {
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState<Container[]>([])
   const batch = useInvalidatingMutation({
-    mutationFn: async ({ action, targets }: { action: BatchContainerAction; targets: Container[] }) => {
+    mutationFn: async ({ action, targets }: { action: BatchContainerAction; targets: Container[] }, { client }) => {
       const { items } = await commands.batchContainerAction(
         envId,
         targets.map((c) => c.id),
         action
+      )
+      clearContainerReadings(
+        client,
+        envId,
+        items.filter((item) => item.success).map((item) => item.container_id)
       )
       const names = new Map(targets.map((c) => [c.id, c.name]))
       const failed = new Set(items.filter((item) => !item.success).map((item) => item.container_id))

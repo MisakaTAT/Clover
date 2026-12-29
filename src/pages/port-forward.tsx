@@ -52,7 +52,7 @@ export default function PortForwardPage() {
   const environments = ssh.data ?? []
   const mutation = useForwardAction()
   const busy = mutation.isPending
-  const speeds = useForwardTraffic()
+  const speeds = useForwardTraffic(rules, query.dataUpdatedAt)
   const [search, setSearch] = usePageSearch()
   const [env, setEnv] = useState('')
   const [filter, setFilter] = useState<ForwardFilter>('all')
@@ -287,11 +287,7 @@ export default function PortForwardPage() {
         ) : (
           <div className="space-y-3">
             {active.length > 0 && (
-              <ForwardTraffic
-                tx={active.reduce((n, r) => n + (speeds.get(r.id)?.tx ?? 0), 0)}
-                rx={active.reduce((n, r) => n + (speeds.get(r.id)?.rx ?? 0), 0)}
-                key={JSON.stringify([env, filter, search])}
-              />
+              <ForwardTraffic active={active} speeds={speeds} key={JSON.stringify(active.map((rule) => rule.id))} />
             )}
             {groups.map((group) => (
               <ForwardGroup

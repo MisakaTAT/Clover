@@ -17,6 +17,7 @@ use crate::{AppError, AppResult};
 #[derive(Debug, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct ContainerInlineStats {
     pub container_id: String,
+    pub awaiting_delta: bool,
     pub cpu_percent: Option<f64>,
     pub mem_percent: f64,
     #[specta(type = specta_typescript::Number)]
@@ -111,8 +112,14 @@ impl Samples {
             };
         }
         let cpu = cpu_percent(frame, previous.and_then(|old| old.cpu));
+        let counters = frame.cpu_stats.as_ref().and_then(CpuCounters::read);
+        let needs_delta = if include_network_rates {
+            cpu.is_none() || !network.is_empty()
+        } else {
+            cpu.is_none() && counters.is_some_and(|c| c.system > 0)
+        };
         let rates = Rates {
-            awaiting_delta: previous.is_none() && (cpu.is_none() || !network.is_empty()),
+            awaiting_delta: previous.is_none() && needs_delta,
             cpu,
             network: if include_network_rates {
                 previous.and_then(|old| network_rates(&network, &old.network))
@@ -125,7 +132,7 @@ impl Samples {
             Baseline {
                 captured,
                 at_ms,
-                cpu: frame.cpu_stats.as_ref().and_then(CpuCounters::read),
+                cpu: counters,
                 network,
             },
         );
@@ -189,11 +196,12 @@ impl DockerClient {
         let mut frame = self.stats_frame(&container_id).await?;
         let (net_rx_bytes, net_tx_bytes) = net_totals(&frame);
         let (blk_read_bytes, blk_write_bytes) = blk_totals(&frame);
-        let cpu_percent = self.samples.record(&container_id, &mut frame, false).cpu;
+        let rates = self.samples.record(&container_id, &mut frame, false);
         let (used, limit, mem_percent) = memory(&frame);
         Ok(ContainerInlineStats {
             container_id,
-            cpu_percent,
+            awaiting_delta: rates.awaiting_delta,
+            cpu_percent: rates.cpu,
             mem_percent,
             mem_used_bytes: used,
             mem_limit_bytes: limit,
@@ -323,6 +331,25 @@ mod tests {
             json!({"cpu_stats":{"cpu_usage":{"total_usage":total},"system_cpu_usage":system,"online_cpus":4}}),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn inline_stats_only_request_a_second_frame_for_a_usable_cpu_baseline() {
+        let samples = Samples::default();
+        let mut first = frame(100, 1000);
+        first.read = Some("2026-01-01T00:00:00Z".into());
+        assert!(samples.record("cold", &mut first, false).awaiting_delta);
+        let next = samples.record("cold", &mut frame(100, 1800), false);
+        assert_eq!(next.cpu, Some(0.0));
+        assert!(!next.awaiting_delta);
+
+        let mut ready = frame(200, 1800);
+        ready.precpu_stats = first.cpu_stats;
+        ready.networks = serde_json::from_value(json!({"eth0": {"rx_bytes": 20, "tx_bytes": 10}})).unwrap();
+        let rates = samples.record("ready", &mut ready, false);
+        assert_eq!(rates.cpu, Some(50.0));
+        assert!(!rates.awaiting_delta);
+        assert!(!samples.record("missing", &mut frame(0, 0), false).awaiting_delta);
     }
 
     #[test]

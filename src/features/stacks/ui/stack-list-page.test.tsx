@@ -306,6 +306,7 @@ it('merges inline CPU, RAM, net I/O and disk I/O sampling across visible stack c
   const statsSpy = vi.spyOn(commands, 'listContainersInlineStats').mockResolvedValue([
     {
       container_id: 'a',
+      awaiting_delta: false,
       cpu_percent: 10,
       mem_percent: 25,
       mem_used_bytes: 134217728,
@@ -319,6 +320,7 @@ it('merges inline CPU, RAM, net I/O and disk I/O sampling across visible stack c
     },
     {
       container_id: 'b',
+      awaiting_delta: false,
       cpu_percent: 5,
       mem_percent: 12.5,
       mem_used_bytes: 67108864,

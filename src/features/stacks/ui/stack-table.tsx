@@ -1,16 +1,16 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useInlineStats } from '@/features/containers/api/use-inline-stats'
+import { useInlineStats, type InlineReading } from '@/features/containers/api/use-inline-stats'
 import { StackStatsContext, StackTableContext, type StackInlineStats } from '@/features/stacks/ui/use-stack-table'
 import { DataTable, type TableControls } from '@/shared/components/data-table'
 import type { EmptyStateProps } from '@/shared/components/empty-state'
 import { formatBytes } from '@/shared/lib/format'
-import type { Container, ContainerInlineStats, GitStackBinding, StackSummary } from '@/types/app-bindings'
+import type { Container, GitStackBinding, StackSummary } from '@/types/app-bindings'
 
 function aggregateStackStats(
   stacks: StackSummary[],
   byStack: ReadonlyMap<string, Container[]>,
-  stats: ReadonlyMap<string, ContainerInlineStats> | undefined
+  stats: ReadonlyMap<string, InlineReading> | undefined
 ): ReadonlyMap<string, StackInlineStats> | undefined {
   if (!stats?.size) return undefined
   const aggregated = new Map<string, StackInlineStats>()
@@ -18,7 +18,9 @@ function aggregateStackStats(
     const containers = byStack.get(stack.name)
     if (!containers?.length) continue
     let cpuSum = 0
-    let hasCpu = false
+    let cpuCount = 0
+    let staleAt: number | undefined
+    let cpuStaleAt: number | undefined
     let memUsed = 0
     let maxLimit = 0
     let sumLimits = 0
@@ -26,14 +28,20 @@ function aggregateStackStats(
     let netTx = 0
     let blkRead = 0
     let blkWrite = 0
+    let running = 0
     let count = 0
     for (const c of containers) {
-      const s = stats.get(c.id)
+      if (c.state !== 'running') continue
+      running += 1
+      const reading = stats.get(c.id)
+      const s = reading?.sample
       if (!s) continue
+      if (reading.staleAt != null) staleAt = Math.min(staleAt ?? Infinity, reading.staleAt)
+      if (reading.cpuStaleAt != null) cpuStaleAt = Math.min(cpuStaleAt ?? Infinity, reading.cpuStaleAt)
       count += 1
-      if (s.cpu_percent != null) {
-        cpuSum += s.cpu_percent
-        hasCpu = true
+      if (reading.cpu_percent != null) {
+        cpuSum += reading.cpu_percent
+        cpuCount += 1
       }
       memUsed += s.mem_used_bytes
       if (s.mem_limit_bytes > maxLimit) maxLimit = s.mem_limit_bytes
@@ -43,11 +51,13 @@ function aggregateStackStats(
       blkRead += s.blk_read_bytes
       blkWrite += s.blk_write_bytes
     }
-    if (!count) continue
+    if (!count || count !== running) continue
     const memLimit = memUsed > maxLimit ? sumLimits : maxLimit
     const memPercent = memLimit > 0 ? Math.round((memUsed / memLimit) * 1000) / 10 : 0
     aggregated.set(stack.id, {
-      cpu_percent: hasCpu ? cpuSum : null,
+      staleAt,
+      cpuStaleAt,
+      cpu_percent: cpuCount === running ? cpuSum : null,
       mem_used_bytes: memUsed,
       mem_limit_bytes: memLimit,
       mem_percent: memPercent,

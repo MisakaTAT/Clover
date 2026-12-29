@@ -21,17 +21,20 @@ interface UseEngineEventsOptions {
   envId: string
   enabled?: boolean
   onRefresh?: (resources: DockerResource[]) => void
+  onEvent?: (event: DockerEvent) => void
 }
 
-export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineEventsOptions) {
+export function useEngineEvents({ envId, enabled = true, onRefresh, onEvent }: UseEngineEventsOptions) {
   const history = useMemo(createEventHistory, [envId])
   const [status, setStatus] = useState<EventStreamStatus>('connecting')
   const onRefreshRef = useRef(onRefresh)
+  const onEventRef = useRef(onEvent)
   const pendingEventsRef = useRef<DockerEvent[]>([])
   const pendingEventIdsRef = useRef(new Set<string>())
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   onRefreshRef.current = onRefresh
+  onEventRef.current = onEvent
 
   const flushEvents = useCallback(() => {
     if (flushTimerRef.current !== null) clearTimeout(flushTimerRef.current)
@@ -82,6 +85,7 @@ export function useEngineEvents({ envId, enabled = true, onRefresh }: UseEngineE
         case 'data': {
           const { payload } = frame
           if (pendingEventIdsRef.current.has(payload.event_id)) return
+          onEventRef.current?.(payload)
           pendingEventIdsRef.current.add(payload.event_id)
           pendingEventsRef.current.push(payload)
           if (pendingEventsRef.current.length >= MAX_EVENTS) {

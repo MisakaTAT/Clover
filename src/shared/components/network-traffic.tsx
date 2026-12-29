@@ -3,18 +3,21 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MetricAreaChart } from '@/shared/components/metric-area-chart'
 import { formatMetric } from '@/shared/lib/format'
+import { readingProps } from '@/shared/lib/reading-props'
 import type { NetworkSample } from '@/types/app-bindings'
 
 interface NetworkTrafficProps {
   samples: NetworkSample[]
+  reading?: NetworkSample | null
+  staleAt?: number
   interfaceName?: string
   children?: ReactNode
   showAxes?: boolean
 }
 
-export function NetworkTraffic({ samples, interfaceName, children, showAxes }: NetworkTrafficProps) {
+export function NetworkTraffic({ samples, interfaceName, children, showAxes, reading, staleAt }: NetworkTrafficProps) {
   const { t } = useTranslation()
-  const latest = samples[samples.length - 1]
+  const latest = reading === undefined ? samples[samples.length - 1] : reading
   const series = [
     {
       dataKey: 'rx_per_sec',
@@ -35,7 +38,11 @@ export function NetworkTraffic({ samples, interfaceName, children, showAxes }: N
         {children}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
           {series.map(({ dataKey, name, stroke, icon: Icon }) => (
-            <span key={dataKey} title={name} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <span
+              key={dataKey}
+              {...readingProps(staleAt, name)}
+              className="inline-flex items-center gap-1 whitespace-nowrap"
+            >
               <Icon aria-hidden className="size-4" style={{ color: stroke }} />
               <span className="sr-only">{name}</span>
               <strong className={children ? 'text-xs font-medium' : 'text-sm leading-6 @xs:text-base'}>

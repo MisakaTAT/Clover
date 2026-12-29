@@ -2,6 +2,9 @@ const environment = (envId: string) => ['environment', envId] as const
 
 export const qk = {
   environment,
+  recentContainers: (id: string) => [...environment(id), 'recent-containers'] as const,
+  recentHost: (id: string) => [...environment(id), 'recent-host'] as const,
+  recentForwardTraffic: () => ['recent-forward-traffic'] as const,
   activity: () => ['activity'] as const,
   inlineStats: (id: string, running: string[]) => [...environment(id), 'containers', 'inline-stats', running] as const,
   restartCounts: (id: string, containers: string[]) =>

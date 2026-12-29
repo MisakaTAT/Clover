@@ -242,6 +242,22 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     await click(i18n.t('ui.workbench.inspect'))
     expect(client.getQueryData(qk.statsHistory('dev', id))).toEqual(points)
     expect(client.isFetching({ queryKey: qk.statsHistory('dev', id) })).toBe(0)
+    const baseline = {
+      ...points[1],
+      sampled_at: 120,
+      awaiting_delta: true,
+      cpu_percent: null,
+      rx_per_sec: null,
+      tx_per_sec: null,
+      blk_read_bytes: 42,
+    }
+    client.setQueryData(qk.statsHistory('dev', id), [baseline])
+    await click(i18n.t('ui.containers.stats'))
+    expect(node.textContent).toContain('20.0%')
+    expect(node.textContent).toContain('1.2 KB/s')
+    expect(node.textContent).toContain('0 B/s')
+    expect(node.textContent).toContain('42 B')
+    expect(client.getQueryData(qk.statsHistory('dev', id))).toEqual([baseline])
     await click(i18n.t('ui.workbench.files'))
     expect(node.querySelector<HTMLInputElement>('input[aria-label="' + i18n.t('ui.files.filter') + '"]')?.value).toBe(
       'nginx'

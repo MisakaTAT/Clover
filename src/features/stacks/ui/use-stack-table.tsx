@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Compass, Folder, GitBranch } from 'lucide-react'
 import type { ColumnDef } from '@/shared/components'
 import { compact, content, flex } from '@/shared/components/data-table'
+import { readingProps } from '@/shared/lib/reading-props'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { ContainerPortsCell } from '@/features/containers/ui/container-ports-cell'
@@ -15,6 +16,8 @@ import { StackStatus } from '@/features/stacks/ui/stack-actions'
 import type { GitStackBinding, StackSummary } from '@/types/app-bindings'
 
 export interface StackInlineStats {
+  staleAt?: number
+  cpuStaleAt?: number
   cpu_percent: number | null
   mem_used_bytes: number
   mem_limit_bytes: number
@@ -146,8 +149,12 @@ export function useStackTable() {
         header: 'CPU',
         cell: function Cpu({ row }) {
           const stats = useContext(StackStatsContext)
-          const value = stats?.get(row.original.id)?.cpu_percent
-          return <span className="text-xs tabular-nums">{formatMetric(value, '%')}</span>
+          const sample = stats?.get(row.original.id)
+          return (
+            <span className="text-xs tabular-nums" {...readingProps(sample?.cpuStaleAt)}>
+              {formatMetric(sample?.cpu_percent, '%')}
+            </span>
+          )
         },
       },
       {
@@ -158,7 +165,7 @@ export function useStackTable() {
           const stats = useContext(StackStatsContext)
           const s = stats?.get(row.original.id)
           return s ? (
-            <div title={s.mem_usage + ' / ' + s.mem_limit}>
+            <div {...readingProps(s.staleAt, s.mem_usage + ' / ' + s.mem_limit)}>
               <span className="flex items-baseline justify-between gap-1 text-xs tabular-nums">
                 <span>{s.mem_usage}</span>
                 <span className="text-muted-foreground">{s.mem_percent}%</span>
@@ -183,7 +190,7 @@ export function useStackTable() {
           return (
             <div
               className="space-y-0.5 text-xs tabular-nums"
-              title={`${t('ui.stats.receive')} ${rx} / ${t('ui.stats.send')} ${tx}`}
+              {...readingProps(s.staleAt, `${t('ui.stats.receive')} ${rx} / ${t('ui.stats.send')} ${tx}`)}
             >
               <div className="flex items-center gap-1">
                 <ArrowDown className="size-3 shrink-0 text-chart-1" aria-hidden />
@@ -212,7 +219,7 @@ export function useStackTable() {
           return (
             <div
               className="space-y-0.5 text-xs tabular-nums"
-              title={`${t('ui.workbench.read')} ${read} / ${t('ui.workbench.write')} ${write}`}
+              {...readingProps(s.staleAt, `${t('ui.workbench.read')} ${read} / ${t('ui.workbench.write')} ${write}`)}
             >
               <div className="flex items-center gap-1">
                 <span className="w-3 shrink-0 text-center font-mono text-2xs font-medium text-chart-4" aria-hidden>

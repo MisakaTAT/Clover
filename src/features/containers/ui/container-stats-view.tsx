@@ -1,6 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { containerStatsOptions } from '@/shared/api/metrics'
+import {
+  currentReading,
+  metricId,
+  staleTimestamp,
+  useReadingTime,
+  useRecentContainers,
+} from '@/shared/api/recent-metrics'
+import { readingProps } from '@/shared/lib/reading-props'
 import { MetricAreaChart } from '@/shared/components/metric-area-chart'
 import { NetworkTraffic } from '@/shared/components/network-traffic'
 import { getErrorMessage } from '@/shared/lib/errors'
@@ -20,14 +28,13 @@ export default function ContainerStatsView({
 }) {
   const { t } = useTranslation()
   const query = useQuery(containerStatsOptions(envId, containerId))
-  const data = query.data ?? []
-  const latest = data[data.length - 1]
-  if (!latest && query.error)
-    return (
-      <p role="alert" className="p-6 text-muted-foreground">
-        {getErrorMessage(query.error)}
-      </p>
-    )
+  const saved = useRecentContainers(envId)?.[metricId(containerId)]
+  const clock = useReadingTime([saved?.resources?.at, saved?.cpu?.at, saved?.network?.at])
+  const { now } = clock
+  const latest = currentReading(saved?.resources, clock)
+  const cpu = currentReading(saved?.cpu, clock)
+  const network = currentReading(saved?.network, clock)
+  const data = latest ? (query.data ?? []) : []
   const charts = [
     {
       title: t('ui.stats.cpuPercent'),
@@ -65,7 +72,7 @@ export default function ContainerStatsView({
       aria-busy={query.isPending}
       className="@container flex min-h-full flex-col gap-3 overflow-hidden bg-background p-4"
     >
-      {query.error && (
+      {!latest && query.error && (
         <p role="alert" className="text-xs text-destructive">
           {getErrorMessage(query.error)}
         </p>
@@ -96,8 +103,11 @@ export default function ContainerStatsView({
                       >
                         <span className="size-2 rounded-full" style={{ background: stroke }} />
                         {name}
-                        <strong className="text-sm text-foreground tabular-nums @xs:text-base">
-                          {formatMetric(latest?.[dataKey], unit)}
+                        <strong
+                          className="text-sm text-foreground tabular-nums @xs:text-base"
+                          {...readingProps(staleTimestamp(dataKey === 'cpu_percent' ? cpu?.at : latest?.at, now))}
+                        >
+                          {formatMetric(dataKey === 'cpu_percent' ? cpu?.value : latest?.value[dataKey], unit)}
                         </strong>
                       </span>
                     ))}
@@ -105,7 +115,12 @@ export default function ContainerStatsView({
                   <MetricAreaChart samples={data} series={series} unit={series[0].unit} showAxes />
                 </>
               ) : (
-                <NetworkTraffic samples={data} showAxes />
+                <NetworkTraffic
+                  samples={data}
+                  reading={network?.value ?? null}
+                  staleAt={staleTimestamp(network?.at, now)}
+                  showAxes
+                />
               )}
             </section>
           )

@@ -426,7 +426,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
         }
       }}
     >
-      <div hidden={expanded} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2">
+      <div hidden={expanded} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2">
         <FilePath dir={dir} input={input} setInput={setInput} navigate={navigate} />
         <SearchInput
           className="w-40 @max-2xl:flex-1"
@@ -598,7 +598,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
             </TableBody>
           </Table>
           {list.error ? (
-            <p role="alert" className="p-5 text-center text-xs text-destructive">
+            <p role="alert" className="p-4 text-center text-xs text-destructive">
               {getErrorMessage(list.error)}
             </p>
           ) : list.isPending ? (
@@ -667,7 +667,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
               (expanded ? '' : 'border-t @2xl:border-t-0')
             }
           >
-            <header className="flex h-9 shrink-0 items-center gap-2 border-b bg-surface-subtle px-3">
+            <header className="flex h-9 shrink-0 items-center gap-2 border-b bg-surface-subtle px-4">
               <span title={open.entry.path} className="flex-1 truncate font-mono text-xs select-text">
                 {open.entry.path}
               </span>
@@ -718,7 +718,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                 />
               </div>
             ) : (
-              <div className="m-auto flex max-w-full flex-col items-center gap-3 overflow-auto p-5 text-center">
+              <div className="m-auto flex max-w-full flex-col items-center gap-3 overflow-auto p-4 text-center">
                 <FileQuestion className="size-8 text-muted-foreground" />
                 <strong>{open.result.is_binary ? t('ui.files.binary') : t('ui.files.large')}</strong>
                 <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

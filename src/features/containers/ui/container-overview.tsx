@@ -200,7 +200,7 @@ export function Overview({ d, environment }: { d: ContainerDetail; environment: 
     runtimeSpecs.push([t('ui.workbench.finished'), formatTimestamp(d.finished_at)])
 
   return (
-    <div className="@container px-4 text-sm">
+    <div className="@container px-4 pb-4 text-sm">
       <DialogPresence>
         {forwardPort && (
           <ForwardDialog

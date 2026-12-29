@@ -26,7 +26,7 @@ export function DashboardCard({ label, className, error, loading, loadingLabel, 
   return (
     <section
       aria-label={label}
-      className={cn(surfaceCard, 'relative isolate flex min-h-76 min-w-0 flex-col overflow-hidden p-5', className)}
+      className={cn(surfaceCard, 'relative isolate flex min-h-76 min-w-0 flex-col overflow-hidden p-4', className)}
     >
       <fieldset className="isolate flex min-w-0 grow flex-col justify-center" disabled={blocked} inert={blocked}>
         {children}
@@ -45,7 +45,7 @@ export function DashboardCard({ label, className, error, loading, loadingLabel, 
           if (!blocked) setLastError(null)
         }}
         className={cn(
-          'absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-[rgba(255,255,255,0.62)] px-5 text-center backdrop-blur-[6px] transition-[opacity,visibility] duration-[240ms] ease-[ease] dark:bg-[rgba(17,24,39,0.65)]',
+          'absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-[rgba(255,255,255,0.62)] px-4 text-center backdrop-blur-[6px] transition-[opacity,visibility] duration-[240ms] ease-[ease] dark:bg-[rgba(17,24,39,0.65)]',
           blocked ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0'
         )}
       >

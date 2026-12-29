@@ -224,7 +224,7 @@ function Editor({
         key={progress ? 'progress' : cli ? 'cli' : tab}
         className="bg-card"
         scrollable={!cli || !!progress}
-        innerClassName={cli && !progress ? 'motion-enter h-full' : 'motion-enter mx-auto w-full max-w-6xl py-1'}
+        innerClassName={cli && !progress ? 'motion-enter h-full' : 'motion-enter mx-auto w-full max-w-6xl'}
       >
         {progress ? (
           <PullProgress progress={progress} recreate={recreate} />

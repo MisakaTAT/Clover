@@ -104,7 +104,7 @@ export function LogViewer({
   const busy = status === 'loading' || refreshing
   return (
     <div hidden={!active} className="@container flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2">
         <div className="flex min-w-52 flex-1 items-center gap-0.5 @max-3xl:basis-full">
           <Input
             type="search"

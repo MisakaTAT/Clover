@@ -105,7 +105,7 @@ export function ComposeWorkbench({
     >
       {/* Left card: Compose YAML */}
       <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card">
-        <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-surface-subtle/40 px-3">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-surface-subtle/40 px-4">
           <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <span
             className="flex min-w-0 flex-1 font-mono text-xs text-muted-foreground select-text"
@@ -259,7 +259,7 @@ export function ComposeWorkbench({
       {/* Right card: .env */}
       {envOpen && (
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
-          <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-surface-subtle/40 px-3">
+          <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-surface-subtle/40 px-4">
             <Variable className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             <span className="text-xs font-medium">{t('ui.stacks.env')}</span>
             <span className="text-xs text-muted-foreground tabular-nums">({envCount})</span>
@@ -277,7 +277,7 @@ export function ComposeWorkbench({
               </Button>
             )}
           </div>
-          <fieldset className="min-h-0 flex-1 overflow-hidden p-3" disabled={readOnly}>
+          <fieldset className="min-h-0 flex-1 overflow-hidden p-4" disabled={readOnly}>
             <EnvEditor draft={envDraft} onChange={onEnvChange} fill />
           </fieldset>
         </section>

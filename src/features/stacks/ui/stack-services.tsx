@@ -321,7 +321,7 @@ export function StackServices({
   return (
     <>
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card">
-        <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-surface-subtle/40 px-3">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-surface-subtle/40 px-4">
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
             {serviceCount > 0 && <span>{t('ui.stacks.serviceCount', { count: serviceCount })}</span>}
             {serviceCount > 0 && (

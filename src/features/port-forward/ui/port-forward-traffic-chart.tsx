@@ -31,7 +31,7 @@ export function PortForwardTrafficChart({ samples }: PortForwardTrafficChartProp
   )
 
   return (
-    <div className="border-t border-border/70 bg-surface-subtle/20 px-3 pt-2.5 pb-2">
+    <div className="border-t border-border/70 bg-surface-subtle/20 px-4 pt-2.5 pb-2">
       <div
         data-slot="chart"
         className="relative h-32 w-full [--traffic-rx:var(--color-sky-600)] [--traffic-tx:var(--color-emerald-600)] dark:[--traffic-rx:var(--color-sky-400)] dark:[--traffic-tx:var(--color-emerald-400)]"

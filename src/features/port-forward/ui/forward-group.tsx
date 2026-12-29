@@ -135,7 +135,7 @@ export function ForwardGroup({
   const count = rules.filter((r) => selected.has(r.id)).length
   return (
     <section className={`overflow-hidden ${surfaceCard}`}>
-      <div className="flex h-11 items-center gap-3 bg-muted/40 px-3">
+      <div className="flex h-11 items-center gap-3 bg-muted/40 px-4">
         <Checkbox
           aria-label={t('ui.portForward.selectGroup', { name: env?.name ?? id })}
           disabled={busy || collapsed}
@@ -204,7 +204,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
   const copy = () => address && copyText(address, t('ui.portForward.copied', { address }))
   return (
     <div
-      className={cn('border-t px-3 py-2 hover:bg-muted/20 motion-safe:transition-colors', checked && 'bg-primary/5')}
+      className={cn('border-t px-4 py-2 hover:bg-muted/20 motion-safe:transition-colors', checked && 'bg-primary/5')}
     >
       <div className="flex min-h-8 items-center gap-3">
         <Checkbox

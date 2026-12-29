@@ -6,7 +6,7 @@ import { it, expect, vi } from 'vitest'
 import i18n from '@/app/i18n'
 import { createQueryClient } from '@/shared/api/query-client'
 import { qk } from '@/shared/api/query-keys'
-import { commands, type DiscoveredExternalStack, type StackSummary } from '@/types/app-bindings'
+import { commands, type StackSummary } from '@/types/app-bindings'
 import ContainerPanel from '@/features/containers/ui/container-panel'
 
 async function mountPanel(ports = '', stackName = '', managedStacks: StackSummary[] = []) {
@@ -17,9 +17,28 @@ async function mountPanel(ports = '', stackName = '', managedStacks: StackSummar
   const root = createRoot(node)
   const client = createQueryClient()
   client.setQueryDefaults(qk.stacks('dev'), { retry: false })
-  const base = { image: 'web:1', stack: '', ip: '', ports: '', volumes: [], created_at: '', created_ago: '' }
+  const base = {
+    image: 'web:1',
+    stack: '',
+    ip: '',
+    ports: '',
+    volumes: [],
+    networks: [],
+    created_at: '',
+    created_ago: '',
+  }
   const rows = [
-    { ...base, id: 'a', name: 'api', stack: stackName, ports, state: 'running', status: 'Up (healthy)' },
+    {
+      ...base,
+      id: 'a',
+      name: 'api',
+      stack: stackName,
+      ports,
+      volumes: ['pgdata', 'cache'],
+      networks: ['frontend', 'backend'],
+      state: 'running',
+      status: 'Up (healthy)',
+    },
     { ...base, id: 'b', name: 'db', state: 'running', status: 'Up (unhealthy)' },
     { ...base, id: 'c', name: 'old', state: 'exited', status: 'Exited (0)' },
     { ...base, id: 'd', name: 'new', state: 'created', status: 'Created' },
@@ -56,18 +75,23 @@ async function mountPanel(ports = '', stackName = '', managedStacks: StackSummar
   return { node, click, count, close, client }
 }
 
-it('opens an adopted stack from its container row', async () => {
+it('opens a registered stack from its container row', async () => {
   const managed: StackSummary = {
     id: 'stack-1',
     environment_id: 'dev',
     name: 'website',
-    source_type: 'adopted',
+    source_type: 'local',
     working_dir: '/srv/site',
     compose_file: 'compose.yaml',
     status: 'running',
     running_containers: 1,
     total_containers: 1,
+    service_count: 1,
+    editable: true,
+    registered: true,
     ports: [],
+    volumes: [],
+    networks: [],
     created_at: '',
     updated_at: '',
   }
@@ -82,7 +106,7 @@ it('opens an adopted stack from its container row', async () => {
   }
 })
 
-it('blocks stale adoption links and allows retry when the stack lookup fails', async () => {
+it('blocks stale stack links and allows retry when the stack lookup fails', async () => {
   const { node, click, client, close } = await mountPanel('', 'website')
   const link = () => node.querySelector('tbody tr[data-row-id="a"] button[title*="website"]')
   try {
@@ -100,25 +124,13 @@ it('blocks stale adoption links and allows retry when the stack lookup fails', a
   }
 })
 
-it('opens the adoption dialog for an unmanaged compose project', async () => {
-  const external: DiscoveredExternalStack = {
-    project_name: 'website',
-    working_dir: '/srv/site',
-    compose_file: 'compose.yaml',
-    running_containers: 1,
-    total_containers: 1,
-    services: ['web'],
-  }
-  vi.spyOn(commands, 'discoverExternalStacks').mockResolvedValue([external])
+it('opens a discovered compose project directly from its container row', async () => {
   const { node, close } = await mountPanel('', 'website')
   try {
     const stack = node.querySelector<HTMLButtonElement>('tbody tr[data-row-id="a"] button[title*="website"]')!
-    expect(stack.title).toBe(i18n.t('ui.containers.adoptStack', { name: 'website' }))
+    expect(stack.title).toBe(i18n.t('ui.containers.viewStack', { name: 'website' }))
     await act(async () => stack.click())
-    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.stacks.adopt'))
-    await vi.waitFor(() =>
-      expect(document.querySelector<HTMLInputElement>('[role=dialog] input')?.value).toBe('/srv/site')
-    )
+    expect(location.pathname).toBe('/env/dev/stacks/website')
   } finally {
     close()
   }
@@ -341,6 +353,8 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
       container_id: 'a',
       cpu_percent: 12.5,
       mem_percent: 25,
+      mem_used_bytes: 67108864,
+      mem_limit_bytes: 268435456,
       mem_usage: '64 MiB',
       mem_limit: '256 MiB',
       net_rx_bytes: 2048,
@@ -352,8 +366,16 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
   const { node, close } = await mountPanel()
   try {
     expect(node.querySelector('th[data-column="restarts"]')?.textContent).toContain(i18n.t('ui.workbench.restarts'))
-    expect(node.querySelector('th[data-column="netIo"]')).toBeNull()
-    expect(node.querySelector('th[data-column="diskIo"]')).toBeNull()
+    expect(node.querySelector('th[data-column="volumes"]')?.textContent).toContain(i18n.t('ui.workspace.tabVolumes'))
+    expect(node.querySelector('th[data-column="networks"]')?.textContent).toContain(i18n.t('ui.workspace.tabNetworks'))
+    const volIdx = node.querySelector<HTMLTableCellElement>('th[data-column="volumes"]')!.cellIndex
+    const netColIdx = node.querySelector<HTMLTableCellElement>('th[data-column="networks"]')!.cellIndex
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!.cells[volIdx].textContent).toBe('2')
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="a"]')!.cells[netColIdx].textContent).toBe('2')
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[volIdx].textContent).toBe('0')
+    expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[netColIdx].textContent).toBe('0')
+    expect(node.querySelector('th[data-column="netIo"]')?.textContent).toContain(i18n.t('ui.containers.colNetIo'))
+    expect(node.querySelector('th[data-column="diskIo"]')?.textContent).toContain(i18n.t('ui.containers.colDiskIo'))
 
     await act(() => new Promise((resolve) => setTimeout(resolve, 120)))
     await vi.waitFor(() => expect(restartSpy).toHaveBeenCalledWith('dev', ['a', 'b', 'c', 'd', 'e']))
@@ -377,11 +399,6 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
         ?.className
     ).toContain('text-warning-foreground')
 
-    const inlineButton = node.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('ui.workbench.inline')}"]`)!
-    await act(async () => inlineButton.click())
-
-    expect(node.querySelector('th[data-column="netIo"]')?.textContent).toContain(i18n.t('ui.containers.colNetIo'))
-    expect(node.querySelector('th[data-column="diskIo"]')?.textContent).toContain(i18n.t('ui.containers.colDiskIo'))
     await vi.waitFor(() => expect(statsSpy).toHaveBeenCalledWith('dev', ['a', 'b']))
 
     const netIdx = node.querySelector<HTMLTableCellElement>('th[data-column="netIo"]')!.cellIndex
@@ -395,6 +412,11 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
     expect(rowA.cells[diskIdx].textContent).toContain('512 KiB')
     expect(rowC.cells[netIdx].textContent).toBe('—')
     expect(rowC.cells[diskIdx].textContent).toBe('—')
+
+    const inlineButton = node.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('ui.workbench.inline')}"]`)!
+    await act(async () => inlineButton.click())
+    expect(node.querySelector('th[data-column="netIo"]')).toBeNull()
+    expect(node.querySelector('th[data-column="diskIo"]')).toBeNull()
   } finally {
     close()
   }

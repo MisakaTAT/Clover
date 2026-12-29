@@ -53,7 +53,6 @@ function getContainerHealth(status: string): 'healthy' | 'unhealthy' | 'unknown'
   return 'unknown'
 }
 
-const defaultVisibility = { cpu: false, ram: false, netIo: false, diskIo: false }
 export function useContainerTable() {
   const { t } = useTranslation()
   const columns: ColumnDef<Container>[] = useMemo(
@@ -102,7 +101,7 @@ export function useContainerTable() {
             <>
               <button
                 type="button"
-                className="block w-full cursor-pointer truncate text-left text-primary hover:underline"
+                className="block w-full cursor-pointer truncate text-left font-medium text-primary hover:underline"
                 title={c.name}
                 onClick={() => onDetails(c.id)}
               >
@@ -148,7 +147,11 @@ export function useContainerTable() {
           const value = counts?.get(row.original.id)
           if (value == null) return MISSING_VALUE
           return (
-            <span className={value > 0 ? 'font-medium text-warning-foreground tabular-nums' : 'tabular-nums'}>
+            <span
+              className={
+                value > 0 ? 'text-xs font-medium text-warning-foreground tabular-nums' : 'text-xs tabular-nums'
+              }
+            >
               {value}
             </span>
           )
@@ -161,7 +164,7 @@ export function useContainerTable() {
         cell: function Cpu({ row }) {
           const stats = useContext(ContainerStatsContext)
           const value = stats?.get(row.original.id)?.cpu_percent
-          return <span className="tabular-nums">{formatMetric(value, '%')}</span>
+          return <span className="text-xs tabular-nums">{formatMetric(value, '%')}</span>
         },
       },
       {
@@ -262,15 +265,11 @@ export function useContainerTable() {
           const name = row.original.stack
           if (!name) return MISSING_VALUE
           if (!stackIds) return <TableText value={name} />
-          const managed = stackIds.has(name)
-          const label = t(managed ? 'ui.containers.viewStack' : 'ui.containers.adoptStack', { name })
+          const label = t('ui.containers.viewStack', { name })
           return (
             <button
               type="button"
-              className={
-                'block max-w-full cursor-pointer truncate text-left transition-colors hover:text-primary hover:underline ' +
-                (managed ? 'font-medium' : 'text-muted-foreground')
-              }
+              className="block max-w-full cursor-pointer truncate text-left font-medium transition-colors hover:text-primary hover:underline"
               title={label}
               aria-label={label}
               onClick={() => onStack(name)}
@@ -299,6 +298,34 @@ export function useContainerTable() {
         header: t('ui.run.hostPortLabel'),
         cell: ({ row }) => <ContainerPortsCell ports={row.original.ports} />,
       },
+      {
+        id: 'volumes',
+        accessorFn: (c) => c.volumes.length,
+        ...compact('resourceCount'),
+        header: t('ui.workspace.tabVolumes'),
+        cell: ({ row }) => {
+          const items = row.original.volumes
+          return (
+            <span className="text-xs tabular-nums" title={items.length > 0 ? items.join('\n') : undefined}>
+              {items.length}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'networks',
+        accessorFn: (c) => (c.networks ?? []).length,
+        ...compact('resourceCount'),
+        header: t('ui.workspace.tabNetworks'),
+        cell: ({ row }) => {
+          const items = row.original.networks ?? []
+          return (
+            <span className="text-xs tabular-nums" title={items.length > 0 ? items.join('\n') : undefined}>
+              {items.length}
+            </span>
+          )
+        },
+      },
       createdColumn<Container>(t),
       {
         id: 'actions',
@@ -310,5 +337,5 @@ export function useContainerTable() {
     [t]
   )
 
-  return useResourceTable('containers', columns, defaultVisibility)
+  return useResourceTable('containers', columns)
 }

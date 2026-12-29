@@ -31,7 +31,6 @@ import {
 } from '@/shared/components'
 import { ContainerActionsMenu } from '@/features/containers/ui/container-actions-menu'
 import { useStacks } from '@/features/stacks/api/use-stacks'
-import { AdoptStackDialog } from '@/features/stacks/ui/adopt-stack-dialog'
 import { isProblemContainer, isActiveContainer, removeContainerPrompt } from '@/features/containers/lib/container-state'
 import {
   useContainerAction,
@@ -71,7 +70,6 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
   const [search, setSearch] = usePageSearch()
   const [removeTarget, setRemoveTarget] = useState<Container | null>(null)
   const [cleanupOpen, setCleanupOpen] = useState(false)
-  const [adopting, setAdopting] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -80,7 +78,10 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
       if (state === 'stopped' && !['exited', 'dead', 'created'].includes(c.state)) return false
       if (state === 'problem' && !isProblemContainer(c)) return false
       return (
-        !q || [c.name, c.image, c.stack, c.id, c.state, ...c.volumes].some((value) => value.toLowerCase().includes(q))
+        !q ||
+        [c.name, c.image, c.stack, c.id, c.state, ...c.volumes, ...(c.networks ?? [])].some((value) =>
+          value.toLowerCase().includes(q)
+        )
       )
     })
   }, [containers, search, state])
@@ -97,17 +98,12 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
     navigate(environmentPath(envId, 'containers', id) + (params.size ? '?' + params : ''))
   }
   function openStack(name: string) {
-    if (!stackIds) return
-    const id = stackIds.get(name)
-    if (id) {
-      const params = new URLSearchParams()
-      if (state !== 'all') params.set('state', state)
-      if (search) params.set('q', search)
-      position.capture(params)
-      navigate(linkedDetailPath(envId, 'stacks', id, location, params))
-    } else {
-      setAdopting(name)
-    }
+    const id = stackIds?.get(name) ?? name
+    const params = new URLSearchParams()
+    if (state !== 'all') params.set('state', state)
+    if (search) params.set('q', search)
+    position.capture(params)
+    navigate(linkedDetailPath(envId, 'stacks', id, location, params))
   }
   const selectState = (next: ContainerStateFilter) => {
     setStateParam(next === 'all' ? '' : next)
@@ -261,9 +257,6 @@ export default function ContainerPanel({ envId, canManageStacks }: ContainerPane
           pruneStoppedContainers.mutate()
         }}
       />
-      <DialogPresence>
-        {adopting && <AdoptStackDialog envId={envId} initialProjectName={adopting} onClose={() => setAdopting(null)} />}
-      </DialogPresence>
     </PageShell>
   )
 }

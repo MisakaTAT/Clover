@@ -191,7 +191,6 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
       <PageShell>
         <Tabs {...tabsProps}>
           <EntityHero
-            onBack={back}
             tabs={query.isPending && tabList}
             title={<span title={containerId}>{query.isPending ? containerId.slice(0, 12) : containerId}</span>}
             actions={refresh}
@@ -233,7 +232,6 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     <PageShell>
       <Tabs {...tabsProps}>
         <EntityHero
-          onBack={back}
           title={d.name}
           status={
             <>

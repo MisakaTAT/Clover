@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useLocation } from 'wouter'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
 import { EnvironmentSwitcher } from '@/features/environments/ui/environment-switcher'
@@ -14,6 +14,12 @@ import { useSettingsSections } from '@/shared/lib/settings-sections'
 import { environmentPath, parseEnvironmentPath, type EnvironmentRoute } from '@/shared/lib/app-router'
 import { Tooltip } from '@/shared/components/tooltip'
 import { Button } from '@/shared/ui/button'
+
+interface BackTarget {
+  path: string
+  label: string
+  replace?: boolean
+}
 
 function useWideLayout() {
   const [media] = useState(() => window.matchMedia?.('(min-width: 64rem)'))
@@ -35,105 +41,96 @@ function Separator() {
   )
 }
 
-function WorkspaceBreadcrumbs({ route }: { route: EnvironmentRoute }) {
+function useBackTarget(route: EnvironmentRoute | null): BackTarget | null {
   const { t } = useTranslation()
-  const [, navigate] = useLocation()
   const params = usePageParams()
-  const title = sectionTitle(route.section)
-  const label = title && t(title)
+  if (!route) return null
   const isStackDetail = route.section === 'stacks' && Boolean(route.detailId)
   const isStackEditor = route.section === 'stacks' && Boolean(route.stackEditor)
   const isContainerDetail = route.section === 'containers' && Boolean(route.detailId)
   const isContainerEditor = route.section === 'containers' && Boolean(route.editor)
 
-  if (isStackDetail || isStackEditor || isContainerDetail || isContainerEditor) {
-    let backPath: string
-    let backLabel: string
-    let replace = false
-    if (isStackEditor) {
-      backPath = environmentPath(route.envId, 'stacks')
-      backLabel = t('ui.nav.stacks')
-      replace = true
-    } else if (isContainerEditor) {
-      const from = params.get('from') ?? ''
-      const parsedFrom = parseEnvironmentPath(from)
-      const canReturn =
-        parsedFrom?.envId === route.envId && !parsedFrom.editor && ['images', 'containers'].includes(parsedFrom.section)
-      backPath = canReturn ? from : environmentPath(route.envId, 'containers')
-      backLabel = t((canReturn && sectionTitle(parsedFrom.section)) || 'ui.containers.title')
-      replace = true
-    } else {
-      const source = detailSource(route.envId, params, isStackDetail ? 'stack' : 'container')
-      backLabel = t(
-        (source && sectionTitle(source.section)) ?? (isStackDetail ? 'ui.nav.stacks' : 'ui.containers.title')
-      )
-      if (source) {
-        backPath = source.path
-      } else if (isContainerDetail) {
-        const filters = new URLSearchParams(params)
-        filters.delete('tab')
-        filters.delete('from')
-        backPath = environmentPath(route.envId, 'containers') + (filters.size ? '?' + filters : '')
-      } else {
-        backPath = environmentPath(route.envId, 'stacks')
-      }
-    }
-
-    const tail = isStackEditor
-      ? t('ui.stacks.create')
-      : route.editor
-        ? route.editor.mode === 'recreate'
-          ? t('ui.workbench.recreate')
-          : route.editor.mode === 'duplicate'
-            ? t('ui.workbench.duplicate')
-            : t('ui.run.title')
-        : route.detailId
-
-    const backButton = (
-      <button
-        type="button"
-        title={backLabel}
-        className="cursor-pointer truncate text-muted-foreground hover:text-foreground hover:underline"
-        onClick={() => navigate(backPath, { replace })}
-      >
-        {label}
-      </button>
-    )
-
-    return (
-      <>
-        {backLabel !== label ? (
-          <Tooltip content={backLabel} side="bottom">
-            {backButton}
-          </Tooltip>
-        ) : (
-          backButton
-        )}
-        <Separator />
-        <span
-          className={route.editor || isStackEditor ? 'truncate font-semibold' : 'max-w-1/2 truncate font-mono text-xs'}
-          title={tail}
-        >
-          {tail}
-        </span>
-      </>
-    )
+  if (isStackEditor) {
+    return { path: environmentPath(route.envId, 'stacks'), label: t('ui.nav.stacks'), replace: true }
   }
+  if (isContainerEditor) {
+    const from = params.get('from') ?? ''
+    const parsedFrom = parseEnvironmentPath(from)
+    const canReturn =
+      parsedFrom?.envId === route.envId && !parsedFrom.editor && ['images', 'containers'].includes(parsedFrom.section)
+    return {
+      path: canReturn ? from : environmentPath(route.envId, 'containers'),
+      label: t((canReturn && sectionTitle(parsedFrom.section)) || 'ui.containers.title'),
+      replace: true,
+    }
+  }
+  if (isStackDetail || isContainerDetail) {
+    const source = detailSource(route.envId, params, isStackDetail ? 'stack' : 'container')
+    const label = t(
+      (source && sectionTitle(source.section)) ?? (isStackDetail ? 'ui.nav.stacks' : 'ui.containers.title')
+    )
+    if (source) return { path: source.path, label }
+    if (isContainerDetail) {
+      const filters = new URLSearchParams(params)
+      filters.delete('tab')
+      filters.delete('from')
+      return { path: environmentPath(route.envId, 'containers') + (filters.size ? '?' + filters : ''), label }
+    }
+    return { path: environmentPath(route.envId, 'stacks'), label }
+  }
+  if (route.detailId) {
+    const source = detailSource(route.envId, params, 'resource')
+    const fallbackTitle = sectionTitle(route.section)
+    return {
+      path: source?.path ?? environmentPath(route.envId, route.section),
+      label: t((source && sectionTitle(source.section)) ?? fallbackTitle ?? 'ui.common.back'),
+    }
+  }
+  return null
+}
 
-  if (!route.detailId) return <h1 className="truncate font-semibold">{label}</h1>
+function WorkspaceBreadcrumbs({ route, backTarget }: { route: EnvironmentRoute; backTarget: BackTarget | null }) {
+  const { t } = useTranslation()
+  const [, navigate] = useLocation()
+  const title = sectionTitle(route.section)
+  const label = title && t(title)
+
+  if (!backTarget) return <h1 className="truncate font-semibold">{label}</h1>
+
+  const isEditor = Boolean(route.editor || route.stackEditor)
+  const tail = route.stackEditor
+    ? t('ui.stacks.create')
+    : route.editor
+      ? route.editor.mode === 'recreate'
+        ? t('ui.workbench.recreate')
+        : route.editor.mode === 'duplicate'
+          ? t('ui.workbench.duplicate')
+          : t('ui.run.title')
+      : route.detailId
+
+  const backButton = (
+    <button
+      type="button"
+      title={backTarget.label}
+      className="cursor-pointer truncate text-muted-foreground hover:text-foreground hover:underline"
+      onClick={() => navigate(backTarget.path, { replace: Boolean(backTarget.replace) })}
+    >
+      {label}
+    </button>
+  )
+
   return (
     <>
-      <button
-        type="button"
-        title={label}
-        className="truncate text-muted-foreground hover:text-foreground hover:underline"
-        onClick={() => navigate(environmentPath(route.envId, route.section))}
-      >
-        {label}
-      </button>
+      {backTarget.label !== label ? (
+        <Tooltip content={backTarget.label} side="bottom">
+          {backButton}
+        </Tooltip>
+      ) : (
+        backButton
+      )}
       <Separator />
-      <span className="max-w-1/2 truncate font-mono text-xs" title={route.detailId}>
-        {route.detailId}
+      <span className={isEditor ? 'truncate font-semibold' : 'max-w-1/2 truncate font-mono text-xs'} title={tail}>
+        {tail}
       </span>
     </>
   )
@@ -153,27 +150,48 @@ function SettingsBreadcrumbs() {
 
 export function Topbar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { t } = useTranslation()
-  const [location] = useLocation()
+  const [location, navigate] = useLocation()
   const { active } = useEnvironmentContext()
   const route = parseEnvironmentPath(location)
   const wideLayout = useWideLayout()
   const toggleLabel = t(collapsed ? 'ui.nav.expand' : 'ui.nav.collapse')
+  const backTarget = useBackTarget(active ? route : null)
+  const navBtnClass =
+    'text-muted-foreground hover:text-foreground aria-expanded:text-muted-foreground aria-expanded:hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:hover:text-foreground'
+
   return (
     <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border bg-background px-4">
       <NavigationDrawer />
-      {wideLayout && (
-        <Tooltip content={toggleLabel} side="bottom">
-          <Button
-            variant="secondary"
-            size="icon-sm"
-            aria-label={toggleLabel}
-            aria-expanded={!collapsed}
-            className="text-muted-foreground hover:text-foreground aria-expanded:text-muted-foreground aria-expanded:hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:hover:text-foreground"
-            onClick={onToggle}
-          >
-            {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-          </Button>
-        </Tooltip>
+      {(wideLayout || backTarget) && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {wideLayout && (
+            <Tooltip content={toggleLabel} side="bottom">
+              <Button
+                variant="secondary"
+                size="icon-sm"
+                aria-label={toggleLabel}
+                aria-expanded={!collapsed}
+                className={navBtnClass}
+                onClick={onToggle}
+              >
+                {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+              </Button>
+            </Tooltip>
+          )}
+          {backTarget && (
+            <Tooltip content={backTarget.label} side="bottom">
+              <Button
+                variant="secondary"
+                size="icon-sm"
+                aria-label={t('ui.common.back')}
+                className="text-muted-foreground hover:text-foreground"
+                onClick={() => navigate(backTarget.path, { replace: Boolean(backTarget.replace) })}
+              >
+                <ArrowLeft aria-hidden />
+              </Button>
+            </Tooltip>
+          )}
+        </div>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-compact font-medium sm:gap-2.5">
         {route && active && (collapsed || !wideLayout) && (
@@ -182,7 +200,7 @@ export function Topbar({ collapsed, onToggle }: { collapsed: boolean; onToggle: 
             <Separator />
           </>
         )}
-        {route && active ? <WorkspaceBreadcrumbs route={route} /> : <SettingsBreadcrumbs />}
+        {route && active ? <WorkspaceBreadcrumbs route={route} backTarget={backTarget} /> : <SettingsBreadcrumbs />}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {route && active && (

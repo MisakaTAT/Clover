@@ -48,7 +48,6 @@ function fieldTab(field: string) {
 
 export default function RunContainerPage({ envId, editor }: Props) {
   const { t } = useTranslation()
-  const [, navigate] = useLocation()
   const params = usePageParams()
   const [from] = useState(() => params.get('from') ?? '')
   const source = parseEnvironmentPath(from)
@@ -73,11 +72,10 @@ export default function RunContainerPage({ envId, editor }: Props) {
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   })
-  const back = () => navigate(returnPath, { replace: true })
   if (id && !query.data)
     return (
       <PageShell>
-        <EntityHero onBack={back} title={title} />
+        <EntityHero title={title} />
         <PageContent loading={query.isPending}>
           {query.error && (
             <QueryErrorAlert
@@ -94,7 +92,6 @@ export default function RunContainerPage({ envId, editor }: Props) {
     <Editor
       envId={envId}
       editor={editor}
-      returnPath={returnPath}
       detailSearch={detailSearch}
       title={title}
       initialImage={params.get('image') ?? ''}
@@ -106,12 +103,11 @@ export default function RunContainerPage({ envId, editor }: Props) {
 function Editor({
   envId,
   editor,
-  returnPath,
   detailSearch,
   title,
   initialImage,
   spec,
-}: Props & { returnPath: string; detailSearch?: string; title: string; initialImage: string; spec?: RunContainer }) {
+}: Props & { detailSearch?: string; title: string; initialImage: string; spec?: RunContainer }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const recreate = editor.mode === 'recreate'
@@ -164,7 +160,6 @@ function Editor({
     <PageShell>
       {!success && (busy || isDirty || !!command.trim()) && <UnsavedChanges busy={busy} />}
       <EntityHero
-        onBack={() => navigate(returnPath, { replace: true })}
         title={title}
         subtitle={spec?.name}
         actions={

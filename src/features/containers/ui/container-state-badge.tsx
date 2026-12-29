@@ -53,7 +53,13 @@ export function ContainerStateBadge({
       {label}
     </ToneBadge>
   )
-  return status ? <span title={status}>{content}</span> : content
+  return status ? (
+    <span className="inline-flex items-center" title={status}>
+      {content}
+    </span>
+  ) : (
+    content
+  )
 }
 
 const HEALTH_META: Record<

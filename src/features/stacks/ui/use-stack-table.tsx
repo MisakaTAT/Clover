@@ -132,32 +132,10 @@ export function useStackTable() {
         },
       },
       {
-        id: 'volumes',
-        accessorFn: (s) => (s.volumes ?? []).length,
-        ...compact('resourceCount'),
-        header: t('ui.workspace.tabVolumes'),
-        cell: ({ row }) => {
-          const items = row.original.volumes ?? []
-          return (
-            <span className="text-xs tabular-nums" title={items.length > 0 ? items.join('\n') : undefined}>
-              {items.length}
-            </span>
-          )
-        },
-      },
-      {
-        id: 'networks',
-        accessorFn: (s) => (s.networks ?? []).length,
-        ...compact('resourceCount'),
-        header: t('ui.workspace.tabNetworks'),
-        cell: ({ row }) => {
-          const items = row.original.networks ?? []
-          return (
-            <span className="text-xs tabular-nums" title={items.length > 0 ? items.join('\n') : undefined}>
-              {items.length}
-            </span>
-          )
-        },
+        id: 'ports',
+        ...content(132),
+        header: t('ui.run.hostPortLabel'),
+        cell: ({ row }) => <ContainerPortsCell ports={row.original.ports.join(', ')} />,
       },
       {
         id: 'cpu',
@@ -252,14 +230,36 @@ export function useStackTable() {
         },
       },
       {
-        id: 'ports',
-        ...content(132),
-        header: t('ui.run.hostPortLabel'),
-        cell: ({ row }) => <ContainerPortsCell ports={row.original.ports.join(', ')} />,
+        id: 'volumes',
+        accessorFn: (s) => (s.volumes ?? []).length,
+        ...compact('resourceCount'),
+        header: t('ui.workspace.tabVolumes'),
+        cell: ({ row }) => {
+          const items = row.original.volumes ?? []
+          return (
+            <span className="text-xs tabular-nums" title={items.length > 0 ? items.join('\n') : undefined}>
+              {items.length}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'networks',
+        accessorFn: (s) => (s.networks ?? []).length,
+        ...compact('resourceCount'),
+        header: t('ui.workspace.tabNetworks'),
+        cell: ({ row }) => {
+          const items = row.original.networks ?? []
+          return (
+            <span className="text-xs tabular-nums" title={items.length > 0 ? items.join('\n') : undefined}>
+              {items.length}
+            </span>
+          )
+        },
       },
       {
         accessorKey: 'updated_at',
-        ...compact('created'),
+        ...compact('datetime'),
         header: t('ui.stacks.colUpdated'),
         cell: ({ row }) => {
           const raw = row.original.updated_at

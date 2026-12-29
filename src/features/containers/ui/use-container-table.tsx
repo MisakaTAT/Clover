@@ -123,37 +123,38 @@ export function useContainerTable() {
         },
       },
       {
-        id: 'health',
-        ...flex(100, 2, 220),
-        header: t('ui.workbench.health'),
-        cell: ({ row }) => {
-          const c = row.original
-          const health = getContainerHealth(c.status)
-          return (
-            <div className="flex items-center gap-1.5 text-xs" title={c.status}>
-              {health === 'healthy' && <HeartPulse className="size-4 shrink-0 text-chart-3" />}
-              {health === 'unhealthy' && <HeartCrack className="size-4 shrink-0 text-destructive" />}
-              <span className="truncate">{c.status || MISSING_VALUE}</span>
-            </div>
-          )
-        },
+        accessorKey: 'image',
+        ...flex(144, 4),
+        enableHiding: false,
+        header: t('ui.containers.colImage'),
+        cell: ({ row }) => <TableText value={row.original.image} className="font-mono text-xs" />,
       },
       {
-        id: 'restarts',
-        ...compact('restarts'),
-        header: t('ui.workbench.restarts'),
-        cell: function Restarts({ row }) {
-          const counts = useContext(ContainerRestartCountsContext)
-          const value = counts?.get(row.original.id)
-          if (value == null) return MISSING_VALUE
+        id: 'ports',
+        ...content(132),
+        header: t('ui.run.hostPortLabel'),
+        cell: ({ row }) => <ContainerPortsCell ports={row.original.ports} />,
+      },
+      {
+        accessorKey: 'stack',
+        ...flex(84, 1, 260),
+        header: t('ui.table.stack'),
+        cell: function Stack({ row }) {
+          const { stackIds, onStack } = useContext(ContainerActionsContext)!
+          const name = row.original.stack
+          if (!name) return MISSING_VALUE
+          if (!stackIds) return <TableText value={name} />
+          const label = t('ui.containers.viewStack', { name })
           return (
-            <span
-              className={
-                value > 0 ? 'text-xs font-medium text-warning-foreground tabular-nums' : 'text-xs tabular-nums'
-              }
+            <button
+              type="button"
+              className="block max-w-full cursor-pointer truncate text-left font-medium transition-colors hover:text-primary hover:underline"
+              title={label}
+              aria-label={label}
+              onClick={() => onStack(name)}
             >
-              {value}
-            </span>
+              {name}
+            </button>
           )
         },
       },
@@ -250,32 +251,37 @@ export function useContainerTable() {
         },
       },
       {
-        accessorKey: 'image',
-        ...flex(144, 4),
-        enableHiding: false,
-        header: t('ui.containers.colImage'),
-        cell: ({ row }) => <TableText value={row.original.image} className="font-mono text-xs" />,
+        id: 'restarts',
+        ...compact('restarts'),
+        header: t('ui.workbench.restarts'),
+        cell: function Restarts({ row }) {
+          const counts = useContext(ContainerRestartCountsContext)
+          const value = counts?.get(row.original.id)
+          if (value == null) return MISSING_VALUE
+          return (
+            <span
+              className={
+                value > 0 ? 'text-xs font-medium text-warning-foreground tabular-nums' : 'text-xs tabular-nums'
+              }
+            >
+              {value}
+            </span>
+          )
+        },
       },
       {
-        accessorKey: 'stack',
-        ...flex(84, 1, 260),
-        header: t('ui.table.stack'),
-        cell: function Stack({ row }) {
-          const { stackIds, onStack } = useContext(ContainerActionsContext)!
-          const name = row.original.stack
-          if (!name) return MISSING_VALUE
-          if (!stackIds) return <TableText value={name} />
-          const label = t('ui.containers.viewStack', { name })
+        id: 'health',
+        ...flex(100, 2, 220),
+        header: t('ui.workbench.health'),
+        cell: ({ row }) => {
+          const c = row.original
+          const health = getContainerHealth(c.status)
           return (
-            <button
-              type="button"
-              className="block max-w-full cursor-pointer truncate text-left font-medium transition-colors hover:text-primary hover:underline"
-              title={label}
-              aria-label={label}
-              onClick={() => onStack(name)}
-            >
-              {name}
-            </button>
+            <div className="flex items-center gap-1.5 text-xs" title={c.status}>
+              {health === 'healthy' && <HeartPulse className="size-4 shrink-0 text-chart-3" />}
+              {health === 'unhealthy' && <HeartCrack className="size-4 shrink-0 text-destructive" />}
+              <span className="truncate">{c.status || MISSING_VALUE}</span>
+            </div>
           )
         },
       },
@@ -291,12 +297,6 @@ export function useContainerTable() {
           ) : (
             MISSING_VALUE
           ),
-      },
-      {
-        id: 'ports',
-        ...content(132),
-        header: t('ui.run.hostPortLabel'),
-        cell: ({ row }) => <ContainerPortsCell ports={row.original.ports} />,
       },
       {
         id: 'volumes',

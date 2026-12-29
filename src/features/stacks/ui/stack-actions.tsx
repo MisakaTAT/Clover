@@ -32,7 +32,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
 import { Checkbox } from '@/shared/ui/checkbox'
-import { ConfirmDialog, StatusLabel, ToolbarButton, toast } from '@/shared/components'
+import { ConfirmDialog, StatusLabel, ToneBadge, ToolbarButton, toast } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 import { isActiveContainer } from '@/features/containers/lib/container-state'
 import { stackImages, type StackUpdates } from '@/features/stacks/api/use-stack-updates'
@@ -45,7 +45,15 @@ import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
 import { ForceRecreateDialog } from '@/features/stacks/ui/force-recreate-dialog'
 import type { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 
-export function StackStatus({ stack, showSource = true }: { stack: StackSummary; showSource?: boolean }) {
+export function StackStatus({
+  stack,
+  showSource = true,
+  plain = false,
+}: {
+  stack: StackSummary
+  showSource?: boolean
+  plain?: boolean
+}) {
   const { t } = useTranslation()
   const Source =
     stack.source_type === 'git'
@@ -56,9 +64,16 @@ export function StackStatus({ stack, showSource = true }: { stack: StackSummary;
           ? Compass
           : Folder
   const tone = { running: 'success', partial: 'warning', stopped: 'muted', empty: 'muted', unknown: 'warning' } as const
+  const label = t(statusLabels[stack.status])
   return (
     <>
-      <StatusLabel tone={tone[stack.status]}>{t(statusLabels[stack.status])}</StatusLabel>
+      {plain ? (
+        <StatusLabel tone={tone[stack.status]}>{label}</StatusLabel>
+      ) : (
+        <ToneBadge tone={tone[stack.status]} dot>
+          {label}
+        </ToneBadge>
+      )}
       {showSource && (
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <Source className="size-3.5" />

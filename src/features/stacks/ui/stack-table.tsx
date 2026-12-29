@@ -122,7 +122,7 @@ export function StackTable({
       <StackStatsContext value={stackStats}>
         <DataTable<StackSummary>
           label={t('ui.nav.stacks')}
-          estimatedRowHeight={59}
+          rowHeight={56}
           pinning={{ start: ['name'], end: ['actions'] }}
           onVisibleRowsChange={statsEnabled ? setVisibleStackIds : undefined}
           {...controls}

@@ -124,7 +124,7 @@ export default function NetworkPanel({ envId, detailId }: NetworkPanelProps) {
       {
         id: 'stack',
         accessorFn: networkStack,
-        ...flex(96, 2, 320),
+        ...flex(120, 2, 320),
         header: t('ui.table.stack'),
         cell: ({ getValue }) => <TableText value={getValue<string>() || MISSING_VALUE} />,
       },

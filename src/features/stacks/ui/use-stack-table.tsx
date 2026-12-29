@@ -42,7 +42,7 @@ export function useStackTable() {
     () => [
       {
         accessorKey: 'name',
-        ...flex(144, 3, 360),
+        ...flex(184, 3, 360),
         enableHiding: false,
         header: t('ui.common.name'),
         cell: function Name({ row }) {
@@ -133,7 +133,7 @@ export function useStackTable() {
       },
       {
         id: 'ports',
-        ...content(132),
+        ...content(108),
         header: t('ui.run.hostPortLabel'),
         cell: ({ row }) => <ContainerPortsCell ports={row.original.ports.join(', ')} />,
       },

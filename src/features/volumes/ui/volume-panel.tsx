@@ -140,7 +140,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
       },
       {
         accessorKey: 'stack',
-        ...flex(104, 1, 260),
+        ...flex(120, 1, 260),
         header: t('ui.table.stack'),
         cell: ({ row }) => (row.original.stack ? <TableText value={row.original.stack} /> : MISSING_VALUE),
       },

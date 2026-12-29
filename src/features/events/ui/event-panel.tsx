@@ -208,7 +208,7 @@ export default function EventPanel({
       {
         id: 'scope',
         accessorFn: (row) => row.scope,
-        ...flex(160, 2),
+        ...compact('scope'),
         header: t('ui.events.scope'),
         cell: ({ row }) => (row.original.scope ? <TableText value={row.original.scope} /> : MISSING_VALUE),
       },

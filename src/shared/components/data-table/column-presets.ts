@@ -10,13 +10,13 @@ declare module '@tanstack/react-table' {
 
 const compactWidths = {
   status: 108,
-  cpu: 88,
+  cpu: 76,
   memory: 148,
-  io: 120,
-  restarts: 104,
+  io: 104,
+  restarts: 80,
   source: 120,
-  services: 96,
-  resourceCount: 88,
+  services: 80,
+  resourceCount: 76,
   created: 100,
   datetime: 156,
   clock: 100,

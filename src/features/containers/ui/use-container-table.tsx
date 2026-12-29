@@ -85,7 +85,7 @@ export function useContainerTable() {
       },
       {
         accessorKey: 'name',
-        ...flex(144, 3, 360),
+        ...flex(184, 3, 360),
         enableHiding: false,
         header: t('ui.common.name'),
         cell: function Name({ row }) {
@@ -118,20 +118,20 @@ export function useContainerTable() {
       },
       {
         accessorKey: 'image',
-        ...flex(144, 4),
+        ...flex(204, 4),
         enableHiding: false,
         header: t('ui.containers.colImage'),
         cell: ({ row }) => <TableText value={row.original.image} className="font-mono text-xs" />,
       },
       {
         id: 'ports',
-        ...content(132),
+        ...content(108),
         header: t('ui.run.hostPortLabel'),
         cell: ({ row }) => <ContainerPortsCell ports={row.original.ports} />,
       },
       {
         accessorKey: 'stack',
-        ...flex(84, 1, 260),
+        ...flex(120, 1, 260),
         header: t('ui.table.stack'),
         cell: function Stack({ row }) {
           const { stackIds, onStack } = useContext(ContainerActionsContext)!

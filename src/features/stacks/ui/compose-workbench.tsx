@@ -24,7 +24,7 @@ export function ComposeWorkbench({
   yamlError,
   readOnly = false,
   canValidateCli = true,
-  defaultMode = 'split',
+  defaultMode = 'visual',
   toolbarExtra,
   className,
 }: {
@@ -263,7 +263,8 @@ export function ComposeWorkbench({
       {/* Main editor canvas */}
       <div
         className={cn(
-          'grid min-h-0 flex-1 gap-3',
+          'grid min-h-0 flex-1 auto-rows-[minmax(14rem,1fr)] gap-3 overflow-y-auto',
+          mode === 'split' && envOpen && '@4xl:grid-rows-[minmax(14rem,1fr)_clamp(12rem,40%,16rem)]',
           mode === 'split'
             ? 'grid-cols-1 @4xl:grid-cols-2'
             : envOpen
@@ -280,12 +281,12 @@ export function ComposeWorkbench({
               setCliValidation(null)
               onYamlChange(next)
             }}
-            className="min-h-0"
+            className={cn('min-h-0', mode === 'split' && envOpen && '@4xl:row-span-2')}
           />
         )}
 
         {(mode === 'code' || mode === 'split') && (
-          <div className="flex min-h-0 flex-col gap-3">
+          <div className="flex min-h-0 min-w-0 flex-col">
             <ComposeEditor
               value={yaml}
               error={yamlError}
@@ -295,35 +296,13 @@ export function ComposeWorkbench({
                 onYamlChange(next)
               }}
             />
-            {mode === 'split' && envOpen && (
-              <div className="flex h-64 shrink-0 flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">.env · {t('ui.stacks.env')}</span>
-                  {undefinedVars.length > 0 && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={readOnly}
-                      onClick={() => addMissingVars(undefinedVars)}
-                    >
-                      <Plus className="size-3.5" />
-                      {t('ui.stacks.workbench.addMissingVars')} ({undefinedVars.length})
-                    </Button>
-                  )}
-                </div>
-                <fieldset className="min-h-0 flex-1" disabled={readOnly}>
-                  <EnvEditor draft={envDraft} onChange={onEnvChange} fill />
-                </fieldset>
-              </div>
-            )}
           </div>
         )}
 
-        {mode !== 'split' && envOpen && (
+        {envOpen && (
           <div className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">.env · {t('ui.stacks.env')}</span>
+              <span className="text-xs font-semibold">{t('ui.stacks.env')}</span>
               {undefinedVars.length > 0 && (
                 <Button
                   type="button"

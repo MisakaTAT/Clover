@@ -186,7 +186,7 @@ export function EnvEditor({
           />
         </>
       ) : (
-        <div className={cn('space-y-3', fill && '-m-1 min-h-0 flex-1 overflow-y-auto p-1')}>
+        <div className={cn('@container space-y-3', fill && '-m-1 min-h-0 flex-1 overflow-y-auto p-1')}>
           {vars.map((entry, index) => {
             const valueProps = {
               'aria-label': t('ui.stacks.value'),
@@ -196,8 +196,12 @@ export function EnvEditor({
               onChange: (event: ChangeEvent<HTMLInputElement>) => update(index, { value: event.target.value }),
             }
             return (
-              <div key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto] items-center gap-2">
+              <div
+                key={index}
+                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto]"
+              >
                 <MonoInput
+                  className="col-span-full @md:col-span-1"
                   aria-label={t('ui.stacks.key')}
                   placeholder={t('ui.stacks.key')}
                   value={entry.key}

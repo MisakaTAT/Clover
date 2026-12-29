@@ -24,6 +24,7 @@ import {
 } from '@/types/app-bindings'
 import { StackListPage } from '@/features/stacks/ui/stack-list-page'
 import { StackDetailPage } from '@/features/stacks/ui/stack-detail-page'
+import { parseComposeYaml } from '@/features/stacks/model/compose-ast'
 import CreateStackPage from '@/features/stacks/ui/create-stack-page'
 import { actionLabels } from '@/features/activity/ui/activity-labels'
 import { DeleteStackDialog } from '@/features/stacks/ui/delete-stack-dialog'
@@ -598,6 +599,11 @@ const changedYaml = 'services: {web: {image: nginx}}'
 const yamlField = () => document.querySelector<HTMLInputElement>('[aria-label=yaml]')!
 const saveAll = () => button(i18n.t('ui.stacks.saveAll'))
 
+async function openSplitEditor() {
+  await click(i18n.t('ui.stacks.tabEditor'))
+  await click(i18n.t('ui.stacks.workbench.split'))
+}
+
 it('keeps container controls available when Compose is missing and rechecks it beside the warning', async () => {
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
   const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue('web | running')
@@ -649,6 +655,7 @@ it('deploys both drafts together, streams progress and keeps secret metadata', a
   const header = document.querySelector('header')!
   expect(header.textContent).toContain('/srv/site/compose.yaml')
   await click(i18n.t('ui.stacks.tabEditor'))
+  expect(button(i18n.t('ui.stacks.workbench.visual')).getAttribute('aria-pressed')).toBe('true')
   expect(header.contains(saveAll())).toBe(true)
   expect(saveAll().disabled).toBe(true)
   expect(document.querySelector('input[type=password]')).toBeTruthy()
@@ -663,6 +670,7 @@ it('deploys both drafts together, streams progress and keeps secret metadata', a
   await click(i18n.t('ui.stacks.tabEditor'))
   expect(saveAll().disabled).toBe(false)
   expect(document.querySelector('textarea')?.value).toBe('TOKEN=changed')
+  await click(i18n.t('ui.stacks.workbench.code'))
   input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(update).not.toHaveBeenCalled()
@@ -684,7 +692,7 @@ it('deploys both drafts together, streams progress and keeps secret metadata', a
 it('focuses invalid env drafts and saves both files from the editor tab', async () => {
   const update = editStack()
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.stacks.tabEditor'))
+  await openSplitEditor()
   input(yamlField(), changedYaml)
   const key = () => document.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t('ui.stacks.key')}"]`)!
   input(key(), 'bad key')
@@ -724,7 +732,7 @@ it('cancels navigation, preserves drafts on save failure, then leaves after a su
   await click('switch')
   expect(document.querySelector('output')?.textContent).toBe('/env/prod/dashboard')
   act(() => appLocation.navigate('/env/dev/stacks/s1'))
-  await click(i18n.t('ui.stacks.tabEditor'))
+  await openSplitEditor()
   input(yamlField(), changedYaml)
   await click('switch')
   await click(i18n.t('ui.common.keepEditing'))
@@ -1312,7 +1320,7 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
 it('opens a read-only comparison for both drafts without exposing secret values', async () => {
   const update = editStack()
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.stacks.tabEditor'))
+  await openSplitEditor()
   input(yamlField(), changedYaml)
   input(document.querySelector('input[type=password]')!, 'private-value')
   await click(i18n.t('ui.stacks.compare'))
@@ -1330,7 +1338,7 @@ it('keeps receiving output after navigation and retries an accepted operation wi
   editStack()
   const { deploy, emit } = stream({ type: 'saved' })
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.stacks.tabEditor'))
+  await openSplitEditor()
   input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(document.querySelector('[role=dialog] [data-slot=loading-state]')).toBeTruthy()
@@ -1354,7 +1362,7 @@ it('keeps a rejected draft editable and retries with the latest changes', async 
     .spyOn(commands, 'startDeployment')
     .mockRejectedValue({ kind: 'validation', code: 'stack.config_invalid', detail: 'web: invalid property' })
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.stacks.tabEditor'))
+  await openSplitEditor()
   input(yamlField(), changedYaml)
   await click(i18n.t('ui.stacks.redeploy'))
   expect(document.querySelector('[role=alert]')?.textContent).toContain('invalid property')
@@ -1452,6 +1460,7 @@ it('creates and deploys a new stack on CreateStackPage and retries via up', asyn
   const create = vi.spyOn(commands, 'createStack').mockResolvedValue(stack)
   const { deploy: up } = stream({ type: 'registered', payload: stack.id }, { type: 'done', payload: failure })
   render(<CreateStackPage envId="dev" />)
+  expect(button(i18n.t('ui.stacks.workbench.visual')).getAttribute('aria-pressed')).toBe('true')
   input(document.querySelector<HTMLInputElement>('input[required]')!, stack.name)
   await click(i18n.t('ui.stacks.createAndDeploy'))
   await settle()
@@ -1554,10 +1563,52 @@ it('shows read-only missing-file state and lets unregistered stacks bind a host 
   expect(location.pathname).toBe('/env/dev/stacks/s9')
 })
 
+it('keeps incomplete service rows editable and saves completed ports, mounts and variables', async () => {
+  const update = editStack()
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await openSplitEditor()
+  input(yamlField(), changedYaml)
+
+  function group(title: string) {
+    const label = Array.from(document.querySelectorAll('fieldset span')).find((span) => span.textContent === title)!
+    return label.parentElement!.parentElement!
+  }
+  const ports = group(i18n.t('ui.containers.colPorts'))
+  const mounts = group(i18n.t('ui.workbench.mounts'))
+  const variables = group(i18n.t('ui.run.envTitle'))
+  const fields = (section: HTMLElement) => section.querySelectorAll<HTMLInputElement>('input[placeholder]')
+  for (const section of [ports, mounts, variables]) {
+    await act(async () => section.querySelector('button')!.click())
+    expect(fields(section)).toHaveLength(section === ports ? 3 : 2)
+  }
+  input(fields(ports)[1], '8080')
+  input(fields(mounts)[0], './html')
+  input(fields(variables)[1], 'production')
+  expect(yamlField().value).toBe(changedYaml)
+
+  input(fields(ports)[2], '80')
+  input(fields(mounts)[1], '/data')
+  input(fields(variables)[0], 'APP_ENV')
+  await act(async () => ports.querySelector('button')!.click())
+  expect(fields(ports)).toHaveLength(6)
+  const remove = ports.querySelectorAll<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.common.delete') + '"]')
+  await act(async () => remove[1].click())
+  expect(fields(ports)).toHaveLength(3)
+
+  await click(i18n.t('ui.stacks.saveAll'))
+  await settle()
+  const saved = update.mock.calls[0][2].compose_yaml
+  expect(parseComposeYaml(saved).model?.services[0]).toMatchObject({
+    ports: [{ hostPort: '8080', containerPort: '80' }],
+    volumes: [{ source: './html', target: '/data' }],
+    environment: [{ key: 'APP_ENV', value: 'production' }],
+  })
+})
+
 it('detects undefined compose variables in the workbench and adds them to .env with one click', async () => {
   editStack()
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
-  await click(i18n.t('ui.stacks.tabEditor'))
+  await openSplitEditor()
   input(yamlField(), 'services:\n  web:\n    image: nginx\n    environment:\n      - API_SECRET=${API_SECRET}\n')
   await click(i18n.t('ui.stacks.workbench.addMissingVars'))
   await click(i18n.t('ui.stacks.raw'))

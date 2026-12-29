@@ -27,12 +27,19 @@
 
 ## Why Clover?
 
-Staging may track the latest commit while production runs an earlier release of the same Compose project. Clover shows which services are running on each host, which commit each Git-linked stack last synced, and what the next sync would change.
+Managing Docker across multiple servers usually forces an awkward trade-off: web panels require installing server agents and exposing extra ports, while pure SSH gets tedious the moment you need to check metrics, tail logs, or wire up port tunnels.
 
-- **Connect directly to existing hosts.** Reach Docker Engine over a local socket, SSH, or TCP/TLS without installing a server agent. Organize development, staging, and production hosts with groups and tags.
-- **Adopt existing Compose projects.** Discover running projects on the host, keep their working directories and configuration files, and connect them to GitOPS when ready.
-- **Choose when to deploy.** Track a branch automatically in staging and review changes before syncing production by hand. Pause automatic sync when rolling back to an earlier commit.
-- **Reach private services.** Forward a container port over SSH to use your local database client with a remote PostgreSQL instance without publishing its port on the host.
+Clover is an open-source, cross-platform desktop client (macOS, Windows, Linux) built for developers, ops engineers, and small teams running multiple VPSs, home labs, or multi-environment Docker setups—with nothing to install on your servers.
+
+- **No server agents.** Connect over a local socket, TCP/TLS, or SSH, with full support for `~/.ssh/config` and `ProxyJump`. Organize hosts across environments with groups and tags.
+- **Full Docker resource management.** Inspect and manage containers, images, networks, volumes, container files, and Docker Engine configs across all your hosts.
+- **Keep your existing Compose setups.** Clover picks up Compose projects already running on a host without moving their working directories or rewriting their config files.
+- **GitOPS without giving up control.** See which services are running on each host, which commit each Git-linked stack last synced, and what the next sync will change. Auto-sync a branch in staging, review diffs before deploying to production by hand, and pause auto-sync when rolling back.
+- **Quick deploys with 1Panel templates.** Spin up common self-hosted apps using 1Panel templates instead of writing Compose files from scratch.
+- **Built-in metrics, logs, and shell.** Watch host and container stats, browse resource topology, stream live logs, and open an interactive terminal without juggling a dozen SSH tabs.
+- **Reach private containers without opening ports.** Forward a container port over SSH so your local database client can connect to a remote PostgreSQL instance, with no ports published on the host.
+- **Block vulnerable updates with Safe-Pull.** Scan images with Trivy or Grype before pulling so vulnerable builds don't quietly roll out.
+- **Backups, schedules, and alerts.** Back up and restore volumes, run scheduled tasks, and route alerts to the notification channels you already use.
 
 ## Download and Installation
 

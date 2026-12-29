@@ -12,7 +12,7 @@ import {
   usePreviewHostDir,
   useRegisterStackDir,
 } from '@/features/stacks/api/use-stacks'
-import { STACK_TEMPLATES } from '@/features/stacks/model/compose-ast'
+import { STACK_TEMPLATES } from '@/features/stacks/model/compose-yaml'
 import { DEFAULT_COMPOSE, resolveEnv, validStackName, type EnvDraft } from '@/features/stacks/model/env-vars'
 import { ComposeWorkbench } from '@/features/stacks/ui/compose-workbench'
 import { GitSourceFields } from '@/features/stacks/ui/create-git-stack-dialog'
@@ -42,7 +42,7 @@ function parseMode(raw: string | null): CreateMode {
   return 'manual'
 }
 
-export default function CreateStackPage({ envId }: { envId: string }) {
+export default function CreateStackPage({ envId, isLocal = false }: { envId: string; isLocal?: boolean }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const params = usePageParams()
@@ -160,7 +160,6 @@ export default function CreateStackPage({ envId }: { envId: string }) {
   return (
     <PageShell>
       <EntityHero
-        onBack={() => navigate(environmentPath(envId, 'stacks'))}
         title={t('ui.stacks.create')}
         meta={
           <SegmentedControl
@@ -238,7 +237,14 @@ export default function CreateStackPage({ envId }: { envId: string }) {
         <PageContent bleed className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
           <div className="grid shrink-0 gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
             <StackNameField value={name} onChange={setName} />
-            <StackPaths directory={directory} file={file} setDirectory={setDirectory} setFile={setFile} />
+            <StackPaths
+              envId={envId}
+              isLocal={isLocal}
+              directory={directory}
+              file={file}
+              setDirectory={setDirectory}
+              setFile={setFile}
+            />
             <div className="grid gap-1.5 text-sm">
               <span className="flex items-center gap-1 text-muted-foreground">
                 <Sparkles className="size-3.5" />
@@ -261,6 +267,7 @@ export default function CreateStackPage({ envId }: { envId: string }) {
 
           <ComposeWorkbench
             envId={envId}
+            filePath={file.trim() || 'docker-compose.yml'}
             yaml={yaml}
             onYamlChange={setYaml}
             envDraft={envDraft}
@@ -333,6 +340,8 @@ export default function CreateStackPage({ envId }: { envId: string }) {
               <p className="text-xs leading-5 text-muted-foreground">{t('ui.stacks.existingDirDesc')}</p>
               <StackPaths
                 adopting
+                envId={envId}
+                isLocal={isLocal}
                 directory={existingDir}
                 file={existingFile}
                 setDirectory={setExistingDir}

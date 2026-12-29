@@ -2493,12 +2493,16 @@
       "colSource": "ソース",
       "colContainers": "コンテナ",
       "colUpdated": "更新日時",
-      "noHostDir": "ホストディレクトリ未設定",
       "tabOverview": "サービス",
       "tabEditor": "構成と設定",
       "diskReadOnly": "読み取り専用モードです。サービスとコンテナの操作のみ利用できます。",
       "diskMissingDir": "ホストの作業ディレクトリが検出されませんでした。編集・デプロイするにはディレクトリを関連付けてください。",
       "bindHostDir": "ホストディレクトリを関連付け",
+      "browseDir": "ディレクトリを選択",
+      "selectDir": "このディレクトリを選択",
+      "dirFilter": "フォルダやファイルを絞り込み…",
+      "dirEmpty": "このディレクトリは空です",
+      "dirUnselectable": "プロジェクトのサブディレクトリを開いて選択してください",
       "saveOnly": "保存のみ",
       "createAndDeploy": "作成してデプロイ",
       "addExistingDir": "一覧に追加",
@@ -2514,10 +2518,6 @@
         "existing": "既存ディレクトリを追加"
       },
       "workbench": {
-        "mode": "編集モード",
-        "visual": "ビジュアル",
-        "split": "分割",
-        "code": "コード",
         "configValid": "設定は有効",
         "issuesCount": "{{count}} 件の確認事項",
         "diagnostics": "設定診断",
@@ -2525,22 +2525,6 @@
         "undefinedVars": "参照されている {{count}} 個の変数が .env に未定義です",
         "addMissingVars": "一括追加",
         "noIssues": "構文や変数の問題は見つかりませんでした。"
-      },
-      "visual": {
-        "preservedKeys": "+{{count}} 詳細設定",
-        "duplicateService": "サービスを複製",
-        "serviceName": "サービス名",
-        "containerName": "コンテナ名",
-        "hostPort": "ホストポート",
-        "containerPort": "コンテナポート",
-        "volumeSource": "ホストパスまたはボリューム名",
-        "volumeTarget": "コンテナ内パス",
-        "advanced": "詳細設定（コマンド、ネットワーク、依存関係、制限、ヘルスチェック）",
-        "dependsOn": "依存サービス (depends_on)",
-        "addService": "サービスを追加",
-        "snippetBlank": "空のサービス",
-        "yamlLocked": "YAML に構文エラーがあるため、ビジュアルフォームを一時ロックしています",
-        "emptyServices": "サービスが未定義です。下から追加してください。"
       }
     },
     "workbench": {

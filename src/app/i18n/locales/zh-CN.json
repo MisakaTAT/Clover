@@ -2493,12 +2493,16 @@
       "colSource": "来源",
       "colContainers": "容器",
       "colUpdated": "更新时间",
-      "noHostDir": "未关联宿主机目录",
       "tabOverview": "服务",
       "tabEditor": "编排与配置",
       "diskReadOnly": "当前环境为只读模式，仅支持查看服务与容器运维。",
       "diskMissingDir": "未从容器标签检测到宿主机目录，关联目录后即可编辑配置与部署。",
       "bindHostDir": "关联宿主机目录",
+      "browseDir": "选择目录",
+      "selectDir": "选择此目录",
+      "dirFilter": "筛选目录或文件…",
+      "dirEmpty": "当前目录为空",
+      "dirUnselectable": "请进入具体项目子目录后再选择",
       "saveOnly": "仅保存",
       "createAndDeploy": "创建并部署",
       "addExistingDir": "添加到列表",
@@ -2514,10 +2518,6 @@
         "existing": "添加已有目录"
       },
       "workbench": {
-        "mode": "编辑模式",
-        "visual": "可视化",
-        "split": "分屏",
-        "code": "代码",
         "configValid": "配置有效",
         "issuesCount": "{{count}} 项提示",
         "diagnostics": "配置校验",
@@ -2525,22 +2525,6 @@
         "undefinedVars": "有 {{count}} 个引用的环境变量未在 .env 中定义",
         "addMissingVars": "一键补全",
         "noIssues": "未发现配置语法或变量问题。"
-      },
-      "visual": {
-        "preservedKeys": "+{{count}} 项高级配置",
-        "duplicateService": "复制服务",
-        "serviceName": "服务名",
-        "containerName": "容器名称",
-        "hostPort": "宿主机端口",
-        "containerPort": "容器端口",
-        "volumeSource": "宿主机路径或卷名",
-        "volumeTarget": "容器内路径",
-        "advanced": "高级配置（命令、网络、依赖、资源、健康检查）",
-        "dependsOn": "依赖服务 (depends_on)",
-        "addService": "添加服务",
-        "snippetBlank": "空白服务",
-        "yamlLocked": "YAML 存在语法错误，可视化表单已暂时锁定",
-        "emptyServices": "尚未定义任何服务，点击下方快速添加。"
       }
     },
     "workbench": {

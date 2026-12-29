@@ -2493,12 +2493,16 @@
       "colSource": "Source",
       "colContainers": "Containers",
       "colUpdated": "Updated",
-      "noHostDir": "No host directory",
       "tabOverview": "Services",
       "tabEditor": "Compose & Config",
       "diskReadOnly": "Read-only mode: host shell is unavailable, so only container inspection and power actions are enabled.",
       "diskMissingDir": "No host working directory was detected for this project. Bind a host directory to edit and deploy.",
       "bindHostDir": "Bind host directory",
+      "browseDir": "Choose directory",
+      "selectDir": "Select this directory",
+      "dirFilter": "Filter folders or files…",
+      "dirEmpty": "This directory is empty",
+      "dirUnselectable": "Open a project subdirectory to select",
       "saveOnly": "Save only",
       "createAndDeploy": "Create & Deploy",
       "addExistingDir": "Add to Stacks",
@@ -2514,10 +2518,6 @@
         "existing": "Existing directory"
       },
       "workbench": {
-        "mode": "Editor mode",
-        "visual": "Visual",
-        "split": "Split",
-        "code": "Code",
         "configValid": "Config valid",
         "issuesCount": "{{count}} issues",
         "diagnostics": "Diagnostics",
@@ -2525,22 +2525,6 @@
         "undefinedVars": "{{count}} referenced variables are not defined in .env",
         "addMissingVars": "Add missing",
         "noIssues": "No syntax or variable issues found."
-      },
-      "visual": {
-        "preservedKeys": "+{{count}} advanced",
-        "duplicateService": "Duplicate service",
-        "serviceName": "Service name",
-        "containerName": "Container name",
-        "hostPort": "Host port",
-        "containerPort": "Container port",
-        "volumeSource": "Host path or volume",
-        "volumeTarget": "Container path",
-        "advanced": "Advanced (command, networks, depends_on, limits, healthcheck)",
-        "dependsOn": "Depends on",
-        "addService": "Add service",
-        "snippetBlank": "Blank service",
-        "yamlLocked": "YAML has syntax errors; visual form is temporarily locked",
-        "emptyServices": "No services defined yet. Add a service to get started."
       }
     },
     "workbench": {

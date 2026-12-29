@@ -150,7 +150,7 @@ function WorkspaceContent({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden" inert={!docker.ok}>
         {section === 'stacks' &&
           (route.stackEditor ? (
-            <CreateStackPage key={id + ':new'} envId={id} />
+            <CreateStackPage key={id + ':new'} envId={id} isLocal={environment.connection.kind === 'local'} />
           ) : detailId ? (
             <StackDetailPage key={detailId} environment={environment} envId={id} stackId={detailId} />
           ) : (

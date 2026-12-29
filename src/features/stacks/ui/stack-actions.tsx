@@ -167,6 +167,7 @@ export function StackActions({
   ] as const
   const running = stack.running_containers > 0
   const canStart = stack.running_containers < stack.total_containers
+  const visibleControls = controls.filter(([action]) => (action === 'start' ? canStart : running))
   const menuContent = (
     <DropdownMenuContent align="end" className="w-max">
       {compact && (
@@ -318,78 +319,58 @@ export function StackActions({
         </>
       ) : (
         <>
-          <ButtonGroup aria-label={stack.name}>
-            {controls.map(([action, Icon, label]) => (
-              <ToolbarButton
-                key={action}
-                icon={Icon}
-                label={label}
-                size="default"
-                disabled={
-                  busy ||
-                  (action === 'restart' && !composeAvailable) ||
-                  (action === 'start' && !canStart) ||
-                  (action === 'stop' && !running)
-                }
-                onClick={() => (action === 'restart' ? void run(stack, { kind: action }) : power.mutate(action))}
-              />
-            ))}
-          </ButtonGroup>
-          {count > 0 ? (
-            <ToolbarButton
-              icon={CircleArrowUp}
-              size="default"
-              label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
-              className={
-                localOnly
-                  ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
-                  : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
-              }
-              disabled={updateDisabled}
-              onClick={confirmUpdate}
-            >
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {t('ui.stacks.imageCount', { total: count })}
-              </span>
-            </ToolbarButton>
-          ) : (
-            needsCheck && (
-              <ToolbarButton
-                icon={ListChecks}
-                size="default"
-                label={t('ui.images.check')}
-                disabled={busy || !!onSaveAndDeploy || updates.check.checking}
-                onClick={check}
-              />
-            )
+          {visibleControls.length > 0 && (
+            <ButtonGroup aria-label={stack.name}>
+              {visibleControls.map(([action, Icon, label]) => (
+                <ToolbarButton
+                  key={action}
+                  icon={Icon}
+                  label={label}
+                  disabled={busy || (action === 'restart' && !composeAvailable)}
+                  onClick={() => (action === 'restart' ? void run(stack, { kind: action }) : power.mutate(action))}
+                />
+              ))}
+            </ButtonGroup>
           )}
           <ButtonGroup aria-label={deployLabel}>
-            <Button
-              variant="outline"
-              size="default"
-              title={deployLabel}
-              aria-label={deployLabel}
+            {count > 0 ? (
+              <ToolbarButton
+                icon={CircleArrowUp}
+                label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
+                className={
+                  localOnly
+                    ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
+                    : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
+                }
+                disabled={updateDisabled}
+                onClick={confirmUpdate}
+              >
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t('ui.stacks.imageCount', { total: count })}
+                </span>
+              </ToolbarButton>
+            ) : (
+              needsCheck && (
+                <ToolbarButton
+                  icon={ListChecks}
+                  label={t('ui.images.check')}
+                  disabled={busy || !!onSaveAndDeploy || updates.check.checking}
+                  onClick={check}
+                />
+              )
+            )}
+            <ToolbarButton
+              icon={Rocket}
+              label={deployLabel}
               disabled={composeBusy}
               onClick={onSaveAndDeploy ?? (() => void run(stack, { kind: 'up', config: null }))}
-            >
-              <Rocket />
-              {deployLabel}
-            </Button>
+            />
             <DropdownMenu>
               <DropdownMenuTrigger
                 data-slot="button"
                 disabled={busy || !!onSaveAndDeploy}
-                render={
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    title={t('ui.common.moreActions')}
-                    aria-label={t('ui.common.moreActions')}
-                  />
-                }
-              >
-                <Ellipsis />
-              </DropdownMenuTrigger>
+                render={<ToolbarButton iconOnly icon={Ellipsis} label={t('ui.common.moreActions')} />}
+              />
               {menuContent}
             </DropdownMenu>
           </ButtonGroup>

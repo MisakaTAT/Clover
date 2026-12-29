@@ -1,8 +1,10 @@
 import { useState, type ChangeEvent } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { FolderOpen, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getErrorCode, getErrorDescription } from '@/shared/lib/errors'
+import { pickDirectory } from '@/shared/lib/file-dialogs'
 import { CodeViewer } from '@/shared/components/code-viewer'
+import { DialogPresence } from '@/shared/components/dialog-presence'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { ButtonGroup } from '@/shared/ui/button-group'
@@ -11,6 +13,7 @@ import { PasswordInput } from '@/shared/components/password-input'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
 import { resolveEnv, serializeEnv, validStackName, type EnvDraft } from '@/features/stacks/model/env-vars'
+import { HostDirPickerDialog } from '@/features/stacks/ui/host-dir-picker-dialog'
 import type { StackEnvVar } from '@/types/app-bindings'
 
 export function StackNameField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -34,12 +37,16 @@ export function StackNameField({ value, onChange }: { value: string; onChange: (
 }
 
 export function StackPaths({
+  envId,
+  isLocal = false,
   directory,
   file,
   setDirectory,
   setFile,
   adopting = false,
 }: {
+  envId?: string
+  isLocal?: boolean
   directory: string
   file: string
   setDirectory: (value: string) => void
@@ -47,26 +54,68 @@ export function StackPaths({
   adopting?: boolean
 }) {
   const { t } = useTranslation()
+  const [picking, setPicking] = useState(false)
+
+  async function browse() {
+    if (isLocal) {
+      const picked = await pickDirectory({ defaultPath: directory.trim() || undefined })
+      if (typeof picked === 'string' && picked) setDirectory(picked)
+      return
+    }
+    setPicking(true)
+  }
+
   return (
-    <div className={cn('grid text-sm', adopting ? 'gap-5' : 'grid-cols-[3fr_2fr] gap-3')}>
-      <label className="grid gap-1.5">
-        {t('ui.stacks.directory')}
-        <MonoInput
-          value={directory}
-          required={adopting}
-          placeholder={adopting ? t('ui.stacks.missingDirectory') : t('ui.common.default')}
-          onChange={(e) => setDirectory(e.target.value)}
-        />
-      </label>
-      <label className="grid gap-1.5">
-        {t('ui.stacks.file')}
-        <MonoInput
-          value={file}
-          placeholder={adopting ? t('ui.stacks.autoFile') : 'docker-compose.yml'}
-          onChange={(e) => setFile(e.target.value)}
-        />
-      </label>
-    </div>
+    <>
+      <div className={cn('grid text-sm', adopting ? 'gap-5' : 'grid-cols-[3fr_2fr] gap-3')}>
+        <label className="grid gap-1.5">
+          {t('ui.stacks.directory')}
+          <div className="flex items-center gap-1.5">
+            <MonoInput
+              className="min-w-0 flex-1"
+              value={directory}
+              required={adopting}
+              placeholder={adopting ? t('ui.stacks.missingDirectory') : t('ui.common.default')}
+              onChange={(e) => setDirectory(e.target.value)}
+            />
+            {envId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                aria-label={t('ui.stacks.browseDir')}
+                title={t('ui.stacks.browseDir')}
+                onClick={() => void browse()}
+              >
+                <FolderOpen className="size-4" />
+              </Button>
+            )}
+          </div>
+        </label>
+        <label className="grid gap-1.5">
+          {t('ui.stacks.file')}
+          <MonoInput
+            value={file}
+            placeholder={adopting ? t('ui.stacks.autoFile') : 'docker-compose.yml'}
+            onChange={(e) => setFile(e.target.value)}
+          />
+        </label>
+      </div>
+      <DialogPresence>
+        {picking && envId && (
+          <HostDirPickerDialog
+            envId={envId}
+            initialPath={directory}
+            onSelect={(selected, detectedFile, explicitFile) => {
+              setDirectory(selected)
+              if (detectedFile && (explicitFile || !file.trim())) setFile(detectedFile)
+            }}
+            onClose={() => setPicking(false)}
+          />
+        )}
+      </DialogPresence>
+    </>
   )
 }
 
@@ -74,12 +123,14 @@ export function ComposeEditor({
   value,
   onChange,
   compact = false,
+  borderless = false,
   readOnly = false,
   error,
 }: {
   value: string
   onChange: (value: string) => void
   compact?: boolean
+  borderless?: boolean
   readOnly?: boolean
   error?: unknown
 }) {
@@ -91,7 +142,7 @@ export function ComposeEditor({
       : ''
   return (
     <div className={cn('flex flex-col gap-2', !compact && 'min-h-0 flex-1')}>
-      <div className={cn('overflow-hidden rounded-lg border', compact ? 'h-55' : 'min-h-0 flex-1')}>
+      <div className={cn('overflow-hidden', !borderless && 'rounded-lg border', compact ? 'h-55' : 'min-h-0 flex-1')}>
         <CodeViewer
           language="yaml"
           value={value}
@@ -107,7 +158,10 @@ export function ComposeEditor({
       {warning && (
         <p
           role="alert"
-          className="-mr-3 max-h-24 overflow-y-auto overscroll-contain pr-3 text-xs wrap-anywhere text-destructive select-text"
+          className={cn(
+            'max-h-24 overflow-y-auto overscroll-contain text-xs wrap-anywhere text-destructive select-text',
+            borderless ? 'border-t bg-destructive/5 px-3 py-2' : '-mr-3 pr-3'
+          )}
         >
           {warning}
         </p>

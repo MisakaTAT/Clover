@@ -176,7 +176,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
       node.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('ui.containers.copyId')}"]`)!.click()
     )
     expect(writeText).toHaveBeenCalledWith(id)
-    expect(node.querySelectorAll('[role=tab]')).toHaveLength(6)
+    expect(node.querySelectorAll('[role=tab]')).toHaveLength(7)
     expect(node.textContent).toContain('LANG=en')
     expect(node.textContent).not.toContain('hide-me')
     await click(i18n.t('ui.workbench.reveal'))
@@ -266,6 +266,60 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
     expect(location.search).toBe('')
     expect(node.textContent).not.toContain('hide-me')
     expect(logs).not.toHaveBeenCalled()
+  } finally {
+    act(() => root.unmount())
+    client.clear()
+    node.remove()
+    history.replaceState(null, '', '/')
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('renders, filters and sorts container processes in the processes tab', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const node = document.createElement('div')
+  document.body.append(node)
+  const root = createRoot(node)
+  const client = createQueryClient()
+  client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], detail)
+  const top = vi.spyOn(commands, 'getContainerProcesses').mockResolvedValue({
+    titles: ['USER', 'PID', '%CPU', '%MEM', 'RSS', 'STAT', 'COMMAND'],
+    processes: [
+      ['root', '1', '0.5', '1.2', '2048', 'Ss', '/usr/bin/node server.js'],
+      ['app', '42', '64.2', '8.4', '16384', 'Rl', 'worker --queue=default'],
+    ],
+  })
+  history.replaceState(null, '', '/env/dev/containers/c1?tab=processes')
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <AppSettingsProvider>
+            <ContainerDetailPage environment={environment} containerId="c1" />
+          </AppSettingsProvider>
+        </QueryClientProvider>
+      )
+    )
+    await vi.waitFor(() => expect(top).toHaveBeenCalledWith('dev', 'c1'))
+    await vi.waitFor(() => expect(node.textContent).toContain('/usr/bin/node server.js'))
+    expect(node.textContent).toContain('64.2%')
+    expect(node.textContent).toContain('16 MiB')
+    const cpuHeader = Array.from(node.querySelectorAll<HTMLButtonElement>('th button')).find(
+      (b) => b.textContent === '%CPU'
+    )!
+    await act(async () => cpuHeader.click())
+    const firstRowPid = node.querySelector('tbody tr td:nth-child(2)')?.textContent
+    expect(firstRowPid).toBe('42')
+    const search = node.querySelector<HTMLInputElement>(
+      `input[placeholder="${i18n.t('ui.containers.searchProcesses')}"]`
+    )!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'node')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(node.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(node.textContent).not.toContain('worker --queue=default')
   } finally {
     act(() => root.unmount())
     client.clear()

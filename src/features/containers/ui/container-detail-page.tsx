@@ -23,6 +23,7 @@ import {
   Play,
   CircleArrowUp,
   ListChecks,
+  ListTree,
   RotateCw,
   ScanSearch,
   Square,
@@ -52,6 +53,7 @@ import {
 } from '@/shared/components'
 import { usePageParam, usePageParams } from '@/shared/hooks/use-page-params'
 import { ContainerInspect } from '@/features/containers/ui/container-inspect'
+import { ContainerProcesses } from '@/features/containers/ui/container-processes'
 import { ContainerEditItems } from '@/features/containers/ui/container-actions-menu'
 import {
   DropdownMenu,
@@ -147,6 +149,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
     ['logs', t('ui.containers.logs'), FileText],
     ['terminal', t('ui.containers.terminal'), Terminal],
     ['stats', t('ui.containers.stats'), BarChart2],
+    ['processes', t('ui.containers.processes'), ListTree],
     ['files', t('ui.workbench.files'), Folder],
     ['inspect', t('ui.workbench.inspect'), ScanSearch],
   ] as const
@@ -345,6 +348,13 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
               <Suspense fallback={<LoadingState label={t('ui.stats.loading')} />}>
                 <Stats envId={envId} containerId={runningId} cpuLimit={d.cpu_quota_cores} memoryMb={d.memory_mb} />
               </Suspense>
+            ) : (
+              inactive
+            )}
+          </TabsContent>
+          <TabsContent value="processes" className="min-h-0 overflow-hidden">
+            {runningId ? (
+              <ContainerProcesses envId={envId} containerId={runningId} active={activeTab === 'processes'} />
             ) : (
               inactive
             )}

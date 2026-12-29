@@ -567,6 +567,32 @@ pub async fn get_container_detail(ctx: &AppState, env_id: &str, container_id: &s
     })
 }
 
+pub async fn get_container_processes(
+    ctx: &AppState,
+    env_id: &str,
+    container_id: &str,
+) -> AppResult<ContainerProcesses> {
+    let docker = docker_client(ctx, env_id).await?;
+    let aux = bollard::query_parameters::TopOptionsBuilder::default()
+        .ps_args("aux")
+        .build();
+    let response = match docker.top_processes(container_id, Some(aux)).await {
+        Ok(res) => res,
+        Err(
+            err @ bollard::errors::Error::DockerResponseServerError {
+                status_code: 404 | 409, ..
+            },
+        ) => {
+            return Err(err.into());
+        }
+        Err(_) => docker.top_processes(container_id, None).await?,
+    };
+    Ok(ContainerProcesses {
+        titles: response.titles.unwrap_or_default(),
+        processes: response.processes.unwrap_or_default(),
+    })
+}
+
 #[test]
 fn recreate_preserves_primary_mac_then_falls_back_to_config() {
     let mut raw = serde_json::json!({

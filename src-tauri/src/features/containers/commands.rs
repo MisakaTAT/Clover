@@ -72,6 +72,15 @@ pub async fn get_container_detail(
 }
 
 #[tauri::command]
+pub async fn get_container_processes(
+    env_id: String,
+    container_id: String,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<ContainerProcesses> {
+    super::get_container_processes(ctx.inner(), &env_id, &container_id).await
+}
+
+#[tauri::command]
 pub async fn get_container_recreate_spec(
     env_id: String,
     container_id: String,

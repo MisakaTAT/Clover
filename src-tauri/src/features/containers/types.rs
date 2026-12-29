@@ -304,6 +304,12 @@ pub struct ContainerDetail {
     pub raw_inspect_json: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct ContainerProcesses {
+    pub titles: Vec<String>,
+    pub processes: Vec<Vec<String>>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BatchContainerAction {

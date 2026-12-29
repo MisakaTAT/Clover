@@ -47,6 +47,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::containers::commands::update_container,
             features::containers::commands::get_container_recreate_spec,
             features::containers::commands::get_container_detail,
+            features::containers::commands::get_container_processes,
             features::containers::commands::start_container,
             features::containers::commands::pause_container,
             features::containers::commands::unpause_container,

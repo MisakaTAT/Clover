@@ -45,6 +45,7 @@ export const commands = {
 	updateContainer: (envId: string, containerId: string, localImageId: string | null, output: Channel<ContainerUpdateStep>, options?: InvokeOptions) => __TAURI_INVOKE<string>("update_container", { envId, containerId, localImageId, output }, options),
 	getContainerRecreateSpec: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<RunContainer>("get_container_recreate_spec", { envId, containerId }, options),
 	getContainerDetail: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ContainerDetail>("get_container_detail", { envId, containerId }, options),
+	getContainerProcesses: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ContainerProcesses>("get_container_processes", { envId, containerId }, options),
 	startContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_container", { envId, containerId }, options),
 	pauseContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("pause_container", { envId, containerId }, options),
 	unpauseContainer: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unpause_container", { envId, containerId }, options),
@@ -500,6 +501,11 @@ export type ContainerPortMapping = {
 	protocol: string,
 	host_ip: string,
 	host_port?: number | null,
+};
+
+export type ContainerProcesses = {
+	titles: string[],
+	processes: string[][],
 };
 
 export type ContainerRestartCount = {
@@ -1782,6 +1788,7 @@ export type MockCommandHandlers = {
     updateContainer: (args: { envId: string; containerId: string; localImageId: string | null; output: Channel<ContainerUpdateStep> }) => string | Promise<string>,
     getContainerRecreateSpec: (args: { envId: string; containerId: string }) => RunContainer | Promise<RunContainer>,
     getContainerDetail: (args: { envId: string; containerId: string }) => ContainerDetail | Promise<ContainerDetail>,
+    getContainerProcesses: (args: { envId: string; containerId: string }) => ContainerProcesses | Promise<ContainerProcesses>,
     startContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
     pauseContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
     unpauseContainer: (args: { envId: string; containerId: string }) => null | Promise<null>,
@@ -2040,6 +2047,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "update_container": calls.push({ command: "updateContainer", args }); return mockCommandHandler(mockHandlers.updateContainer, "update_container", args);
             case "get_container_recreate_spec": calls.push({ command: "getContainerRecreateSpec", args }); return mockCommandHandler(mockHandlers.getContainerRecreateSpec, "get_container_recreate_spec", args);
             case "get_container_detail": calls.push({ command: "getContainerDetail", args }); return mockCommandHandler(mockHandlers.getContainerDetail, "get_container_detail", args);
+            case "get_container_processes": calls.push({ command: "getContainerProcesses", args }); return mockCommandHandler(mockHandlers.getContainerProcesses, "get_container_processes", args);
             case "start_container": calls.push({ command: "startContainer", args }); return mockCommandHandler(mockHandlers.startContainer, "start_container", args);
             case "pause_container": calls.push({ command: "pauseContainer", args }); return mockCommandHandler(mockHandlers.pauseContainer, "pause_container", args);
             case "unpause_container": calls.push({ command: "unpauseContainer", args }); return mockCommandHandler(mockHandlers.unpauseContainer, "unpause_container", args);

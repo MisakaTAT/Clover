@@ -28,7 +28,15 @@ export function AppRouter({ children }: { children: ReactNode }) {
   )
 }
 
-export function UnsavedChanges({ busy, onSave }: { busy: boolean; onSave?: (leave: () => void) => void }) {
+export function UnsavedChanges({
+  busy,
+  onSave,
+  autoSaveOnLeave = false,
+}: {
+  busy: boolean
+  onSave?: (leave: () => void) => void
+  autoSaveOnLeave?: boolean
+}) {
   const { t } = useTranslation()
   const guard = useContext(NavigationGuard)
   const canSave = useContext(DraftSaveEnabled)
@@ -38,12 +46,14 @@ export function UnsavedChanges({ busy, onSave }: { busy: boolean; onSave?: (leav
     if (!guard) return
     guard.current = (proceed, to) => {
       if (to?.split(/[?#]/)[0] === path) proceed()
-      else setLeave(() => proceed)
+      else if (autoSaveOnLeave && onSave) {
+        if (!busy) onSave(proceed)
+      } else setLeave(() => proceed)
     }
     return () => {
       guard.current = null
     }
-  }, [guard, path])
+  }, [guard, path, autoSaveOnLeave, busy, onSave])
 
   return (
     <AlertDialog

@@ -101,6 +101,8 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::files::commands::list_files,
             features::files::commands::read_file,
             features::files::commands::write_file,
+            features::files::commands::open_external_editor,
+            features::files::commands::sync_external_editor,
             features::files::commands::delete_path,
             features::files::commands::mkdir,
             features::files::commands::upload_file,

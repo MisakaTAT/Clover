@@ -1,10 +1,11 @@
+use super::editor::ExternalEditor;
 use crate::{
     AppError, AppResult, AppState,
     features::files::types::*,
     features::files::{self, FileDownload, FileSource},
 };
 use std::sync::Arc;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, Webview};
 use tokio::io::AsyncWriteExt;
 
 async fn open_source(app: &AppHandle, path: String) -> AppResult<(String, FileSource)> {
@@ -59,7 +60,45 @@ pub async fn write_file(
     input: FileWriteInput,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    target.write(&ctx, &env_id, input).await
+    target.write(&ctx, &env_id, input, None).await
+}
+
+#[tauri::command]
+pub async fn open_external_editor(
+    webview: Webview,
+    env_id: String,
+    target: FileTarget,
+    input: FileWriteInput,
+    choose_editor: bool,
+) -> AppResult<Option<u32>> {
+    let app = webview.app_handle().clone();
+    let session = super::archive::blocking(move || {
+        let editor = if choose_editor {
+            let Some(path) = super::editor::pick_editor(&app)? else {
+                return Ok(None);
+            };
+            Some(path)
+        } else {
+            None
+        };
+        ExternalEditor::open(env_id, target, input, editor.as_deref()).map(Some)
+    })
+    .await?;
+    Ok(session.map(|editor| webview.resources_table().add(editor)))
+}
+
+#[tauri::command]
+pub async fn sync_external_editor(
+    webview: Webview,
+    rid: u32,
+    finish: bool,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<Option<String>> {
+    let editor = webview
+        .resources_table()
+        .get::<ExternalEditor>(rid)
+        .map_err(|_| AppError::not_found("files.editor_unavailable"))?;
+    editor.sync(&ctx, finish).await
 }
 
 #[tauri::command]

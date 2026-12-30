@@ -27,6 +27,7 @@ import {
   ArrowUpDown,
   ChevronRight,
   Download,
+  ExternalLink,
   File,
   FileQuestion,
   Folder,
@@ -53,6 +54,7 @@ import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
 import { SearchInput } from '@/shared/components/search-input'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 import { Input } from '@/shared/ui/input'
 import {
   breadcrumbs,
@@ -63,6 +65,7 @@ import {
   type FileSortKey,
 } from '@/features/files/lib/files'
 import { useTransfers, useFileTransfer } from '@/features/files/api/use-transfers'
+import { useExternalEditor } from '@/features/files/api/use-external-editor'
 import { VolumeTransferScope, VolumeTransfers } from '@/features/files/ui/volume-transfers'
 
 type Props = {
@@ -393,7 +396,11 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
       if (open && (open.entry.path === path || open.entry.path.startsWith(path + '/'))) change(null)
     },
   })
-  const working = read.isPending || write.isPending || mkdir.isPending || deletePath.isPending || transferring
+  const external = useExternalEditor(envId, target, open?.entry.path, (content) => {
+    if (open) change({ ...open, result: { ...open.result, content } })
+  })
+  const working =
+    read.isPending || write.isPending || mkdir.isPending || deletePath.isPending || transferring || external.busy
   const busy = working || pending !== undefined
   function choose(entry: FileEntry) {
     if (busy) return
@@ -455,7 +462,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
           <FolderPlus />
           {t('ui.files.mkdir')}
         </Button>
-        <Button size="sm" variant="outline" disabled={busy || dirty || !list.data} onClick={upload}>
+        <Button size="sm" variant="outline" disabled={busy || dirty || external.active || !list.data} onClick={upload}>
           <Upload />
           {t('ui.files.upload')}
         </Button>
@@ -470,7 +477,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
               setDir('/')
             }}
           >
-            <VolumeTransfers name={target.id} disabled={busy || dirty} />
+            <VolumeTransfers name={target.id} disabled={busy || dirty || external.active} />
           </VolumeTransferScope>
         )}
         {working && (
@@ -587,7 +594,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                         className="text-muted-foreground hover:text-destructive"
                         title={t('ui.common.delete')}
                         aria-label={t('ui.common.delete') + ' ' + entry.name}
-                        disabled={busy || dirty}
+                        disabled={busy || dirty || external.active}
                         onClick={() => setRemove(entry)}
                       >
                         <Trash2 />
@@ -678,7 +685,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                 {open.entry.path}
               </span>
               {dirty && <Badge variant="secondary">{t('ui.files.dirty')}</Badge>}
-              {editable && (
+              {editable && !external.active && (
                 <Button
                   size="sm"
                   onClick={() => void save()}
@@ -687,6 +694,49 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                 >
                   <Save />
                   {t('ui.common.save')}
+                </Button>
+              )}
+              {editable && !external.active && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    disabled={busy || dirty}
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        title={t('ui.files.openExternal')}
+                        aria-label={t('ui.files.openExternal')}
+                      />
+                    }
+                  >
+                    <ExternalLink />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-auto min-w-40">
+                    <DropdownMenuItem
+                      onClick={() =>
+                        void external.start({ path: open.entry.path, content: open.result.content }, false)
+                      }
+                    >
+                      {t('ui.files.systemEditor')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => void external.start({ path: open.entry.path, content: open.result.content }, true)}
+                    >
+                      {t('ui.files.chooseEditor')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {external.active && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={t('ui.files.editInline')}
+                  aria-label={t('ui.files.editInline')}
+                  disabled={busy}
+                  onClick={() => void external.finish()}
+                >
+                  <Pencil />
                 </Button>
               )}
               {editable && (
@@ -713,15 +763,23 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
             </header>
             {editable ? (
               <div className="min-h-0 flex-1">
-                <FileEditor
-                  key={open.entry.path}
-                  file={open}
-                  busy={busy}
-                  onChange={(value) => {
-                    draft.current = value
-                    updateDirty(value !== open.result.content)
-                  }}
-                />
+                {external.active ? (
+                  <CodeViewer
+                    language={fileLanguage(open.entry.name)}
+                    value={open.result.content}
+                    options={{ readOnly: true }}
+                  />
+                ) : (
+                  <FileEditor
+                    key={open.entry.path}
+                    file={open}
+                    busy={busy}
+                    onChange={(value) => {
+                      draft.current = value
+                      updateDirty(value !== open.result.content)
+                    }}
+                  />
+                )}
               </div>
             ) : (
               <div className="m-auto flex max-w-full flex-col items-center gap-3 overflow-auto p-4 text-center">
@@ -778,6 +836,9 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
         )}
       </DialogPresence>
       {dirty && <UnsavedChanges busy={busy} onSave={save} />}
+      {external.active && (
+        <UnsavedChanges busy={external.busy} onSave={external.finish} autoSaveOnLeave={!external.failed} />
+      )}
       <DialogPresence>
         {remove && (
           <ConfirmDialog

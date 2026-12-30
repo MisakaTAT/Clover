@@ -763,6 +763,15 @@
         }
       },
       "files": {
+        "remote_changed": {
+          "message": "リモートファイルが変更されたため同期を停止しました。編集内容を別名で保存してからリモートファイルを開き直してください。"
+        },
+        "editor_unavailable": {
+          "message": "システムのテキストエディターを開けませんでした。"
+        },
+        "editor_text": {
+          "message": "ファイルは書き込み中か、UTF-8 テキストではありません。UTF-8 で保存して再試行してください。"
+        },
         "local_dir_missing": {
           "message": "選択したディレクトリが存在しません"
         },
@@ -2612,6 +2621,12 @@
       "saved": "保存しました",
       "binary": "バイナリファイルです。ダウンロードして確認してください。",
       "deleteConfirm": "{{path}} とその内容を完全に削除しますか？",
+      "openExternal": "エディターで開く",
+      "systemEditor": "システムのテキストエディター",
+      "chooseEditor": "別のエディターを選択",
+      "editInline": "内蔵エディターに戻る",
+      "externalSynced": "リモートに同期しました",
+      "externalActive": "外部エディターで保存すると、リモートに自動で同期されます。",
       "expandEditor": "エディターを拡大",
       "showList": "ファイル一覧を表示"
     },

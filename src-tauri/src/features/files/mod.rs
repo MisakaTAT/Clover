@@ -1,4 +1,5 @@
 pub(crate) mod commands;
+mod editor;
 mod local_file;
 pub(crate) mod types;
 use crate::{
@@ -88,6 +89,12 @@ impl Session {
     }
 }
 
+enum PutMode {
+    Write { expected: Option<[u8; 32]> },
+    Upload,
+    Mkdir,
+}
+
 impl FileTarget {
     async fn mutation(
         &self,
@@ -171,7 +178,7 @@ impl FileTarget {
         env: &str,
         path: String,
         source: Option<FileSource>,
-        action: &'static str,
+        mode: PutMode,
         progress: Option<ProgressChannel>,
     ) -> AppResult<()> {
         let (dir, name) = path.rsplit_once('/').unwrap();
@@ -180,10 +187,10 @@ impl FileTarget {
         let dir = if dir.is_empty() { "/" } else { dir }.to_owned();
         let dest = path.clone();
         self.run(ctx, env, false, move |s| async move {
-            let old = if action == "write" {
-                match s.get(&dest, archive::metadata).await {
+            let old = if let PutMode::Write { expected } = mode {
+                match s.get(&dest, move |reader| archive::metadata(reader, expected)).await {
                     Ok(h) => Some(h),
-                    Err(e) if e.kind == AppErrorKind::NotFound => None,
+                    Err(e) if e.kind == AppErrorKind::NotFound && expected.is_none() => None,
                     Err(e) => return Err(e),
                 }
             } else {
@@ -194,14 +201,20 @@ impl FileTarget {
         })
         .await
     }
-    pub async fn write(&self, ctx: &AppState, env: &str, input: FileWriteInput) -> AppResult<()> {
+    async fn write(
+        &self,
+        ctx: &AppState,
+        env: &str,
+        input: FileWriteInput,
+        expected: Option<[u8; 32]>,
+    ) -> AppResult<()> {
         self.mutation(ctx, env, "write", &input.path, async {
             self.put(
                 ctx,
                 env,
                 normalize_posix_path(&input.path)?,
                 Some(FileSource::Bytes(input.content.into_bytes())),
-                "write",
+                PutMode::Write { expected },
                 None,
             )
             .await
@@ -210,7 +223,7 @@ impl FileTarget {
     }
     pub async fn mkdir(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<()> {
         self.mutation(ctx, env, "mkdir", path, async {
-            self.put(ctx, env, normalize_posix_path(path)?, None, "mkdir", None)
+            self.put(ctx, env, normalize_posix_path(path)?, None, PutMode::Mkdir, None)
                 .await
         })
         .await
@@ -231,7 +244,7 @@ impl FileTarget {
                 env,
                 join(&normalize_posix_path(dir)?, name),
                 Some(source),
-                "upload",
+                PutMode::Upload,
                 Some(progress),
             )
             .await
@@ -398,6 +411,18 @@ mod tests {
         let mut tar = archive::pack("first.txt".into(), Some(FileSource::Bytes(vec![42])), None).unwrap();
         let entries = archive::list(&mut tar, "/", "/").unwrap();
         assert_eq!(entries[0].path, "/first.txt");
+    }
+
+    #[test]
+    fn external_write_rejects_a_changed_remote_file_even_if_size_matches() -> AppResult<()> {
+        use sha2::{Digest, Sha256};
+        let expected = Sha256::digest(b"abc").into();
+        let make = |data: &[u8]| archive::pack("file".into(), Some(FileSource::Bytes(data.to_vec())), None);
+        archive::metadata(&mut make(b"abc")?, Some(expected))?;
+        let err = archive::metadata(&mut make(b"xyz")?, Some(expected)).unwrap_err();
+        assert_eq!(err.code, "files.remote_changed");
+        archive::metadata(&mut make(b"xyz")?, None)?;
+        Ok(())
     }
 
     #[test]

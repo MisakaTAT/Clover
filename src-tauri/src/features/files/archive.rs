@@ -188,11 +188,26 @@ pub(super) fn read(reader: &mut dyn Read, path: String) -> AppResult<FileReadRes
     })
 }
 
-pub(super) fn metadata(reader: &mut dyn Read) -> AppResult<Header> {
+pub(super) fn metadata(reader: &mut dyn Read, expected: Option<[u8; 32]>) -> AppResult<Header> {
     let mut archive = Archive::new(reader);
-    let file = archive.entries()?.next().ok_or_else(invalid)??;
+    let mut file = archive.entries()?.next().ok_or_else(invalid)??;
     if !file.header().entry_type().is_file() {
         return Err(AppError::validation("files.not_file"));
+    }
+    if let Some(expected) = expected {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        let mut buf = [0; 8192];
+        loop {
+            let n = file.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buf[..n]);
+        }
+        if hash.finalize()[..] != expected {
+            return Err(AppError::conflict("files.remote_changed"));
+        }
     }
     Ok(file.header().clone())
 }

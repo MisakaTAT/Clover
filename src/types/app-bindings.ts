@@ -99,6 +99,8 @@ export const commands = {
 	listFiles: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileEntry[]>("list_files", { envId, target, path }, options),
 	readFile: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileReadResult>("read_file", { envId, target, path }, options),
 	writeFile: (envId: string, target: FileTarget, input: FileWriteInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_file", { envId, target, input }, options),
+	openExternalEditor: (envId: string, target: FileTarget, input: FileWriteInput, chooseEditor: boolean, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("open_external_editor", { envId, target, input, chooseEditor }, options),
+	syncExternalEditor: (rid: number, finish: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("sync_external_editor", { rid, finish }, options),
 	deletePath: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_path", { envId, target, path }, options),
 	mkdir: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mkdir", { envId, target, path }, options),
 	uploadFile: (envId: string, target: FileTarget, dirPath: string, source: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_file", { envId, target, dirPath, source, progress }, options),
@@ -1850,6 +1852,8 @@ export type MockCommandHandlers = {
     listFiles: (args: { envId: string; target: FileTarget; path: string }) => FileEntry[] | Promise<FileEntry[]>,
     readFile: (args: { envId: string; target: FileTarget; path: string }) => FileReadResult | Promise<FileReadResult>,
     writeFile: (args: { envId: string; target: FileTarget; input: FileWriteInput }) => null | Promise<null>,
+    openExternalEditor: (args: { envId: string; target: FileTarget; input: FileWriteInput; chooseEditor: boolean }) => number | null | Promise<number | null>,
+    syncExternalEditor: (args: { rid: number; finish: boolean }) => string | null | Promise<string | null>,
     deletePath: (args: { envId: string; target: FileTarget; path: string }) => null | Promise<null>,
     mkdir: (args: { envId: string; target: FileTarget; path: string }) => null | Promise<null>,
     uploadFile: (args: { envId: string; target: FileTarget; dirPath: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
@@ -2109,6 +2113,8 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "list_files": calls.push({ command: "listFiles", args }); return mockCommandHandler(mockHandlers.listFiles, "list_files", args);
             case "read_file": calls.push({ command: "readFile", args }); return mockCommandHandler(mockHandlers.readFile, "read_file", args);
             case "write_file": calls.push({ command: "writeFile", args }); return mockCommandHandler(mockHandlers.writeFile, "write_file", args);
+            case "open_external_editor": calls.push({ command: "openExternalEditor", args }); return mockCommandHandler(mockHandlers.openExternalEditor, "open_external_editor", args);
+            case "sync_external_editor": calls.push({ command: "syncExternalEditor", args }); return mockCommandHandler(mockHandlers.syncExternalEditor, "sync_external_editor", args);
             case "delete_path": calls.push({ command: "deletePath", args }); return mockCommandHandler(mockHandlers.deletePath, "delete_path", args);
             case "mkdir": calls.push({ command: "mkdir", args }); return mockCommandHandler(mockHandlers.mkdir, "mkdir", args);
             case "upload_file": calls.push({ command: "uploadFile", args }); return mockCommandHandler(mockHandlers.uploadFile, "upload_file", args);

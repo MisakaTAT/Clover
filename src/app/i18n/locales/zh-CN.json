@@ -763,6 +763,15 @@
         }
       },
       "files": {
+        "remote_changed": {
+          "message": "远程文件已更改，已暂停同步。请另存本地修改后重新打开远程文件。"
+        },
+        "editor_unavailable": {
+          "message": "无法打开系统文本编辑器。"
+        },
+        "editor_text": {
+          "message": "文件仍在写入或不是 UTF-8 文本，请保存为 UTF-8 后重试。"
+        },
         "local_dir_missing": {
           "message": "所选目录不存在"
         },
@@ -2612,6 +2621,12 @@
       "saved": "文件已保存",
       "binary": "这是二进制文件，请下载后查看。",
       "deleteConfirm": "永久删除 {{path}} 及其全部内容？",
+      "openExternal": "打开方式",
+      "systemEditor": "系统文本编辑器",
+      "chooseEditor": "选择其他编辑器",
+      "editInline": "切回内嵌编辑器",
+      "externalSynced": "已同步到远程",
+      "externalActive": "在外部编辑器中保存后自动同步到远程。",
       "expandEditor": "展开编辑器",
       "showList": "显示文件列表"
     },

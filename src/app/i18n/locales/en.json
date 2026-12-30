@@ -763,6 +763,15 @@
         }
       },
       "files": {
+        "remote_changed": {
+          "message": "Sync paused because the remote file changed. Save a local copy of your edits and reopen the remote file."
+        },
+        "editor_unavailable": {
+          "message": "Could not open the system text editor."
+        },
+        "editor_text": {
+          "message": "The file is being written or is not UTF-8 text. Save as UTF-8 and retry."
+        },
         "local_dir_missing": {
           "message": "The selected directory doesn't exist"
         },
@@ -2612,6 +2621,12 @@
       "saved": "File saved",
       "binary": "Binary file. Download it to view its contents.",
       "deleteConfirm": "Permanently delete {{path}} and all its contents?",
+      "openExternal": "Open with",
+      "systemEditor": "System text editor",
+      "chooseEditor": "Choose another editor",
+      "editInline": "Switch to the built-in editor",
+      "externalSynced": "Synced to remote",
+      "externalActive": "Saving in the external editor automatically updates the remote file.",
       "expandEditor": "Expand editor",
       "showList": "Show file list"
     },

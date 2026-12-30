@@ -1,7 +1,9 @@
 import { getTasks, discardTasks } from '@/features/tasks/model/tasks'
 import * as datetime from '@/shared/lib/datetime'
 import { AppRouter } from '@/shared/components/app-router'
+import { toast } from '@/shared/components/toast'
 import { open, save } from '@tauri-apps/plugin-dialog'
+import { Resource } from '@tauri-apps/api/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -21,7 +23,7 @@ vi.mock('@/shared/components/code-viewer', () => ({
     </button>
   ),
 }))
-vi.mock('@/shared/components/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/shared/components/toast', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 function entry(path: string, kind: FileEntry['kind'] = 'file'): FileEntry {
   return { path, name: path.split('/').pop()!, kind, size: 12, mode: '0644', modified_at: null, link_target: null }
@@ -92,7 +94,10 @@ it('isolates listings and pending uploads for a container and volume with the sa
     expect(container.el.textContent).toContain('container.txt')
     expect(volume.el.textContent).toContain('volume.txt')
     expect(volume.el.querySelector('section')?.getAttribute('aria-busy')).toBe('false')
-    expect(container.el.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(container.el.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
+    })
   } finally {
     await act(async () => finish())
   }
@@ -156,6 +161,61 @@ it.each([false, true])('saves edited files with the configured shortcut (custom=
   await pressSave(custom)
   expect(write).toHaveBeenCalledWith('dev', containerTarget, { path: '/etc/app.yml', content: 'edited' })
   expect(el.textContent).not.toContain(i18n.t('ui.files.dirty'))
+})
+
+it.each([containerTarget, volumeTarget])('syncs external edits and flushes a final save for $kind', async (target) => {
+  vi.mocked(toast.info).mockClear()
+  vi.mocked(toast.success).mockClear()
+  const file = entry('/config.yml')
+  vi.spyOn(commands, 'listFiles').mockResolvedValue([file])
+  vi.spyOn(commands, 'readFile').mockResolvedValue({ path: file.path, content: 'before', size: 6, is_binary: false })
+  const start = vi.spyOn(commands, 'openExternalEditor').mockResolvedValueOnce(null).mockResolvedValue(42)
+  const sync = vi
+    .spyOn(commands, 'syncExternalEditor')
+    .mockImplementation(async (_, finish) => (finish ? 'final' : 'first'))
+  const close = vi.spyOn(Resource.prototype, 'close').mockResolvedValue()
+  const { el, click } = await mount(target)
+  await click(file.name)
+  async function choose(label: string) {
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.files.openExternal') + '"]')!.click()
+    )
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(
+      (node) => node.textContent === label
+    )
+    await act(async () => item!.click())
+  }
+  await choose(i18n.t('ui.files.chooseEditor'))
+  expect(start).toHaveBeenCalledWith('dev', target, { path: file.path, content: 'before' }, true)
+  expect(toast.info).not.toHaveBeenCalled()
+  expect(sync).not.toHaveBeenCalled()
+  const custom = target.kind === 'volume'
+  await choose(i18n.t(custom ? 'ui.files.chooseEditor' : 'ui.files.systemEditor'))
+  expect(start).toHaveBeenLastCalledWith('dev', target, { path: file.path, content: 'before' }, custom)
+  expect(toast.info).toHaveBeenCalledWith(i18n.t('ui.files.externalActive'))
+  expect(el.textContent).not.toContain(i18n.t('ui.files.externalActive'))
+  await act(async () => {
+    await vi.waitFor(() => expect(sync).toHaveBeenCalledWith(42, false))
+  })
+  expect(el.querySelector('[data-language]')?.textContent).toBe('first')
+  expect(toast.success).toHaveBeenCalledWith(i18n.t('ui.files.externalSynced'))
+  expect(el.textContent).not.toContain(i18n.t('ui.files.externalSynced'))
+  if (target.kind === 'volume') {
+    sync.mockResolvedValueOnce(null)
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.common.close') + '"]')!.click()
+    )
+    expect(document.querySelector('[role=alertdialog]')).toBeNull()
+    expect(el.querySelector('[data-language]')).toBeNull()
+  } else {
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.t('ui.files.editInline') + '"]')!.click()
+    )
+    expect(el.querySelector('[data-language]')?.textContent).toBe('final')
+  }
+  expect(sync).toHaveBeenLastCalledWith(42, true)
+  expect(toast.success).toHaveBeenCalledTimes(target.kind === 'volume' ? 1 : 2)
+  expect(close).toHaveBeenCalledTimes(1)
 })
 
 it('keeps subsequent edits local while saving the latest draft', async () => {

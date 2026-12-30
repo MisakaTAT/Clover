@@ -344,15 +344,15 @@ async fn environment_for_test(ctx: &AppState, input: EnvironmentConnectionTest) 
 
 /// Always test the supplied configuration, even if the ID already has a pooled client.
 pub async fn test_environment_connection(ctx: &AppState, env: &Environment) -> AppResult<Option<String>> {
+    let context = ctx.transports.build_for_test(env).await?;
     tokio::time::timeout(CONNECTION_TEST_TIMEOUT, async {
-        let context = ctx.transports.build_for_test(env).await?;
         Ok(context.docker.version().await?.version)
     })
     .await
     .map_err(|_| {
         AppError::timeout("docker.request_timeout")
             .with_detail(format!(
-                "SSH and Docker connection test exceeded {} seconds",
+                "Docker connection test exceeded {} seconds",
                 CONNECTION_TEST_TIMEOUT.as_secs()
             ))
             .retryable(true)

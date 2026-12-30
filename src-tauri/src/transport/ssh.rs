@@ -263,7 +263,11 @@ impl SshTransportFactory for DefaultSshTransportFactory {
 
     async fn build_for_test(&self, env: &Environment) -> AppResult<EnvironmentContext> {
         // Use a fresh login even when testing an existing environment and key path.
-        Self(Arc::new(self.0.fresh())).build(env).await
+        let pool = Arc::new(self.0.fresh());
+        let context = Self(pool.clone()).build(env).await?;
+        // Each jump and the destination already have independent handshake deadlines.
+        pool.warm_up(env).await?;
+        Ok(context)
     }
 }
 

@@ -366,6 +366,8 @@ export type BackupCategoryPreview = {
 export type BackupConflictStrategy = "skip" | "overwrite";
 
 export type BackupImportResult = {
+	imported_categories: BackupCategory[],
+	overwritten_env_ids: string[],
 	imported: number,
 	skipped: number,
 	frontend_preferences?: { [key in string]: string } | null,

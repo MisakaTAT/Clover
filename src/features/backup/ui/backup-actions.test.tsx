@@ -85,6 +85,8 @@ it('restores the theme and reports success even if the backed up settings JSON i
     categories: [{ category: 'preferences', total: 1, conflicts: 1, unavailable: 0 }],
   })
   vi.spyOn(commands, 'importConfigBackup').mockResolvedValue({
+    imported_categories: ['preferences'],
+    overwritten_env_ids: [],
     imported: 1,
     skipped: 0,
     frontend_preferences: { [APP_SETTINGS_STORAGE_KEY]: '{invalid', 'clover-theme': 'dark' },
@@ -133,6 +135,8 @@ it.each(['skip', 'overwrite'] as const)(
       ],
     })
     const send = vi.spyOn(commands, 'importConfigBackup').mockResolvedValue({
+      imported_categories: ['registries'],
+      overwritten_env_ids: [],
       imported: 1,
       skipped: 0,
       frontend_preferences:

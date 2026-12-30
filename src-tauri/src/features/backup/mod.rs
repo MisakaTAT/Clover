@@ -312,6 +312,9 @@ impl Restore {
             self.result.skipped += 1;
             return false;
         }
+        if !self.result.imported_categories.contains(&category) {
+            self.result.imported_categories.push(category);
+        }
         self.result.imported += 1;
         true
     }
@@ -363,6 +366,21 @@ impl Restore {
             ctx.db.begin().await?
         };
         restore.merge(ctx, &mut tx, data, categories).await?;
+        // The destination ID may be resolved by name inside merge. Never wait on a
+        // deployment or a host probe while holding SQLite's write transaction.
+        let mut guards = Vec::new();
+        for (id, _, _) in &restore.overwritten {
+            for locks in [&ctx.runtime.deployments, &ctx.runtime.sessions] {
+                let guard = locks
+                    .get(id)
+                    .try_lock_owned()
+                    .map_err(|_| AppError::conflict("backup.environment_busy"))?;
+                guards.push(guard);
+            }
+        }
+        for (id, _, _) in &restore.overwritten {
+            ctx.runtime.image_changes.clear_environment(&mut tx, id).await?;
+        }
         let previous = restore
             .restore_desktop
             .take()
@@ -386,8 +404,9 @@ impl Restore {
             ctx.runtime.invalidate_http_clients().await;
         }
         for (id, _, _) in &restore.overwritten {
+            restore.result.overwritten_env_ids.push(id.clone());
             ctx.runtime.connection_changed(id);
-            docker_events::release(ctx, id, docker_events::Consumer::Watcher);
+            docker_events::release(ctx, id, docker_events::Consumer::All);
         }
         for (_, is_ssh, rules) in restore.overwritten.drain(..) {
             port_forward::environment_changed(ctx, rules, is_ssh).await?;
@@ -447,7 +466,6 @@ impl Restore {
                     let rules = db::port_forwards::list(&mut *conn, &id).await?;
                     self.overwritten.push((id.clone(), kind == "ssh", rules));
                     db::environments::update(&mut *conn, &row).await?;
-                    ctx.runtime.image_changes.clear_environment(conn, &id).await?;
                 } else {
                     db::environments::insert(&mut *conn, &row).await?;
                 }

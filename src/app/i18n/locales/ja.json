@@ -930,6 +930,9 @@
         }
       },
       "backup": {
+        "environment_busy": {
+          "message": "上書き対象の環境で処理が進行中です。処理の完了後に再度インポートしてください。"
+        },
         "passphrase_too_short": {
           "message": "バックアップのパスフレーズは 8 文字以上で入力してください。"
         },

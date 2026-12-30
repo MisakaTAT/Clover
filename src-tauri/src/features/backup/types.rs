@@ -86,6 +86,8 @@ pub struct ImportBackupInput {
 
 #[derive(Default, Serialize, Type)]
 pub struct BackupImportResult {
+    pub imported_categories: Vec<BackupCategory>,
+    pub overwritten_env_ids: Vec<String>,
     pub imported: u32,
     pub skipped: u32,
     pub frontend_preferences: Option<BTreeMap<String, String>>,

@@ -189,7 +189,18 @@ async fn overwriting_by_name_locks_kind_and_invalidates_the_original_connection(
     );
     let ssh =
         serde_json::from_value(json!({"kind":"ssh","host":"new","port":22,"username":"user","auth":{"type":"agent"}}))?;
-    Restore::apply(&ctx, payload(ssh), selected, overwrite).await?;
+    for locks in [&ctx.runtime.deployments, &ctx.runtime.sessions] {
+        let _guard = locks.acquire(&target.id).await;
+        let error = Restore::apply(&ctx, payload(target.connection.clone()), selected, overwrite)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(error.code, "backup.environment_busy");
+        assert_eq!(ctx.runtime.connection_revision(&target.id), revision);
+    }
+    let restored = Restore::apply(&ctx, payload(ssh), selected, overwrite).await?;
+    assert!(restored.result.imported_categories == [Category::Environments]);
+    assert_eq!(restored.result.overwritten_env_ids, std::slice::from_ref(&target.id));
     assert_eq!(ctx.runtime.connection_revision(&target.id), revision + 1);
     assert!(!ctx.runtime.owns_host_os_cache(&target.id, &cache));
     Ok(())

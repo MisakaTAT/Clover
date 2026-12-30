@@ -930,6 +930,9 @@
         }
       },
       "backup": {
+        "environment_busy": {
+          "message": "要覆盖的环境正在执行操作，请稍后重新导入。"
+        },
         "passphrase_too_short": {
           "message": "备份口令至少需要 8 个字符。"
         },

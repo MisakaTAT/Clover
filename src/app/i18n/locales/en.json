@@ -930,6 +930,9 @@
         }
       },
       "backup": {
+        "environment_busy": {
+          "message": "An environment being replaced is busy. Try importing again when the operation finishes."
+        },
         "passphrase_too_short": {
           "message": "The backup passphrase must contain at least 8 characters."
         },

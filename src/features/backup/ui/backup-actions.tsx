@@ -5,6 +5,7 @@ import { save } from '@tauri-apps/plugin-dialog'
 import { Archive, Download, FolderOpen, Loader2, TriangleAlert, Upload } from 'lucide-react'
 import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, useAppSettings, useTableSettings } from '@/app/settings-store'
 import { useTheme } from '@/app/theme'
+import { resetEnvironment } from '@/features/environments/api/use-environments'
 import { qk } from '@/shared/api/query-keys'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { Expandable } from '@/shared/components/expandable'
@@ -143,7 +144,25 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
           categories: skipPreferences ? categories.filter((category) => category !== 'preferences') : categories,
           strategy,
         })
-        void client.invalidateQueries()
+        await Promise.all(result.overwritten_env_ids.map((id) => resetEnvironment(client, id)))
+        const restored = new Set(result.imported_categories)
+        const scopes = new Set<string>([qk.activity()[0]])
+        if (restored.has('environments')) scopes.add(qk.environments()[0]).add(qk.portForwards()[0])
+        if (restored.has('network_settings')) scopes.add(qk.networkSettings()[0])
+        if (restored.has('registries')) scopes.add(qk.registries()[0])
+        if (restored.has('git_repositories')) scopes.add(qk.gitRepositories()[0])
+        if (restored.has('notification_channels')) scopes.add(qk.channels()[0])
+        if (restored.has('scheduled_jobs')) scopes.add(qk.jobs()[0])
+        if (restored.has('appstore_sources')) scopes.add(qk.appstoreSettings()[0])
+        if (restored.has('known_hosts')) scopes.add(qk.knownHosts()[0])
+        if (restored.has('preferences')) scopes.add(qk.desktopSettings()[0])
+        void client.invalidateQueries({
+          predicate: ({ queryKey: key }) => {
+            if (key[0] !== 'environment') return scopes.has(String(key[0]))
+            if (restored.has('git_repositories') && key[2] === 'stacks') return true
+            return restored.has('registries') && key[2] === 'images' && key[3] === 'updates'
+          },
+        })
         if (!skipPreferences && result.frontend_preferences) restorePreferences(result.frontend_preferences)
         toast.success(
           t('ui.backup.imported', { imported: result.imported, skipped: result.skipped + Number(skipPreferences) })

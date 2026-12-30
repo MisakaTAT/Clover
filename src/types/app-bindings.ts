@@ -818,7 +818,6 @@ export type FileReadResult = {
 	path: string,
 	content: string,
 	size: number,
-	truncated: boolean,
 	is_binary: boolean,
 };
 

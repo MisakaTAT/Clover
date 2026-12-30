@@ -401,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn binary_and_bounded_utf8() {
+    fn detects_binary_and_reads_complete_utf8_across_chunk_boundaries() {
         let read = |bytes| {
             let mut tar = archive::pack("test".into(), Some(FileSource::Bytes(bytes)), None).unwrap();
             archive::read(&mut tar, "/test".into()).unwrap()
@@ -410,14 +410,12 @@ mod tests {
             let r = read(binary);
             assert!(r.is_binary && r.content.is_empty());
         }
-        let limit = 2 << 20;
-        assert!(!read(vec![b'x'; limit]).truncated);
-        let mut text = vec![b'x'; limit - 1];
-        text.extend_from_slice("好".as_bytes());
-        let r = read(text);
-        assert!(r.truncated && !r.is_binary);
-        assert_eq!(r.content.len(), limit - 1);
-        assert_eq!(r.size, limit as u64 + 2);
+        let mut text = "x".repeat((2 << 20) - 1);
+        text.push('好');
+        let result = read(text.as_bytes().to_vec());
+        assert!(!result.is_binary);
+        assert_eq!(result.size, text.len() as u64);
+        assert_eq!(result.content, text);
     }
 
     #[tokio::test]

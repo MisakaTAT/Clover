@@ -2,6 +2,8 @@ use super::*;
 use bollard::exec::CreateExecOptions;
 use std::time::Duration;
 
+const EXEC_READ_TIMEOUT: Duration = Duration::from_secs(90);
+
 // Pass the path only as $1. Glob dotfiles explicitly and delimit fields with
 // NUL so whitespace, quotes and newlines in names are not shell syntax.
 const LIST: &str = r#"
@@ -51,19 +53,20 @@ impl Session {
         let mut bytes = Vec::new();
         let mut buf = [0; 8192];
         loop {
-            let n = tokio::time::timeout(Duration::from_secs(90), socket.read(&mut buf))
+            let n = tokio::time::timeout(EXEC_READ_TIMEOUT, socket.read(&mut buf))
                 .await
                 .map_err(|_| {
                     AppError::timeout("docker.hijack_timeout")
-                        .with_detail("Container file command output was idle for 90 seconds")
+                        .with_detail(format!(
+                            "Container file command output was idle for {} seconds",
+                            EXEC_READ_TIMEOUT.as_secs()
+                        ))
                         .retryable(true)
                 })??;
             if n == 0 {
                 break;
             }
-            if bytes.len() + n > 32 << 20 {
-                return Err(failed());
-            }
+            bytes.try_reserve(n).map_err(std::io::Error::other)?;
             bytes.extend_from_slice(&buf[..n]);
         }
         let status = self.docker.inspect_exec(&exec.id).await?;
@@ -71,18 +74,23 @@ impl Session {
             return Err(failed());
         }
         // Docker multiplexes non-TTY output using an 8-byte header per frame.
-        let mut data = bytes.as_slice();
-        let mut stdout = Vec::new();
-        while !data.is_empty() {
-            let (head, rest) = data.split_at_checked(8).ok_or_else(failed)?;
+        let mut read = 0;
+        let mut written = 0;
+        while read < bytes.len() {
+            let (head, rest) = bytes[read..].split_at_checked(8).ok_or_else(failed)?;
             let len = u32::from_be_bytes(head[4..8].try_into().unwrap()) as usize;
-            let (frame, next) = rest.split_at_checked(len).ok_or_else(failed)?;
-            if head[0] == 1 {
-                stdout.extend_from_slice(frame);
+            if len > rest.len() {
+                return Err(failed());
             }
-            data = next;
+            read += 8;
+            if head[0] == 1 {
+                bytes.copy_within(read..read + len, written);
+                written += len;
+            }
+            read += len;
         }
-        Ok(stdout)
+        bytes.truncate(written);
+        Ok(bytes)
     }
 }
 

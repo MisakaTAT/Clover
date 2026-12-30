@@ -128,7 +128,7 @@ it.each([false, true])('saves edited files with the configured shortcut (custom=
     .mockImplementation(async (_, __, path) => (path === '/' ? [entry('/etc', 'directory')] : [entry('/etc/app.yml')]))
   const read = vi
     .spyOn(commands, 'readFile')
-    .mockResolvedValue({ path: '/etc/app.yml', content: 'original', size: 8, is_binary: false, truncated: false })
+    .mockResolvedValue({ path: '/etc/app.yml', content: 'original', size: 8, is_binary: false })
   const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
   const { el, click } = await mount()
   await click('etc')
@@ -166,7 +166,6 @@ it('keeps subsequent edits local while saving the latest draft', async () => {
     content: 'original',
     size: 8,
     is_binary: false,
-    truncated: false,
   })
   const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
   const format = vi.spyOn(datetime, 'formatDateTimeString')
@@ -181,20 +180,19 @@ it('keeps subsequent edits local while saving the latest draft', async () => {
   expect(write).toHaveBeenCalledWith('dev', containerTarget, { path: file.path, content: 'second edit' })
 })
 
-it.each([true, false])('keeps binary or truncated volume files download-only (binary=%s)', async (binary) => {
+it('keeps binary volume files download-only', async () => {
   vi.spyOn(commands, 'listFiles').mockResolvedValue([entry('/data.bin')])
   vi.spyOn(commands, 'readFile').mockResolvedValue({
     path: '/data.bin',
     content: '',
     size: 3000000,
-    is_binary: binary,
-    truncated: !binary,
+    is_binary: true,
   })
   vi.mocked(save).mockResolvedValueOnce('/tmp/data.bin')
   const download = vi.spyOn(commands, 'downloadFile').mockResolvedValue({ file_name: 'data.bin', size: 3000000 })
   const { el, click } = await mount(volumeTarget)
   await click('data.bin')
-  expect(el.textContent).toContain(i18n.t(binary ? 'ui.files.binary' : 'ui.files.large'))
+  expect(el.textContent).toContain(i18n.t('ui.files.binary'))
   expect(el.querySelector('[data-language]')).toBeNull()
   await click(i18n.t('ui.files.download'))
   expect(save).toHaveBeenCalledWith({ defaultPath: 'data.bin' })
@@ -214,7 +212,6 @@ it.each([true, false])('confirms before replacing an edited volume file (save=%s
     content: path,
     size: 1,
     is_binary: false,
-    truncated: false,
   }))
   const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
   const { click, el } = await mount(volumeTarget)
@@ -237,7 +234,7 @@ it('protects an edited file when closing the editor and allows saving before clo
   vi.spyOn(commands, 'listFiles').mockResolvedValue([entry('/settings.json')])
   const read = vi
     .spyOn(commands, 'readFile')
-    .mockResolvedValue({ path: '/settings.json', content: 'initial', size: 7, is_binary: false, truncated: false })
+    .mockResolvedValue({ path: '/settings.json', content: 'initial', size: 7, is_binary: false })
   const write = vi.spyOn(commands, 'writeFile').mockResolvedValue(null)
   const { el, click } = await mount()
   await click('settings.json')
@@ -263,7 +260,6 @@ it('shows the archive and target before restoring, closes stale files and refres
     content: 'old',
     size: 3,
     is_binary: false,
-    truncated: false,
   })
   const restore = vi.spyOn(commands, 'restoreVolumeArchive').mockResolvedValue(null)
   vi.mocked(open).mockResolvedValueOnce('/tmp/snapshot.tar.gz')

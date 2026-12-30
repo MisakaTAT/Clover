@@ -10,8 +10,6 @@ use std::{
 use tar::{Archive, Builder, EntryType, Header};
 use tokio_util::io::{ReaderStream, StreamReader, SyncIoBridge};
 
-const TEXT_LIMIT: usize = 2 << 20;
-
 pub(super) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> AppResult<T> + Send + 'static) -> AppResult<T> {
     tokio::task::spawn_blocking(f).await?
 }
@@ -155,29 +153,38 @@ pub(super) fn list(reader: &mut dyn Read, dir: &str, physical: &str) -> AppResul
 
 pub(super) fn read(reader: &mut dyn Read, path: String) -> AppResult<FileReadResult> {
     let mut archive = Archive::new(reader);
-    let file = archive.entries()?.next().ok_or_else(invalid)??;
+    let mut file = archive.entries()?.next().ok_or_else(invalid)??;
     if !file.header().entry_type().is_file() {
         return Err(AppError::validation("files.not_file"));
     }
     let size = file.size();
-    let truncated = size > TEXT_LIMIT as u64;
     let mut data = Vec::new();
-    file.take(TEXT_LIMIT as u64).read_to_end(&mut data)?;
-    if data.len() as u64 != size.min(TEXT_LIMIT as u64) {
+    let mut buf = [0; 8192];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        if buf[..n].contains(&0) {
+            return Ok(FileReadResult {
+                path,
+                size,
+                is_binary: true,
+                content: String::new(),
+            });
+        }
+        data.try_reserve(n).map_err(io::Error::other)?;
+        data.extend_from_slice(&buf[..n]);
+    }
+    if data.len() as u64 != size {
         return Err(invalid());
     }
-    let text = match std::str::from_utf8(&data) {
-        Ok(s) => Some(s),
-        Err(e) if truncated && e.error_len().is_none() => std::str::from_utf8(&data[..e.valid_up_to()]).ok(),
-        _ => None,
-    }
-    .filter(|s| !s.contains('\0'));
+    let text = String::from_utf8(data);
     Ok(FileReadResult {
         path,
         size,
-        truncated,
-        is_binary: text.is_none(),
-        content: text.unwrap_or_default().into(),
+        is_binary: text.is_err(),
+        content: text.unwrap_or_default(),
     })
 }
 
@@ -280,8 +287,7 @@ pub(super) fn restore(source: FileSource) -> AppResult<File> {
     } else {
         Box::new(reader)
     };
-    // Limit decompressed archives to 64 GiB.
-    let mut input = Archive::new(raw.take((64_u64 << 30) + 1));
+    let mut input = Archive::new(raw);
     let mut out = Builder::new(tempfile::tempfile()?);
     let mut seen = false;
     for entry in input.entries().map_err(|_| invalid())? {
@@ -327,7 +333,7 @@ pub(super) fn restore(source: FileSource) -> AppResult<File> {
             return Err(invalid());
         }
     }
-    if !seen || raw.limit() == 0 {
+    if !seen {
         return Err(invalid());
     }
     let mut file = out.into_inner()?;

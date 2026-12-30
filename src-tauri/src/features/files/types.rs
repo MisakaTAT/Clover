@@ -35,7 +35,6 @@ pub struct FileReadResult {
     pub content: String,
     #[specta(type = specta_typescript::Number)]
     pub size: u64,
-    pub truncated: bool,
     pub is_binary: bool,
 }
 

@@ -441,10 +441,11 @@ pub async fn list_containers_restart_counts(
     env_id: &str,
     container_ids: Vec<String>,
 ) -> AppResult<Vec<ContainerRestartCount>> {
+    let cache = ctx.runtime.restart_counts(env_id);
     let mut counts = Vec::with_capacity(container_ids.len());
     let mut missing = Vec::new();
     for id in container_ids {
-        if let Some(restart_count) = ctx.runtime.cached_container_restart_count(env_id, &id) {
+        if let Some(restart_count) = cache.get(&id) {
             counts.push(ContainerRestartCount {
                 container_id: id,
                 restart_count,
@@ -471,8 +472,7 @@ pub async fn list_containers_restart_counts(
         match result {
             Ok(raw) => {
                 let restart_count = raw.restart_count.unwrap_or_default().max(0) as u32;
-                ctx.runtime
-                    .cache_container_restart_count(env_id, container_id.clone(), restart_count);
+                cache.insert(container_id.clone(), restart_count);
                 counts.push(ContainerRestartCount {
                     container_id,
                     restart_count,

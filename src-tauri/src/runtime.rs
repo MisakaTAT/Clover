@@ -47,7 +47,26 @@ pub(crate) struct EventStreamHandle {
 
 pub(crate) type ContainerSnapshot = Arc<Vec<bollard::models::ContainerSummary>>;
 type ContainerSlot = tokio::sync::OnceCell<(Instant, AppResult<ContainerSnapshot>)>;
-type RestartCountCache = HashMap<String, (Instant, u32)>;
+#[derive(Default)]
+pub(crate) struct RestartCountCache(Mutex<HashMap<String, (Instant, u32)>>);
+
+impl RestartCountCache {
+    pub(crate) fn get(&self, id: &str) -> Option<u32> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .filter(|(at, _)| at.elapsed() < RESTART_COUNT_TTL)
+            .map(|(_, count)| *count)
+    }
+
+    pub(crate) fn insert(&self, id: String, count: u32) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, (Instant::now(), count));
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct HostOsCache {
@@ -80,7 +99,7 @@ pub struct RuntimeRegistry {
     streams: Mutex<HashMap<String, StreamHandle>>,
     pub(crate) event_streams: RwLock<HashMap<String, EventStreamHandle>>,
     container_summaries: Mutex<HashMap<String, Arc<ContainerSlot>>>,
-    container_restart_counts: Mutex<HashMap<String, RestartCountCache>>,
+    container_restart_counts: Mutex<HashMap<String, Arc<RestartCountCache>>>,
     pub(crate) appstore_sync: tokio::sync::Mutex<()>,
     pub(crate) appstore_files: tokio::sync::RwLock<()>,
     appstore_apps: Mutex<HashMap<String, Arc<Vec<AppListItem>>>>,
@@ -130,21 +149,14 @@ impl RuntimeRegistry {
             .remove(env_id);
     }
 
-    pub(crate) fn cached_container_restart_count(&self, env_id: &str, container_id: &str) -> Option<u32> {
-        let cache = self.container_restart_counts.lock().unwrap_or_else(|e| e.into_inner());
-        cache
-            .get(env_id)
-            .and_then(|entries| entries.get(container_id))
-            .filter(|(at, _)| at.elapsed() < RESTART_COUNT_TTL)
-            .map(|(_, count)| *count)
-    }
-
-    pub(crate) fn cache_container_restart_count(&self, env_id: &str, container_id: String, count: u32) {
-        let mut cache = self.container_restart_counts.lock().unwrap_or_else(|e| e.into_inner());
-        cache
+    // An inspect in flight can only populate its original cache after invalidation.
+    pub(crate) fn restart_counts(&self, env_id: &str) -> Arc<RestartCountCache> {
+        self.container_restart_counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
             .entry(env_id.to_owned())
             .or_default()
-            .insert(container_id, (Instant::now(), count));
+            .clone()
     }
 
     pub(crate) fn cached_appstore_apps(&self, source_id: &str) -> Option<Arc<Vec<AppListItem>>> {
@@ -438,6 +450,16 @@ impl<K: Eq + std::hash::Hash> Drop for OperationGuard<'_, K> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_inspect_does_not_repopulate_restart_counts() {
+        let runtime = RuntimeRegistry::default();
+        let old = runtime.restart_counts("dev");
+        runtime.invalidate_container_summaries("dev");
+        runtime.restart_counts("dev").insert("web".into(), 2);
+        old.insert("web".into(), 1);
+        assert_eq!(runtime.restart_counts("dev").get("web"), Some(2));
+    }
 
     #[tokio::test]
     async fn snapshots_share_inflight_work_and_do_not_repopulate_after_invalidation() -> AppResult<()> {

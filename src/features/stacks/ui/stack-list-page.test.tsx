@@ -96,6 +96,7 @@ const discoveredStack: StackSummary = {
   updated_at: '',
 }
 const detail: StackDetail = {
+  config_version: 'v1',
   summary: stack,
   containers: [],
   container_services: {},
@@ -678,7 +679,11 @@ it('deploys both drafts together, streams progress and keeps secret metadata', a
     {
       kind: 'up',
       stack_id: 's1',
-      config: { compose_yaml: changedYaml, env_vars: [{ key: 'TOKEN', value: 'changed', secret: true }] },
+      config: {
+        expected_version: 'v1',
+        compose_yaml: changedYaml,
+        env_vars: [{ key: 'TOKEN', value: 'changed', secret: true }],
+      },
     },
     expect.anything()
   )
@@ -702,6 +707,7 @@ it('focuses invalid env drafts and saves both files from the editor tab', async 
   await click(i18n.t('ui.stacks.saveAll'))
   await settle()
   expect(update).toHaveBeenCalledWith('dev', 's1', {
+    expected_version: 'v1',
     compose_yaml: changedYaml,
     env_vars: [{ key: 'UPDATED', value: 'abc', secret: true }],
   })
@@ -1328,6 +1334,55 @@ it('groups renamed replicas by Compose label and links to their logs with a retu
   expect(new URLSearchParams(location.search).get('tab')).toBe('logs')
 })
 
+it('preserves both draft files after a version conflict and reloads only on explicit discard', async () => {
+  const update = editStack().mockRejectedValueOnce({ ...failure, kind: 'conflict', code: 'stack.config_conflict' })
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await openEditor()
+  input(yamlField(), changedYaml)
+  const latest = { ...detail, config_version: 'v2', compose_yaml: 'services: {db: {image: redis}}', env_vars: [] }
+  vi.mocked(commands.getStackDetail).mockResolvedValue(latest)
+  await click(i18n.t('ui.stacks.saveAll'))
+  await settle()
+  expect(update).toHaveBeenCalledWith('dev', 's1', {
+    expected_version: 'v1',
+    compose_yaml: changedYaml,
+    env_vars: detail.env_vars,
+  })
+  expect(yamlField().value).toBe(changedYaml)
+  expect(document.querySelector('input[type=password]')).toBeTruthy()
+  expect(saveAll().disabled).toBe(true)
+  await click(i18n.t('ui.stacks.reloadDisk'))
+  await click(i18n.t('ui.common.discard'))
+  await settle()
+  expect(yamlField().value).toBe(latest.compose_yaml)
+  input(yamlField(), changedYaml)
+  await click(i18n.t('ui.stacks.saveAll'))
+  expect(update).toHaveBeenLastCalledWith('dev', 's1', {
+    expected_version: 'v2',
+    compose_yaml: changedYaml,
+    env_vars: [],
+  })
+})
+
+it('compares the original draft with both current files after a background refresh', async () => {
+  editStack()
+  render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
+  await openEditor()
+  input(yamlField(), changedYaml)
+  const latest = { ...detail, config_version: 'v2', compose_yaml: 'services: {db: {image: redis}}', env_vars: [] }
+  act(() => {
+    client.setQueryData(qk.stackDetail('dev', 's1'), latest)
+  })
+  await settle()
+  expect(saveAll().disabled).toBe(true)
+  expect(button(i18n.t('ui.stacks.redeploy')).disabled).toBe(true)
+  await click(i18n.t('ui.stacks.compare'))
+  await settle()
+  expect(document.querySelector('[data-testid=diff]')?.textContent).toContain(latest.compose_yaml)
+  await click('.env')
+  expect(document.querySelector('[data-testid=diff]')?.textContent).toContain('TOKEN')
+})
+
 it('opens a read-only comparison for both drafts without exposing secret values', async () => {
   const update = editStack()
   render(<StackDetailPage environment={env} envId="dev" stackId="s1" />)
@@ -1386,7 +1441,11 @@ it('keeps a rejected draft editable and retries with the latest changes', async 
   await click(i18n.t('ui.common.retry'))
   expect(deploy).toHaveBeenLastCalledWith(
     'dev',
-    { kind: 'up', stack_id: 's1', config: { compose_yaml: corrected, env_vars: detail.env_vars } },
+    {
+      kind: 'up',
+      stack_id: 's1',
+      config: { expected_version: 'v1', compose_yaml: corrected, env_vars: detail.env_vars },
+    },
     expect.anything()
   )
 })

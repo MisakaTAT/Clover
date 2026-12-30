@@ -18,6 +18,8 @@ use crate::{
     features::stacks::types::*,
     transport::{EnvironmentContext, HostExecutor},
 };
+use base64::Engine;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 const DEFAULT_FILE: &str = "docker-compose.yml";
@@ -67,26 +69,104 @@ fn new_row(env_id: &str, input: &CreateStackInput, dir: String, source: StackSou
     })
 }
 
-// Preserve the actual host bytes, including comments in an existing .env.
-// Roll back only the files touched here, never a pre-existing directory.
-pub(crate) struct ConfigBackup(Vec<(String, Option<Vec<u8>>)>);
+async fn read_optional(host: &dyn HostExecutor, path: &str) -> AppResult<Option<Vec<u8>>> {
+    if host.file_exists(path).await? {
+        host.read_file(path).await.map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+struct ConfigFile {
+    path: String,
+    bytes: Option<Vec<u8>>,
+}
+
+pub(super) struct ConfigFiles {
+    compose: ConfigFile,
+    env: ConfigFile,
+}
+
+impl ConfigFiles {
+    pub(super) async fn read(host: &dyn HostExecutor, row: &Stack) -> AppResult<Self> {
+        let compose = format!("{}/{}", row.working_dir, row.compose_file);
+        let env = format!("{}/.env", row.working_dir);
+        let (yaml, vars) = tokio::try_join!(read_optional(host, &compose), read_optional(host, &env))?;
+        Ok(Self {
+            compose: ConfigFile {
+                path: compose,
+                bytes: yaml,
+            },
+            env: ConfigFile { path: env, bytes: vars },
+        })
+    }
+
+    // Length-prefix raw bytes so comments, line endings and missing vs empty files all matter.
+    pub(super) fn version(&self, revision: u32) -> String {
+        let mut hash = Sha256::new();
+        hash.update(revision.to_be_bytes());
+        for file in [&self.compose, &self.env] {
+            hash.update((file.path.len() as u64).to_be_bytes());
+            hash.update(file.path.as_bytes());
+            hash.update([u8::from(file.bytes.is_some())]);
+            if let Some(bytes) = &file.bytes {
+                hash.update((bytes.len() as u64).to_be_bytes());
+                hash.update(bytes);
+            }
+        }
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash.finalize())
+    }
+
+    pub(super) fn decode(self) -> AppResult<(String, Vec<StackEnvVar>)> {
+        let yaml = String::from_utf8(self.compose.bytes.unwrap_or_default())
+            .map_err(|_| AppError::validation("stack.compose_yaml_invalid"))?;
+        let env = parse_env_disk(self.env.bytes.as_deref().unwrap_or_default())?;
+        Ok((yaml, env))
+    }
+}
+
+struct BackupFile {
+    original: ConfigFile,
+    written: Option<Vec<u8>>,
+}
+
+impl BackupFile {
+    async fn restore(self, host: &dyn HostExecutor) -> AppResult<()> {
+        let path = &self.original.path;
+        if let Some(written) = self.written {
+            let current = read_optional(host, path).await?;
+            if current == self.original.bytes {
+                return Ok(());
+            }
+            if current != Some(written) {
+                return Err(AppError::conflict("stack.config_conflict"));
+            }
+        }
+        match self.original.bytes {
+            Some(bytes) => host.write_file(path, &bytes).await,
+            None => match host.remove_file(path).await {
+                Err(_) if matches!(host.file_exists(path).await, Ok(false)) => Ok(()),
+                result => result,
+            },
+        }
+    }
+}
+
+pub(crate) struct ConfigBackup(Vec<BackupFile>);
 
 impl ConfigBackup {
     pub(crate) fn track_new_file(&mut self, path: String) {
-        self.0.push((path, None));
+        self.0.push(BackupFile {
+            original: ConfigFile { path, bytes: None },
+            written: None,
+        });
     }
 
     pub(crate) async fn rollback(self, host: &dyn HostExecutor, cause: AppError) -> AppError {
         let mut failure = None;
-        for (path, bytes) in self.0.into_iter().rev() {
-            let result = match bytes {
-                Some(bytes) => host.write_file(&path, &bytes).await,
-                None => match host.remove_file(&path).await {
-                    Err(_) if matches!(host.file_exists(&path).await, Ok(false)) => Ok(()),
-                    result => result,
-                },
-            };
-            if let Err(e) = result {
+        for file in self.0.into_iter().rev() {
+            let path = file.original.path.clone();
+            if let Err(e) = file.restore(host).await {
                 log::warn!("stack configuration rollback failed: {}", e.code);
                 failure.get_or_insert((path, e));
             }
@@ -105,43 +185,44 @@ async fn write_config(
     row: &Stack,
     yaml: &str,
     vars: &[StackEnvVar],
-    create: bool,
+    expected_version: Option<(&str, u32)>,
 ) -> AppResult<ConfigBackup> {
-    let compose_path = format!("{}/{}", row.working_dir, row.compose_file);
-    let env_path = format!("{}/.env", row.working_dir);
-    let (compose_exists, env_exists) = tokio::try_join!(host.file_exists(&compose_path), host.file_exists(&env_path))?;
-    if create {
-        if compose_exists {
+    let files = ConfigFiles::read(host, row).await?;
+    if let Some((expected, revision)) = expected_version {
+        if files.version(revision) != expected {
+            return Err(AppError::conflict("stack.config_conflict"));
+        }
+    } else {
+        if files.compose.bytes.is_some() {
             return Err(AppError::conflict("stack.files_exist")
                 .param("working_dir", &row.working_dir)
                 .param("compose_file", &row.compose_file));
         }
-        if env_exists {
+        if files.env.bytes.is_some() {
             return Err(AppError::conflict("stack.env_file_exists").param("working_dir", &row.working_dir));
         }
+        host.mkdir_all(&row.working_dir).await?;
     }
-    let (compose_orig, env_orig) = tokio::try_join!(
-        async {
-            if compose_exists {
-                host.read_file(&compose_path).await.map(Some)
-            } else {
-                Ok(None)
-            }
-        },
-        async {
-            if env_exists {
-                host.read_file(&env_path).await.map(Some)
-            } else {
-                Ok(None)
+    let mut backup = ConfigBackup(Vec::new());
+    let env = config::env_file(vars);
+    for (original, bytes) in [(files.compose, yaml.as_bytes()), (files.env, env.as_bytes())] {
+        if original.bytes.as_deref() == Some(bytes) {
+            continue;
+        }
+        // A second writer can change .env while Compose YAML is being uploaded.
+        if !backup.0.is_empty() || expected_version.is_none() {
+            match read_optional(host, &original.path).await {
+                Ok(current) if current == original.bytes => {}
+                Ok(_) => return Err(backup.rollback(host, AppError::conflict("stack.config_conflict")).await),
+                Err(error) => return Err(backup.rollback(host, error).await),
             }
         }
-    )?;
-    let mut backup = ConfigBackup(vec![(compose_path, compose_orig), (env_path, env_orig)]);
-    host.mkdir_all(&row.working_dir).await?;
-    let env = config::env_file(vars);
-    for (i, bytes) in [yaml.as_bytes(), env.as_bytes()].into_iter().enumerate() {
-        if let Err(error) = host.write_file(&backup.0[i].0, bytes).await {
-            backup.0.truncate(i + 1);
+        let result = host.write_file(&original.path, bytes).await;
+        backup.0.push(BackupFile {
+            original,
+            written: Some(bytes.to_vec()),
+        });
+        if let Err(error) = result {
             return Err(backup.rollback(host, error).await);
         }
     }
@@ -162,7 +243,7 @@ pub(crate) async fn prepare(
     let row = new_row(env_id, input, dir, source)?;
     check_available(ctx, env_id, &row.name, &row.working_dir).await?;
     deployment::check()?;
-    let backup = write_config(host, &row, &input.compose_yaml, &input.env_vars, true).await?;
+    let backup = write_config(host, &row, &input.compose_yaml, &input.env_vars, None).await?;
     Ok((row, backup))
 }
 
@@ -277,7 +358,7 @@ async fn update_stack_inner(
     let _guard = ctx.runtime.deployments.acquire(env_id).await;
     let env = ctx.environment_context(env_id).await?;
     let mut resolved = resolve(ctx, env_id, stack_id).await?;
-    save_config(ctx, &env, &mut resolved, &input.compose_yaml, &input.env_vars, false).await?;
+    save_config(ctx, &env, &mut resolved, &input, false).await?;
     projects::detail(ctx, resolved).await
 }
 
@@ -285,11 +366,12 @@ pub(crate) async fn save_config(
     ctx: &AppState,
     env: &EnvironmentContext,
     resolved: &mut ResolvedStack,
-    yaml: &str,
-    vars: &[StackEnvVar],
+    input: &UpdateStackInput,
     deploy: bool,
 ) -> AppResult<ConfigBackup> {
     let host = env.executor.as_ref();
+    let yaml = &input.compose_yaml;
+    let vars = &input.env_vars;
     config::services(yaml)?;
     config::validate_env(vars)?;
     if !resolved.registered {
@@ -306,7 +388,15 @@ pub(crate) async fn save_config(
         }
     }
     config::validate_file(&resolved.row.compose_file)?;
-    let backup = write_config(host, &resolved.row, yaml, vars, false).await?;
+    let revision = ctx.runtime.connection_revision(&resolved.row.environment_id);
+    let backup = write_config(
+        host,
+        &resolved.row,
+        yaml,
+        vars,
+        Some((&input.expected_version, revision)),
+    )
+    .await?;
     if deploy
         && let Err(error) = compose::check_config(env, &resolved.row)
             .await
@@ -635,16 +725,15 @@ pub(crate) async fn read_yaml_disk(host: &dyn HostExecutor, path: &str) -> AppRe
 }
 
 pub(crate) async fn read_env_disk(host: &dyn HostExecutor, dir: &str) -> AppResult<Vec<StackEnvVar>> {
-    let env_path = format!("{dir}/.env");
-    if host.file_exists(&env_path).await? {
-        let text = String::from_utf8(host.read_file(&env_path).await?)
-            .map_err(|_| AppError::validation("stack.env_invalid"))?;
-        let vars = config::parse_env(&text)?;
-        config::validate_env(&vars)?;
-        Ok(vars)
-    } else {
-        Ok(Vec::new())
-    }
+    let bytes = read_optional(host, &format!("{dir}/.env")).await?;
+    parse_env_disk(bytes.as_deref().unwrap_or_default())
+}
+
+fn parse_env_disk(bytes: &[u8]) -> AppResult<Vec<StackEnvVar>> {
+    let text = std::str::from_utf8(bytes).map_err(|_| AppError::validation("stack.env_invalid"))?;
+    let vars = config::parse_env(text)?;
+    config::validate_env(&vars)?;
+    Ok(vars)
 }
 
 #[cfg(test)]

@@ -143,11 +143,15 @@ export class Deployment {
           break
         case 'saved': {
           this.saved = true
-          if (request.kind === 'up' && request.config)
+          if (request.kind === 'up' && request.config) {
+            const { compose_yaml, env_vars } = request.config
+            const queryKey = qk.stackDetail(env, request.stack_id)
             qc.setQueryData<StackDetail>(
-              qk.stackDetail(env, request.stack_id),
-              (prev) => prev && { ...prev, ...request.config }
+              queryKey,
+              (prev) => prev && { ...prev, compose_yaml, env_vars, config_version: null }
             )
+            void qc.invalidateQueries({ queryKey, exact: true })
+          }
           accepted({ started: true })
           break
         }

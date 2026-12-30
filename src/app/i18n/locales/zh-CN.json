@@ -58,6 +58,9 @@
         "rollback_failed": {
           "message": "部分应用栈文件未能恢复，请检查 {{path}} 后重试"
         },
+        "config_conflict": {
+          "message": "磁盘上的 Compose 文件或 .env 已更改。可先对比草稿和最新配置，再重新加载。"
+        },
         "config_invalid": {
           "message": "Compose 配置校验失败，请检查服务定义和环境变量"
         },
@@ -2500,6 +2503,7 @@
       "restartContainer": "重启容器",
       "restartService": "重启服务",
       "downTitle": "停止并移除「{{name}}」的容器和网络？",
+      "reloadDiscard": "重新加载最新的 Compose 文件和 .env？两个文件中尚未保存的更改都会丢失。",
       "reloadDisk": "从磁盘重新加载",
       "updateService": "更新服务",
       "updateConfirm": "将拉取当前配置指定的镜像，并重新部署有变化的服务。相关服务会短暂中断。",

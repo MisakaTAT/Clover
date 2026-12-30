@@ -439,7 +439,7 @@ pub(super) async fn deploy_to(
     if let Some(config) = config {
         deployment::check()?;
         deployment::step("save");
-        let saved = super::save_config(ctx, &env, &mut resolved, &config.compose_yaml, &config.env_vars, true).await;
+        let saved = super::save_config(ctx, &env, &mut resolved, &config, true).await;
         activity::audit(ctx, Some(env_id), "stack", Some(&resolved.row.id), "update", &saved).await;
         saved?;
         deployment::emit(Frame::Saved);

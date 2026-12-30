@@ -34,6 +34,7 @@ import { StackUpdateDialogs } from '@/features/stacks/ui/stack-updates'
 import { qk } from '@/shared/api/query-keys'
 import { EntityHero, PageContent, PageShell, RefreshButton, toast } from '@/shared/components'
 import { UnsavedChanges } from '@/shared/components/app-router'
+import { ConfirmDialog } from '@/shared/components/confirm-dialog'
 import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { StandardDialog } from '@/shared/components/standard-dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/tabs'
@@ -44,7 +45,7 @@ import { getErrorCode, getErrorDescription, getErrorMessage } from '@/shared/lib
 import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { detailSource } from '@/shared/lib/workspace-nav'
 import { Button } from '@/shared/ui/button'
-import { commands, type GitStackBinding, type StackSummary } from '@/types/app-bindings'
+import { commands, type GitStackBinding, type StackDetail, type StackSummary } from '@/types/app-bindings'
 
 function StackOriginBadge({
   stack,
@@ -137,8 +138,9 @@ export function StackDetailPage({
 
   const initial = params.get('tab')
   const [compare, setCompare] = useState(false)
-  const [compose, setCompose] = useState<string>()
-  const [env, setEnv] = useState<EnvDraft>()
+  const [edits, setEdits] = useState<{ base: StackDetail; yaml: string; env: EnvDraft; changed: boolean }>()
+  const [conflict, setConflict] = useState(false)
+  const [confirmReload, setConfirmReload] = useState(false)
   const [bindDirOpen, setBindDirOpen] = useState(false)
   const [bindDir, setBindDir] = useState('')
   const [bindFile, setBindFile] = useState('')
@@ -174,28 +176,56 @@ export function StackDetailPage({
   const file = stack?.compose_file ?? ''
   const path = directory && file ? `${directory}/${file}` : directory
 
-  const draft = env ?? { vars: detail.data?.env_vars ?? [] }
+  // Keep both files and their version together across Git syncs and background refetches.
+  const active = edits?.changed || edits?.base.config_version === detail.data?.config_version ? edits : undefined
+  const base = active?.base ?? detail.data
+  const draft = active?.env ?? { vars: base?.env_vars ?? [] }
   const { vars } = resolveEnv(draft)
-  const missing = detail.data?.missing_env_vars.filter((entry) => !vars?.some((v) => v.key === entry.key)) ?? []
-  const yaml = compose ?? detail.data?.compose_yaml ?? ''
+  const missing = base?.missing_env_vars.filter((entry) => !vars?.some((v) => v.key === entry.key)) ?? []
+  const yaml = active?.yaml ?? base?.compose_yaml ?? ''
+  const changed = !!active?.changed
+  const stale = changed && (conflict || base?.config_version !== detail.data?.config_version || !editable)
   const dirty = {
-    compose: compose !== undefined && yaml !== detail.data?.compose_yaml,
-    env: !!env && JSON.stringify(vars) !== JSON.stringify(detail.data?.env_vars),
+    compose: yaml !== detail.data?.compose_yaml,
+    env: JSON.stringify(vars) !== JSON.stringify(detail.data?.env_vars),
   }
-  const changed = dirty.compose || dirty.env
 
-  const retry = changed
-    ? operation.current?.deployment.saving &&
-      !operation.current.deployment.saved &&
-      operation.current.deployment.stackId === stackId &&
-      vars &&
-      yaml.trim()
-      ? () => void save(true)
+  function edit(nextYaml: string, nextEnv: EnvDraft) {
+    if (!base || busy) return
+    const reverted =
+      nextYaml === base.compose_yaml && JSON.stringify(resolveEnv(nextEnv).vars) === JSON.stringify(base.env_vars)
+    if (reverted) setConflict(false)
+    setEdits(
+      reverted && nextEnv.raw === undefined ? undefined : { base, yaml: nextYaml, env: nextEnv, changed: !reverted }
+    )
+  }
+
+  async function reload() {
+    const latest = await detail.refetch()
+    if (latest.isSuccess && latest.data.disk_status === 'ready' && latest.data.config_version) {
+      setEdits((current) => (current === edits ? undefined : current))
+      setConflict(false)
+      update.reset()
+    }
+  }
+
+  const retry =
+    changed && !stale
+      ? operation.current?.deployment.saving &&
+        !operation.current.deployment.saved &&
+        operation.current.deployment.stackId === stackId &&
+        vars &&
+        yaml.trim()
+        ? () => void save(true)
+        : undefined
       : undefined
-    : undefined
 
   async function save(deploy = false, leave?: () => void) {
-    if (!stack || !changed || busy) return
+    if (!stack || !changed || busy || !base?.config_version) return
+    if (stale) {
+      setSelectedTab('editor')
+      return
+    }
     if (!yaml.trim()) {
       setSelectedTab('editor')
       toast.error(t('backend.errors.stack.compose_yaml_invalid.message'))
@@ -205,7 +235,7 @@ export function StackDetailPage({
       setSelectedTab('editor')
       return
     }
-    const config = { compose_yaml: yaml, env_vars: vars }
+    const config = { compose_yaml: yaml, env_vars: vars, expected_version: base.config_version }
     try {
       if (deploy) {
         const result = await operation.run(stack, { kind: 'up', config })?.ready
@@ -218,11 +248,17 @@ export function StackDetailPage({
           navigate(environmentPath(envId, 'stacks', saved.summary.id) + '?tab=editor', { replace: true })
         }
       }
-      setCompose(undefined)
-      setEnv(undefined)
+      setEdits(undefined)
+      setConflict(false)
       leave?.()
     } catch (error) {
       const code = getErrorCode(error)
+      if (code === 'stack.config_conflict' || code === 'stack.rollback_failed') {
+        setConflict(true)
+        setSelectedTab('editor')
+        void detail.refetch()
+        return
+      }
       if (
         code === 'stack.compose_yaml_invalid' ||
         code === 'stack.config_invalid' ||
@@ -255,7 +291,7 @@ export function StackDetailPage({
   const showCliError = Boolean(stack && hasHostShell && cli.error)
   const showDiskStatus = Boolean(stack && diskStatus !== 'ready')
   const showMissingVars = Boolean(editing && missing.length > 0 && vars)
-  const hasBanner = showDetailError || showCliError || showDiskStatus || showMissingVars
+  const hasBanner = stale || showDetailError || showCliError || showDiskStatus || showMissingVars
   const tabPadding = hasBanner ? 'px-4 pt-3 pb-4' : 'p-4'
 
   return (
@@ -284,7 +320,7 @@ export function StackDetailPage({
                   containers={containers}
                   updates={updates}
                   disabled={busy}
-                  composeAvailable={!cliMissing && editable}
+                  composeAvailable={!cliMissing && editable && !stale}
                   onDeleted={back}
                   onSaveAndDeploy={changed ? () => void save(true) : undefined}
                 />
@@ -331,7 +367,7 @@ export function StackDetailPage({
                     {t('ui.containers.logs')}
                   </TabsTrigger>
                 </TabsList>
-                {(editing || changed) && editable && (
+                {((editing && editable) || changed) && (
                   <div className="ml-auto flex items-center gap-2 pb-1">
                     {changed && (
                       <Button
@@ -346,7 +382,7 @@ export function StackDetailPage({
                     <Button
                       size="sm"
                       variant={changed ? 'default' : 'outline'}
-                      disabled={busy || !changed}
+                      disabled={busy || !changed || stale}
                       onClick={() => void save()}
                     >
                       <Save />
@@ -361,6 +397,21 @@ export function StackDetailPage({
 
         {hasBanner && (
           <div className="flex flex-col gap-3 px-4 pt-4">
+            {stale && (
+              <div role="alert" className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+                <AlertTriangle className="size-4 shrink-0 text-warning-foreground" aria-hidden />
+                <span className="flex-1">{t('backend.errors.stack.config_conflict.message')}</span>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={busy || detail.isFetching}
+                  onClick={() => setConfirmReload(true)}
+                >
+                  <RefreshCw />
+                  {t('ui.stacks.reloadDisk')}
+                </Button>
+              </div>
+            )}
             {showDetailError && <QueryErrorAlert compact error={detail.error} onRetry={detail.refetch} />}
 
             {showCliError && (
@@ -434,7 +485,7 @@ export function StackDetailPage({
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => setEnv({ vars: [...vars, ...missing] })}
+                  onClick={() => edit(yaml, { vars: [...vars, ...missing] })}
                 >
                   {t('ui.stacks.addRuntimeVars')}
                 </Button>
@@ -461,17 +512,17 @@ export function StackDetailPage({
               </TabsContent>
 
               <TabsContent value="editor" className={`flex min-h-0 flex-col overflow-hidden ${tabPadding}`}>
-                {editable ? (
+                {editable || changed ? (
                   <ComposeWorkbench
                     envId={envId}
                     stackId={stack.id}
                     filePath={path}
                     yaml={yaml}
-                    onYamlChange={setCompose}
+                    onYamlChange={(next) => edit(next, draft)}
                     envDraft={draft}
-                    onEnvChange={setEnv}
+                    onEnvChange={(next) => edit(yaml, next)}
                     yamlError={update.variables?.compose_yaml === yaml ? update.error : null}
-                    readOnly={busy}
+                    readOnly={busy || confirmReload || !base?.config_version}
                     canValidateCli={!cliMissing}
                   />
                 ) : (
@@ -521,6 +572,18 @@ export function StackDetailPage({
           )}
         </PageContent>
       </Tabs>
+
+      {confirmReload && (
+        <ConfirmDialog
+          open
+          onOpenChange={setConfirmReload}
+          title={t('ui.stacks.reloadDisk')}
+          description={t('ui.stacks.reloadDiscard')}
+          confirmText={t('ui.common.discard')}
+          destructive
+          onConfirm={reload}
+        />
+      )}
 
       {compare && detail.data && vars && changed && (
         <StackChanges

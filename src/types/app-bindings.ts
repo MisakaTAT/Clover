@@ -1549,6 +1549,7 @@ export type StackConfigValidation = {
 export type StackDetail = {
 	summary: StackSummary,
 	disk_status: StackDiskStatus,
+	config_version?: string | null,
 	compose_yaml: string,
 	env_vars: StackEnvVar[],
 	missing_env_vars: StackEnvVar[],
@@ -1672,6 +1673,7 @@ export type UpdateSecurityPolicyInput = {
 };
 
 export type UpdateStackInput = {
+	expected_version: string,
 	compose_yaml: string,
 	env_vars: StackEnvVar[],
 };

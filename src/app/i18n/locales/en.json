@@ -58,6 +58,9 @@
         "rollback_failed": {
           "message": "Could not restore all stack files. Check {{path}} before retrying."
         },
+        "config_conflict": {
+          "message": "The Compose file or .env changed on disk. Compare your draft with the latest files before reloading."
+        },
         "config_invalid": {
           "message": "Compose validation failed. Check the services and environment variables."
         },
@@ -2500,6 +2503,7 @@
       "restartContainer": "Restart container",
       "restartService": "Restart service",
       "downTitle": "Stop {{name}} and remove its containers and networks?",
+      "reloadDiscard": "Reload the latest Compose file and .env? This discards your unsaved changes to both files.",
       "reloadDisk": "Reload from disk",
       "updateService": "Update service",
       "updateConfirm": "Clover will pull the configured images and redeploy changed services. Affected services will be briefly interrupted.",

@@ -255,6 +255,7 @@ pub async fn rollback_git_stack(
 struct SyncPlan {
     snapshot: repositories::Snapshot,
     local_yaml: String,
+    expected_version: String,
     vars: Vec<StackEnvVar>,
     meta: String,
     changed: bool,
@@ -282,13 +283,9 @@ async fn plan(
     let snapshot = repositories::fetch(ctx, &binding.repository_id, source, target).await?;
     let env = ctx.environment_context(&row.environment_id).await?;
     let host = env.executor.as_ref();
-    let compose_path = format!("{}/{}", row.working_dir, row.compose_file);
-    let local_yaml = if host.file_exists(&compose_path).await.unwrap_or(false) {
-        stacks::read_yaml_disk(host, &compose_path).await.unwrap_or_default()
-    } else {
-        String::new()
-    };
-    let mut local_env = stacks::read_env_disk(host, &row.working_dir).await.unwrap_or_default();
+    let files = stacks::ConfigFiles::read(host, row).await?;
+    let expected_version = files.version(ctx.runtime.connection_revision(&row.environment_id));
+    let (local_yaml, mut local_env) = files.decode()?;
     config::apply_secret_flags(&mut local_env, Some(&row.secret_keys_json));
     let keys = git_env_keys(row)?;
     let overrides: Vec<StackEnvVar> = local_env.iter().filter(|v| !keys.contains(&v.key)).cloned().collect();
@@ -300,6 +297,7 @@ async fn plan(
     Ok(SyncPlan {
         snapshot,
         local_yaml,
+        expected_version,
         vars,
         meta,
         changed,
@@ -386,7 +384,12 @@ async fn apply_snapshot(
     let mut failure = "sync_failed";
     let result = async {
         let env = ctx.environment_context(&resolved.row.environment_id).await?;
-        let backup = stacks::save_config(ctx, &env, &mut resolved, &plan.snapshot.yaml, &plan.vars, true).await?;
+        let input = UpdateStackInput {
+            expected_version: plan.expected_version,
+            compose_yaml: plan.snapshot.yaml,
+            env_vars: plan.vars,
+        };
+        let backup = stacks::save_config(ctx, &env, &mut resolved, &input, true).await?;
         let deploy = async {
             bindings::record_sync(&ctx.db, id, None, "deploying", None, false).await?;
             failure = "deploy_failed";

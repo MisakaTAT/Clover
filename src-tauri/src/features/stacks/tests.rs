@@ -41,10 +41,19 @@ async fn rollback_reports_the_original_cause_and_continues_after_failure() -> Ap
     let file = dir.path().join("compose.yaml");
     let blocked = dir.path().join(".env");
     fs::create_dir(&blocked).await?;
-    let backup = ConfigBackup(vec![
-        (file.display().to_string(), Some(b"previous".to_vec())),
-        (blocked.display().to_string(), Some(b"old".to_vec())),
-    ]);
+    fs::write(&file, b"new").await?;
+    let backup = ConfigBackup(
+        [&file, &blocked]
+            .into_iter()
+            .map(|path| BackupFile {
+                original: ConfigFile {
+                    path: path.display().to_string(),
+                    bytes: Some(b"previous".to_vec()),
+                },
+                written: Some(b"new".to_vec()),
+            })
+            .collect(),
+    );
     let cause = AppError::validation("stack.config_invalid").with_detail("original failure");
     let error = backup.rollback(&LocalHostExecutor, cause).await;
     assert_eq!(error.code, "stack.rollback_failed");
@@ -184,6 +193,7 @@ async fn local_crud_encryption_adoption_and_safe_delete() -> AppResult<()> {
         "stack.already_exists"
     );
     let update = UpdateStackInput {
+        expected_version: get_stack_detail(&ctx, &id, &stack.id).await?.config_version.unwrap(),
         compose_yaml: YAML.replace("web", "worker"),
         env_vars: vec![StackEnvVar {
             key: "PORT".into(),
@@ -450,6 +460,75 @@ async fn cli_selection_and_cache() -> AppResult<()> {
 }
 
 #[tokio::test]
+async fn stale_drafts_cannot_save_or_deploy_over_host_changes() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let (ctx, id, host) = recording(temp.path(), 2).await?;
+    let dir = temp.path().join("demo");
+    let stack = create_stack(&ctx, &id, input(&dir)).await?;
+    let env = dir.join(".env");
+    fs::write(&env, "").await?;
+    let draft = UpdateStackInput {
+        expected_version: get_stack_detail(&ctx, &id, &stack.id).await?.config_version.unwrap(),
+        compose_yaml: YAML.replace("nginx", "redis"),
+        env_vars: vec![],
+    };
+    fs::remove_file(&env).await?;
+    let error = update_stack(&ctx, &id, &stack.id, draft.clone()).await.unwrap_err();
+    assert_eq!(error.code, "stack.config_conflict");
+    assert!(!env.exists());
+    fs::write(&env, "# external edit\r\n").await?;
+    let error = compose::deploy(&ctx, &id, &stack.id, compose::Action::Up, Some(draft.clone()))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "stack.config_conflict");
+    assert_eq!(fs::read_to_string(&env).await?, "# external edit\r\n");
+    assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, YAML);
+    assert!(
+        !host
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.contains("'up'") || s.contains("'config'"))
+    );
+    fs::write(&env, "").await?;
+    fs::write(dir.join("custom.yml"), "# changed").await?;
+    assert_eq!(
+        update_stack(&ctx, &id, &stack.id, draft.clone())
+            .await
+            .unwrap_err()
+            .code,
+        "stack.config_conflict"
+    );
+    assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, "# changed");
+    fs::write(dir.join("custom.yml"), YAML).await?;
+    ctx.runtime.connection_changed(&id);
+    assert_eq!(
+        update_stack(&ctx, &id, &stack.id, draft).await.unwrap_err().code,
+        "stack.config_conflict"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn rollback_preserves_later_edits_and_restores_unchanged_files() -> AppResult<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let row = new_row("dev", &input(dir), dir.display().to_string(), StackSourceType::Local)?;
+    fs::write(dir.join("custom.yml"), YAML).await?;
+    let files = ConfigFiles::read(&LocalHostExecutor, &row).await?;
+    let backup = write_config(&LocalHostExecutor, &row, "updated", &[], Some((&files.version(0), 0))).await?;
+    fs::write(dir.join(".env"), "PORT=8888").await?;
+    let error = backup
+        .rollback(&LocalHostExecutor, AppError::validation("stack.config_invalid"))
+        .await;
+    assert_eq!(error.code, "stack.rollback_failed");
+    assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=8888");
+    assert_eq!(fs::read_to_string(dir.join("custom.yml")).await?, YAML);
+    Ok(())
+}
+
+#[tokio::test]
 async fn unset_variables_block_launch_and_restore_both_files() -> AppResult<()> {
     let temp = tempfile::tempdir()?;
     let (ctx, id, host) = recording(temp.path(), 2).await?;
@@ -459,6 +538,7 @@ async fn unset_variables_block_launch_and_restore_both_files() -> AppResult<()> 
     let stack = create_stack(&ctx, &id, request).await?;
     fs::write(dir.join(".env"), "# existing\nPORT=80").await?;
     let draft = UpdateStackInput {
+        expected_version: get_stack_detail(&ctx, &id, &stack.id).await?.config_version.unwrap(),
         compose_yaml: YAML.replace("nginx", "redis"),
         env_vars: vec![],
     };
@@ -491,6 +571,7 @@ async fn save_and_deploy_checks_config_once_before_up() -> AppResult<()> {
     let (ctx, id, host) = recording(temp.path(), 2).await?;
     let stack = create_stack(&ctx, &id, input(&temp.path().join("demo"))).await?;
     let draft = UpdateStackInput {
+        expected_version: get_stack_detail(&ctx, &id, &stack.id).await?.config_version.unwrap(),
         compose_yaml: YAML.replace("nginx", "redis"),
         env_vars: vec![],
     };
@@ -681,6 +762,7 @@ async fn discovers_and_adopts_unregistered_files_without_containers() -> AppResu
         &id,
         "dotnet",
         UpdateStackInput {
+            expected_version: detail.config_version.unwrap(),
             compose_yaml: YAML.replace("nginx", "caddy"),
             env_vars: detail.env_vars,
         },
@@ -816,11 +898,19 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
     assert_eq!(entries[0].binding.last_commit_sha.as_ref(), Some(&first));
     assert!(list_git_stack_bindings(&ctx, "different").await?.is_empty());
     assert!(binding_in_environment(&ctx, "different", id).await.is_err());
+    let before_sync = get_stack_detail(&ctx, &env, id).await?;
     let second = push("two");
     let sync = sync_git_stack(&ctx, &env, id, false).await?;
     assert!(sync.changed && sync.deployed && sync.op_id.is_some());
     assert_eq!(sync.previous_commit, Some(first));
     assert_eq!(sync.current_commit, second);
+    let stale = UpdateStackInput {
+        expected_version: before_sync.config_version.unwrap(),
+        compose_yaml: YAML.replace("nginx", "redis"),
+        env_vars: before_sync.env_vars,
+    };
+    let conflict = update_stack(&ctx, &env, id, stale).await.unwrap_err();
+    assert_eq!(conflict.code, "stack.config_conflict");
     let dir = Path::new(&summary.working_dir);
     let detail = get_stack_detail(&ctx, &env, id).await?;
     assert_eq!(detail.compose_yaml, YAML.replace("nginx", "nginx:two"));
@@ -1028,7 +1118,8 @@ networks:
         v.value = req.env_values[&v.key].clone();
         v
     }));
-    let input = UpdateStackInput {
+    let mut input = UpdateStackInput {
+        expected_version: old.config_version.unwrap(),
         compose_yaml: yaml.into(),
         env_vars: vars,
     };
@@ -1065,6 +1156,7 @@ networks:
             .any(|s| s.contains("'network' 'create' '1panel-network'"))
     );
     fs::write(orphan.join("run.sh"), "# user file").await?;
+    input.expected_version = repaired.config_version.unwrap();
     compose::deploy(&ctx, &id, &repaired.summary.id, compose::Action::Up, Some(input)).await?;
     assert_eq!(fs::read_to_string(orphan.join("run.sh")).await?, "# user file");
     Ok(())

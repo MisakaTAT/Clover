@@ -1,4 +1,4 @@
-use super::{COMPOSE_FILES, ResolvedStack, config, read_env_disk, read_yaml_disk};
+use super::{COMPOSE_FILES, ConfigFiles, ResolvedStack, config};
 use crate::{
     AppError, AppResult, AppState,
     db::stacks::{self, Stack},
@@ -314,6 +314,7 @@ pub async fn get_stack_detail(ctx: &AppState, env_id: &str, stack_id: &str) -> A
 
 pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppResult<StackDetail> {
     let env_id = resolved.row.environment_id.clone();
+    let revision = ctx.runtime.connection_revision(&env_id);
     let mut projects = snapshot(ctx, &env_id).await;
     let project = projects
         .as_mut()
@@ -322,6 +323,7 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
 
     // If a discovered stack has a working_dir from Docker labels but no compose_file yet, probe it.
     let disk_status;
+    let mut config_version = None;
     let mut compose_yaml = String::new();
     let mut env_vars = Vec::new();
     let mut has_host_shell = false;
@@ -355,14 +357,10 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
                 if resolved.row.compose_file.is_empty() {
                     resolved.row.compose_file = file.clone();
                 }
-                let path = format!("{}/{file}", resolved.row.working_dir);
-                if host.file_exists(&path).await.unwrap_or(false) {
-                    let (yaml_res, env_res) = tokio::join!(
-                        read_yaml_disk(host, &path),
-                        read_env_disk(host, &resolved.row.working_dir)
-                    );
-                    compose_yaml = yaml_res.unwrap_or_default();
-                    env_vars = env_res.unwrap_or_default();
+                let files = ConfigFiles::read(host, &resolved.row).await?;
+                config_version = Some(files.version(revision));
+                if files.compose.bytes.is_some() {
+                    (compose_yaml, env_vars) = files.decode()?;
                     config::apply_secret_flags(
                         &mut env_vars,
                         resolved.registered.then_some(resolved.row.secret_keys_json.as_str()),
@@ -405,6 +403,7 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
     Ok(StackDetail {
         summary,
         disk_status,
+        config_version,
         compose_yaml,
         env_vars,
         missing_env_vars,

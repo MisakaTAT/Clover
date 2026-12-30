@@ -58,6 +58,9 @@
         "rollback_failed": {
           "message": "スタックの一部のファイルを復元できませんでした。{{path}} を確認してから再試行してください。"
         },
+        "config_conflict": {
+          "message": "ディスク上の Compose ファイルまたは .env が変更されました。再読み込みの前に下書きと最新の設定を比較できます。"
+        },
         "config_invalid": {
           "message": "Compose の検証に失敗しました。サービスと環境変数を確認してください。"
         },
@@ -2500,6 +2503,7 @@
       "restartContainer": "コンテナを再起動",
       "restartService": "サービスを再起動",
       "downTitle": "「{{name}}」を停止し、コンテナとネットワークを削除しますか？",
+      "reloadDiscard": "最新の Compose ファイルと .env を再読み込みしますか？両方のファイルの未保存の変更が破棄されます。",
       "reloadDisk": "ディスクから再読み込み",
       "updateService": "サービスを更新",
       "updateConfirm": "設定されたイメージを取得し、変更のあるサービスを再デプロイします。対象のサービスは一時的に停止します。",

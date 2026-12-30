@@ -39,7 +39,7 @@ export const commands = {
 	listContainersInlineStats: (envId: string, containerIds: string[], options?: InvokeOptions) => __TAURI_INVOKE<ContainerInlineStats[]>("list_containers_inline_stats", { envId, containerIds }, options),
 	listContainersRestartCounts: (envId: string, containerIds: string[], options?: InvokeOptions) => __TAURI_INVOKE<ContainerRestartCount[]>("list_containers_restart_counts", { envId, containerIds }, options),
 	getContainerStatsHistory: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ContainerStatsPoint[]>("get_container_stats_history", { envId, containerId }, options),
-	getContainerLogsStructured: (envId: string, containerId: string, query: ContainerLogsQuery, options?: InvokeOptions) => __TAURI_INVOKE<ContainerLogLine[]>("get_container_logs_structured", { envId, containerId, query }, options),
+	getContainerLogsStructured: (envId: string, containerId: string, query: ContainerLogsQuery, options?: InvokeOptions) => __TAURI_INVOKE<ContainerLogSnapshot>("get_container_logs_structured", { envId, containerId, query }, options),
 	batchContainerAction: (envId: string, containerIds: string[], action: BatchContainerAction, options?: InvokeOptions) => __TAURI_INVOKE<BatchActionResult>("batch_container_action", { envId, containerIds, action }, options),
 	recreateContainer: (envId: string, containerId: string, spec: RunContainer, pullImage: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("recreate_container", { envId, containerId, spec, pullImage }, options),
 	updateContainer: (envId: string, containerId: string, localImageId: string | null, output: Channel<ContainerUpdateStep>, options?: InvokeOptions) => __TAURI_INVOKE<string>("update_container", { envId, containerId, localImageId, output }, options),
@@ -469,6 +469,11 @@ export type ContainerInlineStats = {
 export type ContainerLogLine = {
 	stream: string,
 	line: string,
+};
+
+export type ContainerLogSnapshot = {
+	lines: ContainerLogLine[],
+	truncated: boolean,
 };
 
 export type ContainerLogsQuery = {
@@ -1783,7 +1788,7 @@ export type MockCommandHandlers = {
     listContainersInlineStats: (args: { envId: string; containerIds: string[] }) => ContainerInlineStats[] | Promise<ContainerInlineStats[]>,
     listContainersRestartCounts: (args: { envId: string; containerIds: string[] }) => ContainerRestartCount[] | Promise<ContainerRestartCount[]>,
     getContainerStatsHistory: (args: { envId: string; containerId: string }) => ContainerStatsPoint[] | Promise<ContainerStatsPoint[]>,
-    getContainerLogsStructured: (args: { envId: string; containerId: string; query: ContainerLogsQuery }) => ContainerLogLine[] | Promise<ContainerLogLine[]>,
+    getContainerLogsStructured: (args: { envId: string; containerId: string; query: ContainerLogsQuery }) => ContainerLogSnapshot | Promise<ContainerLogSnapshot>,
     batchContainerAction: (args: { envId: string; containerIds: string[]; action: BatchContainerAction }) => BatchActionResult | Promise<BatchActionResult>,
     recreateContainer: (args: { envId: string; containerId: string; spec: RunContainer; pullImage: boolean }) => string | Promise<string>,
     updateContainer: (args: { envId: string; containerId: string; localImageId: string | null; output: Channel<ContainerUpdateStep> }) => string | Promise<string>,

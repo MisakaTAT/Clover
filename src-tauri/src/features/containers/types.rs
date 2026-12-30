@@ -346,6 +346,12 @@ pub struct ContainerLogsQuery {
 }
 
 #[derive(Debug, Serialize, Deserialize, Type)]
+pub struct ContainerLogSnapshot {
+    pub lines: Vec<ContainerLogLine>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Type)]
 pub struct ContainerLogLine {
     pub stream: String,
     pub line: String,

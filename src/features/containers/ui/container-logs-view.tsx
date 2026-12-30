@@ -22,7 +22,7 @@ export function ContainerLogsView({
   const [stream, setStream] = useState<StreamFilter>('all')
   const [seconds, setSeconds] = useState(0)
   const [refresh, setRefresh] = useState(0)
-  const { lines, status, clear } = useContainerLogs({
+  const { lines, status, truncated, clear } = useContainerLogs({
     envId,
     containerId,
     ...options,
@@ -44,6 +44,7 @@ export function ContainerLogsView({
       onRefresh={() => setRefresh((n) => n + 1)}
       filters={
         <>
+          {truncated && <span className="text-xs text-muted-foreground">{t('ui.tasks.outputTail')}</span>}
           <FilterSelect
             label={t('ui.workbench.stream')}
             value={stream}

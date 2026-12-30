@@ -130,7 +130,7 @@ pub async fn get_container_logs_structured(
     container_id: String,
     query: ContainerLogsQuery,
     ctx: State<'_, Arc<AppState>>,
-) -> AppResult<Vec<ContainerLogLine>> {
+) -> AppResult<ContainerLogSnapshot> {
     super::get_container_logs_structured(ctx.inner(), &env_id, &container_id, query).await
 }
 

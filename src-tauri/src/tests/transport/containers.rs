@@ -311,7 +311,7 @@ async fn batch_container_action_keeps_errors_in_order() -> AppResult<()> {
 #[tokio::test]
 async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("").await?;
-    let lines = get_container_logs_structured(
+    let snapshot = get_container_logs_structured(
         &ctx,
         &env,
         "non-tty",
@@ -325,6 +325,8 @@ async fn get_container_logs_structured_demultiplexes_frames() -> AppResult<()> {
         },
     )
     .await?;
+    assert!(!snapshot.truncated);
+    let lines = snapshot.lines;
     assert_eq!(lines.len(), 2);
     assert_eq!((&*lines[0].stream, &*lines[0].line), ("stdout", "out"));
     assert_eq!((&*lines[1].stream, &*lines[1].line), ("stderr", "err"));

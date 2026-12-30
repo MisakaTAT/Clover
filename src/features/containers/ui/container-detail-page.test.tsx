@@ -150,7 +150,7 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
       ? new DOMRect(0, 0, 640, 175)
       : new DOMRect(0, 0, 24, 12)
   })
-  const logs = vi.spyOn(commands, 'getContainerLogsStructured').mockResolvedValue([])
+  const logs = vi.spyOn(commands, 'getContainerLogsStructured').mockResolvedValue({ lines: [], truncated: false })
   function click(label: string) {
     const button = Array.from(node.querySelectorAll('button')).find((el) => el.textContent === label)
     expect(button).toBeDefined()

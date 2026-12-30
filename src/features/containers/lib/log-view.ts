@@ -41,10 +41,12 @@ export function logHistory<T extends { line: string; html?: string }>() {
   let units = 0
   const size = (item: T) => item.line.length + (item.html?.length ?? 0)
   return {
+    truncated: false,
     append(item: T) {
       lines.push(item)
       units += size(item)
       while (lines.length - head > maxLogLines || units > maxHistoryUnits) {
+        this.truncated = true
         units -= size(lines[head]!)
         lines[head++] = undefined
       }

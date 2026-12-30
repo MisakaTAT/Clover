@@ -37,6 +37,7 @@ export function useContainerLogs({
   refresh,
   enabled,
 }: LogOptions) {
+  const [truncated, setTruncated] = useState(false)
   const [lines, setLines] = useState<Line[]>([])
   const clear = useRef<() => void>(undefined)
   const [status, setStatus] = useState<'loading' | 'live' | 'ended' | 'idle'>('loading')
@@ -50,18 +51,23 @@ export function useContainerLogs({
         lastRequestKey.current = null
         snapshotKey.current = null
         setLines([])
+        setTruncated(false)
         setStatus('loading')
       }
       return
     }
     if (!follow && snapshotKey.current === requestKey) {
-      clear.current = () => setLines([])
+      clear.current = () => {
+        setLines([])
+        setTruncated(false)
+      }
       return
     }
     if (queryChanged) {
       lastRequestKey.current = requestKey
       snapshotKey.current = null
       setStatus('loading')
+      setTruncated(false)
       setLines([])
     }
     const query = logQuery(tail, timestamps, stream, seconds)
@@ -75,6 +81,7 @@ export function useContainerLogs({
     let history = logHistory<Line>()
     clear.current = () => {
       clearTimeout(timer)
+      setTruncated(false)
       history = logHistory<Line>()
       assembler = logAssembler()
       format = createLogFormatter('stream')
@@ -105,7 +112,9 @@ export function useContainerLogs({
       if (!follow) {
         const result = await commands.getContainerLogsStructured(envId, containerId, query)
         if (active) {
-          append(result.slice(-maxLogLines))
+          const recent = result.lines.slice(-maxLogLines)
+          append(recent)
+          setTruncated(result.truncated || history.truncated || result.lines.length > maxLogLines)
           flush()
           snapshotKey.current = requestKey
           setStatus('idle')
@@ -130,5 +139,5 @@ export function useContainerLogs({
       if (id && !ended) void commands.stopLogStream(id).catch(() => {})
     }
   }, [envId, containerId, tail, timestamps, stream, seconds, follow, refresh, enabled])
-  return { lines, status, clear: () => clear.current?.() }
+  return { lines, status, truncated, clear: () => clear.current?.() }
 }

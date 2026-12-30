@@ -12,7 +12,12 @@ it('measures wrapped logs, follows appends only at the bottom and jumps to searc
   const root = createRoot(node)
   const line = (id: number, stream = 'stdout') => ({ id, stream, line: id === 12 ? 'needle' : 'line ' + id })
   let lines = Array.from({ length: 80 }, (_, index) => line(index))
-  vi.spyOn(logs, 'useContainerLogs').mockImplementation(() => ({ lines, status: 'live', clear: vi.fn() }))
+  vi.spyOn(logs, 'useContainerLogs').mockImplementation(() => ({
+    lines,
+    status: 'live',
+    truncated: false,
+    clear: vi.fn(),
+  }))
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100)
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {

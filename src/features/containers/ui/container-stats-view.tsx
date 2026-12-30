@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { containerStatsOptions } from '@/shared/api/metrics'
@@ -14,6 +15,9 @@ import { NetworkTraffic } from '@/shared/components/network-traffic'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { formatBytes, formatMetric } from '@/shared/lib/format'
 import { surfaceCard } from '@/shared/styles/variants'
+import type { ContainerStatsPoint } from '@/types/app-bindings'
+
+const EMPTY_SAMPLES: ContainerStatsPoint[] = []
 
 export default function ContainerStatsView({
   envId,
@@ -34,39 +38,43 @@ export default function ContainerStatsView({
   const latest = currentReading(saved?.resources, clock)
   const cpu = currentReading(saved?.cpu, clock)
   const network = currentReading(saved?.network, clock)
-  const data = latest ? (query.data ?? []) : []
-  const charts = [
-    {
-      title: t('ui.stats.cpuPercent'),
-      limit: cpuLimit ? cpuLimit + ' CPU' : null,
-      series: [{ dataKey: 'cpu_percent', name: 'CPU', unit: '%', stroke: 'var(--chart-1)' }],
-    },
-    {
-      title: t('ui.stats.memUsage'),
-      limit: memoryMb ? formatBytes(memoryMb * 1024 * 1024) : null,
-      series: [
-        { dataKey: 'mem_used_bytes', name: t('ui.stats.memUsage'), unit: 'B', stroke: 'var(--chart-2)' },
+  const data = latest ? (query.data ?? EMPTY_SAMPLES) : EMPTY_SAMPLES
+  const charts = useMemo(
+    () =>
+      [
         {
-          dataKey: 'mem_percent',
-          name: t('ui.stats.memPercent'),
-          unit: '%',
-          stroke: 'var(--chart-1)',
-          yAxisId: 'percent',
+          title: t('ui.stats.cpuPercent'),
+          limit: cpuLimit ? cpuLimit + ' CPU' : null,
+          series: [{ dataKey: 'cpu_percent', name: 'CPU', unit: '%', stroke: 'var(--chart-1)' }],
         },
-      ],
-    },
-    {
-      title: t('ui.stats.traffic'),
-      series: null,
-    },
-    {
-      title: t('ui.stats.disk'),
-      series: [
-        { dataKey: 'blk_read_bytes', name: t('ui.workbench.read'), unit: 'B', stroke: 'var(--chart-4)' },
-        { dataKey: 'blk_write_bytes', name: t('ui.workbench.write'), unit: 'B', stroke: 'var(--chart-2)' },
-      ],
-    },
-  ] as const
+        {
+          title: t('ui.stats.memUsage'),
+          limit: memoryMb ? formatBytes(memoryMb * 1024 * 1024) : null,
+          series: [
+            { dataKey: 'mem_used_bytes', name: t('ui.stats.memUsage'), unit: 'B', stroke: 'var(--chart-2)' },
+            {
+              dataKey: 'mem_percent',
+              name: t('ui.stats.memPercent'),
+              unit: '%',
+              stroke: 'var(--chart-1)',
+              yAxisId: 'percent',
+            },
+          ],
+        },
+        {
+          title: t('ui.stats.traffic'),
+          series: null,
+        },
+        {
+          title: t('ui.stats.disk'),
+          series: [
+            { dataKey: 'blk_read_bytes', name: t('ui.workbench.read'), unit: 'B', stroke: 'var(--chart-4)' },
+            { dataKey: 'blk_write_bytes', name: t('ui.workbench.write'), unit: 'B', stroke: 'var(--chart-2)' },
+          ],
+        },
+      ] as const,
+    [t, cpuLimit, memoryMb]
+  )
   return (
     <div
       aria-busy={query.isPending}

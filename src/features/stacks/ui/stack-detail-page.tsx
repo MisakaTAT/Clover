@@ -16,8 +16,6 @@ import {
   Save,
 } from 'lucide-react'
 import { useContainerAction } from '@/features/containers/api/use-containers'
-import { useInlineStats } from '@/features/containers/api/use-inline-stats'
-import { useRestartCounts } from '@/features/containers/api/use-restart-counts'
 import type { Environment } from '@/features/environments/model/environment-schema'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { useStackUpdates } from '@/features/stacks/api/use-stack-updates'
@@ -170,19 +168,7 @@ export function StackDetailPage({
   const editing = tab === 'editor'
 
   const serviceControls = useStackServicesTable()
-  const { visibility: serviceVisibility } = serviceControls.view
-  const servicesInline = Boolean(
-    serviceVisibility.cpu || serviceVisibility.ram || serviceVisibility.netIo || serviceVisibility.diskIo
-  )
   const containers = useMemo(() => detail.data?.containers ?? [], [detail.data?.containers])
-  const containerIds = useMemo(() => containers.map((c) => c.id), [containers])
-  const restartCounts = useRestartCounts(
-    envId,
-    containers,
-    containerIds,
-    tab === 'overview' && serviceVisibility.restarts !== false
-  )
-  const containerStats = useInlineStats(envId, containers, containerIds, tab === 'overview' && servicesInline)
 
   const directory = stack?.working_dir.replace(/\/$/, '') ?? ''
   const file = stack?.compose_file ?? ''
@@ -470,8 +456,7 @@ export function StackDetailPage({
                   updates={updates}
                   onUpdate={(svc) => updates.setTarget({ stack, service: svc })}
                   composeBusy={busy || cliMissing || changed || !editable}
-                  restartCounts={restartCounts}
-                  stats={containerStats}
+                  active={tab === 'overview'}
                 />
               </TabsContent>
 

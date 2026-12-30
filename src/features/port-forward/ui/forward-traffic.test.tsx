@@ -1,3 +1,4 @@
+import { ForwardSpeedsContext } from '@/features/port-forward/model/forward-traffic-context'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -41,7 +42,11 @@ it('morphs from inline sparkline to expanded chart with aggregated totals and no
 
   try {
     await act(async () => {
-      root.render(<ForwardTraffic active={[{ id: 'r1' }, { id: 'r2' }]} speeds={speeds} />)
+      root.render(
+        <ForwardSpeedsContext value={speeds}>
+          <ForwardTraffic active={[{ id: 'r1' }, { id: 'r2' }]} />
+        </ForwardSpeedsContext>
+      )
     })
     const trigger = node.querySelector<HTMLButtonElement>('button[aria-expanded]')!
     const sparkline = node.querySelector('[data-slot="traffic-sparkline"]')!

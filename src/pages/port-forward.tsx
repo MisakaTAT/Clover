@@ -1,6 +1,6 @@
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { Expandable } from '@/shared/components/expandable'
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { Plus, Undo2, X } from 'lucide-react'
@@ -33,10 +33,26 @@ import {
   localAddress,
 } from '@/features/port-forward/model/forward-state'
 import { endpoint } from '@/shared/lib/endpoint'
+import { ForwardSpeedsContext } from '@/features/port-forward/model/forward-traffic-context'
 import { ForwardDialog } from '@/features/port-forward/ui/forward-dialog'
 import { ForwardGroup, BulkActions } from '@/features/port-forward/ui/forward-group'
 import { ForwardTraffic } from '@/features/port-forward/ui/forward-traffic'
 import type { ForwardAction, PortForward } from '@/types/app-bindings'
+
+const EMPTY_RULES: PortForward[] = []
+
+function ForwardTrafficProvider({
+  rules,
+  updatedAt,
+  children,
+}: {
+  rules: PortForward[]
+  updatedAt: number
+  children: ReactNode
+}) {
+  const speeds = useForwardTraffic(rules, updatedAt)
+  return <ForwardSpeedsContext.Provider value={speeds}>{children}</ForwardSpeedsContext.Provider>
+}
 
 function targetAddress(rule: PortForward) {
   const host = rule.remote_host || rule.container_name || rule.container_id.slice(0, 12)
@@ -48,105 +64,136 @@ export default function PortForwardPage() {
   const [, navigate] = useLocation()
   const query = usePortForwards()
   const ssh = useSshEnvironments()
-  const rules = query.data ?? []
-  const environments = ssh.data ?? []
-  const mutation = useForwardAction()
-  const busy = mutation.isPending
-  const speeds = useForwardTraffic(rules, query.dataUpdatedAt)
+  const rules = query.data ?? EMPTY_RULES
+  const environments = useMemo(() => ssh.data ?? [], [ssh.data])
+  const { mutate, isPending: busy } = useForwardAction()
   const [search, setSearch] = usePageSearch()
   const [env, setEnv] = useState('')
   const [filter, setFilter] = useState<ForwardFilter>('all')
+  const [collapsed, setCollapsed] = useState(new Set<string>())
+  const toggleGroup = useCallback((id: string) => {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+  useEffect(() => {
+    setCollapsed((current) => (current.size ? new Set<string>() : current))
+  }, [filter, env, search])
   const [draft, setDraft] = useState<ForwardDraft>()
   const [selection, setSelection] = useState(new Set<string>())
   const [removing, setRemoving] = useState<PortForward[]>([])
   const create = () => setDraft({ environment_id: environments.some((e) => e.id === env) ? env : undefined })
   useCreateIntent(create)
-  const reset = (q = '') => {
-    setFilter('all')
-    setEnv('')
-    setSearch(q)
-    setSelection(new Set())
-  }
+  const reset = useCallback(
+    (q = '') => {
+      setFilter('all')
+      setEnv('')
+      setSearch(q)
+      setCollapsed(new Set())
+      setSelection(new Set())
+    },
+    [setSearch]
+  )
   const needle = search.trim().toLowerCase()
-  const matched = rules.filter((r) => {
-    if (env && r.environment_id !== env) return false
-    if (!needle) return true
-    const host = environments.find((e) => e.id === r.environment_id)
-    return [
-      r.id,
-      r.container_name,
-      targetAddress(r),
-      r.container_id,
-      r.container_port,
-      r.bind_address,
-      localAddress(r),
-      r.target && endpoint(r.target.host, r.target.port),
-      r.bound_port || r.local_port,
-      r.target?.host,
-      r.target?.port,
-      host?.name,
-      host?.host,
-      r.last_error && getErrorMessage(r.last_error.error),
-    ].some((value) => value != null && String(value).toLowerCase().includes(needle))
-  })
-  const visible = matched.filter((r) => matchesStatus(r, filter))
-  const groups = groupForwards(visible, environments)
-  const selected = selectVisible(visible, selection)
-  const active = visible.filter((r) => r.bound_port)
-  const toggle = (rows: PortForward[], checked: boolean) => {
-    const next = new Set(selected.map((r) => r.id))
-    for (const row of rows) {
-      if (checked) next.add(row.id)
-      else next.delete(row.id)
-    }
-    setSelection(next)
-  }
-  const apply = (action: ForwardAction, rows: PortForward[]) => {
-    if (!rows.length || busy) return
-    mutation.mutate(
-      { ids: rows.map((r) => r.id), action },
-      {
-        onSuccess: (results) => {
-          const failed = results.filter((o) => o.error)
-          const skipped = results.filter((o) => o.skipped).length
-          const success = results.length - failed.length - skipped
-          setSelection(new Set(failed.map((o) => o.id)))
-          const summary = t('ui.portForward.result', { success, failed: failed.length, skipped })
-          const notify = batchToast(success, failed.length, skipped)
-          if (failed.length) {
-            const targets = new Map(rows.map((row) => [row.id, targetAddress(row)]))
-            notify(summary, {
-              description: (
-                <ul className="max-h-40 space-y-1 overflow-auto">
-                  {failed.map(({ id, error }) => (
-                    <li key={id} className="flex flex-wrap items-baseline gap-x-2 wrap-anywhere">
-                      <code>{targets.get(id) ?? id}</code>
-                      <span>{getErrorMessage(error)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ),
-              action: { label: t('ui.portForward.locate'), onClick: () => reset(failed[0].id) },
-            })
-          } else if (results.length === 1 && !skipped) {
-            notify(
-              t(
-                action === 'delete'
-                  ? 'ui.portForward.deleted'
-                  : action === 'stop'
-                    ? 'ui.portForward.stopDone'
-                    : 'ui.portForward.listenDone'
-              )
-            )
-          } else notify(summary)
-        },
+  const matched = useMemo(
+    () =>
+      rules.filter((r) => {
+        if (env && r.environment_id !== env) return false
+        if (!needle) return true
+        const host = environments.find((e) => e.id === r.environment_id)
+        return [
+          r.id,
+          r.container_name,
+          targetAddress(r),
+          r.container_id,
+          r.container_port,
+          r.bind_address,
+          localAddress(r),
+          r.target && endpoint(r.target.host, r.target.port),
+          r.bound_port || r.local_port,
+          r.target?.host,
+          r.target?.port,
+          host?.name,
+          host?.host,
+          r.last_error && getErrorMessage(r.last_error.error),
+        ].some((value) => value != null && String(value).toLowerCase().includes(needle))
+      }),
+    [rules, env, needle, environments]
+  )
+  const visible = useMemo(() => matched.filter((r) => matchesStatus(r, filter)), [matched, filter])
+  const groups = useMemo(() => groupForwards(visible, environments), [visible, environments])
+  const selected = useMemo(() => selectVisible(visible, selection), [visible, selection])
+  const active = useMemo(() => visible.filter((r) => r.bound_port), [visible])
+  const toggle = useCallback(
+    (rows: PortForward[], checked: boolean) => {
+      const next = new Set(selected.map((r) => r.id))
+      for (const row of rows) {
+        if (checked) next.add(row.id)
+        else next.delete(row.id)
       }
-    )
-  }
-  const run = (action: ForwardAction, rows: PortForward[]) => {
-    if (action === 'delete') setRemoving(rows)
-    else apply(action, rows)
-  }
+      setSelection(next)
+    },
+    [selected]
+  )
+  const apply = useCallback(
+    (action: ForwardAction, rows: PortForward[]) => {
+      if (!rows.length || busy) return
+      mutate(
+        { ids: rows.map((r) => r.id), action },
+        {
+          onSuccess: (results) => {
+            const failed = results.filter((o) => o.error)
+            const skipped = results.filter((o) => o.skipped).length
+            const success = results.length - failed.length - skipped
+            setSelection(new Set(failed.map((o) => o.id)))
+            const summary = t('ui.portForward.result', { success, failed: failed.length, skipped })
+            const notify = batchToast(success, failed.length, skipped)
+            if (failed.length) {
+              const targets = new Map(rows.map((row) => [row.id, targetAddress(row)]))
+              notify(summary, {
+                description: (
+                  <ul className="max-h-40 space-y-1 overflow-auto">
+                    {failed.map(({ id, error }) => (
+                      <li key={id} className="flex flex-wrap items-baseline gap-x-2 wrap-anywhere">
+                        <code>{targets.get(id) ?? id}</code>
+                        <span>{getErrorMessage(error)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ),
+                action: { label: t('ui.portForward.locate'), onClick: () => reset(failed[0].id) },
+              })
+            } else if (results.length === 1 && !skipped) {
+              notify(
+                t(
+                  action === 'delete'
+                    ? 'ui.portForward.deleted'
+                    : action === 'stop'
+                      ? 'ui.portForward.stopDone'
+                      : 'ui.portForward.listenDone'
+                )
+              )
+            } else notify(summary)
+          },
+        }
+      )
+    },
+    [busy, mutate, reset, t]
+  )
+  const run = useCallback(
+    (action: ForwardAction, rows: PortForward[]) => {
+      if (action === 'delete') setRemoving(rows)
+      else apply(action, rows)
+    },
+    [apply]
+  )
+  const controls = useMemo(
+    () => ({ busy, run, toggle, selected: selection, edit: setDraft }),
+    [busy, run, toggle, selection]
+  )
   const error = query.error ?? ssh.error
   const loading = query.isPending || ssh.isPending
   const createButton = (
@@ -285,19 +332,20 @@ export default function PortForwardPage() {
             }
           />
         ) : (
-          <div className="space-y-3">
-            {active.length > 0 && (
-              <ForwardTraffic active={active} speeds={speeds} key={JSON.stringify(active.map((rule) => rule.id))} />
-            )}
-            {groups.map((group) => (
-              <ForwardGroup
-                key={JSON.stringify([group.id, filter, env, search])}
-                group={group}
-                speeds={speeds}
-                controls={{ busy, run, toggle, selected: selection, edit: setDraft }}
-              />
-            ))}
-          </div>
+          <ForwardTrafficProvider rules={rules} updatedAt={query.dataUpdatedAt}>
+            <div className="space-y-3">
+              {active.length > 0 && <ForwardTraffic active={active} key={active.map((rule) => rule.id).join(',')} />}
+              {groups.map((group) => (
+                <ForwardGroup
+                  key={group.id}
+                  group={group}
+                  controls={controls}
+                  collapsed={collapsed.has(group.id)}
+                  onToggle={toggleGroup}
+                />
+              ))}
+            </div>
+          </ForwardTrafficProvider>
         )}
       </PageContent>
       <DialogPresence>

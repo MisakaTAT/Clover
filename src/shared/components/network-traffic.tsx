@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MetricAreaChart } from '@/shared/components/metric-area-chart'
 import { formatMetric } from '@/shared/lib/format'
@@ -15,23 +15,34 @@ interface NetworkTrafficProps {
   showAxes?: boolean
 }
 
-export function NetworkTraffic({ samples, interfaceName, children, showAxes, reading, staleAt }: NetworkTrafficProps) {
+export const NetworkTraffic = memo(function NetworkTraffic({
+  samples,
+  interfaceName,
+  children,
+  showAxes,
+  reading,
+  staleAt,
+}: NetworkTrafficProps) {
   const { t } = useTranslation()
   const latest = reading === undefined ? samples[samples.length - 1] : reading
-  const series = [
-    {
-      dataKey: 'rx_per_sec',
-      name: t('ui.stats.receive'),
-      stroke: 'var(--chart-1)',
-      icon: ArrowDown,
-    },
-    {
-      dataKey: 'tx_per_sec',
-      name: t('ui.stats.send'),
-      stroke: 'var(--chart-3)',
-      icon: ArrowUp,
-    },
-  ] as const
+  const series = useMemo(
+    () =>
+      [
+        {
+          dataKey: 'rx_per_sec',
+          name: t('ui.stats.receive'),
+          stroke: 'var(--chart-1)',
+          icon: ArrowDown,
+        },
+        {
+          dataKey: 'tx_per_sec',
+          name: t('ui.stats.send'),
+          stroke: 'var(--chart-3)',
+          icon: ArrowUp,
+        },
+      ] as const,
+    [t]
+  )
   return (
     <>
       <div className={children ? 'mb-2 flex flex-wrap items-center justify-between gap-2' : 'mt-2 mb-4'}>
@@ -55,4 +66,4 @@ export function NetworkTraffic({ samples, interfaceName, children, showAxes, rea
       <MetricAreaChart key={interfaceName} samples={samples} series={series} unit="B/s" showAxes={showAxes} />
     </>
   )
-}
+})

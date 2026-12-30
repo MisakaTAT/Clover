@@ -16,7 +16,8 @@ import {
   Terminal,
 } from 'lucide-react'
 import type { useContainerAction } from '@/features/containers/api/use-containers'
-import type { InlineReading } from '@/features/containers/api/use-inline-stats'
+import { useInlineStats } from '@/features/containers/api/use-inline-stats'
+import { useRestartCounts } from '@/features/containers/api/use-restart-counts'
 import {
   containerHealthOrder,
   isActiveContainer,
@@ -153,8 +154,7 @@ export function StackServices({
   onUpdate,
   composeBusy,
   busy,
-  restartCounts,
-  stats,
+  active,
 }: {
   detail: StackDetail
   controls: TableControls<StackServiceRow>
@@ -164,8 +164,7 @@ export function StackServices({
   run: ReturnType<typeof useStackOperation>['run']
   composeBusy: boolean
   busy: boolean
-  restartCounts?: ReadonlyMap<string, number>
-  stats?: ReadonlyMap<string, InlineReading>
+  active: boolean
 }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
@@ -193,6 +192,14 @@ export function StackServices({
   const anyExpanded = groupNames.some((name) => expanded.get(name) ?? true)
   const { visibility } = controls.view
   const inline = Boolean(visibility.cpu || visibility.ram || visibility.netIo || visibility.diskIo)
+  const containerIds = useMemo(() => detail.containers.map((c) => c.id), [detail.containers])
+  const restartCounts = useRestartCounts(
+    envId,
+    detail.containers,
+    containerIds,
+    active && visibility.restarts !== false
+  )
+  const stats = useInlineStats(envId, detail.containers, containerIds, active && inline)
 
   const contextValue = useMemo<StackServicesContextValue>(() => {
     function serviceMenuItems(name: string, total: number, localOnly: boolean) {

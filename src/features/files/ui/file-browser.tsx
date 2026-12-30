@@ -309,13 +309,15 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
         : { key, direction: key === 'name' ? 'asc' : 'desc' }
     )
   }, [])
-  const updateSplitFromClientX = useCallback((clientX: number) => {
+  const dragSplitRef = useRef<number | undefined>(undefined)
+  const computeSplitFromClientX = useCallback((clientX: number) => {
     const container = splitContainerRef.current
     if (!container) return
     const rect = container.getBoundingClientRect()
     if (rect.width <= 0) return
     const next = clampSplit(((clientX - rect.left) / rect.width) * 100)
-    setSplit(next)
+    dragSplitRef.current = next
+    container.style.setProperty('--files-split', `${next}%`)
     return next
   }, [])
   const handleResizePointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -323,16 +325,20 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     e.preventDefault()
     setResizing(true)
     e.currentTarget.setPointerCapture(e.pointerId)
-    updateSplitFromClientX(e.clientX)
+    computeSplitFromClientX(e.clientX)
   }
   const handleResizePointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!resizing) return
-    updateSplitFromClientX(e.clientX)
+    computeSplitFromClientX(e.clientX)
   }
   const handleResizePointerUp = (e: PointerEvent<HTMLDivElement>) => {
     if (!resizing) return
-    const next = updateSplitFromClientX(e.clientX)
-    if (next !== undefined) writeStoredSplit(next)
+    const next = computeSplitFromClientX(e.clientX) ?? dragSplitRef.current
+    dragSplitRef.current = undefined
+    if (next !== undefined) {
+      setSplit(next)
+      writeStoredSplit(next)
+    }
     setResizing(false)
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
   }

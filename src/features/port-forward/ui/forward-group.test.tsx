@@ -1,3 +1,4 @@
+import { ForwardSpeedsContext } from '@/features/port-forward/model/forward-traffic-context'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -44,11 +45,9 @@ it('keeps browser navigation, connection details and the latest failure independ
   const render = (row: PortForward) =>
     act(async () => {
       root.render(
-        <ForwardGroup
-          group={groupForwards([row], [])[0]}
-          speeds={new Map([[row.id, { ...row, tx: null, rx: null, at }]])}
-          controls={controls}
-        />
+        <ForwardSpeedsContext value={new Map([[row.id, { ...row, tx: null, rx: null, at }]])}>
+          <ForwardGroup group={groupForwards([row], [])[0]} controls={controls} collapsed={false} onToggle={vi.fn()} />
+        </ForwardSpeedsContext>
       )
     })
   try {

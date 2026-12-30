@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, CheckCircle2, Copy, FileCode2, Plus, ShieldCheck, Variable } from 'lucide-react'
 import { validateComposeYaml } from '@/features/stacks/model/compose-yaml'
@@ -48,7 +48,8 @@ export function ComposeWorkbench({
   const validateCli = useValidateStackConfig(envId)
   const { copied, copy } = useCopyState()
 
-  const parsed = useMemo(() => validateComposeYaml(yaml), [yaml])
+  const deferredYaml = useDeferredValue(yaml)
+  const parsed = useMemo(() => validateComposeYaml(deferredYaml), [deferredYaml])
   const envResult = useMemo(() => resolveEnv(envDraft), [envDraft])
   const definedVarSet = useMemo(() => new Set((envResult.vars ?? []).map((v) => v.key)), [envResult.vars])
   const undefinedVars = useMemo(

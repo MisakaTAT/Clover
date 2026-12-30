@@ -83,6 +83,7 @@ function WorkspaceEvents({ envId, stream }: { envId: string; stream: ReturnType<
       onPause={stream.history.pause}
       onResume={stream.history.resume}
       getUnseenCount={stream.history.getUnseenCount}
+      subscribeUnseen={stream.history.subscribeUnseen}
     />
   )
 }

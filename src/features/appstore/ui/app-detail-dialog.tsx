@@ -28,6 +28,12 @@ import { CodeViewer } from '@/shared/components/code-viewer'
 import { MarkdownViewer } from '@/shared/components/markdown-viewer'
 import { pickFieldLabel, pickAppReadme, pickAppShortDesc, pickAppTags } from '@/features/appstore/model/app-locale'
 
+function webLink(value?: string | null) {
+  if (!value || !URL.canParse(value)) return
+  const url = new URL(value)
+  if (url.protocol === 'https:' || url.protocol === 'http:') return url.href
+}
+
 function randomFieldValue() {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
   const limit = 256 - (256 % alphabet.length)
@@ -127,6 +133,9 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
 
   const submitInstall = form.handleSubmit(handleInstall)
 
+  const website = webLink(detail?.website)
+  const documentation = webLink(detail?.document)
+  const github = webLink(detail?.github)
   const readme = mode === 'readme' && detail ? pickAppReadme(detail, i18n.language) : ''
 
   const icon = mode === 'install' ? detail?.icon : null
@@ -195,9 +204,9 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {detail.website && (
+            {website && (
               <a
-                href={detail.website}
+                href={website}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
@@ -206,9 +215,9 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
                 {t('ui.appstore.website')}
               </a>
             )}
-            {detail.document?.trim() && (
+            {documentation && (
               <a
-                href={detail.document.trim()}
+                href={documentation}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
@@ -217,9 +226,9 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
                 {t('ui.appstore.document')}
               </a>
             )}
-            {detail.github && (
+            {github && (
               <a
-                href={detail.github}
+                href={github}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"

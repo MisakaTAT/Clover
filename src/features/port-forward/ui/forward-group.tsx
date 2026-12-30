@@ -1,8 +1,7 @@
-import type { ForwardReading } from '@/features/port-forward/api/use-port-forwards'
 import { endpoint } from '@/shared/lib/endpoint'
 import { copyText } from '@/shared/lib/clipboard'
 import { Expandable } from '@/shared/components/expandable'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronRight,
@@ -45,7 +44,7 @@ import {
   type groupForwards,
 } from '@/features/port-forward/model/forward-state'
 import { ForwardPath } from '@/features/port-forward/ui/forward-path'
-import { Rates, TrafficCounters } from '@/features/port-forward/ui/forward-traffic'
+import { RuleRates, RuleTrafficCounters } from '@/features/port-forward/ui/forward-traffic'
 
 const icons = { start: Play, stop: Square, restart: RotateCw, delete: Trash2 }
 const colors = {
@@ -119,19 +118,20 @@ function More({ label, disabled }: { label: string; disabled: boolean }) {
   )
 }
 
-export function ForwardGroup({
+export const ForwardGroup = memo(function ForwardGroup({
   group,
-  speeds,
+  collapsed,
+  onToggle,
   controls,
 }: {
   group: ReturnType<typeof groupForwards>[number]
-  speeds: Map<string, ForwardReading>
+  collapsed: boolean
+  onToggle: (id: string) => void
   controls: Controls
 }) {
   const { t } = useTranslation()
   const { environment: env, rules, id } = group
   const { selected, toggle, busy, run } = controls
-  const [collapsed, setCollapsed] = useState(false)
   const count = rules.filter((r) => selected.has(r.id)).length
   return (
     <section className={`overflow-hidden ${surfaceCard}`}>
@@ -149,7 +149,7 @@ export function ForwardGroup({
           aria-expanded={!collapsed}
           onClick={() => {
             if (!collapsed) toggle(rules, false)
-            setCollapsed(!collapsed)
+            onToggle(id)
           }}
         >
           <ChevronRight
@@ -166,14 +166,14 @@ export function ForwardGroup({
       </div>
       <Expandable open={!collapsed}>
         {rules.map((rule) => (
-          <ForwardRow key={rule.id} rule={rule} speed={speeds.get(rule.id)} controls={controls} />
+          <ForwardRow key={rule.id} rule={rule} controls={controls} />
         ))}
       </Expandable>
     </section>
   )
-}
+})
 
-function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: ForwardReading; controls: Controls }) {
+const ForwardRow = memo(function ForwardRow({ rule: r, controls }: { rule: PortForward; controls: Controls }) {
   const { t } = useTranslation()
   const { busy, run, edit, toggle, selected } = controls
   const [open, setOpen] = useState(false)
@@ -238,14 +238,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
                   onOpen={openInBrowser}
                 />
               </div>
-              {active && (
-                <TrafficCounters
-                  connections={speed?.active_connections}
-                  txTotal={speed?.tx_total_bytes}
-                  rxTotal={speed?.rx_total_bytes}
-                  staleAt={speed?.staleAt}
-                />
-              )}
+              {active && <RuleTrafficCounters ruleId={r.id} />}
             </div>
           </div>
           <span className="flex items-center gap-1.5 pl-5.5 text-xs whitespace-nowrap @xl:pl-0">
@@ -258,7 +251,7 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
           </span>
         </div>
         <div className="hidden min-w-40 shrink-0 justify-end text-muted-foreground @4xl:flex">
-          {active ? <Rates reading={speed} /> : MISSING_VALUE}
+          {active ? <RuleRates ruleId={r.id} /> : MISSING_VALUE}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <Button
@@ -383,4 +376,4 @@ function ForwardRow({ rule: r, speed, controls }: { rule: PortForward; speed?: F
       </Expandable>
     </div>
   )
-}
+})

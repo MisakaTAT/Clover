@@ -1,6 +1,7 @@
 import type { ForwardReading } from '@/features/port-forward/api/use-port-forwards'
+import { ForwardSpeedsContext } from '@/features/port-forward/model/forward-traffic-context'
 import { readingProps } from '@/shared/lib/reading-props'
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Activity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatBytes, formatMetric, MISSING_VALUE } from '@/shared/lib/format'
@@ -15,57 +16,32 @@ import {
 } from '@/features/port-forward/lib/use-traffic-history'
 import { PortForwardTrafficChart } from '@/features/port-forward/ui/port-forward-traffic-chart'
 
-/**
- * Keeps a dynamic metric tight when values are small, and ratchets its minimum
- * width upward monotonically when wider readings arrive so adjacent layouts
- * never bounce back and forth on digit-count changes.
- */
 function StableSlot({
-  value,
   align = 'start',
   className,
   title,
   children,
 }: {
-  value: string | number
   align?: 'start' | 'end'
   className?: string
   title?: string
   children: ReactNode
 }) {
-  const outerRef = useRef<HTMLSpanElement>(null)
-  const innerRef = useRef<HTMLSpanElement>(null)
-  const highWaterRef = useRef(0)
-
-  useLayoutEffect(() => {
-    const inner = innerRef.current
-    const outer = outerRef.current
-    if (!inner || !outer) return
-    const width = Math.ceil(inner.getBoundingClientRect().width)
-    if (width > highWaterRef.current) {
-      highWaterRef.current = width
-      outer.style.minWidth = `${width}px`
-    }
-  }, [value])
-
   return (
     <span
-      ref={outerRef}
       title={title}
       className={cn(
-        'inline-flex shrink-0 items-center motion-safe:transition-[min-width] motion-safe:duration-150 motion-safe:ease-[var(--ease-panel)]',
+        'inline-flex shrink-0 items-center whitespace-nowrap tabular-nums',
         align === 'end' && 'justify-end',
         className
       )}
     >
-      <span ref={innerRef} className="inline-flex items-center gap-1 whitespace-nowrap">
-        {children}
-      </span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">{children}</span>
     </span>
   )
 }
 
-export function Rates({ reading }: { reading?: Pick<ForwardReading, 'tx' | 'rx' | 'staleAt'> }) {
+export const Rates = memo(function Rates({ reading }: { reading?: Pick<ForwardReading, 'tx' | 'rx' | 'staleAt'> }) {
   const { t } = useTranslation()
   const txText = formatMetric(reading?.tx, 'B/s')
   const rxText = formatMetric(reading?.rx, 'B/s')
@@ -74,19 +50,24 @@ export function Rates({ reading }: { reading?: Pick<ForwardReading, 'tx' | 'rx' 
       {...readingProps(reading?.staleAt)}
       className="inline-flex shrink-0 items-center gap-3 text-xs whitespace-nowrap tabular-nums"
     >
-      <StableSlot value={txText} align="end" title={t('ui.portForward.kpiTx')}>
+      <StableSlot align="end" className="min-w-[5.25rem]" title={t('ui.portForward.kpiTx')}>
         <ArrowUp className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
         <span>{txText}</span>
       </StableSlot>
-      <StableSlot value={rxText} align="end" title={t('ui.portForward.kpiRx')}>
+      <StableSlot align="end" className="min-w-[5.25rem]" title={t('ui.portForward.kpiRx')}>
         <ArrowDown className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden />
         <span>{rxText}</span>
       </StableSlot>
     </span>
   )
-}
+})
 
-export function TrafficCounters({
+export const RuleRates = memo(function RuleRates({ ruleId }: { ruleId: string }) {
+  const speeds = useContext(ForwardSpeedsContext)
+  return <Rates reading={speeds.get(ruleId)} />
+})
+
+export const TrafficCounters = memo(function TrafficCounters({
   connections,
   txTotal,
   rxTotal,
@@ -119,32 +100,43 @@ export function TrafficCounters({
     >
       <span className="shrink-0 whitespace-nowrap">
         {t('ui.portForward.activeConnections')}{' '}
-        <StableSlot value={connText} className={valueClassName}>
-          {connText}
-        </StableSlot>
+        <StableSlot className={cn('min-w-[1.5rem]', valueClassName)}>{connText}</StableSlot>
       </span>
       <span className="shrink-0 whitespace-nowrap">
         {t('ui.portForward.txTotal')}{' '}
-        <StableSlot value={txText} className={valueClassName}>
-          {txText}
-        </StableSlot>
+        <StableSlot className={cn('min-w-[3.75rem]', valueClassName)}>{txText}</StableSlot>
       </span>
       <span className="shrink-0 whitespace-nowrap">
         {t('ui.portForward.rxTotal')}{' '}
-        <StableSlot value={rxText} className={valueClassName}>
-          {rxText}
-        </StableSlot>
+        <StableSlot className={cn('min-w-[3.75rem]', valueClassName)}>{rxText}</StableSlot>
       </span>
     </div>
   )
-}
+})
+
+export const RuleTrafficCounters = memo(function RuleTrafficCounters({ ruleId }: { ruleId: string }) {
+  const speed = useContext(ForwardSpeedsContext).get(ruleId)
+  return (
+    <TrafficCounters
+      connections={speed?.active_connections}
+      txTotal={speed?.tx_total_bytes}
+      rxTotal={speed?.rx_total_bytes}
+      staleAt={speed?.staleAt}
+    />
+  )
+})
 
 interface TrafficProps {
   active: { id: string }[]
-  speeds: Map<string, ForwardReading>
 }
 
-function aggregateTraffic({ active, speeds }: TrafficProps) {
+function aggregateTraffic({
+  active,
+  speeds,
+}: {
+  active: { id: string }[]
+  speeds: ReadonlyMap<string, ForwardReading>
+}) {
   let tx = 0
   let rx = 0
   let hasRates = active.length > 0
@@ -313,10 +305,11 @@ function TrafficSparkline({ history, hidden }: { history: TrafficSample[]; hidde
   )
 }
 
-export function ForwardTraffic(props: TrafficProps) {
+export const ForwardTraffic = memo(function ForwardTraffic({ active }: TrafficProps) {
   const { t } = useTranslation()
+  const speeds = useContext(ForwardSpeedsContext)
   const [open, setOpen] = useState(false)
-  const { rate, totals } = aggregateTraffic(props)
+  const { rate, totals } = aggregateTraffic({ active, speeds })
   const history = useTrafficHistory(rate?.sameSnapshot ? rate : undefined)
   const flowing = Boolean(rate && (rate.tx > 0 || rate.rx > 0))
 
@@ -375,7 +368,7 @@ export function ForwardTraffic(props: TrafficProps) {
         )}
       >
         <div className="min-h-0 min-w-0">
-          <PortForwardTrafficChart samples={history} />
+          {open && <PortForwardTrafficChart samples={history} />}
           <TrafficCounters
             connections={totals.connections}
             txTotal={totals.txTotal}
@@ -388,4 +381,4 @@ export function ForwardTraffic(props: TrafficProps) {
       </div>
     </section>
   )
-}
+})

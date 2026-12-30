@@ -4,7 +4,7 @@ import { compact, flex, TableText, ColumnSettings } from '@/shared/components/da
 import { useResourceTable } from '@/features/resources/model/use-resource-table'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { MAX_EVENTS } from '@/shared/api/events/event-history'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Activity, Pause, Play, Trash2 } from 'lucide-react'
 import type { DockerEvent, EventStreamStatus } from '@/types/app-bindings'
@@ -34,6 +34,42 @@ interface EventPanelProps {
   onPause: () => void
   onResume: () => void
   getUnseenCount: () => number
+  subscribeUnseen?: (notify: () => void) => () => void
+}
+
+const noopSubscribe = () => () => {}
+const zeroCount = () => 0
+
+function PauseToggleButton({
+  paused,
+  disabled,
+  getUnseenCount,
+  subscribeUnseen = noopSubscribe,
+  onToggle,
+}: {
+  paused: boolean
+  disabled: boolean
+  getUnseenCount?: () => number
+  subscribeUnseen?: (notify: () => void) => () => void
+  onToggle: () => void
+}) {
+  const { t } = useTranslation()
+  const count = useSyncExternalStore(subscribeUnseen, paused && getUnseenCount ? getUnseenCount : zeroCount)
+  const unseen = paused ? count : 0
+  const unseenLabel = unseen > 0 ? '+' + unseen : undefined
+  return (
+    <ToolbarButton
+      iconOnly
+      size={unseen > 0 ? 'default' : 'icon'}
+      icon={paused ? Play : Pause}
+      aria-description={unseenLabel}
+      label={t(paused ? 'ui.events.resume' : 'ui.events.pause')}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      {unseenLabel && <span className="text-xs tabular-nums">{unseenLabel}</span>}
+    </ToolbarButton>
+  )
 }
 
 const TYPE_FILTERS = [
@@ -56,6 +92,7 @@ export default function EventPanel({
   onPause,
   onResume,
   getUnseenCount,
+  subscribeUnseen,
 }: EventPanelProps) {
   const { t } = useTranslation()
   const [location, navigate] = useLocation()
@@ -65,17 +102,12 @@ export default function EventPanel({
   const [paused, setPaused] = useState(false)
   const [snapshot, setSnapshot] = useState<DockerEvent[]>([])
   const [selectedEvent, setSelectedEvent] = useState<DockerEvent | null>(null)
-  const [, setTick] = useState(0)
 
   const displayedEvents = paused ? snapshot : events
-  const unseen = paused ? getUnseenCount() : 0
-  const unseenLabel = unseen > 0 ? '+' + unseen : undefined
 
   useEffect(() => {
     if (!paused) return
-    const timer = window.setInterval(() => setTick((current) => current + 1), 1000)
     return () => {
-      window.clearInterval(timer)
       onResume()
     }
   }, [paused, onResume])
@@ -234,14 +266,12 @@ export default function EventPanel({
         }
         tools={
           <>
-            <ToolbarButton
-              iconOnly
-              size={unseen > 0 ? 'default' : 'icon'}
-              icon={paused ? Play : Pause}
-              aria-description={unseenLabel}
-              label={t(paused ? 'ui.events.resume' : 'ui.events.pause')}
+            <PauseToggleButton
+              paused={paused}
               disabled={!events.length && !snapshot.length}
-              onClick={() => {
+              getUnseenCount={getUnseenCount}
+              subscribeUnseen={subscribeUnseen}
+              onToggle={() => {
                 if (paused) {
                   setPaused(false)
                   setSnapshot([])
@@ -251,9 +281,7 @@ export default function EventPanel({
                   setPaused(true)
                 }
               }}
-            >
-              {unseenLabel && <span className="text-xs tabular-nums">{unseenLabel}</span>}
-            </ToolbarButton>
+            />
             <ColumnSettings {...controls} />
             <ToolbarButton
               iconOnly

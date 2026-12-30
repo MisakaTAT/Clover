@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Loader2, PackagePlus } from 'lucide-react'
@@ -52,10 +52,24 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
   }, [apps, rows])
   const source = apps[0]?.source_id
   const visibleApps = rows.getVirtualItems().flatMap(({ index }) => apps.slice(index * columns, (index + 1) * columns))
-  const icons = useVisibleAppIcons(
+  const visibleKeys = visibleApps.map((app) => app.key)
+  const visibleKeysSig = visibleKeys.join('\0')
+  const [settledIcons, setSettledIcons] = useState<{ source: string | undefined; keys: string[] }>(() => ({
     source,
-    visibleApps.map((app) => app.key)
-  )
+    keys: visibleKeys,
+  }))
+  useEffect(() => {
+    const nextKeys = visibleKeysSig ? visibleKeysSig.split('\0') : []
+    if (settledIcons.source !== source || settledIcons.keys.length === 0) {
+      setSettledIcons({ source, keys: nextKeys })
+      return
+    }
+    const timer = setTimeout(() => setSettledIcons({ source, keys: nextKeys }), 120)
+    return () => clearTimeout(timer)
+  }, [source, visibleKeysSig, settledIcons.source, settledIcons.keys.length])
+  const iconKeys = settledIcons.source === source ? settledIcons.keys : visibleKeys
+  const icons = useVisibleAppIcons(source, iconKeys)
+  const handleStack = useCallback((id: string) => onStack(id, viewport.current?.scrollTop ?? 0), [onStack])
   const installed = useMemo(() => {
     const byKey = new Map<string, StackSummary[]>()
     for (const stack of stacks ?? []) {
@@ -97,7 +111,7 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
                 installing={installing === app.key}
                 onOpen={onOpen}
                 installed={installed.get(app.key)}
-                onStack={(id) => onStack(id, viewport.current?.scrollTop ?? 0)}
+                onStack={handleStack}
               />
             ))}
           </div>
@@ -107,7 +121,7 @@ export function AppGrid({ apps, installing, stacks, onOpen, onStack }: Props) {
   )
 }
 
-function AppCard({
+const AppCard = memo(function AppCard({
   app,
   icon,
   onOpen,
@@ -164,7 +178,7 @@ function AppCard({
       </div>
     </Card>
   )
-}
+})
 
 function InstalledLink({ stacks, onStack }: { stacks: StackSummary[]; onStack: (id: string) => void }) {
   const { t } = useTranslation()

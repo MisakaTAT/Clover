@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Area, type DataKey, usePlotArea, useXAxisScale, useYAxisScale, XAxis } from 'recharts'
 import { METRIC_WINDOW_SECS } from '@/types/app-bindings'
 import { formatNowTime } from '@/shared/lib/datetime'
@@ -94,7 +94,7 @@ function MetricSeries<T extends { sampled_at: number }>({
   )
 }
 
-export function RollingMetrics<T extends { sampled_at: number }>({
+function RollingMetricsInner<T extends { sampled_at: number }>({
   samples,
   series,
   showAxes = false,
@@ -185,3 +185,5 @@ export function RollingMetrics<T extends { sampled_at: number }>({
     </>
   )
 }
+
+export const RollingMetrics = memo(RollingMetricsInner) as typeof RollingMetricsInner

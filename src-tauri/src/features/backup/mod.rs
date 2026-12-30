@@ -18,7 +18,7 @@ use sqlx::SqliteConnection;
 use std::{
     collections::HashMap,
     fs::{self, File},
-    io::{Read, Write},
+    io::BufReader,
     path::Path,
 };
 use tempfile::NamedTempFile;
@@ -28,7 +28,6 @@ use uuid::Uuid;
 const FORMAT: &str = "clover-backup";
 const KDF: &str = "pbkdf2-hmac-sha256";
 const ITERATIONS: u32 = 200_000;
-const MAX_BACKUP_BYTES: u64 = 32 * 1024 * 1024;
 const NETWORK: &str = "network_settings";
 const STORE: &str = "appstore_settings";
 
@@ -90,7 +89,7 @@ fn write_backup(input: ExportBackupInput, data: Payload) -> AppResult<ExportBack
         use std::os::unix::fs::PermissionsExt;
         file.as_file().set_permissions(std::fs::Permissions::from_mode(0o600))?;
     }
-    file.write_all(&serde_json::to_vec(&envelope)?)?;
+    serde_json::to_writer(&mut file, &envelope)?;
     file.as_file().sync_all()?;
     file.persist(path).map_err(|error| error.error)?;
     Ok(ExportBackupResult {
@@ -100,19 +99,11 @@ fn write_backup(input: ExportBackupInput, data: Payload) -> AppResult<ExportBack
 
 async fn read_backup(file_path: String, passphrase: String) -> AppResult<Payload> {
     tokio::task::spawn_blocking(move || {
-        let metadata = fs::metadata(&file_path)?;
-        if !metadata.is_file() || metadata.len() > MAX_BACKUP_BYTES {
+        if !fs::metadata(&file_path)?.is_file() {
             return Err(invalid());
         }
-        let mut bytes = Vec::with_capacity(metadata.len() as usize);
-        File::open(file_path)?
-            .take(MAX_BACKUP_BYTES + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > MAX_BACKUP_BYTES {
-            return Err(invalid());
-        }
-        let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-        drop(bytes);
+        let reader = BufReader::new(File::open(file_path)?);
+        let envelope: Envelope = serde_json::from_reader(reader).map_err(|_| invalid())?;
         if envelope.format != FORMAT
             || envelope.version != 1
             || envelope.kdf != KDF

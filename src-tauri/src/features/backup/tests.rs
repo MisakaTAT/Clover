@@ -14,7 +14,7 @@ fn export_input(path: &str) -> ExportBackupInput {
 }
 
 #[tokio::test]
-async fn exports_to_a_bare_filename_and_rejects_oversized_or_non_regular_files() -> AppResult<()> {
+async fn accepts_large_valid_backups_and_rejects_non_regular_files() -> AppResult<()> {
     let temp = NamedTempFile::new_in(".")?.into_temp_path();
     let filename = temp.file_name().unwrap().to_str().unwrap();
     write_backup(
@@ -25,14 +25,14 @@ async fn exports_to_a_bare_filename_and_rejects_oversized_or_non_regular_files()
         },
     )?;
     read_backup(filename.into(), PASSPHRASE.into()).await?;
-    // Whitespace leaves the envelope valid, so only the size limit can reject it.
+    // JSON whitespace keeps the envelope valid beyond the former 32 MiB cutoff.
+    use std::io::Read;
     let mut file = File::options().append(true).open(&temp)?;
-    let padding = MAX_BACKUP_BYTES + 1 - file.metadata()?.len();
-    std::io::copy(&mut std::io::repeat(b' ').take(padding), &mut file)?;
-    for path in [filename, "."] {
-        let error = read_backup(path.into(), PASSPHRASE.into()).await.err().unwrap();
-        assert_eq!(error.code, "backup.invalid_file");
-    }
+    std::io::copy(&mut std::io::repeat(b' ').take(32 << 20), &mut file)?;
+    drop(file);
+    read_backup(filename.into(), PASSPHRASE.into()).await?;
+    let error = read_backup(".".into(), PASSPHRASE.into()).await.err().unwrap();
+    assert_eq!(error.code, "backup.invalid_file");
     Ok(())
 }
 

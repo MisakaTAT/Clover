@@ -23,7 +23,8 @@ it('closes a late session after switching environments and drops queued input af
   const close = vi.spyOn(commands, 'closeTerminal').mockResolvedValue(null)
   const write = vi.spyOn(commands, 'writeTerminal').mockResolvedValue(null)
   let resolve!: (id: string) => void
-  let old!: (event: TerminalEvent) => void
+  let old!: (event: TerminalEvent | ArrayBuffer) => void
+  let current!: (event: TerminalEvent | ArrayBuffer) => void
   const open = vi.spyOn(commands, 'openTerminal').mockImplementation(async (envId, _cols, _rows, channel) => {
     channel.onmessage({ type: 'ready' })
     if (envId === 'first') {
@@ -32,6 +33,7 @@ it('closes a late session after switching environments and drops queued input af
         resolve = done
       })
     }
+    current = (event) => channel.onmessage(event)
     return 'current'
   })
   try {
@@ -43,8 +45,14 @@ it('closes a late session after switching environments and drops queued input af
     })
     expect(open).toHaveBeenCalledTimes(1)
     act(() => root.render(<Probe key="second" id="second" />))
+    const termWrite = vi.fn()
+    session.xtermRef.current = { write: termWrite } as never
     await act(async () => session.connect())
     expect(session.phase).toBe('connected')
+    act(() => {
+      current(new Uint8Array([104, 105]).buffer)
+    })
+    expect(termWrite).toHaveBeenLastCalledWith(new Uint8Array([104, 105]))
     await act(async () => {
       resolve('late')
       await pending

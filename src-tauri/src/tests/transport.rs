@@ -140,15 +140,18 @@ async fn serve(stream: impl AsyncRead + AsyncWrite + Unpin, mock: Arc<Mock>) {
 async fn check_exec(ctx: &AppState, env: &Environment) -> AppResult<()> {
     use crate::{features::terminal::types::ContainerExecTerminalParams, features::terminal::*};
     let ctx = Arc::new(ctx.clone());
-    use crate::features::terminal::types::TerminalEvent;
+    use crate::features::terminal::types::{TerminalEvent, TerminalOutput};
     use crate::runtime::TerminalMsg;
     use tauri::ipc::{Channel, InvokeResponseBody};
     let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
     let output = Channel::new(move |payload| {
-        let InvokeResponseBody::Json(json) = payload else {
-            panic!("unexpected payload")
+        let item = match payload {
+            InvokeResponseBody::Json(json) => {
+                TerminalOutput::Event(serde_json::from_str::<TerminalEvent>(&json).unwrap())
+            }
+            InvokeResponseBody::Raw(bytes) => TerminalOutput::Data(bytes),
         };
-        tx.send(serde_json::from_str::<TerminalEvent>(&json).unwrap()).unwrap();
+        tx.send(item).unwrap();
         Ok(())
     });
     if !matches!(env.connection, EnvironmentConnection::Ssh { .. }) {
@@ -174,7 +177,10 @@ async fn check_exec(ctx: &AppState, env: &Environment) -> AppResult<()> {
     )
     .await?;
     tokio::time::timeout(Duration::from_secs(5), async {
-        assert!(matches!(events.recv().await, Some(TerminalEvent::Ready)));
+        assert!(matches!(
+            events.recv().await,
+            Some(TerminalOutput::Event(TerminalEvent::Ready))
+        ));
         ctx.runtime
             .dispatch_terminal(&id, TerminalMsg::Resize { cols: 120, rows: 30 })
             .await
@@ -190,8 +196,8 @@ async fn check_exec(ctx: &AppState, env: &Environment) -> AppResult<()> {
                 .await
                 .expect("terminal channel ended before the closed event")
             {
-                TerminalEvent::Data { bytes: chunk } => bytes.extend(chunk),
-                TerminalEvent::Closed => break,
+                TerminalOutput::Data(chunk) => bytes.extend(chunk),
+                TerminalOutput::Event(TerminalEvent::Closed) => break,
                 other => panic!("unexpected event {other:?}"),
             }
         }

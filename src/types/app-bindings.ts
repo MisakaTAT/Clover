@@ -143,8 +143,8 @@ export const commands = {
 	forwardTargets: (envId: string, containerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ForwardTargets>("forward_targets", { envId, containerId }, options),
 	savePortForward: (id: string | null, input: ForwardInput, start: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PortForward>("save_port_forward", { id, input, start }, options),
 	applyPortForwardAction: (ids: string[], action: ForwardAction, options?: InvokeOptions) => __TAURI_INVOKE<ForwardOutcome[]>("apply_port_forward_action", { ids, action }, options),
-	openTerminal: (envId: string, cols: number, rows: number, output: Channel<TerminalEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("open_terminal", { envId, cols, rows, output }, options),
-	openContainerExecTerminal: (envId: string, params: ContainerExecTerminalParams, output: Channel<TerminalEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("open_container_exec_terminal", { envId, params, output }, options),
+	openTerminal: (envId: string, cols: number, rows: number, output: Channel<unknown>, options?: InvokeOptions) => __TAURI_INVOKE<string>("open_terminal", { envId, cols, rows, output }, options),
+	openContainerExecTerminal: (envId: string, params: ContainerExecTerminalParams, output: Channel<unknown>, options?: InvokeOptions) => __TAURI_INVOKE<string>("open_container_exec_terminal", { envId, params, output }, options),
 	writeTerminal: (sessionId: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("write_terminal", { sessionId, bytes }, options),
 	resizeTerminal: (sessionId: string, cols: number, rows: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_terminal", { sessionId, cols, rows }, options),
 	closeTerminal: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_terminal", { sessionId }, options),
@@ -1559,7 +1559,7 @@ export type StackSummary = {
 	updated_at: string,
 };
 
-export type TerminalEvent = { type: "ready" } | { type: "data"; bytes: number[] } | { type: "closed" } | { type: "error"; error: AppError };
+export type TerminalEvent = { type: "ready" } | { type: "closed" } | { type: "error"; error: AppError };
 
 export type TestProxyInput = {
 	scope: ProxyScope,
@@ -1886,8 +1886,8 @@ export type MockCommandHandlers = {
     forwardTargets: (args: { envId: string; containerId: string }) => ForwardTargets | Promise<ForwardTargets>,
     savePortForward: (args: { id: string | null; input: ForwardInput; start: boolean }) => PortForward | Promise<PortForward>,
     applyPortForwardAction: (args: { ids: string[]; action: ForwardAction }) => ForwardOutcome[] | Promise<ForwardOutcome[]>,
-    openTerminal: (args: { envId: string; cols: number; rows: number; output: Channel<TerminalEvent> }) => string | Promise<string>,
-    openContainerExecTerminal: (args: { envId: string; params: ContainerExecTerminalParams; output: Channel<TerminalEvent> }) => string | Promise<string>,
+    openTerminal: (args: { envId: string; cols: number; rows: number; output: Channel<unknown> }) => string | Promise<string>,
+    openContainerExecTerminal: (args: { envId: string; params: ContainerExecTerminalParams; output: Channel<unknown> }) => string | Promise<string>,
     writeTerminal: (args: { sessionId: string; bytes: number[] }) => null | Promise<null>,
     resizeTerminal: (args: { sessionId: string; cols: number; rows: number }) => null | Promise<null>,
     closeTerminal: (args: { sessionId: string }) => null | Promise<null>,

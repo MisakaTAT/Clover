@@ -84,17 +84,23 @@ export function useTerminalSession(envId: string, containerId: string | undefine
     const epochAtStart = envEpochRef.current
     const isStale = () => epochAtStart !== envEpochRef.current
     // The channel may deliver a message before the open command resolves.
-    const pending: TerminalEvent[] = []
-    const receive = (msg: TerminalEvent) => {
+    const pending: unknown[] = []
+    const receive = (msg: unknown) => {
       if (isStale()) return
       if (!backendSessionIdRef.current) {
         pending.push(msg)
         return
       }
-      switch (msg.type) {
-        case 'data':
-          termWrite(new Uint8Array(msg.bytes))
-          break
+      if (msg instanceof ArrayBuffer) {
+        termWrite(new Uint8Array(msg))
+        return
+      }
+      if (msg instanceof Uint8Array) {
+        termWrite(msg)
+        return
+      }
+      const event = msg as TerminalEvent
+      switch (event.type) {
         case 'ready':
           setConnection({ phase: 'connected' })
           setWasEverConnected(true)
@@ -105,7 +111,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
           })
           break
         case 'error':
-          endSession(msg.error)
+          endSession(event.error)
           break
         case 'closed':
           endSession()
@@ -117,7 +123,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
       termWrite('\x1bc\x1b[3J')
 
       const { cols, rows } = sizeRef.current
-      const output = new Channel<TerminalEvent>(receive)
+      const output = new Channel<unknown>(receive)
       const session = containerId
         ? await commands.openContainerExecTerminal(
             envId,

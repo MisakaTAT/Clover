@@ -2,7 +2,7 @@ use crate::{AppState, runtime::TerminalMsg};
 use std::sync::Arc;
 use tauri::State;
 
-use super::types::{ContainerExecTerminalParams, TerminalEvent};
+use super::types::{ContainerExecTerminalParams, TerminalOutput};
 use crate::AppResult;
 
 #[tauri::command]
@@ -11,7 +11,7 @@ pub async fn open_terminal(
     cols: u32,
     rows: u32,
     ctx: State<'_, Arc<AppState>>,
-    output: tauri::ipc::Channel<TerminalEvent>,
+    output: tauri::ipc::Channel<TerminalOutput>,
 ) -> AppResult<String> {
     super::open_terminal(ctx.inner(), env_id, cols, rows, output).await
 }
@@ -21,7 +21,7 @@ pub async fn open_container_exec_terminal(
     env_id: String,
     params: ContainerExecTerminalParams,
     ctx: State<'_, Arc<AppState>>,
-    output: tauri::ipc::Channel<TerminalEvent>,
+    output: tauri::ipc::Channel<TerminalOutput>,
 ) -> AppResult<String> {
     super::open_container_exec_terminal(ctx.inner(), env_id, params, output).await
 }

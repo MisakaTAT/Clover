@@ -449,15 +449,6 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
           value={filter}
           onChange={setFilter}
         />
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          title={t('ui.common.refresh')}
-          disabled={list.isFetching}
-          onClick={() => void list.refetch()}
-        >
-          <RefreshCw className={list.isFetching ? 'animate-spin' : ''} />
-        </Button>
         <Button size="sm" variant="outline" disabled={busy || !list.data} onClick={() => setFolder('')}>
           <FolderPlus />
           {t('ui.files.mkdir')}
@@ -480,6 +471,10 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
             <VolumeTransfers name={target.id} disabled={busy || dirty || external.active} />
           </VolumeTransferScope>
         )}
+        <Button size="sm" variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>
+          <RefreshCw className={list.isFetching ? 'animate-spin' : undefined} />
+          {t('ui.common.refresh')}
+        </Button>
         {working && (
           <span role="status" className="flex items-center gap-1 text-xs text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />

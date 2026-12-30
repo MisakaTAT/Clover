@@ -57,7 +57,7 @@ impl DockerClient {
                 }
             },
             Some("http://localhost"),
-            crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT_SECS,
+            crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT.as_secs(),
             version,
         )?)
     }

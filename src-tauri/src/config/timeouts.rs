@@ -6,7 +6,7 @@ pub const SSH_SOCKET_IO_TIMEOUT: Duration = Duration::from_secs(90);
 
 pub const CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(12);
 pub const DOCKER_TCP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-pub const DOCKER_HTTP_REQUEST_TIMEOUT_SECS: u64 = 90;
+pub const DOCKER_HTTP_REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
 pub const DOCKER_HIJACK_HEAD_READ_TIMEOUT: Duration = Duration::from_secs(12);
 pub const DOCKER_HIJACK_ERROR_READ_TIMEOUT: Duration = Duration::from_secs(3);
 

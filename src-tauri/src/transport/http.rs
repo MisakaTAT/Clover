@@ -1,6 +1,7 @@
 use std::{
     pin::Pin,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use async_trait::async_trait;
@@ -20,11 +21,14 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use super::{BoxedHijackIo, DockerHijackConnection, DockerResponse, DockerTransport, hijack};
-use crate::{AppError, AppResult};
+use crate::{AppError, AppResult, config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT};
 
 // Bollard exports its request alias but keeps BodyType private.
 type Body = Either<Full<Bytes>, StreamBody<Pin<Box<dyn Stream<Item = std::io::Result<Frame<Bytes>>> + Send>>>>;
-type Sender = http1::SendRequest<Body>;
+struct Sender {
+    requests: http1::SendRequest<Body>,
+    driver: tokio::task::JoinHandle<()>,
+}
 
 pub(super) const MAX_POOLED_CONNECTIONS: usize = 8;
 
@@ -32,8 +36,9 @@ pub(super) const MAX_POOLED_CONNECTIONS: usize = 8;
 #[async_trait]
 pub trait DockerConnector: Send + Sync {
     async fn connect(&self) -> AppResult<BoxedHijackIo>;
-    fn max_idle_connections(&self) -> usize {
-        MAX_POOLED_CONNECTIONS
+    /// Concurrent ordinary requests and retained idle connections, respectively.
+    fn pool_limits(&self) -> (usize, usize) {
+        (MAX_POOLED_CONNECTIONS, MAX_POOLED_CONNECTIONS)
     }
 
     fn authority(&self) -> &str {
@@ -44,18 +49,28 @@ pub trait DockerConnector: Send + Sync {
 pub struct HttpTransport<C> {
     connector: C,
     permits: Arc<Semaphore>,
+    max_idle: usize,
+    body_timeout: Duration,
     idle: Arc<Mutex<Vec<Sender>>>,
     closed: CancellationToken,
 }
 
 impl<C: DockerConnector> HttpTransport<C> {
     pub fn from_connector(connector: C) -> Self {
+        let (capacity, max_idle) = connector.pool_limits();
         Self {
             connector,
-            permits: Arc::new(Semaphore::new(MAX_POOLED_CONNECTIONS)),
+            permits: Arc::new(Semaphore::new(capacity)),
+            max_idle,
+            body_timeout: DOCKER_HTTP_REQUEST_TIMEOUT,
             idle: Arc::new(Mutex::new(Vec::new())),
             closed: CancellationToken::new(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_body_timeout(&mut self, timeout: Duration) {
+        self.body_timeout = timeout;
     }
 
     async fn connect(&self) -> AppResult<BoxedHijackIo> {
@@ -68,21 +83,21 @@ impl<C: DockerConnector> HttpTransport<C> {
 
     async fn sender(&self) -> Result<Sender, BollardError> {
         let io = self.connect().await.map_err(std::io::Error::other)?;
-        let (sender, connection) = http1::handshake(TokioIo::new(io)).await?;
+        let (requests, connection) = http1::handshake(TokioIo::new(io)).await?;
         let closed = self.closed.clone();
-        tokio::spawn(async move {
+        let driver = tokio::spawn(async move {
             tokio::select! {
                 _ = closed.cancelled() => {},
                 result = connection => if let Err(e) = result { log::debug!("Docker HTTP connection closed: {e}"); }
             }
         });
-        Ok(sender)
+        Ok(Sender { requests, driver })
     }
 
     fn take_idle(&self) -> Option<Sender> {
         let mut idle = self.idle.lock().unwrap_or_else(|e| e.into_inner());
         while let Some(sender) = idle.pop() {
-            if sender.is_ready() {
+            if sender.requests.is_ready() {
                 return Some(sender);
             }
         }
@@ -91,20 +106,26 @@ impl<C: DockerConnector> HttpTransport<C> {
 
     fn return_when_ready(&self, mut sender: Sender, permit: OwnedSemaphorePermit) {
         let idle = self.idle.clone();
-        let max_idle = self.connector.max_idle_connections();
+        let max_idle = self.max_idle;
+        let deadline = tokio::time::Instant::now() + self.body_timeout;
         let closed = self.closed.clone();
         tokio::spawn(async move {
             // HTTP/1 keeps the connection busy until the response body has drained.
             let _permit = permit;
             tokio::select! {
                 _ = closed.cancelled() => {}
-                ready = sender.ready() => {
+                ready = sender.requests.ready() => {
                     if ready.is_ok() && !closed.is_cancelled() {
                         let mut pool = idle.lock().unwrap_or_else(|e| e.into_inner());
                         if pool.len() < max_idle {
                             pool.push(sender);
                         }
                     }
+                }
+                _ = tokio::time::sleep_until(deadline) => {
+                    // Dropping SendRequest alone leaves a stalled Incoming body alive.
+                    sender.driver.abort();
+                    let _ = sender.driver.await;
                 }
             }
         });
@@ -143,7 +164,7 @@ impl<C: DockerConnector> DockerTransport for HttpTransport<C> {
         if self.closed.is_cancelled() {
             return Err(std::io::Error::other(AppError::unavailable("docker.request_failed").retryable(true)).into());
         }
-        let response = sender.send_request(request).await?;
+        let response = sender.requests.send_request(request).await?;
         self.return_when_ready(sender, permit);
         Ok(response)
     }
@@ -151,6 +172,7 @@ impl<C: DockerConnector> DockerTransport for HttpTransport<C> {
     async fn send_dedicated(&self, request: BollardRequest) -> DockerResponse {
         self.sender()
             .await?
+            .requests
             .send_request(self.normalize(request)?)
             .await
             .map_err(Into::into)

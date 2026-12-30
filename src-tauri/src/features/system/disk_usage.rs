@@ -20,7 +20,7 @@ pub(super) async fn get_docker_disk_details(ctx: &AppState, env_id: &str) -> App
 
 async fn read(ctx: &AppState, env_id: &str, verbose: bool) -> AppResult<DockerDiskDetails> {
     let env = ctx.environment_context(env_id).await?;
-    let timeout = std::time::Duration::from_secs(crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT_SECS);
+    let timeout = crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT;
     tokio::time::timeout(timeout, fetch(&env, verbose)).await.map_err(|_| {
         AppError::timeout("docker.request_timeout")
             .with_detail(format!(

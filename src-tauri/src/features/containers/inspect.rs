@@ -407,7 +407,7 @@ pub async fn get_container_recreate_spec(ctx: &AppState, env_id: &str, container
     let request = hyper::Request::get(format!("http://localhost/v{version}/containers/{id}/json"))
         .body(bollard::body_full(bytes::Bytes::new()))
         .map_err(|e| AppError::internal("docker.request_failed").with_source(e))?;
-    let timeout = std::time::Duration::from_secs(crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT_SECS);
+    let timeout = crate::config::timeouts::DOCKER_HTTP_REQUEST_TIMEOUT;
     tokio::time::timeout(timeout, async {
         let response = env.docker.transport.send_pooled(request).await?;
         let status = response.status();

@@ -313,6 +313,48 @@ async fn local_pool_dedicated_and_hijack() -> AppResult<()> {
     Ok(())
 }
 
+async fn headers_only(listener: &TcpListener) -> tokio::net::TcpStream {
+    let (mut socket, _) = listener.accept().await.unwrap();
+    let mut reader = BufReader::new(&mut socket);
+    let mut line = String::new();
+    while reader.read_line(&mut line).await.unwrap() != 0 && line != "\r\n" {
+        line.clear();
+    }
+    socket
+        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n")
+        .await
+        .unwrap();
+    socket
+}
+
+#[tokio::test]
+async fn stalled_pooled_bodies_close_and_release_capacity_without_interrupting_streams() -> AppResult<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let endpoint = format!("tcp://{}", listener.local_addr()?);
+    let mut transport = TcpTlsDockerTransport::new(parse_docker_host(&endpoint)?, false, None, None, None)?;
+    transport.set_body_timeout(Duration::from_millis(100));
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let (stream, mut dedicated) = tokio::join!(transport.send_dedicated(request()), headers_only(&listener));
+        let mut pending = Vec::new();
+        for _ in 0..8 {
+            let (response, socket) = tokio::join!(transport.send_pooled(request()), headers_only(&listener));
+            pending.push((response.unwrap(), socket));
+        }
+        for (response, mut socket) in pending {
+            assert!(response.into_body().collect().await.is_err());
+            assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+        }
+        dedicated.write_all(b"OK").await.unwrap();
+        assert_eq!(stream.unwrap().into_body().collect().await.unwrap().to_bytes(), "OK");
+        let (next, mut socket) = tokio::join!(transport.send_pooled(request()), headers_only(&listener));
+        socket.write_all(b"OK").await.unwrap();
+        assert_eq!(next.unwrap().into_body().collect().await.unwrap().to_bytes(), "OK");
+    })
+    .await
+    .expect("stalled connections should release their pool permits");
+    Ok(())
+}
+
 #[tokio::test]
 async fn pooled_requests_hold_capacity_until_response_bodies_finish() -> AppResult<()> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -320,20 +362,7 @@ async fn pooled_requests_hold_capacity_until_response_bodies_finish() -> AppResu
     let transport = TcpTlsDockerTransport::new(parse_docker_host(&endpoint)?, false, None, None, None)?;
     let mut pending = Vec::new();
     for _ in 0..8 {
-        let respond = async {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let mut reader = BufReader::new(&mut socket);
-            let mut line = String::new();
-            while reader.read_line(&mut line).await.unwrap() != 0 && line != "\r\n" {
-                line.clear();
-            }
-            socket
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n")
-                .await
-                .unwrap();
-            socket
-        };
-        let (response, socket) = tokio::join!(transport.send_pooled(request()), respond);
+        let (response, socket) = tokio::join!(transport.send_pooled(request()), headers_only(&listener));
         pending.push((response.unwrap(), socket));
     }
     let next = transport.send_pooled(request());

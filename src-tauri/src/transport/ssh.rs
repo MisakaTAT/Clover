@@ -59,15 +59,23 @@ pub struct SshConnector {
 
 pub type SshDockerTransport = HttpTransport<SshConnector>;
 
+const SUDO_MAX_CONNECTIONS: usize = 6;
+const SUDO_MAX_IDLE_CONNECTIONS: usize = 3;
+
+fn ssh_pool_limits(sudo: bool, endpoint: Option<&RemoteEndpoint>) -> (usize, usize) {
+    // OpenSSH defaults to 10 sessions. Leave room for events, SFTP, a terminal and exec.
+    // Auto-detected endpoints are unresolved when the pool is built.
+    if sudo && !matches!(endpoint, Some(RemoteEndpoint::Tcp { .. })) {
+        (SUDO_MAX_CONNECTIONS, SUDO_MAX_IDLE_CONNECTIONS)
+    } else {
+        (super::http::MAX_POOLED_CONNECTIONS, super::http::MAX_POOLED_CONNECTIONS)
+    }
+}
+
 #[async_trait]
 impl DockerConnector for SshConnector {
-    fn max_idle_connections(&self) -> usize {
-        // Each sudo bridge consumes an SSH session shared with terminals, exec and SFTP.
-        if self.host.uses_sudo() && matches!(self.endpoint.get(), Some(RemoteEndpoint::Unix { .. })) {
-            3
-        } else {
-            super::http::MAX_POOLED_CONNECTIONS
-        }
+    fn pool_limits(&self) -> (usize, usize) {
+        ssh_pool_limits(self.host.uses_sudo(), self.endpoint.get())
     }
 
     async fn connect(&self) -> AppResult<BoxedHijackIo> {
@@ -262,6 +270,17 @@ impl SshTransportFactory for DefaultSshTransportFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_possible_sudo_bridges_reserve_ssh_sessions() {
+        let unix = remote_endpoint(DEFAULT_HOST).unwrap();
+        let tcp = remote_endpoint("tcp://localhost:2375").unwrap();
+        assert_eq!(ssh_pool_limits(true, None), (6, 3));
+        assert_eq!(ssh_pool_limits(true, Some(&unix)), (6, 3));
+        assert_eq!(ssh_pool_limits(true, Some(&tcp)), (8, 8));
+        assert_eq!(ssh_pool_limits(false, Some(&unix)), (8, 8));
+        assert_eq!(ssh_pool_limits(false, None), (8, 8));
+    }
 
     #[test]
     fn daemon_hosts_and_fallback() {

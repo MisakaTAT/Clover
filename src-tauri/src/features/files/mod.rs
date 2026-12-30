@@ -132,18 +132,12 @@ impl FileTarget {
             return Err(AppError::validation("files.path"));
         }
         let environment = ctx.environment_context(env).await?;
-        let volume = matches!(self, Self::Volume(_));
-        let streaming = environment.docker.docker_streaming().await?;
         let session = Session {
-            docker: if volume {
-                environment.docker.docker().await?
-            } else {
-                streaming.clone()
-            },
-            streaming,
+            docker: environment.docker.docker().await?,
+            streaming: environment.docker.docker_streaming().await?,
             transport: environment.docker.transport.clone(),
             id: id.clone(),
-            volume,
+            volume: matches!(self, Self::Volume(_)),
         };
         if session.volume {
             helper::run(session, read_only, op).await

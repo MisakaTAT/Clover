@@ -61,7 +61,7 @@ pub(super) fn upload(
 }
 
 pub(super) async fn export_image(
-    docker: &bollard::Docker,
+    client: &crate::docker::client::DockerClient,
     image_id: &str,
     directory: &str,
     file_name: &str,
@@ -74,12 +74,15 @@ pub(super) async fn export_image(
     if tokio::fs::try_exists(&destination).await? {
         return Err(AppError::conflict("image.export_exists"));
     }
-    let total = docker
+    let total = client
+        .docker()
+        .await?
         .inspect_image(image_id, None::<bollard::query_parameters::InspectImageOptions>)
         .await?
         .size
         .and_then(|n| u64::try_from(n).ok());
-    let stream = docker
+    let streaming = client.docker_streaming().await?;
+    let stream = streaming
         .export_image(image_id, None::<bollard::query_parameters::ExportImageOptions>)
         .map_err(AppError::from);
     save_archive(&destination, stream, |bytes| progress(output, bytes, total)).await

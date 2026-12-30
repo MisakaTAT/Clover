@@ -141,7 +141,10 @@ async fn run(
             directory,
             file_name,
             ..
-        } => transfer::export_image(&docker().await?, &image_id, &directory, &file_name, output).await,
+        } => {
+            let env = ctx.environment_context(env_id).await?;
+            transfer::export_image(&env.docker, &image_id, &directory, &file_name, output).await
+        }
         ImageOperation::Build { image, options } => {
             tagged_reference(&image)?;
             build::run(ctx, &docker().await?, &image, options, output).await

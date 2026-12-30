@@ -9,12 +9,12 @@ import type { StackSummary } from '@/types/app-bindings'
 
 export function DeleteStackDialog({
   stack,
-  composeAvailable = true,
+  composeAvailable,
   onClose,
   onDeleted,
 }: {
   stack: StackSummary
-  composeAvailable?: boolean
+  composeAvailable: boolean
   onClose: () => void
   onDeleted: () => void
 }) {

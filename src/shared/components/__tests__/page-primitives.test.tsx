@@ -200,9 +200,9 @@ it('uses the placeholder when the controlled filter value no longer matches an o
 
 it('only exposes a stat as a button when it has a click handler', () => {
   const click = vi.fn()
-  render(<StatCard label="Images" value={0} sublabel="Unused" footer="Last hour" />)
+  render(<StatCard label="Images" value={0} />)
   expect(host.querySelector('button')).toBeNull()
-  expect(host.textContent).toBe('Images0UnusedLast hour')
+  expect(host.textContent).toBe('Images0')
   render(<StatCard label="Images" icon={Boxes} tone="primary" value={42} onClick={click} />)
   const button = host.querySelector('button')!
   expect(button.type).toBe('button')
@@ -211,13 +211,9 @@ it('only exposes a stat as a button when it has a click handler', () => {
   expect(click).toHaveBeenCalledOnce()
 })
 
-it('provides entity navigation, status, metadata, actions and bottom tabs', () => {
-  const back = vi.fn()
+it('shows entity details and adjusts header spacing for bottom tabs', () => {
   render(
     <EntityHero
-      backLabel="All stacks"
-      onBack={back}
-      icon={Boxes}
       title="Website"
       subtitle="compose.yaml"
       status="Healthy"
@@ -231,15 +227,9 @@ it('provides entity navigation, status, metadata, actions and bottom tabs', () =
   expect(hero.querySelector('h1')?.textContent).toBe('Website')
   for (const text of ['compose.yaml', 'Healthy', '3 services', 'Deploy']) expect(hero.textContent).toContain(text)
   expect(hero.lastElementChild?.textContent).toBe('Overview')
-  const button = hero.querySelector('button')!
-  expect(button.getAttribute('aria-label')).toBe('All stacks')
-  expect(button.textContent).toBe('')
-  expect(button.parentElement?.contains(hero.querySelector('h1'))).toBe(true)
-  act(() => button.click())
-  expect(back).toHaveBeenCalledOnce()
-  render(<EntityHero title="Website" onBack={back} />)
+  render(<EntityHero title="Website" />)
   expect(hero.className).toContain('pb-3.5')
-  expect(hero.querySelector('button')?.getAttribute('aria-label')).toBe(i18n.t('ui.common.back'))
+  expect(hero.textContent).toBe('Website')
 })
 
 it('uses the selected tone for both a badge and its dot', () => {

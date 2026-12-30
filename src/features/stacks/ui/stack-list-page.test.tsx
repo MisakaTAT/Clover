@@ -565,7 +565,7 @@ it('lets the user delete only the record after host cleanup fails', async () => 
     .mockRejectedValueOnce({ kind: 'permission', code: 'sftp.remove_failed' })
     .mockResolvedValueOnce(null)
   const deleted = vi.fn()
-  render(<DeleteStackDialog stack={stack} onClose={vi.fn()} onDeleted={deleted} />)
+  render(<DeleteStackDialog stack={stack} composeAvailable={stack.editable} onClose={vi.fn()} onDeleted={deleted} />)
   const [down, volumes, files] = document.querySelectorAll<HTMLElement>('[role=checkbox]')
   await act(async () => down.click())
   await act(async () => volumes.click())
@@ -1470,7 +1470,7 @@ it('refetches the Git binding cleanly after syncing from the Git tab without mis
 it('creates and deploys a new stack on CreateStackPage and retries via up', async () => {
   const create = vi.spyOn(commands, 'createStack').mockResolvedValue(stack)
   const { deploy: up } = stream({ type: 'registered', payload: stack.id }, { type: 'done', payload: failure })
-  render(<CreateStackPage envId="dev" />)
+  render(<CreateStackPage envId={env.id} isLocal={env.connection.kind === 'local'} />)
   input(document.querySelector<HTMLInputElement>('input[required]')!, stack.name)
   await click(i18n.t('ui.stacks.createAndDeploy'))
   await settle()
@@ -1527,7 +1527,7 @@ it('probes and registers an existing host directory on CreateStackPage', async (
   const register = vi
     .spyOn(commands, 'registerStackDir')
     .mockResolvedValue({ ...detail, summary: { ...discoveredStack, id: 's2', registered: true } })
-  render(<CreateStackPage envId="dev" />)
+  render(<CreateStackPage envId={env.id} isLocal={env.connection.kind === 'local'} />)
   await click(i18n.t('ui.stacks.createMode.existing'))
   const dirInput = document.querySelector<HTMLInputElement>('input[required]')!
   input(dirInput, '/srv/legacy')

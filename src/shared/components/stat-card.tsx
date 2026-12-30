@@ -16,40 +16,25 @@ const iconTones = {
 interface StatCardProps {
   label: ReactNode
   value: ReactNode
-  sublabel?: ReactNode
   icon?: ComponentType<LucideProps>
   tone?: keyof typeof iconTones
   onClick?: () => void
   className?: string
-  footer?: ReactNode
 }
 
-export function StatCard({
-  label,
-  value,
-  sublabel,
-  icon: Icon,
-  tone = 'default',
-  onClick,
-  className,
-  footer,
-}: StatCardProps) {
+export function StatCard({ label, value, icon: Icon, tone = 'default', onClick, className }: StatCardProps) {
   const content = (
-    <>
-      <span className="flex items-start justify-between gap-3">
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs font-medium text-muted-foreground">{label}</span>
-          <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-        </span>
-        {Icon ? (
-          <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', iconTones[tone])}>
-            <Icon className="size-4" aria-hidden />
-          </span>
-        ) : null}
+    <span className="flex items-start justify-between gap-3">
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
       </span>
-      {sublabel != null ? <span className="mt-1 text-xs text-muted-foreground">{sublabel}</span> : null}
-      {footer != null ? <span className="mt-auto pt-3">{footer}</span> : null}
-    </>
+      {Icon ? (
+        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', iconTones[tone])}>
+          <Icon className="size-4" aria-hidden />
+        </span>
+      ) : null}
+    </span>
   )
   return onClick ? (
     <button

@@ -42,7 +42,7 @@ function parseMode(raw: string | null): CreateMode {
   return 'manual'
 }
 
-export default function CreateStackPage({ envId, isLocal = false }: { envId: string; isLocal?: boolean }) {
+export default function CreateStackPage({ envId, isLocal }: { envId: string; isLocal: boolean }) {
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const params = usePageParams()

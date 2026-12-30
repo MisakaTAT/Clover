@@ -38,7 +38,7 @@ Clover is an open-source, cross-platform desktop client (macOS, Windows, Linux) 
 - **Quick deploys with 1Panel templates.** Spin up common self-hosted apps using 1Panel templates instead of writing Compose files from scratch.
 - **Built-in metrics, logs, and shell.** Watch host and container stats, browse resource topology, stream live logs, and open an interactive terminal without juggling a dozen SSH tabs.
 - **Reach private containers without opening ports.** Forward a container port over SSH so your local database client can connect to a remote PostgreSQL instance, with no ports published on the host.
-- **Block vulnerable updates with Safe-Pull.** Scan images with Trivy or Grype before pulling so vulnerable builds don't quietly roll out.
+- **Block vulnerable updates with Safe-Pull.** Scan candidate images with Trivy or Grype before replacing running containers so vulnerable builds don't quietly roll out.
 - **Backups, schedules, and alerts.** Back up and restore volumes, run scheduled tasks, and route alerts to the notification channels you already use.
 
 ## Download and Installation
@@ -140,40 +140,48 @@ sudo xattr -d com.apple.quarantine /Applications/Clover.app
 | Host metrics and shell | Yes | Yes | — |
 | Compose deployment | Local CLI | Remote CLI | — |
 | Engine configuration and restart | Linux only | Yes | — |
-| Container port forwarding | — | Yes | — |
+| Port forwarding | — | Yes | — |
 | Image scanning | Scan or import | Scan or import | Import reports |
 
 ### Multi-host management and remote access
 
 - **Environments** — Search by name, address, group, or tag. Compare host availability and running container counts in one view. Each host has its own terminal sessions.
 - **SSH connections** — Use passwords, private keys, an SSH agent, `ProxyJump`, `~/.ssh/config`, or a custom `DOCKER_HOST`. Review and remove saved host fingerprints.
-- **Port forwarding** — Manage tunnels across environments. Track active connections, transfer rates, and total traffic per rule. Restore selected tunnels on startup.
-- **Engine configuration** — Edit Docker daemon settings and restart the engine on local Linux hosts or over SSH.
+- **Port forwarding** — Forward container ports or private network services across environments with configurable local bind addresses. Track active connections, transfer rates, and total traffic per rule, and restore selected tunnels on startup.
+- **Engine configuration and disk cleanup** — Edit Docker daemon settings and restart the engine on local Linux hosts or over SSH. Inspect Docker disk usage by category and preview reclaimable containers, images, volumes, and build cache before pruning.
 
 ### Stacks and GitOPS
 
-- **Compose editor** — Edit `compose.yaml` and `.env` side by side and mark sensitive variables. Build images, redeploy a stack, or update, restart, and scale individual services.
-- **GitOPS sync** — Choose a repository, branch, and configuration path for each stack. Review the synced commit, status, and last sync time. Use public repositories, HTTPS tokens, or SSH keys.
+- **Compose editor** — Adopt existing host Compose projects in place or create new ones. Edit `compose.yaml` and `.env` side by side, mark sensitive variables, and validate configs before deploying. Build images, redeploy a stack, stream stack or per-service logs, or update, restart, and scale individual services.
+- **GitOPS sync** — Choose a repository, branch, and configuration path for each stack. Review synced commits, status, and last sync time, preview pending diffs before syncing, and roll back to previous commits with optional auto-sync pause. Supports public repositories, HTTPS tokens, and SSH keys.
 - **App templates** — Deploy applications from a form. Clover includes `1Panel-dev/appstore` and `okxlin/appstore` and supports custom 1Panel-compatible repositories, proxies, and local caching.
 
 ### Containers, networks, and storage
 
-- **Container management** — Create containers, recreate them from existing settings, and run bulk start, stop, and cleanup operations.
+- **Container management** — Create containers, inspect raw configuration, recreate or update containers from newer or local images with existing settings, pause or unpause, and run bulk start, stop, and cleanup operations.
+- **Networks and volumes** — Create, inspect, remove, and prune networks and volumes. Connect or disconnect containers on a network with optional static IPv4/IPv6 addresses and aliases.
 - **Monitoring and diagnostics** — Inspect host load and per-container CPU, memory, network, and disk I/O trends. Investigate failures with Docker events, live logs, process lists, and container shells.
 - **Resource topology** — Trace network connections and volume mounts by stack to see which services share resources.
-- **Files and backups** — Browse and manage files in containers and volumes. Back up and restore volumes with `.tar.gz` archives.
+- **Files and backups** — Browse, edit text files inline, create directories, and upload or download files in containers and volumes. Back up and restore volumes with `.tar.gz` archives.
 
 ### Images and security policies
 
-- **Image management** — Manage credentials for multiple private registries, check for updates, and identify containers using an image. Track pulls by layer, cancel downloads, tag and push images, import and export archives, and clear caches.
+- **Image management** — Manage credentials for multiple private registries, check for updates, inspect image layer history, and identify containers using an image. Pull by layer with cancellation, build images from an inline Dockerfile or build-context archive, tag and push images, import and export archives, and clear caches.
 - **Vulnerability scans** — Run Trivy or Grype on the host, use a Trivy container, or import JSON reports up to 16 MiB.
 - **Safe-Pull** — Set severity and vulnerability count thresholds per environment. When enabled, Clover checks the candidate image’s scan results before replacing a container. If the policy blocks the update, the current container keeps running.
 
 ### Automation and alerts
 
 - **Scheduled jobs** — Schedule image update checks, GitOPS syncs, and resource cleanup by environment. Set activity log retention, run jobs on demand, and review output and upcoming runs.
-- **Notifications** — Subscribe to unexpected exits, failed health checks, available updates, failed syncs or jobs, and Safe-Pull blocks. Send alerts to webhooks, Slack, Discord, Feishu, DingTalk, WeCom, or Apprise.
+- **Notifications** — Subscribe to unexpected exits, failed health checks, available updates, failed syncs or jobs, and Safe-Pull blocks. Deliver alerts via native desktop notifications, webhooks, Slack, Discord, Feishu, DingTalk, WeCom, or Apprise, with built-in channel tests.
 - **Activity logs** — Filter by environment and resource to review what happened, when, and with what result.
+
+### Desktop, proxy, and configuration
+
+- **Command palette and shortcuts** — Switch environments, jump to pages, and run actions from a global command palette. Customize keyboard shortcuts for the command palette, page search, terminal search, and file saving.
+- **Terminal and system tray** — Customize xterm.js color themes, system fonts, ligatures, scrollback, terminal search, and WebGL rendering. Close to the system tray to keep tunnels, scheduled jobs, and alert listeners running in the background.
+- **Proxy settings** — Configure system, direct, or manual HTTP, HTTPS, and SOCKS5 proxies with authentication and `no_proxy` rules, globally or per module (registries, app templates, app updates, GitOPS, and notifications), with connection testing.
+- **Encrypted config backup** — Export and import environments, registries, Git repositories, notification channels, scheduled jobs, proxy settings, template sources, known hosts, and preferences in a passphrase-encrypted `.clover-backup` archive with category selection, preview, and conflict handling.
 
 ## FAQ
 
@@ -201,7 +209,7 @@ Docker Engine continues to manage deployed containers. Scheduled jobs, GitOPS po
 <details>
 <summary><strong>How does Clover store credentials?</strong></summary>
 
-Clover encrypts SSH passwords, key passphrases, TLS private keys, registry and Git credentials, and notification webhooks locally with AES-256-GCM. The operating system keychain holds the master key.
+Clover encrypts SSH passwords, key passphrases, TLS private keys, registry and Git credentials, proxy passwords, and notification webhooks locally with AES-256-GCM. The operating system keychain holds the master key.
 
 </details>
 

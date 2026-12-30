@@ -97,7 +97,7 @@ fn status(state: &PortForwardRuntimeState) -> (ForwardStatus, Option<super::type
             state.last_error.clone(),
         );
     }
-    (ForwardStatus::Listening, None)
+    (ForwardStatus::Listening, state.last_error.clone())
 }
 
 pub fn spawn_speed_sampler(ctx: std::sync::Arc<AppState>) {
@@ -386,6 +386,12 @@ mod tests {
         ));
         assert_eq!(status(&state).0, ForwardStatus::Reconnecting);
         state.warmup_retrying = false;
+        let listening = runtime_state_to_port_forward(&rule, &state);
+        assert_eq!(listening.status, ForwardStatus::Listening);
+        assert_eq!(
+            listening.last_error.unwrap().error.code,
+            "port_forward.remote_unreachable"
+        );
         state.handle = None;
         state.last_error = Some(super::super::types::PortForwardError::now(AppError::unavailable(
             "port_forward.accept_failed",

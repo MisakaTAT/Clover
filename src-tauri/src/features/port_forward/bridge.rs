@@ -103,15 +103,41 @@ impl BridgeShared {
     }
 }
 
-pub(super) async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<BridgeShared>) -> AppResult<()> {
+// Report at channel open, since a successful relay may remain active indefinitely.
+fn report_open<T>(
+    opened: AppResult<T>,
+    target_error: &tokio::sync::watch::Sender<Option<AppError>>,
+) -> AppResult<Option<T>> {
+    match opened {
+        Ok(channel) => {
+            target_error.send_if_modified(|last| last.take().is_some());
+            Ok(Some(channel))
+        }
+        Err(error) if error.code == "port_forward.remote_unreachable" => {
+            log::warn!("port forward connection could not reach target: {error}");
+            let _ = target_error.send(Some(error));
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) async fn bridge_once(
+    local_stream: TokioTcpStream,
+    shared: Arc<BridgeShared>,
+    target_error: tokio::sync::watch::Sender<Option<AppError>>,
+) -> AppResult<()> {
     if let Err(error) = local_stream.set_nodelay(true) {
         log::warn!("setting TCP_NODELAY on local stream failed: {error}");
     }
     let target = shared.target.read().unwrap_or_else(|e| e.into_inner()).clone();
     // Limit channel establishment only. An established relay can stay idle indefinitely.
-    let channel = tokio::time::timeout(PORT_FORWARD_OPEN_TIMEOUT, shared.open(&target))
+    let opened = tokio::time::timeout(PORT_FORWARD_OPEN_TIMEOUT, shared.open(&target))
         .await
-        .map_err(|_| AppError::timeout("port_forward.remote_unreachable").retryable(true))??;
+        .unwrap_or_else(|_| Err(AppError::timeout("port_forward.remote_unreachable").retryable(true)));
+    let Some(channel) = report_open(opened, &target_error)? else {
+        return Ok(());
+    };
     shared.active_connections.fetch_add(1, Ordering::Relaxed);
     let _connection = ActiveConnection(&shared.active_connections);
     relay(local_stream, channel.into_stream(), &shared.tx_bytes, &shared.rx_bytes).await;
@@ -120,11 +146,7 @@ pub(super) async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<Bridge
 
 // Each listening period owns its tasks. Dropping the set aborts old bridges
 // before the supervisor reconnects and discards any late open failures.
-pub(super) async fn accept_loop<F>(
-    listener: &TokioTcpListener,
-    on_unreachable: impl Fn(),
-    bridge: impl Fn(TokioTcpStream) -> F,
-) -> AppError
+pub(super) async fn accept_loop<F>(listener: &TokioTcpListener, bridge: impl Fn(TokioTcpStream) -> F) -> AppError
 where
     F: Future<Output = AppResult<()>> + Send + 'static,
 {
@@ -135,10 +157,6 @@ where
             Some(result) = bridges.join_next(), if !bridges.is_empty() => {
                 match result {
                     Ok(Ok(())) => {},
-                    Ok(Err(error)) if error.code == "port_forward.remote_unreachable" => {
-                        log::warn!("port forward connection could not reach target: {error}");
-                        on_unreachable();
-                    }
                     Ok(Err(error)) => return error,
                     Err(error) => log::warn!("port forward connection task failed: {error}"),
                 }
@@ -193,23 +211,34 @@ mod tests {
         let mut old = TokioTcpStream::connect(address).await.unwrap();
         let mut failing = TokioTcpStream::connect(address).await.unwrap();
         let failed_peer = failing.local_addr().unwrap();
-        let server = accept_loop(
-            &listener,
-            || {},
-            |mut stream| async move {
-                if stream.peer_addr().unwrap() == failed_peer {
-                    return Err(AppError::timeout("port_forward.remote_unreachable").retryable(true));
+        let (target_error, mut errors) = tokio::sync::watch::channel(None);
+        let server = accept_loop(&listener, |mut stream| {
+            let opened = if stream.peer_addr().unwrap() == failed_peer {
+                Err(AppError::timeout("port_forward.remote_unreachable"))
+            } else {
+                Ok(())
+            };
+            let result = report_open(opened, &target_error);
+            async move {
+                if result?.is_none() {
+                    return Ok(());
                 }
                 let byte = stream.read_u8().await?;
                 stream.write_u8(byte).await?;
                 Ok(())
-            },
-        );
+            }
+        });
         let client = async {
             assert_eq!(failing.read(&mut [0]).await.unwrap(), 0);
+            assert_eq!(
+                errors.borrow_and_update().as_ref().unwrap().code,
+                "port_forward.remote_unreachable"
+            );
             old.write_u8(42).await.unwrap();
             assert_eq!(old.read_u8().await.unwrap(), 42);
             let mut next = TokioTcpStream::connect(address).await.unwrap();
+            errors.changed().await.unwrap();
+            assert!(errors.borrow().is_none());
             next.write_u8(7).await.unwrap();
             assert_eq!(next.read_u8().await.unwrap(), 7);
         };
@@ -226,17 +255,13 @@ mod tests {
         let mut old = TokioTcpStream::connect(address).await.unwrap();
         let old_address = old.local_addr().unwrap();
         let _next = TokioTcpStream::connect(address).await.unwrap();
-        let error = accept_loop(
-            &listener,
-            || {},
-            |mut stream| async move {
-                if stream.peer_addr().unwrap() == old_address {
-                    stream.read_u8().await?;
-                    return Ok(());
-                }
-                Err(AppError::unavailable("ssh.disconnected").retryable(true))
-            },
-        )
+        let error = accept_loop(&listener, |mut stream| async move {
+            if stream.peer_addr().unwrap() == old_address {
+                stream.read_u8().await?;
+                return Ok(());
+            }
+            Err(AppError::unavailable("ssh.disconnected").retryable(true))
+        })
         .await;
         assert_eq!(error.code, "ssh.disconnected");
         assert!(error.retryable);

@@ -235,12 +235,12 @@ async fn supervise(
             // A recreated container can change IP. Refresh its address independently
             // of the listener so established connections keep relaying data.
             let stale = tokio::sync::Notify::new();
-            let listening = accept_loop(
-                &listener,
-                || stale.notify_one(),
-                |stream| bridge_once(stream, shared.clone()),
-            );
+            let (target_error, mut errors) = watch::channel(None);
+            let listening = accept_loop(&listener, |stream| {
+                bridge_once(stream, shared.clone(), target_error.clone())
+            });
             tokio::pin!(listening);
+            let rule_id = rule.id.clone();
             let refresh = async {
                 loop {
                     stale.notified().await;
@@ -255,9 +255,27 @@ async fn supervise(
                     }
                 }
             };
-            outcome = tokio::select! {
-                error = &mut listening => Ok(Err(error)),
-                _ = refresh => unreachable!(),
+            tokio::pin!(refresh);
+            outcome = loop {
+                tokio::select! {
+                    error = &mut listening => break Ok(Err(error)),
+                    _ = &mut refresh => unreachable!(),
+                    Ok(()) = errors.changed() => {
+                        let error = errors.borrow_and_update().clone();
+                        if error.is_some() {
+                            stale.notify_one();
+                        }
+                        {
+                            let mut registry = ctx.runtime.port_forwards.write().unwrap_or_else(|e| e.into_inner());
+                            let Some(entry) = registry.get_mut(&rule_id) else { return };
+                            if !entry.handle.as_ref().is_some_and(|h| Arc::ptr_eq(&h.target, &shared.target)) {
+                                return;
+                            }
+                            entry.last_error = error.map(PortForwardError::now);
+                        }
+                        ctx.events.emit(&crate::events::PortForwardsChanged);
+                    }
+                }
             };
         }
     }

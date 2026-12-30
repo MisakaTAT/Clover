@@ -40,7 +40,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoCheckUpdates: true,
   updateCheckInterval: '6h',
   autoDownloadUpdates: false,
-  tables: {},
   language: 'system',
   hotkeys: DEFAULT_HOTKEYS,
   terminal: {
@@ -55,11 +54,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
     cursorBlink: true,
     lineHeight: 0,
   },
+  tables: {},
 }
 
 export interface AppSettingsContextValue {
-  settings: AppSettings
-  updateTableSettings: (key: string, value: TablePreferences | undefined) => void
+  settings: Omit<AppSettings, 'tables'>
   setUpdateChannel: (channel: UpdateChannel) => void
   setAutoCheckUpdates: (enabled: boolean) => void
   setUpdateCheckInterval: (interval: UpdateCheckInterval) => void
@@ -74,7 +73,13 @@ export interface AppSettingsContextValue {
   resetTerminalSettings: () => void
 }
 
+export interface TableSettingsContextValue {
+  tables: Record<string, TablePreferences>
+  updateTableSettings: (key: string, value: TablePreferences | undefined) => void
+}
+
 export const AppSettingsContext = createContext<AppSettingsContextValue | null>(null)
+export const TableSettingsContext = createContext<TableSettingsContextValue | null>(null)
 
 export const MAX_TERMINAL_SCROLLBACK = 500_000
 
@@ -182,5 +187,11 @@ export function loadSettings(): AppSettings {
 export function useAppSettings() {
   const ctx = useContext(AppSettingsContext)
   if (!ctx) throw new Error('useAppSettings must be used within AppSettingsProvider')
+  return ctx
+}
+
+export function useTableSettings() {
+  const ctx = useContext(TableSettingsContext)
+  if (!ctx) throw new Error('useTableSettings must be used within AppSettingsProvider')
   return ctx
 }

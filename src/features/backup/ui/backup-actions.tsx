@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { save } from '@tauri-apps/plugin-dialog'
 import { Archive, Download, FolderOpen, Loader2, TriangleAlert, Upload } from 'lucide-react'
-import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, useAppSettings } from '@/app/settings-store'
+import { APP_SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, useAppSettings, useTableSettings } from '@/app/settings-store'
 import { useTheme } from '@/app/theme'
 import { qk } from '@/shared/api/query-keys'
 import { DialogPresence } from '@/shared/components/dialog-presence'
@@ -63,6 +63,8 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const app = useAppSettings()
+  const { tables } = useTableSettings()
+  const fullSettings = { ...app.settings, tables }
   const { theme, setTheme } = useTheme()
   const [busy, setBusy] = useState(false)
   const [passphrase, setPassphrase] = useState('')
@@ -74,7 +76,7 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
   const exporting = mode === 'export'
   // The provider persists defaults even on a fresh installation.
   const localPreferences =
-    (theme ?? 'system') !== 'system' || JSON.stringify(app.settings) !== JSON.stringify(DEFAULT_SETTINGS)
+    (theme ?? 'system') !== 'system' || JSON.stringify(fullSettings) !== JSON.stringify(DEFAULT_SETTINGS)
   const mismatch = exporting && confirmation !== passphrase
   const valid = exporting
     ? categories.length > 0 && Array.from(passphrase).length >= 8 && !mismatch
@@ -121,7 +123,7 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
           categories,
           frontend_preferences: categories.includes('preferences')
             ? {
-                [APP_SETTINGS_STORAGE_KEY]: JSON.stringify(app.settings),
+                [APP_SETTINGS_STORAGE_KEY]: JSON.stringify(fullSettings),
                 'clover-theme': theme ?? 'system',
               }
             : {},

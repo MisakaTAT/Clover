@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   queryOptions,
   type QueryClient,
@@ -151,16 +152,13 @@ export function useEnvironmentHealth(environments: Environment[], manage = false
         refetchInterval: manage && dockerHealthInterval,
       })
     ),
+    combine: (queries) =>
+      queries.map(({ data, isError, isPending, error }): EnvironmentHealth => ({
+        status: isPending ? 'checking' : isError ? 'offline' : 'online',
+        hostOs: data?.host_os,
+        error,
+        counts: !isError && data ? `${data.containers_running} / ${data.containers}` : undefined,
+      })),
   })
-  const health = new Map<string, EnvironmentHealth>()
-  results.forEach(({ data, isError, isPending, error }, index) => {
-    const { id } = environments[index]
-    health.set(id, {
-      status: isPending ? 'checking' : isError ? 'offline' : 'online',
-      hostOs: data?.host_os,
-      error,
-      counts: !isError && data ? `${data.containers_running} / ${data.containers}` : undefined,
-    })
-  })
-  return health
+  return useMemo(() => new Map(environments.map(({ id }, index) => [id, results[index]])), [environments, results])
 }

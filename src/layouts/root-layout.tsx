@@ -1,6 +1,6 @@
 import { LoadingState } from '@/shared/components/loading-state'
 import { useForwardEvents } from '@/features/port-forward/api/use-port-forwards'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'wouter'
 import { AppRouter } from '@/shared/components/app-router'
 import { useTranslation } from 'react-i18next'
@@ -19,9 +19,11 @@ import { APP_PATHS, environmentPath, parseEnvironmentPath } from '@/shared/lib/a
 import { useStoredPreference } from '@/shared/lib/use-stored-preference'
 import { canOpenSection } from '@/shared/lib/workspace-nav'
 import { KeepAlive } from '@/shared/components/keep-alive'
-import { TooltipProvider } from '@/shared/components/tooltip'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { Button } from '@/shared/ui/button'
+import type { Environment } from '@/features/environments/model/environment-schema'
+
+const EMPTY_ENVIRONMENTS: Environment[] = []
 
 const Environments = lazy(() => import('@/pages/environments'))
 const Workspace = lazy(() => import('@/pages/workspace'))
@@ -69,7 +71,7 @@ function GlobalShell() {
   }, [])
   const collapsed = mode === '1'
   const list = useEnvironments()
-  const environments = list.data ?? []
+  const environments = list.data ?? EMPTY_ENVIRONMENTS
   const health = useEnvironmentHealth(environments, location === APP_PATHS.environments)
   const route = parseEnvironmentPath(location)
   const requestedId = location === '/' ? defaultId : route?.envId
@@ -100,80 +102,78 @@ function GlobalShell() {
   const toggleSidebar = useCallback(() => setMode(collapsed ? '0' : '1'), [collapsed, setMode])
   const topbar =
     validRoute || location === APP_PATHS.settings ? <Topbar collapsed={collapsed} onToggle={toggleSidebar} /> : null
+  const environmentValue = useMemo(
+    () => ({ active, environments, health, terminalSessions }),
+    [active, environments, health, terminalSessions]
+  )
 
   return (
-    <TooltipProvider>
-      <EnvironmentContext.Provider value={{ active, environments, health, terminalSessions }}>
-        <CommandPaletteHost>
-          <div className="flex h-screen overflow-hidden bg-background text-foreground">
-            <Sider collapsed={collapsed} onToggle={toggleSidebar} />
-            <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-              {platform && (
-                <header className="flex shrink-0 items-center gap-2 px-4 pt-3 lg:sr-only">
-                  <NavigationDrawer />
-                  <h1 className="text-sm font-medium">{t(platform.title)}</h1>
-                </header>
-              )}
-              {validRoute && active && route ? (
-                <Suspense fallback={<LoadingState />}>
-                  <Workspace key={active.id + active.connection_revision} environment={active} route={route}>
-                    {topbar}
-                  </Workspace>
-                </Suspense>
-              ) : (
-                topbar
-              )}
+    <EnvironmentContext.Provider value={environmentValue}>
+      <CommandPaletteHost>
+        <div className="flex h-screen overflow-hidden bg-background text-foreground">
+          <Sider collapsed={collapsed} onToggle={toggleSidebar} />
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {platform && (
+              <header className="flex shrink-0 items-center gap-2 px-4 pt-3 lg:sr-only">
+                <NavigationDrawer />
+                <h1 className="text-sm font-medium">{t(platform.title)}</h1>
+              </header>
+            )}
+            {validRoute && active && route ? (
               <Suspense fallback={<LoadingState />}>
-                {location === APP_PATHS.settings ? (
-                  <SettingsPage />
-                ) : location === APP_PATHS.activity ? (
-                  <ActivityPage />
-                ) : location === APP_PATHS.automation ? (
-                  <AutomationPage />
-                ) : location === APP_PATHS.gitops ? (
-                  <GitOPSPage />
-                ) : location === APP_PATHS.registries ? (
-                  <RegistriesPage />
-                ) : location === APP_PATHS.portForward ? (
-                  <PortForward />
-                ) : !list.data && list.error ? (
-                  <div className="m-auto max-w-md space-y-3 p-6 text-center text-sm">
-                    <p>{t('ui.env.loadError')}</p>
-                    <p className="text-muted-foreground">{getErrorMessage(list.error)}</p>
-                    <Button onClick={() => void list.refetch()}>{t('ui.common.retry')}</Button>
-                  </div>
-                ) : !list.data ? (
-                  <LoadingState />
-                ) : location === APP_PATHS.environments ? (
-                  <Environments
-                    defaultId={defaultId}
-                    onDefaultChange={setDefaultId}
-                    forwardStatus={<ForwardStatus />}
-                  />
-                ) : null}
+                <Workspace key={active.id + active.connection_revision} environment={active} route={route}>
+                  {topbar}
+                </Workspace>
               </Suspense>
-              {environments
-                .filter(
-                  (e) =>
-                    canOpenSection('terminal', e) &&
-                    (terminalSessions.has(e.id) || terminalHistory.includes(e.id) || route?.envId === e.id)
-                )
-                .map((e) => (
-                  <KeepAlive
-                    key={e.id + e.connection_revision}
-                    lazy
-                    show={route?.envId === e.id && route.section === 'terminal'}
-                    className="motion-enter min-h-0 flex-1 overflow-hidden bg-background"
-                  >
-                    <Suspense fallback={<LoadingState />}>
-                      <TerminalPanel envId={e.id} onSessionChange={onSessionChange} />
-                    </Suspense>
-                  </KeepAlive>
-                ))}
-            </main>
-          </div>
-        </CommandPaletteHost>
-      </EnvironmentContext.Provider>
-    </TooltipProvider>
+            ) : (
+              topbar
+            )}
+            <Suspense fallback={<LoadingState />}>
+              {location === APP_PATHS.settings ? (
+                <SettingsPage />
+              ) : location === APP_PATHS.activity ? (
+                <ActivityPage />
+              ) : location === APP_PATHS.automation ? (
+                <AutomationPage />
+              ) : location === APP_PATHS.gitops ? (
+                <GitOPSPage />
+              ) : location === APP_PATHS.registries ? (
+                <RegistriesPage />
+              ) : location === APP_PATHS.portForward ? (
+                <PortForward />
+              ) : !list.data && list.error ? (
+                <div className="m-auto max-w-md space-y-3 p-6 text-center text-sm">
+                  <p>{t('ui.env.loadError')}</p>
+                  <p className="text-muted-foreground">{getErrorMessage(list.error)}</p>
+                  <Button onClick={() => void list.refetch()}>{t('ui.common.retry')}</Button>
+                </div>
+              ) : !list.data ? (
+                <LoadingState />
+              ) : location === APP_PATHS.environments ? (
+                <Environments defaultId={defaultId} onDefaultChange={setDefaultId} forwardStatus={<ForwardStatus />} />
+              ) : null}
+            </Suspense>
+            {environments
+              .filter(
+                (e) =>
+                  canOpenSection('terminal', e) &&
+                  (terminalSessions.has(e.id) || terminalHistory.includes(e.id) || route?.envId === e.id)
+              )
+              .map((e) => (
+                <KeepAlive
+                  key={e.id + e.connection_revision}
+                  lazy
+                  show={route?.envId === e.id && route.section === 'terminal'}
+                  className="motion-enter min-h-0 flex-1 overflow-hidden bg-background"
+                >
+                  <Suspense fallback={<LoadingState />}>
+                    <TerminalPanel envId={e.id} onSessionChange={onSessionChange} />
+                  </Suspense>
+                </KeepAlive>
+              ))}
+          </main>
+        </div>
+      </CommandPaletteHost>
+    </EnvironmentContext.Provider>
   )
 }

@@ -350,6 +350,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
                       edges={displayed.edges}
                       selected={selectedId}
                       match={match}
+                      panning={panning}
                       onSelect={select}
                       onOpen={open}
                     />

@@ -57,6 +57,7 @@ interface NodeProps extends NodeActions {
   position: { x: number; y: number }
   addresses?: string[]
   active: boolean
+  hovered: boolean
   selected: boolean
   match: boolean
   onHover: (id: string) => void
@@ -67,6 +68,7 @@ const GraphNode = memo(function GraphNode({
   position,
   addresses,
   active,
+  hovered,
   selected,
   match,
   onSelect,
@@ -114,10 +116,20 @@ const GraphNode = memo(function GraphNode({
         height={nodeHeight}
         rx={10}
         fill="var(--card)"
-        stroke={selected || match ? color : 'var(--border)'}
-        strokeWidth={selected || match ? 2 : 1}
+        stroke={selected || match || hovered ? color : 'var(--border)'}
+        strokeWidth={selected || match ? 2 : hovered ? 1.5 : 1}
+        className="motion-safe:transition-colors"
       />
-      {(selected || match) && <rect width={nodeWidth} height={nodeHeight} rx={10} fill={color} opacity={0.08} />}
+      {(selected || match || hovered) && (
+        <rect
+          width={nodeWidth}
+          height={nodeHeight}
+          rx={10}
+          fill={color}
+          opacity={selected || match ? 0.08 : 0.04}
+          className="pointer-events-none"
+        />
+      )}
       <rect x={12} y={14} width={32} height={32} rx={8} fill={color} opacity={0.12} />
       <Icon x={19} y={21} size={18} color={color} />
       {node.kind === 'container' && node.status && (
@@ -161,6 +173,7 @@ interface Props extends NodeActions {
   edges: TopologyEdge[]
   selected: string
   match: string
+  panning?: boolean
 }
 
 export const TopologyGraphView = memo(function TopologyGraphView({
@@ -168,12 +181,13 @@ export const TopologyGraphView = memo(function TopologyGraphView({
   edges,
   selected,
   match,
+  panning = false,
   onSelect,
   onOpen,
 }: Props) {
   const { t } = useTranslation()
   const [hover, setHover] = useState('')
-  const anchor = selected || (layout.positions.has(hover) ? hover : '')
+  const activeHover = !panning && layout.positions.has(hover) ? hover : ''
   const addresses = useMemo(() => {
     const labels = new Map<string, string[]>()
     for (const edge of edges) {
@@ -186,7 +200,11 @@ export const TopologyGraphView = memo(function TopologyGraphView({
     }
     return labels
   }, [edges])
-  const focus = useMemo(() => (anchor ? related(edges, [anchor]) : null), [edges, anchor])
+  const selectedFocus = useMemo(() => (selected ? related(edges, [selected]) : null), [edges, selected])
+  const edgeFocus = useMemo(
+    () => selectedFocus ?? (activeHover ? related(edges, [activeHover]) : null),
+    [edges, selectedFocus, activeHover]
+  )
   const paths = useMemo(
     () =>
       edges.flatMap((edge) => {
@@ -253,13 +271,20 @@ export const TopologyGraphView = memo(function TopologyGraphView({
         fill="none"
         stroke="var(--muted-foreground)"
         strokeWidth={1.25}
-        opacity={focus ? 0.1 : edges.length > 40 ? 0.32 : 0.5}
+        opacity={selectedFocus ? 0.1 : edges.length > 40 ? 0.32 : 0.5}
+        className="motion-safe:transition-opacity"
       >
         {base}
       </g>
-      {focus && (
-        <g fill="none" stroke="var(--primary)" strokeWidth={1.8}>
-          {paths.map((edge, i) => focus.has(edge.source) && focus.has(edge.target) && renderEdge(edge, i))}
+      {edgeFocus && (
+        <g
+          data-topology-highlight=""
+          fill="none"
+          stroke="var(--primary)"
+          strokeWidth={1.8}
+          className="pointer-events-none"
+        >
+          {paths.map((edge, i) => edgeFocus.has(edge.source) && edgeFocus.has(edge.target) && renderEdge(edge, i))}
         </g>
       )}
       {layout.nodes.map((n) => (
@@ -268,7 +293,8 @@ export const TopologyGraphView = memo(function TopologyGraphView({
           node={n}
           addresses={addresses.get(n.id)}
           position={layout.positions.get(n.id)!}
-          active={!focus || focus.has(n.id)}
+          active={!selectedFocus || selectedFocus.has(n.id)}
+          hovered={activeHover === n.id}
           selected={selected === n.id}
           match={n.id === match}
           onSelect={onSelect}

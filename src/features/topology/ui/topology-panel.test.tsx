@@ -35,8 +35,19 @@ it('zooms, highlights paths and opens each resource by its own ID', async () => 
     act(() => {
       links[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
     })
+    // Hovering highlights related edges without dimming unrelated nodes.
+    expect(links[0].getAttribute('opacity')).toBe('1')
+    expect(links[2].getAttribute('opacity')).toBe('1')
+    expect(node.querySelectorAll('[data-topology-highlight] path')).toHaveLength(1)
+    act(() => {
+      links[1].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
     expect(links[0].getAttribute('opacity')).toBe('0.32')
     expect(links[2].getAttribute('opacity')).toBe('1')
+    act(() => {
+      links[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(links[0].getAttribute('opacity')).toBe('1')
     const zoom = Array.from(node.querySelectorAll('button')).find((b) => b.ariaLabel === i18n.t('ui.topology.in'))!
     act(() => zoom.click())
     expect(node.textContent).toContain('110%')

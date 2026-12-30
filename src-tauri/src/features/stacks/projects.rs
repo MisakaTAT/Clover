@@ -6,8 +6,10 @@ use crate::{
     features::containers::container_summaries,
     features::containers::types::Container,
     features::stacks::types::*,
+    transport::executor::HostKind,
 };
 use bollard::models::ContainerSummary;
+use futures_util::{StreamExt, stream};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Default)]
@@ -106,31 +108,36 @@ async fn scan_default_dirs(ctx: &AppState, env_id: &str) -> (bool, Vec<DiskProje
         return (false, Vec::new());
     };
     let root = config::default_root(&home);
-    let Ok(mut names) = scan.list_dirs(&root).await else {
+    let Ok(names) = scan.list_dirs(&root).await else {
         return (true, Vec::new());
     };
-    names.sort_unstable();
-    let mut found = Vec::new();
-    for name in names {
-        if config::validate_name(&name).is_err() {
-            continue;
-        }
-        let dir = format!("{root}/{name}");
-        match scan.first_file(&dir, COMPOSE_FILES).await {
-            Ok(Some(file)) => found.push(DiskProject {
-                name,
-                working_dir: dir,
-                compose_file: file,
-            }),
-            Ok(None) => {}
-            Err(error) => {
-                log::debug!(
-                    "skipping unreadable stack directory; env_id={env_id} stack={name} code={}",
-                    error.code
-                );
+    let valid_names = names.into_iter().filter(|name| config::validate_name(name).is_ok());
+    let scan_ref = scan.as_ref();
+    let root_ref = root.as_str();
+    let mut found: Vec<DiskProject> = stream::iter(valid_names)
+        .map(|name| async move {
+            let dir = format!("{root_ref}/{name}");
+            match scan_ref.first_file(&dir, COMPOSE_FILES).await {
+                Ok(Some(file)) => Some(DiskProject {
+                    name,
+                    working_dir: dir,
+                    compose_file: file,
+                }),
+                Ok(None) => None,
+                Err(error) => {
+                    log::debug!(
+                        "skipping unreadable stack directory; env_id={env_id} stack={name} code={}",
+                        error.code
+                    );
+                    None
+                }
             }
-        }
-    }
+        })
+        .buffer_unordered(8)
+        .filter_map(|item| async move { item })
+        .collect()
+        .await;
+    found.sort_unstable_by(|a, b| a.name.cmp(&b.name));
     (true, found)
 }
 
@@ -281,10 +288,10 @@ pub(super) fn ephemeral_stack(env_id: &str, name: &str, working_dir: String, com
 }
 
 pub(crate) async fn current_summary(ctx: &AppState, row: &Stack) -> AppResult<StackSummary> {
-    let shell = match ctx.environment_context(&row.environment_id).await {
-        Ok(env) => env.executor.home_dir().await.is_ok(),
-        Err(_) => false,
-    };
+    let shell = ctx
+        .environment_context(&row.environment_id)
+        .await
+        .is_ok_and(|env| !matches!(env.executor.kind(), HostKind::Unsupported));
     summary_for_row(
         row,
         true,
@@ -347,7 +354,7 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
 
     if resolved.row.working_dir.trim().is_empty() {
         if let Ok(env) = ctx.environment_context(&env_id).await {
-            has_host_shell = env.executor.home_dir().await.is_ok();
+            has_host_shell = !matches!(env.executor.kind(), HostKind::Unsupported);
         }
         disk_status = if has_host_shell {
             StackDiskStatus::MissingDir
@@ -356,44 +363,42 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
         };
     } else if let Ok(env) = ctx.environment_context(&env_id).await {
         let host = env.executor.as_ref();
-        match host.home_dir().await {
-            Err(err) if err.code == "environment.host_exec_unsupported" => {
-                disk_status = StackDiskStatus::ReadOnly;
-            }
-            Err(_) => {
-                disk_status = StackDiskStatus::MissingFile;
-            }
-            Ok(_) => {
-                has_host_shell = true;
-                let file = if !resolved.row.compose_file.is_empty() {
-                    Some(resolved.row.compose_file.clone())
-                } else if let Ok((_, scan)) = host.directory_scan().await {
-                    scan.first_file(&resolved.row.working_dir, COMPOSE_FILES)
-                        .await
-                        .ok()
-                        .flatten()
-                } else {
-                    None
-                };
-                if let Some(file) = file {
-                    if resolved.row.compose_file.is_empty() {
-                        resolved.row.compose_file = file.clone();
-                    }
-                    let path = format!("{}/{file}", resolved.row.working_dir);
-                    if host.file_exists(&path).await.unwrap_or(false) {
-                        compose_yaml = read_yaml_disk(host, &path).await.unwrap_or_default();
-                        env_vars = read_env_disk(host, &resolved.row.working_dir).await.unwrap_or_default();
-                        config::apply_secret_flags(
-                            &mut env_vars,
-                            resolved.registered.then_some(resolved.row.secret_keys_json.as_str()),
-                        );
-                        disk_status = StackDiskStatus::Ready;
-                    } else {
-                        disk_status = StackDiskStatus::MissingFile;
-                    }
+        if matches!(host.kind(), HostKind::Unsupported) {
+            disk_status = StackDiskStatus::ReadOnly;
+        } else {
+            has_host_shell = true;
+            let file = if !resolved.row.compose_file.is_empty() {
+                Some(resolved.row.compose_file.clone())
+            } else if let Ok((_, scan)) = host.directory_scan().await {
+                scan.first_file(&resolved.row.working_dir, COMPOSE_FILES)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            };
+            if let Some(file) = file {
+                if resolved.row.compose_file.is_empty() {
+                    resolved.row.compose_file = file.clone();
+                }
+                let path = format!("{}/{file}", resolved.row.working_dir);
+                if host.file_exists(&path).await.unwrap_or(false) {
+                    let (yaml_res, env_res) = tokio::join!(
+                        read_yaml_disk(host, &path),
+                        read_env_disk(host, &resolved.row.working_dir)
+                    );
+                    compose_yaml = yaml_res.unwrap_or_default();
+                    env_vars = env_res.unwrap_or_default();
+                    config::apply_secret_flags(
+                        &mut env_vars,
+                        resolved.registered.then_some(resolved.row.secret_keys_json.as_str()),
+                    );
+                    disk_status = StackDiskStatus::Ready;
                 } else {
                     disk_status = StackDiskStatus::MissingFile;
                 }
+            } else {
+                disk_status = StackDiskStatus::MissingFile;
             }
         }
     } else {

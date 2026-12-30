@@ -107,27 +107,36 @@ async fn write_config(
     vars: &[StackEnvVar],
     create: bool,
 ) -> AppResult<ConfigBackup> {
-    let paths = [
-        format!("{}/{}", row.working_dir, row.compose_file),
-        format!("{}/.env", row.working_dir),
-    ];
-    let mut backup = ConfigBackup(Vec::new());
-    for path in paths {
-        let original = if host.file_exists(&path).await? {
-            if create {
-                if path.ends_with("/.env") {
-                    return Err(AppError::conflict("stack.env_file_exists").param("working_dir", &row.working_dir));
-                }
-                return Err(AppError::conflict("stack.files_exist")
-                    .param("working_dir", &row.working_dir)
-                    .param("compose_file", &row.compose_file));
-            }
-            Some(host.read_file(&path).await?)
-        } else {
-            None
-        };
-        backup.0.push((path, original));
+    let compose_path = format!("{}/{}", row.working_dir, row.compose_file);
+    let env_path = format!("{}/.env", row.working_dir);
+    let (compose_exists, env_exists) = tokio::try_join!(host.file_exists(&compose_path), host.file_exists(&env_path))?;
+    if create {
+        if compose_exists {
+            return Err(AppError::conflict("stack.files_exist")
+                .param("working_dir", &row.working_dir)
+                .param("compose_file", &row.compose_file));
+        }
+        if env_exists {
+            return Err(AppError::conflict("stack.env_file_exists").param("working_dir", &row.working_dir));
+        }
     }
+    let (compose_orig, env_orig) = tokio::try_join!(
+        async {
+            if compose_exists {
+                host.read_file(&compose_path).await.map(Some)
+            } else {
+                Ok(None)
+            }
+        },
+        async {
+            if env_exists {
+                host.read_file(&env_path).await.map(Some)
+            } else {
+                Ok(None)
+            }
+        }
+    )?;
+    let mut backup = ConfigBackup(vec![(compose_path, compose_orig), (env_path, env_orig)]);
     host.mkdir_all(&row.working_dir).await?;
     let env = config::env_file(vars);
     for (i, bytes) in [yaml.as_bytes(), env.as_bytes()].into_iter().enumerate() {

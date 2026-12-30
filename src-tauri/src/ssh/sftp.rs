@@ -263,6 +263,12 @@ impl SshSftpSession {
 
     pub async fn mkdir_all(&self, path: &str) -> AppResult<()> {
         let path = resolve(&self.home, path)?;
+        match self.session.metadata(&path).await {
+            Ok(meta) if meta.is_dir() => return Ok(()),
+            Ok(_) => return Err(AppError::conflict("sftp.remote_path_conflict").param("path", path)),
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => {}
+            Err(e) => return Err(map_sftp_error("sftp.stat_failed")(e)),
+        }
         let mut current = String::new();
         for part in path.split('/').filter(|s| !s.is_empty()) {
             current.push('/');

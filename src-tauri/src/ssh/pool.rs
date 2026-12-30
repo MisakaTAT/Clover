@@ -4,7 +4,10 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::time::Instant;
+use tokio::{
+    sync::{OwnedMappedMutexGuard, OwnedMutexGuard},
+    time::Instant,
+};
 
 use super::{KnownHosts, client, sftp::SshSftpSession};
 use crate::{
@@ -23,6 +26,7 @@ pub(crate) trait ProxyDialer: Send + Sync {
 struct Connection {
     config: EnvironmentConnection,
     handle: Arc<client::Handle>,
+    sftp: Option<Arc<SshSftpSession>>,
     last_used: Instant,
 }
 
@@ -76,7 +80,7 @@ impl SshPool {
         self.slots.lock().unwrap_or_else(|e| e.into_inner()).remove(env_id);
     }
 
-    async fn handle(&self, env: &Environment) -> AppResult<Arc<client::Handle>> {
+    async fn connection(&self, env: &Environment) -> AppResult<OwnedMappedMutexGuard<Option<Connection>, Connection>> {
         let slot = self
             .slots
             .lock()
@@ -84,23 +88,42 @@ impl SshPool {
             .entry(env.id.clone())
             .or_default()
             .clone();
-        let mut cached = slot.lock().await;
-        // Compare all authentication fields including the secret and jump chain.
-        // Avoid serializing secrets into map keys or log messages.
-        if let Some(entry) = &mut *cached
-            && entry.config == env.connection
-            && !entry.handle.is_closed()
+        let mut cached = slot.lock_owned().await;
+        if !cached
+            .as_ref()
+            .is_some_and(|entry| entry.config == env.connection && !entry.handle.is_closed())
         {
-            entry.last_used = Instant::now();
-            return Ok(entry.handle.clone());
+            let handle = Arc::new(client::connect(&env.connection, self).await?);
+            *cached = Some(Connection {
+                config: env.connection.clone(),
+                handle,
+                sftp: None,
+                last_used: Instant::now(),
+            });
         }
-        let handle = Arc::new(client::connect(&env.connection, self).await?);
-        *cached = Some(Connection {
-            config: env.connection.clone(),
-            handle: handle.clone(),
-            last_used: Instant::now(),
-        });
-        Ok(handle)
+        let mut entry = OwnedMutexGuard::map(cached, |slot| slot.as_mut().expect("initialized SSH connection"));
+        entry.last_used = Instant::now();
+        Ok(entry)
+    }
+
+    async fn handle(&self, env: &Environment) -> AppResult<Arc<client::Handle>> {
+        Ok(self.connection(env).await?.handle.clone())
+    }
+
+    pub async fn invalidate_sftp(&self, env_id: &str, stale: &Arc<SshSftpSession>) {
+        let slot = self
+            .slots
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(env_id)
+            .cloned();
+        let Some(slot) = slot else { return };
+        let mut cached = slot.lock().await;
+        if let Some(entry) = cached.as_mut()
+            && entry.sftp.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, stale))
+        {
+            entry.sftp = None;
+        }
     }
 
     pub async fn open_direct_streamlocal(&self, env: &Environment, path: &str) -> AppResult<Channel<Msg>> {
@@ -139,7 +162,21 @@ impl SshPool {
     pub async fn warm_up(&self, env: &Environment) -> AppResult<()> {
         self.handle(env).await.map(|_| ())
     }
-    pub async fn open_sftp(&self, env: &Environment) -> AppResult<SshSftpSession> {
-        SshSftpSession::open(self.open_shell_channel(env).await?).await
+
+    /// Return a shared, multiplexed SFTP session pooled alongside the SSH connection.
+    pub async fn open_sftp(&self, env: &Environment) -> AppResult<Arc<SshSftpSession>> {
+        let mut entry = self.connection(env).await?;
+        if let Some(sftp) = &entry.sftp {
+            return Ok(sftp.clone());
+        }
+        let channel = entry
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|e| AppError::unavailable("ssh.channel_open_failed").with_source(e))?;
+        let sftp = Arc::new(SshSftpSession::open(channel).await?);
+        entry.sftp = Some(sftp.clone());
+        entry.last_used = Instant::now();
+        Ok(sftp)
     }
 }

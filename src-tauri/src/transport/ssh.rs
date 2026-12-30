@@ -82,6 +82,7 @@ impl DockerConnector for SshConnector {
     }
 }
 
+#[derive(Clone)]
 pub struct SshHostExecutor {
     pool: Arc<SshPool>,
     env: Environment,
@@ -90,6 +91,44 @@ pub struct SshHostExecutor {
 impl SshHostExecutor {
     pub fn new(pool: Arc<SshPool>, env: Environment) -> Self {
         Self { pool, env }
+    }
+
+    async fn sftp_call<T, F, Fut>(&self, retry_once: bool, mut op: F) -> AppResult<T>
+    where
+        F: FnMut(Arc<crate::ssh::sftp::SshSftpSession>) -> Fut,
+        Fut: std::future::Future<Output = AppResult<T>>,
+    {
+        let mut can_retry = retry_once;
+        loop {
+            let session = self.pool.open_sftp(&self.env).await?;
+            match op(session.clone()).await {
+                Err(err) if err.retryable => {
+                    self.pool.invalidate_sftp(&self.env.id, &session).await;
+                    if !can_retry {
+                        return Err(err);
+                    }
+                    can_retry = false;
+                }
+                result => return result,
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl DirectoryScan for SshHostExecutor {
+    async fn list_dirs(&self, path: &str) -> AppResult<Vec<String>> {
+        self.sftp_call(true, |s| async move { s.list_dirs(path).await }).await
+    }
+
+    async fn list_entries(&self, path: &str) -> AppResult<Vec<(String, bool)>> {
+        self.sftp_call(true, |s| async move { s.list_entries(path).await })
+            .await
+    }
+
+    async fn first_file(&self, path: &str, candidates: &[&str]) -> AppResult<Option<String>> {
+        self.sftp_call(true, |s| async move { s.first_file(path, candidates).await })
+            .await
     }
 }
 
@@ -141,36 +180,41 @@ impl HostExecutor for SshHostExecutor {
         dst: &str,
         progress: &mut (dyn FnMut(u64) + Send),
     ) -> AppResult<Option<u64>> {
-        self.pool
-            .open_sftp(&self.env)
-            .await?
-            .upload_file_if_missing(src, dst, progress)
-            .await
+        let session = self.pool.open_sftp(&self.env).await?;
+        let res = session.upload_file_if_missing(src, dst, progress).await;
+        if let Err(err) = &res
+            && err.retryable
+        {
+            self.pool.invalidate_sftp(&self.env.id, &session).await;
+        }
+        res
     }
     async fn directory_scan(&self) -> AppResult<(String, Box<dyn DirectoryScan>)> {
-        let session = self.pool.open_sftp(&self.env).await?;
-        Ok((session.home_dir().into(), Box::new(session)))
+        Ok((self.home_dir().await?, Box::new(self.clone())))
     }
     async fn dir_exists(&self, path: &str) -> AppResult<bool> {
-        self.pool.open_sftp(&self.env).await?.dir_exists(path).await
+        self.sftp_call(true, |s| async move { s.dir_exists(path).await }).await
     }
     async fn file_exists(&self, path: &str) -> AppResult<bool> {
-        self.pool.open_sftp(&self.env).await?.file_exists(path).await
+        self.sftp_call(true, |s| async move { s.file_exists(path).await }).await
     }
     async fn read_file(&self, path: &str) -> AppResult<Vec<u8>> {
-        self.pool.open_sftp(&self.env).await?.read_file(path).await
+        self.sftp_call(true, |s| async move { s.read_file(path).await }).await
     }
     async fn write_file(&self, path: &str, bytes: &[u8]) -> AppResult<()> {
-        self.pool.open_sftp(&self.env).await?.write_file(path, bytes).await
+        self.sftp_call(false, |s| async move { s.write_file(path, bytes).await })
+            .await
     }
     async fn mkdir_all(&self, path: &str) -> AppResult<()> {
-        self.pool.open_sftp(&self.env).await?.mkdir_all(path).await
+        self.sftp_call(true, |s| async move { s.mkdir_all(path).await }).await
     }
     async fn remove_file(&self, path: &str) -> AppResult<()> {
-        self.pool.open_sftp(&self.env).await?.remove_file(path).await
+        self.sftp_call(false, |s| async move { s.remove_file(path).await })
+            .await
     }
     async fn remove_dir_all(&self, path: &str) -> AppResult<()> {
-        self.pool.open_sftp(&self.env).await?.remove_dir_all(path).await
+        self.sftp_call(false, |s| async move { s.remove_dir_all(path).await })
+            .await
     }
     async fn home_dir(&self) -> AppResult<String> {
         Ok(self.pool.open_sftp(&self.env).await?.home_dir().into())

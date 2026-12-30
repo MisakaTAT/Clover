@@ -652,6 +652,63 @@ it('windows long event lists and renders the last row on scroll', () => {
   expect(table.querySelectorAll('tbody tr')).toHaveLength(8)
 })
 
+it('renders standalone edge shadow overlays synced to viewport scroll and geometry', () => {
+  const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.hasAttribute('data-table-viewport')) return new DOMRect(10, 0, 306, 200)
+    if (this.tagName === 'TABLE') return new DOMRect(10, 0, 600, 140)
+    if (this.getAttribute('data-column') === 'name') return new DOMRect(10, 0, 180, 36)
+    if (this.getAttribute('data-column') === 'actions') return new DOMRect(238, 0, 72, 36)
+    return new DOMRect(0, 0, 0, 0)
+  })
+  const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+  const scrollWidth = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(600)
+  try {
+    render(
+      <DataTable
+        label="Services"
+        data={[{ name: 'api', status: 'running' }]}
+        getRowId={(row) => row.name}
+        pinning={{ start: ['name'], end: ['actions'] }}
+        columns={[
+          { accessorKey: 'name', size: 180, header: 'Name' },
+          { accessorKey: 'status', size: 348, header: 'Status' },
+          { id: 'actions', size: 72, header: '' },
+        ]}
+      />
+    )
+    const viewport = host.querySelector<HTMLElement>('[data-table-viewport]')!
+    const wrap = viewport.parentElement!
+    expect(wrap.querySelector('[data-table-edge="start"]')).not.toBeNull()
+    expect(wrap.querySelector('[data-table-edge="end"]')).not.toBeNull()
+    expect(wrap.style.getPropertyValue('--table-start-edge')).toBe('180px')
+    // Accounts for 6px vertical scrollbar between actions right edge (310) and viewport rect right (316).
+    expect(wrap.style.getPropertyValue('--table-end-edge')).toBe('78px')
+    expect(wrap.style.getPropertyValue('--table-edge-height')).toBe('140px')
+    expect(viewport.hasAttribute('data-scroll-start')).toBe(false)
+    expect(viewport.hasAttribute('data-scroll-end')).toBe(true)
+
+    act(() => {
+      viewport.scrollLeft = 80
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+    expect(viewport.hasAttribute('data-scroll-start')).toBe(true)
+    expect(viewport.hasAttribute('data-scroll-end')).toBe(true)
+
+    act(() => {
+      viewport.scrollLeft = 0
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+    expect(viewport.hasAttribute('data-scroll-start')).toBe(false)
+    expect(viewport.hasAttribute('data-scroll-end')).toBe(true)
+  } finally {
+    rect.mockRestore()
+    clientHeight.mockRestore()
+    clientWidth.mockRestore()
+    scrollWidth.mockRestore()
+  }
+})
+
 it('keeps the last disclosure state when an in-flight close is reversed', () => {
   render(
     <Details>

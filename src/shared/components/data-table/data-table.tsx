@@ -82,12 +82,14 @@ export function DataTable<TData extends RowData>({
   const center = table.getCenterVisibleLeafColumns()
   const right = table.getEndVisibleLeafColumns()
   const leaves = useMemo(() => [...left, ...center, ...right], [left, center, right])
+  const lastStartId = left[left.length - 1]?.id
+  const firstEndId = right[0]?.id
   const [preview, setPreview] = useState<ColumnResize | null>(null)
   const [anchor, setAnchor] = useState<ColumnResize | null>(null)
   const contentIds = leaves.filter((c) => c.columnDef.meta?.layout === 'content').map((c) => c.id)
   // Don't record the preview as a new minimum when the pointer moves back.
   const measuredIds = contentIds.filter((id) => id !== preview?.id).join(',')
-  const viewport = useTableViewport(data, measuredIds, view?.widths)
+  const viewport = useTableViewport(data, measuredIds, view?.widths, lastStartId, firstEndId)
   const autoLayout = contentIds.length > 0
   const overrides = useMemo(() => {
     const settled = anchor && anchor.viewport === viewport.width && view?.widths[anchor.id] === anchor.width
@@ -106,12 +108,6 @@ export function DataTable<TData extends RowData>({
     return { ...result, tableStyle }
   }, [leaves, viewport.width, viewport.content, overrides, autoLayout])
   const spacer = unused ? leaves.length - right.length : -1
-  const lastStartId = left[left.length - 1]?.id
-  const firstEndId = right[0]?.id
-  const startEdgeClass =
-    'after:pointer-events-none after:absolute after:top-0 after:-right-3 after:-bottom-px after:w-3 after:bg-gradient-to-r after:from-black/[0.06] after:to-transparent after:opacity-0 after:transition-opacity after:duration-150 [[data-scroll-start]_&]:after:opacity-100 [tbody>tr:last-child_&]:after:bottom-0 dark:after:from-black/30'
-  const endEdgeClass =
-    'before:pointer-events-none before:absolute before:top-0 before:-bottom-px before:-left-3 before:w-3 before:bg-gradient-to-l before:from-black/[0.06] before:to-transparent before:opacity-0 before:transition-opacity before:duration-150 [[data-scroll-end]_&]:before:opacity-100 [tbody>tr:last-child_&]:before:bottom-0 dark:before:from-black/30'
   const layout = useMemo(() => {
     const cells = leaves.map((column, index) => {
       const pinned = column.getIsPinned()
@@ -125,16 +121,14 @@ export function DataTable<TData extends RowData>({
         className: cn(
           'px-3 py-2.5 text-xs text-muted-foreground tabular-nums first:pl-4',
           (pinned === 'end' || kind === 'compact') && 'px-2',
-          pinned !== 'end' && kind !== 'content' && column.id !== lastStartId && 'truncate',
+          pinned !== 'end' && kind !== 'content' && 'truncate',
           autoLayout && kind !== 'content' && 'max-w-0',
-          pinned && 'sticky z-1 bg-inherit',
-          column.id === lastStartId && startEdgeClass,
-          column.id === firstEndId && endEdgeClass
+          pinned && 'sticky z-1 bg-inherit'
         ),
       }
     })
     return { cells, spacer }
-  }, [leaves, autoLayout, spacer, lastStartId, firstEndId])
+  }, [leaves, autoLayout, spacer])
 
   function resizeColumn(id: string, width: number): ColumnResize {
     // Let only columns to the right absorb the drag. Keep these anchors local
@@ -178,67 +172,81 @@ export function DataTable<TData extends RowData>({
           {getErrorMessage(error)}
         </p>
       )}
-      <Table
-        aria-label={label}
-        containerRef={viewport.ref}
-        aria-rowcount={rows.length + 1}
-        containerClassName={cn('@container min-h-0 flex-1 overflow-auto bg-card [overflow-anchor:none]', className)}
-        style={tableStyle}
-        className={cn(
-          'border-separate border-spacing-0',
-          autoLayout ? 'w-min' : 'table-fixed',
-          '[&_tbody_tr_td]:border-b [&_tbody_tr_td]:border-border [&_tbody_tr:last-child_td]:border-b-0',
-          tableClassName
-        )}
+      <div
+        ref={viewport.wrapRef}
+        className={cn('relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-card', className)}
       >
-        <colgroup>
-          {withSpacer(
-            leaves.map((column) => <col key={column.id} style={{ width: widths[column.id] || undefined }} />),
-            <col style={{ width: unused }} />
+        <Table
+          aria-label={label}
+          containerRef={viewport.ref}
+          aria-rowcount={rows.length + 1}
+          containerClassName="@container min-h-0 flex-1 overflow-auto bg-card [overflow-anchor:none]"
+          style={tableStyle}
+          className={cn(
+            'border-separate border-spacing-0',
+            autoLayout ? 'w-min' : 'table-fixed',
+            '[&_tbody_tr_td]:border-b [&_tbody_tr_td]:border-border [&_tbody_tr:last-child_td]:border-b-0',
+            tableClassName
           )}
-        </colgroup>
-        <TableHeader>
-          {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
-              {withSpacer(
-                group.headers.map((header) => (
-                  <ColumnHeading
-                    key={header.id}
-                    header={header}
-                    offset={offsets[header.column.id]}
-                    width={widths[header.column.id]}
-                    edgeClassName={
-                      header.column.id === lastStartId
-                        ? startEdgeClass
-                        : header.column.id === firstEndId
-                          ? endEdgeClass
-                          : undefined
-                    }
-                    onPreview={(width) => setPreview(width === null ? null : resizeColumn(header.column.id, width))}
-                    onResize={
-                      view &&
-                      ((width) => {
-                        const id = header.column.id
-                        setAnchor(resizeColumn(id, width))
-                        view.update({ widths: { ...view.widths, [id]: width } })
-                      })
-                    }
-                  />
-                )),
-                fill
-              )}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableRows
-          rows={rows}
-          layout={layout}
-          rowHeight={rowHeight}
-          estimatedRowHeight={estimatedRowHeight}
-          onVisibleRowsChange={onVisibleRowsChange}
-          onRowClick={onRowClick}
-        />
-      </Table>
+        >
+          <colgroup>
+            {withSpacer(
+              leaves.map((column) => <col key={column.id} style={{ width: widths[column.id] || undefined }} />),
+              <col style={{ width: unused }} />
+            )}
+          </colgroup>
+          <TableHeader className="bg-surface-subtle">
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id} className="hover:bg-inherit">
+                {withSpacer(
+                  group.headers.map((header) => (
+                    <ColumnHeading
+                      key={header.id}
+                      header={header}
+                      offset={offsets[header.column.id]}
+                      width={widths[header.column.id]}
+                      onPreview={(width) => setPreview(width === null ? null : resizeColumn(header.column.id, width))}
+                      onResize={
+                        view &&
+                        ((width) => {
+                          const id = header.column.id
+                          setAnchor(resizeColumn(id, width))
+                          view.update({ widths: { ...view.widths, [id]: width } })
+                        })
+                      }
+                    />
+                  )),
+                  fill
+                )}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableRows
+            rows={rows}
+            layout={layout}
+            rowHeight={rowHeight}
+            estimatedRowHeight={estimatedRowHeight}
+            onVisibleRowsChange={onVisibleRowsChange}
+            onRowClick={onRowClick}
+          />
+        </Table>
+        {lastStartId && (
+          <div
+            aria-hidden
+            data-table-edge="start"
+            className="pointer-events-none absolute top-0 z-20 w-3 bg-gradient-to-r from-black/[0.06] to-transparent opacity-0 transition-opacity duration-150 dark:from-black/30 [[data-table-viewport][data-scroll-start]~&]:opacity-100"
+            style={{ left: 'var(--table-start-edge)', height: 'var(--table-edge-height)' }}
+          />
+        )}
+        {firstEndId && (
+          <div
+            aria-hidden
+            data-table-edge="end"
+            className="pointer-events-none absolute top-0 z-20 w-3 bg-gradient-to-l from-black/[0.06] to-transparent opacity-0 transition-opacity duration-150 dark:from-black/30 [[data-table-viewport][data-scroll-end]~&]:opacity-100"
+            style={{ right: 'var(--table-end-edge)', height: 'var(--table-edge-height)' }}
+          />
+        )}
+      </div>
     </>
   )
 }

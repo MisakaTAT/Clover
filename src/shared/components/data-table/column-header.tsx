@@ -11,7 +11,6 @@ interface HeadingProps<T extends RowData> {
   header: Header<Features, T, unknown>
   offset?: CSSProperties
   width: number
-  edgeClassName?: string
   onResize?: (width: number) => void
   onPreview: (width: number | null) => void
 }
@@ -101,14 +100,7 @@ function ResizeHandle({
   )
 }
 
-export function ColumnHeading<T extends RowData>({
-  header,
-  offset,
-  width,
-  edgeClassName,
-  onResize,
-  onPreview,
-}: HeadingProps<T>) {
+export function ColumnHeading<T extends RowData>({ header, offset, width, onResize, onPreview }: HeadingProps<T>) {
   const { column } = header
   const pinned = column.getIsPinned()
   const sorted = column.getIsSorted()
@@ -124,7 +116,6 @@ export function ColumnHeading<T extends RowData>({
       className={cn(
         'group/heading sticky top-0 z-10 max-w-0 border-b bg-surface-subtle px-3 text-2xs font-medium tracking-wider uppercase first:pl-4 has-data-dragging:z-30',
         pinned && 'z-20',
-        edgeClassName,
         (pinned === 'end' || column.columnDef.meta?.layout === 'compact') && 'px-2'
       )}
     >

@@ -9,6 +9,7 @@ import { commands } from '@/types/app-bindings'
 import i18n from '@/app/i18n'
 import { environmentPath, parseEnvironmentPath } from '@/shared/lib/app-router'
 import { SecurityPage } from '@/features/security/ui/security-page'
+import { useLatestSecurityScans } from '@/features/security/ui/use-reports'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -23,6 +24,61 @@ const flush = async () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
+
+it('loads image reports beyond the first 100 and stops paging when the view closes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const client = createQueryClient()
+  const root = createRoot(document.createElement('div'))
+  const reports = Array.from({ length: 201 }, (_, index) => ({
+    id: String(index),
+    environment_id: 'dev',
+    image_ref: 'app:' + index,
+    image_digest: 'sha256:' + index,
+    scanner: 'trivy',
+    status: 'completed',
+    critical_count: 0,
+    high_count: 0,
+    medium_count: 0,
+    low_count: 0,
+    unknown_count: 0,
+    scanned_at: '2026-01-01',
+  }))
+  const list = vi.spyOn(commands, 'listVulnerabilityScans').mockImplementation(async (_, query) => {
+    const offset = query.offset ?? 0
+    return { items: reports.slice(offset, offset + (query.limit ?? 50)), total: reports.length }
+  })
+  function Probe({ env }: { env: string }) {
+    useLatestSecurityScans(env)
+    return null
+  }
+  const mount = (env: string) =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <Probe env={env} />
+      </QueryClientProvider>
+    )
+  try {
+    await act(async () => mount('dev'))
+    await flush()
+    expect(list.mock.calls.map(([, query]) => query.offset)).toEqual([0, 100, 200])
+    expect(client.getQueryCache().getAll()[0].state.data).toEqual({ items: reports, total: 201 })
+    let resolve!: () => void
+    list.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = () => done({ items: reports.slice(0, 100), total: 201 })
+        })
+    )
+    act(() => mount('other'))
+    act(() => root.render(null))
+    await act(async () => resolve())
+    expect(list).toHaveBeenCalledTimes(4)
+  } finally {
+    act(() => root.unmount())
+    client.clear()
+  }
+})
+
 it('saves policy settings, loads a report on demand and filters findings', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })

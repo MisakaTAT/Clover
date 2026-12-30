@@ -9,7 +9,7 @@
     "errors": {
       "security": {
         "invalid_report": {
-          "message": "イメージ ID を含む完全な Trivy または Grype のレポート（16 MB まで）を選択してください。"
+          "message": "イメージ ID を含む完全な Trivy または Grype のレポートを選択してください。"
         },
         "invalid_policy": {
           "message": "Safe-Pull ポリシーが無効です"
@@ -1014,7 +1014,7 @@
       "history": "レポート履歴",
       "allSeverities": "すべての深刻度",
       "importOnly": "レポートのインポートのみ利用可能",
-      "importHint": "選択したイメージ ID と一致する、信頼できる Trivy または Grype の完全な JSON レポート（最大 16 MB）をインポートしてください。",
+      "importHint": "選択したイメージ ID と一致する、信頼できる Trivy または Grype の完全な JSON レポートをインポートしてください。",
       "image": "イメージ",
       "import": "レポートをインポート",
       "scan": "イメージをスキャン",

@@ -13,12 +13,15 @@ use tokio::sync::watch;
 use tokio::time::{Duration, timeout};
 use uuid::Uuid;
 
+pub(crate) const SCAN_PAGE_DEFAULT: u32 = 50;
+pub(crate) const SCAN_PAGE_MAX: u32 = 100;
+
 const SCAN_TIMEOUT: Duration = Duration::from_secs(600);
 const SCAN_CANCEL_GRACE: Duration = Duration::from_secs(2);
 const SCAN_CONTAINER_CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn validate_image_ref(image: &str) -> AppResult<()> {
-    if image.len() > 512 || image.trim() != image {
+    if image.trim() != image {
         return Err(AppError::validation("image.invalid_reference"));
     }
     ImageReference::parse(image)?;

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { FileUp, ScanLine, RefreshCw } from 'lucide-react'
 import { useImages } from '@/features/images/api/use-images'
-import { commands, type VulnerabilityScanSummary } from '@/types/app-bindings'
+import { commands, SECURITY_SCAN_PAGE_DEFAULT as pageSize, type VulnerabilityScanSummary } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import {
   PageShell,
@@ -35,11 +35,7 @@ import { scannerName } from '@/features/security/model/scanner'
 import { SecurityImagePicker } from '@/features/security/ui/security-image-picker'
 import { SecurityPolicyForm } from '@/features/security/ui/security-policy-form'
 import { ScanBadges } from '@/features/security/ui/report-dialog'
-import {
-  useReportActions,
-  useSecurityScanHistory,
-  HISTORY_PAGE_SIZE as pageSize,
-} from '@/features/security/ui/use-reports'
+import { useReportActions, useSecurityScanHistory } from '@/features/security/ui/use-reports'
 
 function ScanFailure({ scan }: { scan: VulnerabilityScanSummary }) {
   const { t } = useTranslation()

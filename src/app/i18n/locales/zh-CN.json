@@ -9,7 +9,7 @@
     "errors": {
       "security": {
         "invalid_report": {
-          "message": "请选择含镜像 ID 的完整 Trivy 或 Grype 镜像报告（最大 16 MB）。"
+          "message": "请选择含镜像 ID 的完整 Trivy 或 Grype 镜像报告。"
         },
         "invalid_policy": {
           "message": "Safe-Pull 策略无效"
@@ -1014,7 +1014,7 @@
       "history": "报告历史",
       "allSeverities": "全部严重级别",
       "importOnly": "当前仅支持导入报告",
-      "importHint": "请导入与镜像 ID 匹配的完整 Trivy 或 Grype JSON 报告。仅使用可信来源的文件，最大 16 MB。",
+      "importHint": "请导入与镜像 ID 匹配的完整 Trivy 或 Grype JSON 报告。仅使用可信来源的文件。",
       "image": "镜像",
       "import": "导入报告",
       "scan": "扫描镜像",

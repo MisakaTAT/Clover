@@ -2,22 +2,25 @@ import { trackTask } from '@/features/tasks/model/tasks'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
-import { commands, type VulnerabilityScanDetail, type VulnerabilityScanQuery } from '@/types/app-bindings'
+import {
+  commands,
+  SECURITY_SCAN_PAGE_DEFAULT,
+  SECURITY_SCAN_PAGE_MAX,
+  type VulnerabilityScanDetail,
+  type VulnerabilityScanQuery,
+} from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { ReportDialog } from '@/features/security/ui/report-dialog'
 
 async function readReport(file: File, imageRef: string, envId: string) {
-  if (file.size > 16 * 1024 * 1024) throw { code: 'security.invalid_report', kind: 'validation' }
   return commands.importSecurityReport(envId, { image_ref: imageRef, report_json: await file.text() })
 }
-
-export const HISTORY_PAGE_SIZE = 50
 
 export function useSecurityScanHistory(envId: string, filters: VulnerabilityScanQuery) {
   return useQuery({
     queryKey: [...qk.securityScans(envId), 'history', filters],
-    queryFn: () => commands.listVulnerabilityScans(envId, { ...filters, limit: HISTORY_PAGE_SIZE }),
+    queryFn: () => commands.listVulnerabilityScans(envId, { ...filters, limit: SECURITY_SCAN_PAGE_DEFAULT }),
     placeholderData: (previous) => previous,
   })
 }
@@ -25,15 +28,28 @@ export function useSecurityScanHistory(envId: string, filters: VulnerabilityScan
 export function useLatestSecurityScans(envId: string) {
   return useQuery({
     queryKey: [...qk.securityScans(envId), 'latest'],
-    queryFn: () =>
-      commands.listVulnerabilityScans(envId, {
-        latest_per_image: true,
-        limit: 100,
-        offset: 0,
-        status: null,
-        severity: null,
-        image_ref: null,
-      }),
+    queryFn: async ({ signal }) => {
+      const page = (offset: number) =>
+        commands.listVulnerabilityScans(envId, {
+          latest_per_image: true,
+          limit: SECURITY_SCAN_PAGE_MAX,
+          offset,
+          status: null,
+          severity: null,
+          image_ref: null,
+        })
+      const first = await page(0)
+      const items = [...first.items]
+      let total = first.total
+      while (items.length > 0 && items.length < total) {
+        signal.throwIfAborted()
+        const next = await page(items.length)
+        if (!next.items.length) break
+        items.push(...next.items)
+        total = Math.min(total, next.total)
+      }
+      return { items, total }
+    },
   })
 }
 

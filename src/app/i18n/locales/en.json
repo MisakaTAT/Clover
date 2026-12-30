@@ -9,7 +9,7 @@
     "errors": {
       "security": {
         "invalid_report": {
-          "message": "Choose a complete Trivy or Grype image report with an image ID (up to 16 MB)."
+          "message": "Choose a complete Trivy or Grype image report with an image ID."
         },
         "invalid_policy": {
           "message": "Invalid Safe-Pull policy"
@@ -1014,7 +1014,7 @@
       "history": "Report history",
       "allSeverities": "All severities",
       "importOnly": "Report import only",
-      "importHint": "Import a complete, trusted Trivy or Grype JSON report matching the selected image ID (up to 16 MB).",
+      "importHint": "Import a complete, trusted Trivy or Grype JSON report matching the selected image ID.",
       "image": "Image",
       "import": "Import report",
       "scan": "Scan image",

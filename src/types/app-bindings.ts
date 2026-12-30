@@ -232,6 +232,10 @@ export const tauriEvents = {
 /* Constants */
 export const METRIC_WINDOW_SECS = 60 as const;
 
+export const SECURITY_SCAN_PAGE_DEFAULT = 50 as const;
+
+export const SECURITY_SCAN_PAGE_MAX = 100 as const;
+
 /* Types */
 export type ActivityLogEntry = {
 	id: number,

@@ -162,9 +162,6 @@ fn grype(source: Source, matches: Vec<GrypeMatch>) -> Report {
 }
 
 pub(super) fn parse(raw: &str) -> AppResult<Report> {
-    if raw.len() > 16 * 1024 * 1024 {
-        return Err(invalid());
-    }
     let doc: ScanDocument = serde_json::from_str(raw).map_err(|_| invalid())?;
     let report = match (doc.results, doc.matches) {
         (Some(results), None) => trivy(doc.metadata.ok_or_else(invalid)?, results)?,

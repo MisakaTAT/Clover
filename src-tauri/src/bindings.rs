@@ -187,6 +187,8 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
         ])
         .events(app_events())
         .constant("METRIC_WINDOW_SECS", crate::utils::metrics::METRIC_WINDOW_SECS)
+        .constant("SECURITY_SCAN_PAGE_DEFAULT", features::security::SCAN_PAGE_DEFAULT)
+        .constant("SECURITY_SCAN_PAGE_MAX", features::security::SCAN_PAGE_MAX)
 }
 
 #[cfg(debug_assertions)]

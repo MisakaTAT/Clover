@@ -104,7 +104,12 @@ pub(super) async fn list(
     env: &str,
     query: &VulnerabilityScanQuery,
 ) -> AppResult<VulnerabilityScanPage> {
-    let limit = query.limit.unwrap_or(50).clamp(1, 100) as i64;
+    let limit = i64::from(
+        query
+            .limit
+            .unwrap_or(super::SCAN_PAGE_DEFAULT)
+            .clamp(1, super::SCAN_PAGE_MAX),
+    );
     let offset = query.offset.unwrap_or_default() as i64;
 
     let mut total = QueryBuilder::<Sqlite>::new("SELECT COUNT(*) FROM vulnerability_scans");

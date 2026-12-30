@@ -880,6 +880,9 @@
         "invalid": {
           "message": "Check the channel name, provider, URL and events."
         },
+        "queue_full": {
+          "message": "The notification queue was full. Some alerts were not sent."
+        },
         "delivery_failed": {
           "message": "Notification delivery failed. Check the endpoint."
         }

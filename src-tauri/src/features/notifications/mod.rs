@@ -22,7 +22,10 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_PENDING_DELIVERIES: usize = 64;
+const MAX_CONCURRENT_SENDS: usize = 8;
+static SEND_SLOTS: Semaphore = Semaphore::const_new(MAX_CONCURRENT_SENDS);
 static DELIVERY_SLOTS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(MAX_PENDING_DELIVERIES)));
 
 pub(crate) const EVENTS: &[&str] = &[
@@ -153,7 +156,7 @@ async fn send(ctx: &AppState, target: &Target, payload: Value) -> AppResult<()> 
         .runtime
         .notification_http_client(async {
             let builder = reqwest::Client::builder()
-                .timeout(Duration::from_secs(15))
+                .timeout(REQUEST_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none());
             network_settings::http_client(ctx, ProxyScope::Notifications, builder)
                 .await?
@@ -310,19 +313,31 @@ fn dispatch_alert_with_key(
     severity: &str,
     key: &str,
 ) {
-    if !ctx.runtime.claim_notification(key) {
-        log::debug!(
-            "coalesced duplicate notification; event={event_type} env_id={}",
-            env_id.unwrap_or("none")
-        );
-        return;
-    }
-    let Some(slot) = DELIVERY_SLOTS.clone().try_acquire_owned().ok() else {
-        log::warn!(
-            "notification dropped because delivery queue is full; event={event_type} env_id={}",
-            env_id.unwrap_or("none")
-        );
-        return;
+    let slot = match ctx.runtime.claim_notification(key, || {
+        DELIVERY_SLOTS
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| AppError::unavailable("notifications.queue_full"))
+    }) {
+        Ok(Some(slot)) => slot,
+        Ok(None) => return,
+        Err(error) => {
+            // Record one warning per environment and event class during an overload burst.
+            let warning = format!("overflow:{event_type}:{}", env_id.unwrap_or("global"));
+            if let Ok(Some(())) = ctx.runtime.claim_notification(&warning, || Ok(())) {
+                log::warn!(
+                    "notification queue full; event={event_type} env_id={}",
+                    env_id.unwrap_or("none")
+                );
+                let ctx = ctx.clone();
+                let env = env_id.map(str::to_owned);
+                tokio::spawn(async move {
+                    activity::audit::<()>(&ctx, env.as_deref(), "notification_channel", None, "send", &Err(error))
+                        .await;
+                });
+            }
+            return;
+        }
     };
     let ctx = ctx.clone();
     let (event, title, env, severity) = (
@@ -367,7 +382,7 @@ fn dispatch_alert_with_key(
         }
         let msg = body.provider_message();
         stream::iter(targets)
-            .for_each_concurrent(8, |target| async {
+            .for_each_concurrent(MAX_CONCURRENT_SENDS, |target| async {
                 let target = target;
                 let result = async {
                     let payload = format_payload(
@@ -379,6 +394,8 @@ fn dispatch_alert_with_key(
                         env_name.as_deref(),
                         &severity,
                     )?;
+                    // Multiple events share the same delivery budget, even across environments.
+                    let _permit = SEND_SLOTS.acquire().await.expect("static notification semaphore");
                     send(&ctx, &target, payload).await
                 }
                 .await;
@@ -602,11 +619,29 @@ mod tests {
     }
 
     #[test]
+    fn duplicates_skip_admission_and_rejected_notifications_can_retry() {
+        let registry = crate::runtime::RuntimeRegistry::default();
+        let slots = Semaphore::new(1);
+        let claim = |key| {
+            registry.claim_notification(key, || {
+                slots
+                    .try_acquire()
+                    .map_err(|_| AppError::unavailable("notifications.queue_full"))
+            })
+        };
+        let first = claim("first").unwrap().unwrap();
+        assert!(claim("first").unwrap().is_none());
+        assert_eq!(claim("second").unwrap_err().code, "notifications.queue_full");
+        drop(first);
+        assert!(claim("second").unwrap().is_some());
+    }
+
+    #[test]
     fn concurrent_container_exits_only_coalesce_identical_alerts() {
         let registry = crate::runtime::RuntimeRegistry::default();
         let claim = |message| {
             let key = dedupe_key("container_exit", "Container exited", message, Some("prod"), "error");
-            registry.claim_notification(&key)
+            registry.claim_notification(&key, || Ok(())).unwrap().is_some()
         };
         std::thread::scope(|scope| {
             let first = scope.spawn(|| claim("web (abc) exit=1"));
@@ -644,9 +679,14 @@ mod tests {
         let oom_key = container_dedupe_key("container_exit", "prod", "cid-1", "web (cid-1)");
         let die_same_key = container_dedupe_key("container_exit", "prod", "cid-1", "web (cid-1) exit=137");
         let die_other_key = container_dedupe_key("container_exit", "prod", "cid-2", "worker (cid-2) exit=1");
-        assert!(registry.claim_notification(&oom_key));
-        assert!(!registry.claim_notification(&die_same_key));
-        assert!(registry.claim_notification(&die_other_key));
+        assert!(registry.claim_notification(&oom_key, || Ok(())).unwrap().is_some());
+        assert!(registry.claim_notification(&die_same_key, || Ok(())).unwrap().is_none());
+        assert!(
+            registry
+                .claim_notification(&die_other_key, || Ok(()))
+                .unwrap()
+                .is_some()
+        );
     }
 
     #[test]

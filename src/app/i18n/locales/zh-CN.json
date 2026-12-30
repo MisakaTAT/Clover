@@ -880,6 +880,9 @@
         "invalid": {
           "message": "请检查渠道名称、类型、地址和订阅事件。"
         },
+        "queue_full": {
+          "message": "通知队列已满，部分告警未发送。"
+        },
         "delivery_failed": {
           "message": "通知发送失败，请检查渠道地址。"
         }

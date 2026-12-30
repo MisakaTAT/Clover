@@ -17,6 +17,8 @@ use tokio::sync::{mpsc as tokio_mpsc, watch};
 
 mod metrics;
 
+const NOTIFICATION_DEDUP_WINDOW: Duration = Duration::from_secs(2);
+
 pub(crate) enum TerminalMsg {
     Data(Vec<u8>),
     Resize { cols: u32, rows: u32 },
@@ -195,14 +197,20 @@ impl RuntimeRegistry {
         *self.notification_client.lock().await = None;
     }
 
-    pub(crate) fn claim_notification(&self, key: &str) -> bool {
+    pub(crate) fn claim_notification<T>(
+        &self,
+        key: &str,
+        admit: impl FnOnce() -> AppResult<T>,
+    ) -> AppResult<Option<T>> {
         let mut seen = self.notification_dedupe.lock().unwrap_or_else(|e| e.into_inner());
-        seen.retain(|_, at| at.elapsed() < Duration::from_secs(2));
+        seen.retain(|_, at| at.elapsed() < NOTIFICATION_DEDUP_WINDOW);
         if seen.contains_key(key) {
-            return false;
+            return Ok(None);
         }
+        // Admission is non-blocking. A full queue must not suppress a later retry.
+        let slot = admit()?;
         seen.insert(key.to_owned(), Instant::now());
-        true
+        Ok(Some(slot))
     }
 }
 

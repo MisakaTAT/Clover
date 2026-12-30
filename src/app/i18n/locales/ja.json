@@ -880,6 +880,9 @@
         "invalid": {
           "message": "通知先、サービス、URL、イベントを確認してください。"
         },
+        "queue_full": {
+          "message": "通知キューがいっぱいのため、一部のアラートを送信できませんでした。"
+        },
         "delivery_failed": {
           "message": "通知を送信できません。URL を確認してください。"
         }

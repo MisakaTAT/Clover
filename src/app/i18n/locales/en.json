@@ -2658,7 +2658,6 @@
       "searchDisk": "Search by name or ID",
       "onlyEligible": "Eligible only",
       "previewChanged": "Resources changed. Review the updated preview and select again.",
-      "anonymousVolumes": "Only unused local anonymous volumes will be removed. Their data cannot be recovered.",
       "estimateItems": "{{count}} eligible",
       "estimate": "Estimated recovery {{size}}",
       "selectTypes": "Select resource types to clean up",

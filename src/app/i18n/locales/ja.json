@@ -2658,7 +2658,6 @@
       "searchDisk": "名前または ID で検索",
       "onlyEligible": "削除可能な項目のみ",
       "previewChanged": "対象が変わりました。更新された内容を確認し、再選択してください。",
-      "anonymousVolumes": "未使用のローカル匿名ボリュームのみ削除します。データは復元できません。",
       "estimateItems": "{{count}} 件",
       "estimate": "推定解放容量 {{size}}",
       "selectTypes": "削除するリソースの種類を選択",

@@ -2658,7 +2658,6 @@
       "searchDisk": "搜索名称或 ID",
       "onlyEligible": "仅看可清理项",
       "previewChanged": "可清理资源已变化，已更新预览。请重新选择。",
-      "anonymousVolumes": "仅清理没有容器引用的本地匿名卷。卷内数据无法恢复。",
       "estimateItems": "{{count}} 项",
       "estimate": "预计回收 {{size}}",
       "selectTypes": "勾选要清理的资源类型",

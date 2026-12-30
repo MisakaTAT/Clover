@@ -84,7 +84,6 @@ const diskDetails: DockerDiskDetails = {
     volumes: category,
     build_cache: category,
   },
-  anonymous_volumes_only: true,
   images: [{ id: 'image', name: 'web:v1', size_bytes: 1, status: 'reclaimable' }],
   containers: [{ id: 'container', name: 'api', size_bytes: 1, status: 'reclaimable' }],
   volumes: [{ id: 'vol', name: 'vol', size_bytes: 1, status: 'reclaimable' }],
@@ -118,9 +117,7 @@ function mountDisk() {
     await act(async () => review().click())
     expect(document.querySelector('[role=alertdialog]')?.textContent).toContain(i18n.t('ui.dashboard.scope'))
     if (indices.includes(2))
-      expect(document.querySelector('[role=alertdialog]')?.textContent).toContain(
-        i18n.t('ui.dashboard.anonymousVolumes')
-      )
+      expect(document.querySelector('[role=alertdialog]')?.textContent).toContain(i18n.t('ui.volumes.pruneDesc'))
     for (const fn of prune) expect(fn).not.toHaveBeenCalled()
     await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
   }

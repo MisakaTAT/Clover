@@ -660,7 +660,6 @@ export type DockerDiskDetails = {
 	containers: DiskUsageItem[],
 	volumes: DiskUsageItem[],
 	build_cache: DiskUsageItem[],
-	anonymous_volumes_only: boolean,
 };
 
 export type DockerDiskUsage = {

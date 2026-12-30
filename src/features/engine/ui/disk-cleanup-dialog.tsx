@@ -46,12 +46,6 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
     return <CleanupResultsDialog steps={task.steps} state={task.state} close={onClose} onReviewAgain={reset} />
   const preview = !failure && !busy && !details.isFetching && !!current
   const disabled = !chosen.length || chosen.some((c) => blocked(c.key) || c.incomplete || !c.candidates.length)
-  const description = (category: (typeof categories)[number]) =>
-    t(
-      category.key === 'volumes' && data?.anonymous_volumes_only
-        ? 'ui.dashboard.anonymousVolumes'
-        : category.description
-    )
   const amount = (category: (typeof categories)[number]) =>
     category.incomplete ? (
       t('ui.stacks.unknown')
@@ -151,7 +145,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
                 ? t('ui.dashboard.incomplete')
                 : blocked(active)
                   ? t('ui.dashboard.busy')
-                  : description(current)}
+                  : t(current.description)}
             </p>
             <DiskItems key={active} envId={envId} category={active} items={data[active]} />
             <ConfirmDialog
@@ -174,7 +168,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
                       {t('ui.dashboard.estimate', { size: formatBytes(estimate) })}
                     </li>
                   </ul>
-                  {volume && <p className="text-xs text-destructive">{description(volume)}</p>}
+                  {volume && <p className="text-xs text-destructive">{t(volume.description)}</p>}
                 </div>
               }
               onConfirm={() => {

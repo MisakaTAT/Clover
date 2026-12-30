@@ -91,7 +91,6 @@ pub struct DockerDiskDetails {
     pub containers: Vec<DiskUsageItem>,
     pub volumes: Vec<DiskUsageItem>,
     pub build_cache: Vec<DiskUsageItem>,
-    pub anonymous_volumes_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

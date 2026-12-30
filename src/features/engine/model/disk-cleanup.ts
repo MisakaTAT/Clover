@@ -40,14 +40,13 @@ export function cleanupPreview(details: DockerDiskDetails, key: DiskCategory) {
     rows.length !== usage.count ||
     rows.some((item) => item.status === 'unknown') ||
     candidates.some((item) => item.size_bytes == null)
-  // Docker accounts for shared layers. Its volume total can include named volumes outside the prune scope.
+  // Docker accounts for shared layers. Its volume total can include non-local volumes outside the prune scope.
   const bytes =
     key === 'volumes' ? candidates.reduce((sum, item) => sum + (item.size_bytes ?? 0), 0) : usage.reclaimable_bytes
   return { candidates, incomplete, bytes }
 }
 
 export function sameCandidates(before: DockerDiskDetails, after: DockerDiskDetails, keys: DiskCategory[]) {
-  if (keys.includes('volumes') && before.anonymous_volumes_only !== after.anonymous_volumes_only) return false
   return keys.every((key) => {
     const previous = new Set(cleanupPreview(before, key).candidates.map((item) => item.id))
     const { candidates, incomplete } = cleanupPreview(after, key)

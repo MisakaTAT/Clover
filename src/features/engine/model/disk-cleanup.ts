@@ -39,7 +39,7 @@ export function cleanupPreview(details: DockerDiskDetails, key: DiskCategory) {
   const incomplete =
     rows.length !== usage.count ||
     rows.some((item) => item.status === 'unknown') ||
-    candidates.some((item) => item.size_bytes == null)
+    candidates.some((item) => item.size_bytes == null || (key === 'volumes' && !item.volume_target?.fingerprint))
   // Docker accounts for shared layers. Its volume total can include non-local volumes outside the prune scope.
   const bytes =
     key === 'volumes' ? candidates.reduce((sum, item) => sum + (item.size_bytes ?? 0), 0) : usage.reclaimable_bytes
@@ -48,8 +48,20 @@ export function cleanupPreview(details: DockerDiskDetails, key: DiskCategory) {
 
 export function sameCandidates(before: DockerDiskDetails, after: DockerDiskDetails, keys: DiskCategory[]) {
   return keys.every((key) => {
-    const previous = new Set(cleanupPreview(before, key).candidates.map((item) => item.id))
-    const { candidates, incomplete } = cleanupPreview(after, key)
-    return !incomplete && previous.size === candidates.length && candidates.every((item) => previous.has(item.id))
+    const original = cleanupPreview(before, key)
+    const latest = cleanupPreview(after, key)
+    if (original.incomplete || latest.incomplete || original.candidates.length !== latest.candidates.length)
+      return false
+    const previous = new Map(original.candidates.map((item) => [item.id, item.volume_target]))
+    return latest.candidates.every((item) => {
+      if (!previous.has(item.id)) return false
+      if (key !== 'volumes') return true
+      const target = previous.get(item.id)
+      return (
+        target?.fingerprint === item.volume_target?.fingerprint &&
+        target?.connection_revision === item.volume_target?.connection_revision &&
+        target?.name === item.volume_target?.name
+      )
+    })
   })
 }

@@ -2,9 +2,8 @@ use crate::AppState;
 use std::sync::Arc;
 use tauri::State;
 
-use super::types::Volume;
+use super::types::{Volume, VolumeCleanupResult, VolumeTarget};
 use crate::AppResult;
-use crate::features::cleanup::CleanupResult;
 
 #[tauri::command]
 pub async fn list_volumes(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<Vec<Volume>> {
@@ -17,13 +16,17 @@ pub async fn inspect_volume(env_id: String, name: String, ctx: State<'_, Arc<App
 }
 
 #[tauri::command]
-pub async fn remove_volume(env_id: String, name: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    super::remove_volume(ctx.inner(), &env_id, &name).await
+pub async fn remove_volume(env_id: String, target: VolumeTarget, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
+    super::remove_volume(ctx.inner(), &env_id, &target).await
 }
 
 #[tauri::command]
-pub async fn prune_unused_volumes(env_id: String, ctx: State<'_, Arc<AppState>>) -> AppResult<CleanupResult> {
-    super::prune_unused_volumes(ctx.inner(), &env_id).await
+pub async fn prune_unused_volumes(
+    env_id: String,
+    targets: Vec<VolumeTarget>,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<VolumeCleanupResult> {
+    super::prune_unused_volumes(ctx.inner(), &env_id, targets).await
 }
 
 #[tauri::command]

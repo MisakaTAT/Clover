@@ -315,6 +315,9 @@
         }
       },
       "docker": {
+        "volume_changed": {
+          "message": "Volume or environment changed, or the volume is in use. Refresh the list and try again."
+        },
         "stdio_bridge_missing": {
           "message": "Install Docker CLI or socat on the remote host to connect to Docker with sudo."
         },
@@ -2312,8 +2315,9 @@
       "nfsOptions": "Extra options",
       "nfsVersion": "Version",
       "noMatch": "No volumes match \"{{query}}\"",
-      "pruned": "Unused volumes pruned",
-      "prunedDesc": "{{count}} removed, {{size}} reclaimed",
+      "prunedDesc": "{{count}} volumes removed",
+      "skipped": "Skipped changed, missing or busy volumes · {{names}}",
+      "unknownIdentity": "Docker did not provide enough information to verify this volume.",
       "pruneDesc": "Deletes local volumes no container is using. The data inside them can't be recovered afterwards.",
       "pruneTitle": "Prune unused volumes",
       "details": "Volume details",
@@ -2683,7 +2687,7 @@
       "confirmCleanup": "Clean up selected types?",
       "cleanupResult": "Cleanup results",
       "reviewAgain": "Review usage",
-      "scope": "Docker removes all eligible resources of the selected types at execution time. Filters only affect the view. Deletion is permanent.",
+      "scope": "Only the volumes in this preview can be removed. Docker checks other selected resource types at execution time. Filters only affect the view. Deletion is permanent.",
       "incomplete": "Some details are missing. Cleanup is disabled for this type.",
       "busy": "Another operation is in progress for this type. Try again when it finishes.",
       "host": "Host metrics"

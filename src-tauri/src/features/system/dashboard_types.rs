@@ -82,6 +82,7 @@ pub struct DiskUsageItem {
     #[specta(type = Option<specta_typescript::Number>)]
     pub size_bytes: Option<u64>,
     pub status: DiskItemStatus,
+    pub volume_target: Option<crate::features::volumes::types::VolumeTarget>,
 }
 
 #[derive(Debug, Serialize, Type)]

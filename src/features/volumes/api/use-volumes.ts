@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, useMutationState, useIsMutating } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
-import { commands } from '@/types/app-bindings'
+import { getErrorMessage } from '@/shared/lib/errors'
+import { commands, type VolumeCleanupResult, type VolumeTarget } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
 import { toast } from '@/shared/components/toast'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
@@ -23,11 +24,11 @@ export function useVolumeCleanup(envId: string) {
   const pruning = useIsMutating({ mutationKey: pruneKey(envId) }) > 0
   const removing = useMutationState({
     filters: { mutationKey: removeKey(envId), status: 'pending' },
-    select: (m) => m.state.variables as string,
+    select: (m) => (m.state.variables as VolumeTarget).name,
   })
   const batch = useIsMutating({
     mutationKey: qk.diskCleanup(envId),
-    predicate: ({ state }) => Array.isArray(state.variables) && state.variables.includes('volumes'),
+    predicate: ({ state }) => (state.variables as { keys: string[] } | undefined)?.keys.includes('volumes') ?? false,
   })
   return { pruning: pruning || batch > 0, removing }
 }
@@ -35,7 +36,7 @@ export function useVolumeCleanup(envId: string) {
 export function useRemoveVolume(envId: string) {
   return useInvalidatingMutation({
     mutationKey: removeKey(envId),
-    mutationFn: (name: string) => commands.removeVolume(envId, name),
+    mutationFn: (target: VolumeTarget) => commands.removeVolume(envId, target),
     invalidate: [qk.volumes(envId)],
   })
 }
@@ -56,12 +57,18 @@ export function useCreateVolume(envId: string) {
 export function usePruneUnusedVolumes(envId: string) {
   return useInvalidatingMutation({
     mutationKey: pruneKey(envId),
-    mutationFn: () => commands.pruneUnusedVolumes(envId),
+    mutationFn: (targets: VolumeTarget[]) => commands.pruneUnusedVolumes(envId, targets),
     invalidate: [qk.volumes(envId), qk.dashboard(envId), qk.dockerDiskUsage(envId), qk.hostDiskUsage(envId)],
     onSuccess: (result) => {
-      toast.success(i18n.t('ui.volumes.pruned'), {
-        description: i18n.t('ui.volumes.prunedDesc', { count: String(result.deleted_count), size: result.reclaimed }),
-      })
+      const notify = result.failures.length ? toast.error : result.skipped.length ? toast.warning : toast.success
+      notify(i18n.t('ui.volumes.pruneTitle'), { description: volumeCleanupMessage(result) })
     },
   })
+}
+
+export function volumeCleanupMessage(result: VolumeCleanupResult) {
+  const lines: string[] = [i18n.t('ui.volumes.prunedDesc', { count: String(result.deleted_count) })]
+  if (result.skipped.length) lines.push(i18n.t('ui.volumes.skipped', { names: result.skipped.join(', ') }))
+  for (const { name, error } of result.failures) lines.push(name + ' · ' + getErrorMessage(error))
+  return lines.join('\n')
 }

@@ -110,8 +110,8 @@ export const commands = {
 	listVolumes: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<Volume[]>("list_volumes", { envId }, options),
 	createVolume: (envId: string, name: string, driver: string | null, driverOpts: { [key in string]: string } | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_volume", { envId, name, driver, driverOpts }, options),
 	inspectVolume: (envId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("inspect_volume", { envId, name }, options),
-	removeVolume: (envId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_volume", { envId, name }, options),
-	pruneUnusedVolumes: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<CleanupResult>("prune_unused_volumes", { envId }, options),
+	removeVolume: (envId: string, target: VolumeTarget, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_volume", { envId, target }, options),
+	pruneUnusedVolumes: (envId: string, targets: VolumeTarget[], options?: InvokeOptions) => __TAURI_INVOKE<VolumeCleanupResult>("prune_unused_volumes", { envId, targets }, options),
 	checkDockerAccess: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<DockerEngineInfo>("check_docker_access", { envId }, options),
 	listSystemFonts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_system_fonts", undefined, options),
 	getDashboardSummary: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardSummary>("get_dashboard_summary", { envId }, options),
@@ -657,6 +657,7 @@ export type DiskUsageItem = {
 	name: string,
 	size_bytes?: number | null,
 	status: DiskItemStatus,
+	volume_target?: VolumeTarget | null,
 };
 
 export type DockerDiskDetails = {
@@ -1663,6 +1664,7 @@ export type ValidateStackConfigInput = {
 };
 
 export type Volume = {
+	target?: VolumeTarget | null,
 	name: string,
 	driver: string,
 	mountpoint: string,
@@ -1673,11 +1675,28 @@ export type Volume = {
 	mounts: VolumeMount[],
 };
 
+export type VolumeCleanupResult = {
+	deleted_count: number,
+	skipped: string[],
+	failures: VolumeRemovalFailure[],
+};
+
 export type VolumeMount = {
 	container_id: string,
 	container_name: string,
 	destination: string,
 	read_only?: boolean | null,
+};
+
+export type VolumeRemovalFailure = {
+	name: string,
+	error: AppError,
+};
+
+export type VolumeTarget = {
+	name: string,
+	connection_revision: number,
+	fingerprint: string,
 };
 
 export type VulnerabilityFinding = {
@@ -1870,8 +1889,8 @@ export type MockCommandHandlers = {
     listVolumes: (args: { envId: string }) => Volume[] | Promise<Volume[]>,
     createVolume: (args: { envId: string; name: string; driver: string | null; driverOpts: { [key in string]: string } | null }) => null | Promise<null>,
     inspectVolume: (args: { envId: string; name: string }) => string | Promise<string>,
-    removeVolume: (args: { envId: string; name: string }) => null | Promise<null>,
-    pruneUnusedVolumes: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
+    removeVolume: (args: { envId: string; target: VolumeTarget }) => null | Promise<null>,
+    pruneUnusedVolumes: (args: { envId: string; targets: VolumeTarget[] }) => VolumeCleanupResult | Promise<VolumeCleanupResult>,
     checkDockerAccess: (args: { envId: string }) => DockerEngineInfo | Promise<DockerEngineInfo>,
     listSystemFonts: () => string[] | Promise<string[]>,
     getDashboardSummary: (args: { envId: string }) => DashboardSummary | Promise<DashboardSummary>,

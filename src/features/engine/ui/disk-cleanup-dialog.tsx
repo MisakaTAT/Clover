@@ -25,9 +25,9 @@ interface Props {
 export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
   const { t } = useTranslation()
   const { details, task, blocked, run, busy, error, refresh } = useDiskCleanup(envId)
-  const { data } = details
   const [selected, setSelected] = useState<DiskCategory[]>([])
-  const [confirming, setConfirming] = useState(false)
+  const [confirmed, setConfirmed] = useState<typeof details.data>()
+  const data = confirmed ?? details.data
   const categories = useMemo(
     () => (data ? diskCategories.map((c) => ({ ...c, ...cleanupPreview(data, c.key) })) : []),
     [data]
@@ -39,7 +39,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
   const failure = error ?? details.error
   const reset = () => {
     setSelected([])
-    setConfirming(false)
+    setConfirmed(undefined)
     refresh()
   }
   if (task?.steps?.length)
@@ -84,7 +84,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
                 ? t('ui.dashboard.estimate', { size: formatBytes(estimate) })
                 : t('ui.dashboard.selectTypes')}
             </span>
-            <Button disabled={disabled} onClick={() => setConfirming(true)}>
+            <Button disabled={disabled} onClick={() => setConfirmed(data)}>
               {t('ui.dashboard.reviewCleanup')}
             </Button>
           </div>
@@ -149,8 +149,10 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
             </p>
             <DiskItems key={active} envId={envId} category={active} items={data[active]} />
             <ConfirmDialog
-              open={confirming && !disabled}
-              onOpenChange={setConfirming}
+              open={!!confirmed && !disabled}
+              onOpenChange={(open) => {
+                if (!open) setConfirmed(undefined)
+              }}
               title={t('ui.dashboard.confirmCleanup')}
               destructive
               confirmText={t('ui.dashboard.clean')}
@@ -172,7 +174,7 @@ export function DiskCleanupDialog({ envId, active, onChange, onClose }: Props) {
                 </div>
               }
               onConfirm={() => {
-                run(selected)
+                run(selected, data)
                 setSelected([])
               }}
             />

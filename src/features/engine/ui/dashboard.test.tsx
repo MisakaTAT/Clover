@@ -1,3 +1,4 @@
+import { discardTasks } from '@/features/tasks/model/tasks'
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { focusManager, QueryClientProvider } from '@tanstack/react-query'
@@ -75,6 +76,7 @@ it.each([0, 100])('renders four proportional segments for %i bytes without divid
 })
 
 const category = { size_bytes: 1, count: 1, reclaimable_bytes: 1 }
+const volumeTarget = { name: 'vol', connection_revision: 1, fingerprint: 'first' }
 const diskDetails: DockerDiskDetails = {
   usage: {
     total_bytes: 4,
@@ -84,10 +86,10 @@ const diskDetails: DockerDiskDetails = {
     volumes: category,
     build_cache: category,
   },
-  images: [{ id: 'image', name: 'web:v1', size_bytes: 1, status: 'reclaimable' }],
-  containers: [{ id: 'container', name: 'api', size_bytes: 1, status: 'reclaimable' }],
-  volumes: [{ id: 'vol', name: 'vol', size_bytes: 1, status: 'reclaimable' }],
-  build_cache: [{ id: 'layer', name: 'regular', size_bytes: 1, status: 'reclaimable' }],
+  images: [{ id: 'image', name: 'web:v1', size_bytes: 1, status: 'reclaimable', volume_target: null }],
+  containers: [{ id: 'container', name: 'api', size_bytes: 1, status: 'reclaimable', volume_target: null }],
+  volumes: [{ id: 'vol', name: 'vol', size_bytes: 1, status: 'reclaimable', volume_target: volumeTarget }],
+  build_cache: [{ id: 'layer', name: 'regular', size_bytes: 1, status: 'reclaimable', volume_target: null }],
 }
 function mountDisk() {
   stubChartSize()
@@ -95,10 +97,13 @@ function mountDisk() {
   const client = createQueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   const read = vi.spyOn(commands, 'getDockerDiskDetails').mockResolvedValue(diskDetails)
-  const methods = ['pruneUnusedImages', 'pruneStoppedContainers', 'pruneUnusedVolumes', 'pruneBuilderCache'] as const
-  const prune = methods.map((method) =>
-    vi.spyOn(commands, method).mockResolvedValue({ reclaimed: '1 B', deleted_count: 1 })
-  )
+  const result = { reclaimed: '1 B', deleted_count: 1 }
+  const prune = [
+    vi.spyOn(commands, 'pruneUnusedImages').mockResolvedValue(result),
+    vi.spyOn(commands, 'pruneStoppedContainers').mockResolvedValue(result),
+    vi.spyOn(commands, 'pruneUnusedVolumes').mockResolvedValue({ deleted_count: 1, skipped: [], failures: [] }),
+    vi.spyOn(commands, 'pruneBuilderCache').mockResolvedValue(result),
+  ] as const
   const { node, close } = mount(<DiskUsage envId="dev" usage={diskDetails.usage} />, client)
   const checkboxes = () => document.querySelectorAll<HTMLElement>('[role=dialog] [data-slot=checkbox][aria-label]')
   const review = () =>
@@ -131,7 +136,8 @@ it.each(['images', 'containers', 'volumes', 'build_cache'])('previews and confir
     await open(index)
     expect(new URLSearchParams(location.search).get('disk')).toBe(key)
     await confirm(index)
-    expect(prune[index]).toHaveBeenCalledWith('dev')
+    if (key === 'volumes') expect(prune[index]).toHaveBeenCalledWith('dev', [volumeTarget])
+    else expect(prune[index]).toHaveBeenCalledWith('dev')
     expect(prune.filter((fn) => fn.mock.calls.length)).toHaveLength(1)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.hostDiskUsage('dev') })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.dockerDiskUsage('dev') })
@@ -150,6 +156,57 @@ it('stops the entire batch when a new candidate replaces one of the same size', 
     await confirm(0, 2)
     for (const fn of prune) expect(fn).not.toHaveBeenCalled()
     expect(notice).toHaveBeenCalledWith(i18n.t('ui.dashboard.previewChanged'))
+  } finally {
+    close()
+  }
+})
+
+it.each([{ fingerprint: 'replacement' }, { connection_revision: 2 }])(
+  'rejects a same-name volume after a change to %o',
+  async (change) => {
+    const { open, confirm, read, prune, close } = mountDisk()
+    const notice = vi.spyOn(toast, 'info').mockReturnValue('notice')
+    try {
+      await open(2)
+      read.mockResolvedValue({
+        ...diskDetails,
+        volumes: [{ ...diskDetails.volumes[0], volume_target: { ...volumeTarget, ...change } }],
+      })
+      await confirm(2)
+      expect(prune[2]).not.toHaveBeenCalled()
+      expect(notice).toHaveBeenCalledWith(i18n.t('ui.dashboard.previewChanged'))
+    } finally {
+      close()
+    }
+  }
+)
+
+it('reports volumes skipped by the final backend inspection', async () => {
+  const { open, confirm, prune, close } = mountDisk()
+  try {
+    prune[2].mockResolvedValue({ deleted_count: 0, skipped: ['vol'], failures: [] })
+    await open(2)
+    await confirm(2)
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(
+      i18n.t('ui.volumes.skipped', { names: 'vol' })
+    )
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.t('ui.tasks.skippedStatus'))
+  } finally {
+    close()
+  }
+})
+
+it('stops before the next cleanup step when the environment is replaced', async () => {
+  const { open, confirm, prune, close } = mountDisk()
+  try {
+    prune[0].mockImplementationOnce(async () => {
+      discardTasks('dev')
+      return { reclaimed: '1 B', deleted_count: 1 }
+    })
+    await open()
+    await confirm(0, 1)
+    expect(prune[0]).toHaveBeenCalledOnce()
+    expect(prune[1]).not.toHaveBeenCalled()
   } finally {
     close()
   }

@@ -18,6 +18,7 @@ vi.mock('@/shared/components/toast', () => ({ toast: { success: vi.fn(), error: 
 it('keeps mount paths distinct and locks only the transferring volume after remount', async () => {
   const data: Volume = {
     name: 'data',
+    target: { name: 'data', fingerprint: 'first', connection_revision: 1 },
     driver: 'local',
     scope: 'local',
     stack: '',
@@ -40,13 +41,14 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
   let finishPrune!: () => void
   const ipc = mockCommands({
     listVolumes: () => rows,
+    removeVolume: () => null,
     backupVolumeTarGz: () =>
       new Promise((resolve) => {
         finish = () => resolve({ file_name: 'data.tar.gz', size: 10 })
       }),
     pruneUnusedVolumes: () =>
       new Promise((resolve) => {
-        finishPrune = () => resolve({ deleted_count: 0, reclaimed: '0 B' })
+        finishPrune = () => resolve({ deleted_count: 1, skipped: [], failures: [] })
       }),
   })
   const node = document.createElement('div')
@@ -110,7 +112,19 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     expect(menu.item(i18n.t('ui.files.restore')).hasAttribute('data-disabled')).toBe(false)
     await menu.close()
     await act(async () => pruneButton().click())
+    expect(document.querySelector('[role=alertdialog] li')?.textContent).toBe('data')
+    expect(document.querySelectorAll('[role=alertdialog] li')).toHaveLength(1)
+    await act(async () =>
+      client.setQueryData(qk.volumes('dev'), [
+        { ...data, target: { ...data.target!, fingerprint: 'new' } },
+        ...rows.slice(1),
+      ])
+    )
     await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
+    expect(ipc.calls.find(({ command }) => command === 'pruneUnusedVolumes')?.args).toEqual({
+      envId: 'dev',
+      targets: [data.target],
+    })
     await render(4)
     menu = await openMenu(0)
     expect(menu.item(i18n.t('ui.files.backup')).hasAttribute('data-disabled')).toBe(true)
@@ -120,7 +134,12 @@ it('keeps mount paths distinct and locks only the transferring volume after remo
     await render(5)
     menu = await openMenu(0)
     expect(menu.item(i18n.t('ui.files.restore')).hasAttribute('data-disabled')).toBe(false)
-    await menu.close()
+    await act(async () => menu.item(i18n.t('ui.common.delete')).click())
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot=alert-dialog-action]')!.click())
+    expect(ipc.calls.find(({ command }) => command === 'removeVolume')?.args).toEqual({
+      envId: 'dev',
+      target: data.target,
+    })
   } finally {
     act(() => root.unmount())
     node.remove()

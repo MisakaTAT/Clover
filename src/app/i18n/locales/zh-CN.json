@@ -315,6 +315,9 @@
         }
       },
       "docker": {
+        "volume_changed": {
+          "message": "存储卷或环境已变更，或存储卷正在使用。请刷新列表后重试。"
+        },
         "stdio_bridge_missing": {
           "message": "远程主机缺少 Docker CLI 和 socat。请安装其中一个，以便通过 sudo 连接 Docker。"
         },
@@ -2312,8 +2315,9 @@
       "nfsOptions": "可选参数",
       "nfsVersion": "版本",
       "noMatch": "无匹配的存储卷 \"{{query}}\"",
-      "pruned": "已清理未使用存储卷",
-      "prunedDesc": "清理项 {{count}} 个，回收 {{size}}",
+      "prunedDesc": "已删除 {{count}} 个存储卷",
+      "skipped": "已跳过变更、缺失或正在使用的存储卷：{{names}}",
+      "unknownIdentity": "Docker 返回的信息不足，无法核实存储卷身份。",
       "pruneDesc": "删除当前没有被任何容器使用的本地存储卷。被清理后，其中的数据将无法恢复。",
       "pruneTitle": "清理未使用存储卷",
       "details": "存储卷详情",
@@ -2683,7 +2687,7 @@
       "confirmCleanup": "确认清理所选类型？",
       "cleanupResult": "清理结果",
       "reviewAgain": "重新查看占用",
-      "scope": "Docker 会按执行时的状态清理所选类型下所有符合条件的资源。搜索和筛选不影响清理范围。此操作无法撤销。",
+      "scope": "仅删除预览中的存储卷。其他所选资源按执行时的状态清理。筛选只影响显示。删除后无法恢复。",
       "incomplete": "资源明细不完整，暂时无法清理此类型。",
       "busy": "此类型有操作正在进行，完成后可再清理。",
       "host": "主机监控"

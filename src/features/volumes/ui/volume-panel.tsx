@@ -10,7 +10,7 @@ import { useCreateIntent } from '@/shared/hooks/use-create-intent'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eraser, FolderOpen, Plus, ScanSearch, Trash2 } from 'lucide-react'
-import type { Volume } from '@/types/app-bindings'
+import type { Volume, VolumeTarget } from '@/types/app-bindings'
 import { useRequestLeave } from '@/shared/hooks/use-request-leave'
 import { FileBrowser } from '@/features/files/ui/file-browser'
 import { useTransfers } from '@/features/files/api/use-transfers'
@@ -98,15 +98,19 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
   )
   const transfers = useTransfers(envId)
   const { pruning, removing } = useVolumeCleanup(envId)
+  const candidates = useMemo(
+    () => volumes.flatMap((v) => (v.target && v.driver === 'local' && !v.mounts.length ? [v.target] : [])),
+    [volumes]
+  )
   const canPrune = !transfers.size && !pruning && !removing.length
   const source = detailSource(envId, usePageParams(), 'resource')
   const [browse, setBrowse] = useState<string | null>(null)
   const requestLeave = useRequestLeave()
   const [showCreate, setShowCreate] = useState(false)
   useCreateIntent(() => setShowCreate(true))
-  const [removeTarget, setRemoveTarget] = useState<Volume | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<VolumeTarget | null>(null)
   const [inspectTarget, setInspectTarget] = useState<Volume | null>(null)
-  const [cleanupOpen, setCleanupOpen] = useState(false)
+  const [cleanupTargets, setCleanupTargets] = useState<VolumeTarget[]>([])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -187,9 +191,9 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               <ToolbarButton
                 iconOnly
                 icon={Eraser}
-                disabled={!canPrune}
+                disabled={!canPrune || !candidates.length || !!error}
                 label={t('ui.volumes.pruneTitle')}
-                onClick={() => setCleanupOpen(true)}
+                onClick={() => setCleanupTargets(candidates)}
               />
               <ColumnSettings {...controls} />
               <RefreshButton busy={isFetching} onClick={() => void refetch()} />
@@ -211,7 +215,9 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                     ? t('ui.volumes.inUse')
                     : transferring
                       ? t('ui.volumes.transferring')
-                      : null
+                      : !v.target
+                        ? t('ui.volumes.unknownIdentity')
+                        : null
                   return (
                     <DropdownMenuContent align="end" className="w-auto min-w-44">
                       <DropdownMenuItem disabled={deleting} onClick={() => setBrowse(v.name)}>
@@ -229,7 +235,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
                         variant="destructive"
                         disabled={deleting || !!blocked}
                         title={blocked ?? t('ui.common.delete')}
-                        onClick={() => setRemoveTarget(v)}
+                        onClick={() => setRemoveTarget(v.target ?? null)}
                       >
                         <Trash2 />
                         {t('ui.common.delete')}
@@ -323,19 +329,28 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               description={t('ui.volumes.deleteDesc', { name: removeTarget.name })}
               destructive
               confirmText={t('ui.common.delete')}
-              onConfirm={() => removeVolume.mutate(removeTarget.name)}
+              onConfirm={() => removeVolume.mutate(removeTarget)}
             />
           )}
         </DialogPresence>
 
         <ConfirmDialog
-          open={cleanupOpen}
-          onOpenChange={setCleanupOpen}
+          open={cleanupTargets.length > 0 && canPrune}
+          onOpenChange={(open) => {
+            if (!open) setCleanupTargets([])
+          }}
+          extra={
+            <ul className="max-h-[40vh] overflow-y-auto text-sm break-all">
+              {cleanupTargets.map(({ name }) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          }
           title={t('ui.volumes.pruneTitle')}
           description={t('ui.volumes.pruneDesc')}
           destructive
           confirmText={t('ui.volumes.pruneTitle')}
-          onConfirm={() => pruneUnusedVolumes.mutate()}
+          onConfirm={() => pruneUnusedVolumes.mutate(cleanupTargets)}
         />
       </PageShell>
     </VolumeTransferScope>

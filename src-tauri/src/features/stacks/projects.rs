@@ -323,6 +323,7 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
 
     // If a discovered stack has a working_dir from Docker labels but no compose_file yet, probe it.
     let disk_status;
+    let mut config_error = None;
     let mut config_version = None;
     let mut compose_yaml = String::new();
     let mut env_vars = Vec::new();
@@ -357,18 +358,31 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
                 if resolved.row.compose_file.is_empty() {
                     resolved.row.compose_file = file.clone();
                 }
-                let files = ConfigFiles::read(host, &resolved.row).await?;
-                config_version = Some(files.version(revision));
-                if files.compose.bytes.is_some() {
-                    (compose_yaml, env_vars) = files.decode()?;
-                    config::apply_secret_flags(
-                        &mut env_vars,
-                        resolved.registered.then_some(resolved.row.secret_keys_json.as_str()),
-                    );
-                    disk_status = StackDiskStatus::Ready;
-                } else {
-                    disk_status = StackDiskStatus::MissingFile;
-                }
+                // Keep runtime data available, but only issue a save version for a valid configuration.
+                let config = ConfigFiles::read(host, &resolved.row).await.and_then(|files| {
+                    if files.compose.bytes.is_none() {
+                        return Ok(None);
+                    }
+                    let version = files.version(revision);
+                    Ok(Some((version, files.decode()?)))
+                });
+                disk_status = match config {
+                    Ok(Some((version, (yaml, vars)))) => {
+                        config_version = Some(version);
+                        compose_yaml = yaml;
+                        env_vars = vars;
+                        config::apply_secret_flags(
+                            &mut env_vars,
+                            resolved.registered.then_some(resolved.row.secret_keys_json.as_str()),
+                        );
+                        StackDiskStatus::Ready
+                    }
+                    Ok(None) => StackDiskStatus::MissingFile,
+                    Err(error) => {
+                        config_error = Some(error);
+                        StackDiskStatus::ReadOnly
+                    }
+                };
             } else {
                 disk_status = StackDiskStatus::MissingFile;
             }
@@ -403,6 +417,7 @@ pub(super) async fn detail(ctx: &AppState, mut resolved: ResolvedStack) -> AppRe
     Ok(StackDetail {
         summary,
         disk_status,
+        config_error,
         config_version,
         compose_yaml,
         env_vars,

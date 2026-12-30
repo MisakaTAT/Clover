@@ -1549,6 +1549,7 @@ export type StackConfigValidation = {
 export type StackDetail = {
 	summary: StackSummary,
 	disk_status: StackDiskStatus,
+	config_error?: AppError | null,
 	config_version?: string | null,
 	compose_yaml: string,
 	env_vars: StackEnvVar[],

@@ -113,6 +113,7 @@ pub struct StackSummary {
 pub struct StackDetail {
     pub summary: StackSummary,
     pub disk_status: StackDiskStatus,
+    pub config_error: Option<crate::AppError>,
     pub config_version: Option<String>,
     pub compose_yaml: String,
     pub env_vars: Vec<StackEnvVar>,

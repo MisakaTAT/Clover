@@ -606,6 +606,32 @@ async function openEditor() {
   await click(i18n.t('ui.stacks.tabEditor'))
 }
 
+it('keeps the overview and logs available without offering to save unreadable configuration', async () => {
+  const data: StackDetail = {
+    ...detail,
+    disk_status: 'read_only',
+    config_error: { ...failure, code: 'stack.env_invalid' },
+    config_version: null,
+    compose_yaml: '',
+    env_vars: [],
+  }
+  client.setQueryData(qk.stackDetail(env.id, stack.id), data)
+  client.setQueryData(qk.composeCli(env.id), { binary: 'docker compose', version: '2.20' })
+  vi.spyOn(commands, 'getStackDetail').mockResolvedValue(data)
+  const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue('web | running')
+  render(<StackDetailPage environment={env} envId={env.id} stackId={stack.id} />)
+  await settle()
+  expect(document.querySelector('[role=alert]')?.textContent).toContain(
+    i18n.t('backend.errors.stack.env_invalid.message')
+  )
+  expect(button(i18n.t('ui.stacks.up')).disabled).toBe(true)
+  await openEditor()
+  expect(yamlField()).toBeNull()
+  await click(i18n.t('ui.containers.logs'))
+  await settle()
+  expect(logs).toHaveBeenCalledOnce()
+})
+
 it('keeps container controls available when Compose is missing and rechecks it beside the warning', async () => {
   history.replaceState(null, '', '/env/dev/stacks/s1?tab=logs')
   const logs = vi.spyOn(commands, 'getStackLogs').mockResolvedValue('web | running')

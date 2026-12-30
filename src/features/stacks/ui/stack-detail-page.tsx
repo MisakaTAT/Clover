@@ -128,7 +128,18 @@ export function StackDetailPage({
   const updates = useStackUpdates(envId)
   const stack = detail.data?.summary
   const diskStatus = detail.data?.disk_status ?? 'ready'
+  const configError = detail.data?.config_error
   const editable = Boolean(stack?.editable && diskStatus === 'ready')
+  const canViewLogs = !cliMissing && (editable || Boolean(configError))
+  const diskMessage = configError
+    ? getErrorMessage(configError)
+    : t(
+        diskStatus === 'read_only'
+          ? 'ui.stacks.diskReadOnly'
+          : diskStatus === 'missing_dir'
+            ? 'ui.stacks.diskMissingDir'
+            : 'backend.errors.stack.compose_file_missing.message'
+      )
 
   const params = usePageParams()
   const [intent, setIntent] = useState<{ service: string; container: string }>()
@@ -287,11 +298,11 @@ export function StackDetailPage({
     )
   }
 
-  const showDetailError = Boolean(detail.error)
+  const detailError = detail.error ?? configError
   const showCliError = Boolean(stack && hasHostShell && cli.error)
-  const showDiskStatus = Boolean(stack && diskStatus !== 'ready')
+  const showDiskStatus = Boolean(stack && !configError && diskStatus !== 'ready')
   const showMissingVars = Boolean(editing && missing.length > 0 && vars)
-  const hasBanner = stale || showDetailError || showCliError || showDiskStatus || showMissingVars
+  const hasBanner = stale || detailError || showCliError || showDiskStatus || showMissingVars
   const tabPadding = hasBanner ? 'px-4 pt-3 pb-4' : 'p-4'
 
   return (
@@ -359,7 +370,7 @@ export function StackDetailPage({
                     </TabsTrigger>
                   )}
                   <TabsTrigger
-                    disabled={!stack || cliMissing || !editable}
+                    disabled={!stack || !canViewLogs}
                     value="logs"
                     className="px-0 has-data-[icon=inline-end]:pr-0 has-data-[icon=inline-start]:pl-0"
                   >
@@ -412,7 +423,7 @@ export function StackDetailPage({
                 </Button>
               </div>
             )}
-            {showDetailError && <QueryErrorAlert compact error={detail.error} onRetry={detail.refetch} />}
+            {detailError && <QueryErrorAlert compact error={detailError} onRetry={detail.refetch} />}
 
             {showCliError && (
               <div role="alert" className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
@@ -448,13 +459,7 @@ export function StackDetailPage({
               >
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <AlertTriangle className="size-4 shrink-0 text-warning-foreground" aria-hidden />
-                  {t(
-                    diskStatus === 'read_only'
-                      ? 'ui.stacks.diskReadOnly'
-                      : diskStatus === 'missing_dir'
-                        ? 'ui.stacks.diskMissingDir'
-                        : 'backend.errors.stack.compose_file_missing.message'
-                  )}
+                  {diskMessage}
                 </span>
                 {hasHostShell && !stack.registered && (
                   <Button
@@ -522,21 +527,13 @@ export function StackDetailPage({
                     envDraft={draft}
                     onEnvChange={(next) => edit(yaml, next)}
                     yamlError={update.variables?.compose_yaml === yaml ? update.error : null}
-                    readOnly={busy || confirmReload || !base?.config_version}
+                    readOnly={busy || confirmReload || !editable || !base?.config_version}
                     canValidateCli={!cliMissing}
                   />
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/15 p-8 text-center text-sm text-muted-foreground">
-                    <p>
-                      {t(
-                        diskStatus === 'read_only'
-                          ? 'ui.stacks.diskReadOnly'
-                          : diskStatus === 'missing_dir'
-                            ? 'ui.stacks.diskMissingDir'
-                            : 'backend.errors.stack.compose_file_missing.message'
-                      )}
-                    </p>
-                    {hasHostShell && !stack.registered && (
+                    <p>{diskMessage}</p>
+                    {hasHostShell && !stack.registered && !configError && (
                       <Button
                         variant="outline"
                         onClick={() => {
@@ -554,7 +551,7 @@ export function StackDetailPage({
               </TabsContent>
 
               <TabsContent value="logs" className="min-h-0 overflow-hidden">
-                {!cli.isPending && !cliMissing && editable && <StackLogs detail={detail.data} />}
+                {!cli.isPending && canViewLogs && <StackLogs detail={detail.data} />}
               </TabsContent>
 
               {isGit && (

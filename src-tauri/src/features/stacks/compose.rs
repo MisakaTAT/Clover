@@ -730,6 +730,11 @@ mod tests {
         assert_eq!(validation.unused_vars, ["UNUSED"]);
         assert!(validation.issues.iter().any(|i| i.code == "undeclared_volume"));
 
+        fs::write(dir.join(".env"), "MESSAGE='first\nsecond'\n").await?;
+        let readonly = get_stack_detail(&ctx, &env.id, &stack.id).await?;
+        assert_eq!(readonly.disk_status, StackDiskStatus::ReadOnly);
+        assert_eq!(readonly.config_error.unwrap().code, "stack.env_invalid");
+        assert!(readonly.config_version.is_none());
         fs::remove_file(dir.join("site.yaml")).await?;
         let missing = get_stack_detail(&ctx, &env.id, &stack.id).await?;
         assert_eq!(missing.disk_status, StackDiskStatus::MissingFile);

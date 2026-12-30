@@ -89,7 +89,9 @@ export function useContainerLogs({
     }
     function flush() {
       timer = undefined
-      if (active) setLines(history.snapshot())
+      if (!active) return
+      if (follow) setTruncated(history.truncated)
+      setLines(history.snapshot())
     }
     function append(items: ContainerLogLine[]) {
       for (const { stream, line } of items) {

@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { it, vi, expect } from 'vitest'
 import { commands, type LogFrame } from '@/types/app-bindings'
 import { useContainerLogs } from '@/features/containers/api/use-container-logs'
+import { maxLogLines } from '@/features/containers/lib/log-view'
 
 function Probe({ tail, enabled = true }: { tail: number; enabled?: boolean }) {
-  const { lines, status, clear } = useContainerLogs({
+  const { lines, status, clear, truncated } = useContainerLogs({
     envId: 'env',
     containerId: 'ctr',
     tail,
@@ -17,7 +18,7 @@ function Probe({ tail, enabled = true }: { tail: number; enabled?: boolean }) {
     enabled,
   })
   return (
-    <div>
+    <div data-truncated={truncated}>
       <button onClick={clear} />
       {status} {lines.map((l) => l.line).join(',')}
     </div>
@@ -100,6 +101,33 @@ it('stops the stream while the tab is hidden and ignores late frames after reope
     expect(node.textContent).toBe('ended new')
   } finally {
     act(() => root.unmount())
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('flags eviction while following and resets the flag when the history is cleared', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1 })
+  vi.useFakeTimers()
+  const node = document.createElement('div')
+  const root = createRoot(node)
+  const start = vi.spyOn(commands, 'startLogStreamFiltered').mockResolvedValue('stream')
+  vi.spyOn(commands, 'stopLogStream').mockResolvedValue(null)
+  try {
+    await act(async () => root.render(<Probe tail={100} />))
+    const output = start.mock.calls[0][3]
+    act(() => {
+      output.onmessage({ type: 'data', stream: 'stdout', chunk: 'old\n' + 'new\n'.repeat(maxLogLines) })
+      vi.runOnlyPendingTimers()
+    })
+    expect(node.textContent).toMatch(/^live new/)
+    expect(node.querySelector('[data-truncated=true]')).not.toBeNull()
+    act(() => node.querySelector('button')!.click())
+    expect(node.querySelector('[data-truncated=false]')).not.toBeNull()
+  } finally {
+    act(() => root.unmount())
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }

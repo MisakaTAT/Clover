@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { commands, type EnvironmentConnectionTest, type EnvironmentInput, type HostOsInfo } from '@/types/app-bindings'
+import { clearEnvironment } from '@/shared/api/environment-session'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { toast } from '@/shared/components/toast'
@@ -55,28 +56,21 @@ export function useCreateEnvironment() {
   })
 }
 
+export async function resetEnvironment(client: QueryClient, id: string) {
+  discardTasks(id)
+  await clearEnvironment(client, id)
+}
+
 export function useUpdateEnvironment() {
   const client = useQueryClient()
   return useInvalidatingMutation({
-    mutationFn: ({ id, input }: { id: string; input: EnvironmentInput }) => commands.updateEnvironment(id, input),
+    mutationFn: async ({ id, input }: { id: string; input: EnvironmentInput }) => {
+      const changed = await commands.updateEnvironment(id, input)
+      if (changed) await resetEnvironment(client, id)
+      return changed
+    },
     gcTime: 0,
     invalidate: ({ data: changed }) => (changed ? [qk.environments(), qk.portForwards()] : [qk.environments()]),
-    onSuccess: (changed, { id }) => {
-      if (!changed) return
-      discardTasks(id)
-      void client.cancelQueries({
-        queryKey: qk.environment(id),
-        predicate: ({ queryKey }) =>
-          queryKey[2] === 'host-metrics' ||
-          queryKey[2] === 'host-disk-usage' ||
-          queryKey[3] === 'inline-stats' ||
-          queryKey[4] === 'stats-history',
-      })
-      void client.resetQueries({ queryKey: qk.recentContainers(id) })
-      void client.resetQueries({ queryKey: qk.recentHost(id) })
-      void client.resetQueries({ queryKey: qk.dockerAccess(id), exact: true })
-      return client.invalidateQueries({ queryKey: qk.environment(id), refetchType: 'none' })
-    },
   })
 }
 
@@ -87,7 +81,7 @@ export function useDeleteEnvironment() {
     onSuccess: (_, id) => {
       client.setQueryData<Environment[]>(qk.environments(), (list) => list?.filter((item) => item.id !== id))
       discardTasks(id)
-      client.removeQueries({ queryKey: qk.environment(id) })
+      return clearEnvironment(client, id, true)
     },
     invalidate: [qk.environments(), qk.portForwards(), qk.jobs()],
   })

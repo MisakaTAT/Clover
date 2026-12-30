@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Loader2, ScanLine, ShieldCheck } from 'lucide-react'
 import { commands, type SecurityPolicy, type ScannerAvailability } from '@/types/app-bindings'
+import { captureEnvironment } from '@/shared/api/environment-session'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { FilterSelect, toast } from '@/shared/components'
@@ -39,6 +40,7 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
     ignore !== initial.ignore ||
     (enabled && (level !== initial.level || critical !== initial.critical || (includeHigh && high !== initial.high)))
   const save = useInvalidatingMutation({
+    onMutate: () => captureEnvironment(client, envId),
     mutationFn: () =>
       commands.updateSecurityPolicy(envId, {
         safe_pull_enabled: enabled,
@@ -48,8 +50,10 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
         preferred_scanner: engine,
         ignore_unfixed: ignore,
       }),
-    onSuccess: async (updated) => {
+    onSuccess: async (updated, _, current) => {
+      if (!current()) return
       await client.cancelQueries({ queryKey: qk.securityPolicy(envId) })
+      if (!current()) return
       client.setQueryData(qk.securityPolicy(envId), updated)
       setDraft(policyFields(updated))
       if (updated.preferred_scanner !== policy.preferred_scanner) {

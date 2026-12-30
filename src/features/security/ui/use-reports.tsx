@@ -9,6 +9,7 @@ import {
   type VulnerabilityScanDetail,
   type VulnerabilityScanQuery,
 } from '@/types/app-bindings'
+import { captureEnvironment } from '@/shared/api/environment-session'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 import { ReportDialog } from '@/features/security/ui/report-dialog'
@@ -58,11 +59,13 @@ export function useReportActions(envId: string) {
   const [scanId, view] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const image = useRef('')
-  const onSuccess = (doc: VulnerabilityScanDetail) => {
+  const onSuccess = (doc: VulnerabilityScanDetail, _: unknown, current: () => boolean) => {
+    if (!current()) return
     client.setQueryData(qk.securityReport(envId, doc.summary.id), doc)
     view(doc.summary.id)
   }
   const upload = useInvalidatingMutation({
+    onMutate: () => captureEnvironment(client, envId),
     mutationKey: [...qk.securityScans(envId), 'report'],
     mutationFn: ({ imageRef, source }: { imageRef: string; source: File }) =>
       trackTask(envId, { kind: 'report', title: 'ui.security.import', name: imageRef }, async (update) => {
@@ -74,6 +77,7 @@ export function useReportActions(envId: string) {
     onSuccess,
   })
   const scan = useInvalidatingMutation({
+    onMutate: () => captureEnvironment(client, envId),
     mutationKey: [...qk.securityScans(envId), 'report'],
     mutationFn: ({ imageRef }: { imageRef: string }) =>
       trackTask(envId, { kind: 'report', title: 'ui.security.scan', name: imageRef }, async (update) => {

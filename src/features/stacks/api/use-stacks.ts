@@ -8,6 +8,7 @@ import {
   type UpdateStackInput,
   type ValidateStackConfigInput,
 } from '@/types/app-bindings'
+import { captureEnvironment } from '@/shared/api/environment-session'
 import { qk } from '@/shared/api/query-keys'
 import { useInvalidatingMutation } from '@/shared/api/use-invalidating-mutation'
 
@@ -67,9 +68,13 @@ export function useCreateStack(envId: string, onSuccess: (stack: StackSummary) =
 export function useUpdateStack(envId: string, stackId: string) {
   const qc = useQueryClient()
   return useInvalidatingMutation({
+    onMutate: () => captureEnvironment(qc, envId),
     mutationFn: (input: UpdateStackInput) => commands.updateStack(envId, stackId, input),
     gcTime: 0,
-    onSuccess: (data) => {
+    onSuccess: async (data, _, current) => {
+      if (!current()) return
+      await qc.cancelQueries({ queryKey: qk.stackDetail(envId, stackId), exact: true })
+      if (!current()) return
       qc.setQueryData(qk.stackDetail(envId, stackId), data)
       if (data.summary.id !== stackId) {
         qc.setQueryData(qk.stackDetail(envId, data.summary.id), data)

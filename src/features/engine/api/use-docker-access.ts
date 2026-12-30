@@ -4,6 +4,7 @@ import i18n from '@/app/i18n'
 import { commands } from '@/types/app-bindings'
 import { getErrorCode, isPermissionRelatedError, normalizeAppError, toastAppError } from '@/shared/lib/errors'
 import { toast } from '@/shared/components/toast'
+import { captureEnvironment } from '@/shared/api/environment-session'
 import { qk } from '@/shared/api/query-keys'
 
 type DockerStatus = 'checking' | 'ok' | 'no_permission' | 'no_docker' | 'error'
@@ -138,11 +139,13 @@ export function useDaemonState(envId: string) {
 export function useUpdateDockerDaemonSettings(envId: string) {
   const client = useQueryClient()
   return useMutation({
+    onMutate: () => captureEnvironment(client, envId),
     mutationKey: [...qk.dockerDaemon(envId), 'save'],
     gcTime: 0,
     mutationFn: (params: Parameters<typeof commands.updateDockerDaemonSettings>[1]) =>
       commands.updateDockerDaemonSettings(envId, params),
-    onSuccess: () => {
+    onSuccess: (_, __, current) => {
+      if (!current()) return
       client.setQueryData<DaemonState>(daemonStateKey(envId), 'pending')
       return client.invalidateQueries({ queryKey: qk.dockerDaemon(envId) })
     },
@@ -154,6 +157,7 @@ export class DockerRecoveryError extends Error {}
 export function useRestartDockerDaemon(envId: string) {
   const client = useQueryClient()
   return useMutation({
+    onMutate: () => captureEnvironment(client, envId),
     mutationKey: [...qk.dockerDaemon(envId), 'restart'],
     gcTime: 0,
     mutationFn: async (request: { checkOnly: true } | { password: string | null }) => {
@@ -169,15 +173,16 @@ export function useRestartDockerDaemon(envId: string) {
         }
       }
     },
-    onSuccess: async (info) => {
+    onSuccess: async (info, _, current) => {
+      if (!current()) return
       client.setQueryData<DaemonState>(daemonStateKey(envId), 'saved')
       client.setQueryData(qk.dockerAccess(envId), info)
       await Promise.all(
         [qk.dashboard(envId), qk.dockerDaemon(envId)].map((queryKey) => client.invalidateQueries({ queryKey }))
       )
     },
-    onError: (error) => {
-      if (error instanceof DockerRecoveryError) {
+    onError: (error, _, current) => {
+      if (current?.() && error instanceof DockerRecoveryError) {
         client.setQueryData<DaemonState>(daemonStateKey(envId), 'recovering')
         void client.invalidateQueries({ queryKey: qk.dockerAccess(envId), refetchType: 'none' })
       }

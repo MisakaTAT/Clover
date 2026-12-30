@@ -8,15 +8,18 @@ import { qk } from '@/shared/api/query-keys'
 
 type DockerStatus = 'checking' | 'ok' | 'no_permission' | 'no_docker' | 'error'
 
+const probeIntervalMs = 30_000
+const maxProbeIntervalMs = 300_000
+
 // A new poll resets fetchFailureCount and clears the error when there's no cached data.
 const failedProbes = new WeakMap<object, { count: number; error: unknown }>()
 
 export function dockerHealthInterval(query: { state: { error: unknown } }) {
   const { error } = query.state
-  if (!error) return 30_000
+  if (!error) return probeIntervalMs
   const { code, kind } = normalizeAppError(error)
   if (code.startsWith('ssh.host_key') || kind === 'validation' || isPermissionRelatedError(error)) return false
-  return Math.min(300_000, 30_000 * 2 ** ((failedProbes.get(query)?.count ?? 1) - 1))
+  return Math.min(maxProbeIntervalMs, probeIntervalMs * 2 ** ((failedProbes.get(query)?.count ?? 1) - 1))
 }
 
 // Initial checks and recovery run full diagnostics. Healthy probes reuse the pooled transport.
@@ -37,7 +40,7 @@ export function dockerAccessOptions(envId: string) {
         throw error
       }
     },
-    staleTime: 30_000,
+    staleTime: probeIntervalMs,
     retry: false,
   })
 }

@@ -29,6 +29,9 @@ mod inspect;
 mod recreate;
 mod stats;
 
+// Stats and restart counts run concurrently for the same visible rows.
+const VISIBLE_ROW_BATCH_CONCURRENCY: usize = 4;
+
 pub use super::log_stream::get_container_logs_structured;
 pub(crate) use inspect::{ForwardContainer, forward_container};
 pub use inspect::{
@@ -535,6 +538,8 @@ async fn create(docker: &bollard::Docker, params: &RunContainer) -> AppResult<St
     Ok(created.id)
 }
 
+const ACTION_BATCH_CONCURRENCY: usize = 4;
+
 pub async fn batch_container_action(
     ctx: &AppState,
     env_id: &str,
@@ -550,7 +555,7 @@ pub async fn batch_container_action(
                 error: result.err(),
             }
         })
-        .buffered(4)
+        .buffered(ACTION_BATCH_CONCURRENCY)
         .collect()
         .await;
     let failed = items.iter().filter(|item| !item.success).count();

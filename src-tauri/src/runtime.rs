@@ -17,6 +17,8 @@ use tokio::sync::{mpsc as tokio_mpsc, watch};
 
 mod metrics;
 
+const CONTAINER_SNAPSHOT_TTL: Duration = Duration::from_secs(2);
+const RESTART_COUNT_TTL: Duration = Duration::from_secs(10);
 const NOTIFICATION_DEDUP_WINDOW: Duration = Duration::from_secs(2);
 
 pub(crate) enum TerminalMsg {
@@ -101,7 +103,7 @@ impl RuntimeRegistry {
             let slot = cache.entry(env_id.to_owned()).or_default();
             if slot
                 .get()
-                .is_some_and(|(at, rows)| rows.is_err() || at.elapsed() >= Duration::from_secs(2))
+                .is_some_and(|(at, rows)| rows.is_err() || at.elapsed() >= CONTAINER_SNAPSHOT_TTL)
             {
                 *slot = Arc::default();
             }
@@ -133,7 +135,7 @@ impl RuntimeRegistry {
         cache
             .get(env_id)
             .and_then(|entries| entries.get(container_id))
-            .filter(|(at, _)| at.elapsed() < Duration::from_secs(10))
+            .filter(|(at, _)| at.elapsed() < RESTART_COUNT_TTL)
             .map(|(_, count)| *count)
     }
 

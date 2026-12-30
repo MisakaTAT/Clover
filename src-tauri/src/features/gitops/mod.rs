@@ -429,11 +429,13 @@ async fn poll_stack(ctx: &AppState, env_id: &str, id: &str) -> AppResult<()> {
     Ok(())
 }
 
+const SYNC_CONCURRENCY: usize = 4;
+
 pub(super) async fn poll(ctx: &AppState) -> AppResult<()> {
     use futures_util::{StreamExt, stream};
     let due = bindings::due(&ctx.db).await?;
     stream::iter(due)
-        .for_each_concurrent(4, |(env, id)| async move {
+        .for_each_concurrent(SYNC_CONCURRENCY, |(env, id)| async move {
             let _ = activity::with_actor("gitops".into(), poll_stack(ctx, &env, &id)).await;
         })
         .await;

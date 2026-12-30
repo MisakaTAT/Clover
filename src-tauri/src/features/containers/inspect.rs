@@ -465,7 +465,7 @@ pub async fn list_containers_restart_counts(
                 (id, result)
             }
         })
-        .buffer_unordered(4);
+        .buffer_unordered(super::VISIBLE_ROW_BATCH_CONCURRENCY);
     let mut first_error = None;
     while let Some((container_id, result)) = requests.next().await {
         match result {

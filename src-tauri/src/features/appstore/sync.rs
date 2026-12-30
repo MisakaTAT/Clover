@@ -10,6 +10,8 @@ use log::{info, warn};
 use std::{fs, path::Path, time::Instant};
 use tauri::ipc::Channel;
 
+const SOURCE_SYNC_CONCURRENCY: usize = 2;
+
 pub(super) async fn run(ctx: &AppState, output: &Channel<Progress>) -> AppResult<Vec<Progress>> {
     let _sync = ctx.runtime.appstore_sync.lock().await;
     let repo = AppstoreRepo::new(ctx);
@@ -59,7 +61,10 @@ pub(super) async fn run(ctx: &AppState, output: &Channel<Progress>) -> AppResult
             status
         });
     }
-    let results = stream::iter(jobs).buffer_unordered(2).collect().await;
+    let results = stream::iter(jobs)
+        .buffer_unordered(SOURCE_SYNC_CONCURRENCY)
+        .collect()
+        .await;
     drop(proxies);
     Ok(results)
 }

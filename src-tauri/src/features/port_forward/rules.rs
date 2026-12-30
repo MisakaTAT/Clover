@@ -249,6 +249,8 @@ async fn perform(ctx: &AppState, id: &str, action: ForwardAction) -> AppResult<b
     result.map(|_| true)
 }
 
+const RULE_BATCH_CONCURRENCY: usize = 6;
+
 pub(super) async fn apply(ctx: &AppState, ids: Vec<String>, action: ForwardAction) -> AppResult<Vec<ForwardOutcome>> {
     let mut seen = HashSet::new();
     let unique: Vec<_> = ids.into_iter().filter(|id| seen.insert(id.clone())).collect();
@@ -261,7 +263,7 @@ pub(super) async fn apply(ctx: &AppState, ids: Vec<String>, action: ForwardActio
                 error: result.err(),
             }
         })
-        .buffered(6)
+        .buffered(RULE_BATCH_CONCURRENCY)
         .collect()
         .await)
 }
@@ -270,7 +272,7 @@ fn schedule(ctx: &AppState, starts: Vec<Start>) {
     let ctx = ctx.clone();
     tokio::spawn(async move {
         stream::iter(starts)
-            .for_each_concurrent(6, |start| {
+            .for_each_concurrent(RULE_BATCH_CONCURRENCY, |start| {
                 let ctx = &ctx;
                 async move {
                     let env = start.rule.environment_id.clone();

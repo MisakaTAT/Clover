@@ -3,23 +3,25 @@ import { qk } from '@/shared/api/query-keys'
 import { recordContainers } from '@/shared/api/recent-metrics'
 import { commands, type ContainerInlineStats } from '@/types/app-bindings'
 
-const firstInterval = 500
-const liveInterval = 2_000
-const inlineInterval = 4_000
+const firstIntervalMs = 500
+const metricsGcMs = 10_000
+const unavailableHostIntervalMs = 30_000
+const liveIntervalMs = 2_000
+const inlineIntervalMs = 4_000
 
 // Share prefetches with the mounted view and keep recent results between visits.
 // Only an active observer polls. An unavailable counter must never cause a fast loop.
 const liveMetricsOptions = {
-  staleTime: firstInterval,
-  gcTime: 10_000,
+  staleTime: firstIntervalMs,
+  gcTime: metricsGcMs,
   refetchOnWindowFocus: true,
   retry: false,
 } as const
 
 // Count time already spent on the overview towards the second reading.
-function nextInterval(awaitingDelta: boolean | undefined, updatedAt: number, interval = liveInterval) {
+function nextInterval(awaitingDelta: boolean | undefined, updatedAt: number, interval = liveIntervalMs) {
   if (!awaitingDelta) return interval
-  const remaining = firstInterval - (Date.now() - updatedAt)
+  const remaining = firstIntervalMs - (Date.now() - updatedAt)
   return remaining > 0 ? remaining : interval
 }
 
@@ -27,15 +29,15 @@ export function inlineStatsOptions(envId: string, running: string[]) {
   return queryOptions<ContainerInlineStats[]>({
     queryKey: qk.inlineStats(envId, running),
     enabled: running.length > 0,
-    gcTime: 10_000,
+    gcTime: metricsGcMs,
     refetchOnWindowFocus: true,
     retry: false,
-    staleTime: ({ state }) => (state.data?.some((item) => item.awaiting_delta) ? firstInterval : inlineInterval),
+    staleTime: ({ state }) => (state.data?.some((item) => item.awaiting_delta) ? firstIntervalMs : inlineIntervalMs),
     queryFn: async ({ client, queryKey, signal }) => {
       const previous = client.getQueryState<ContainerInlineStats[]>(queryKey)
       const pending = previous?.data?.filter((item) => item.awaiting_delta).map((item) => item.container_id)
       const followUp =
-        pending?.length && previous && !previous.isInvalidated && Date.now() - previous.dataUpdatedAt < inlineInterval
+        pending?.length && previous && !previous.isInvalidated && Date.now() - previous.dataUpdatedAt < inlineIntervalMs
       const ids = followUp ? pending : running
       let samples: ContainerInlineStats[] = []
       try {
@@ -57,7 +59,7 @@ export function inlineStatsOptions(envId: string, running: string[]) {
       nextInterval(
         state.data?.some((item) => item.awaiting_delta),
         state.dataUpdatedAt,
-        inlineInterval
+        inlineIntervalMs
       ),
   })
 }
@@ -80,7 +82,7 @@ export function hostMetricsOptions(envId: string) {
     queryKey: qk.hostMetrics(envId),
     queryFn: () => commands.getHostMetrics(envId),
     refetchInterval: ({ state }) => {
-      if (state.status === 'error' || state.data === null) return 30_000
+      if (state.status === 'error' || state.data === null) return unavailableHostIntervalMs
       return nextInterval(state.data?.awaiting_delta, state.dataUpdatedAt)
     },
   })

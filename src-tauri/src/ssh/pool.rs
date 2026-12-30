@@ -16,6 +16,7 @@ use crate::{
     transport::BoxedHijackIo,
 };
 
+const REAP_INTERVAL: Duration = Duration::from_secs(30);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[async_trait::async_trait]
@@ -56,7 +57,7 @@ impl SshPool {
         let weak = Arc::downgrade(self);
         tokio::spawn(async move {
             loop {
-                tokio::time::sleep(Duration::from_secs(30)).await;
+                tokio::time::sleep(REAP_INTERVAL).await;
                 let Some(pool) = weak.upgrade() else {
                     break;
                 };

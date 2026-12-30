@@ -15,6 +15,8 @@ use crate::features::appstore::types::{
 };
 use crate::utils::formatting::format_bytes_u64;
 
+const ICON_READ_CONCURRENCY: usize = 8;
+
 const APPSTORE_SETTINGS: &str = "appstore_settings";
 const DEFAULT_APPSTORE_1PANEL_REPO_URL: &str = "https://github.com/1Panel-dev/appstore.git";
 const DEFAULT_APPSTORE_OKXLIN_REPO_URL: &str = "https://github.com/okxlin/appstore.git";
@@ -204,7 +206,7 @@ impl AppstoreRepo {
                     (app_key, icon)
                 }
             })
-            .buffer_unordered(8)
+            .buffer_unordered(ICON_READ_CONCURRENCY)
             .collect()
             .await;
         Ok(icons)

@@ -100,6 +100,8 @@ struct DiskProject {
     compose_file: String,
 }
 
+const DIRECTORY_SCAN_CONCURRENCY: usize = 8;
+
 async fn scan_default_dirs(ctx: &AppState, env_id: &str) -> (bool, Vec<DiskProject>) {
     let Ok(env) = ctx.environment_context(env_id).await else {
         return (false, Vec::new());
@@ -133,7 +135,7 @@ async fn scan_default_dirs(ctx: &AppState, env_id: &str) -> (bool, Vec<DiskProje
                 }
             }
         })
-        .buffer_unordered(8)
+        .buffer_unordered(DIRECTORY_SCAN_CONCURRENCY)
         .filter_map(|item| async move { item })
         .collect()
         .await;

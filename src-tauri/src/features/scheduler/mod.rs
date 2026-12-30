@@ -11,14 +11,14 @@ use super::{
 use crate::{AppError, AppResult, AppState, db, features::scheduler::types::*};
 use chrono::{SecondsFormat, Utc};
 use serde::Deserialize;
-use std::{
-    sync::{Arc, LazyLock},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
-static SCHEDULER_SLOTS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(4));
 use uuid::Uuid;
+
+const MAX_CONCURRENT_JOBS: usize = 4;
+const POLL_INTERVAL: Duration = Duration::from_secs(15);
+static SCHEDULER_SLOTS: Semaphore = Semaphore::const_new(MAX_CONCURRENT_JOBS);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -287,7 +287,7 @@ async fn scan(ctx: &Arc<AppState>) -> AppResult<()> {
 
 pub fn spawn_scheduler(ctx: Arc<AppState>) {
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(Duration::from_secs(15));
+        let mut tick = tokio::time::interval(POLL_INTERVAL);
         let mut git = None::<tokio::task::JoinHandle<()>>;
         loop {
             tokio::select! {

@@ -22,7 +22,7 @@ pub async fn list_containers_inline_stats(
             let result = env.docker.container_inline_stats(id.clone()).await;
             (id, result)
         })
-        .buffer_unordered(4);
+        .buffer_unordered(super::VISIBLE_ROW_BATCH_CONCURRENCY);
     let mut stats = Vec::new();
     let mut first_error = None;
     while let Some(result) = requests.next().await {

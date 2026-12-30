@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { isActive } from '@/features/tasks/model/tasks'
 import { startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -11,13 +11,12 @@ export function useLocalImageIds(envId: string) {
   return useQuery({ ...imagesOptions(envId), select: localImageIds })
 }
 
-export function useImageUpdates(envId: string) {
+export function useImageUpdates(envId: string, localIds: ReadonlyMap<string, string> | undefined) {
   const { data } = useQuery({
     queryKey: qk.imageUpdates(envId),
     queryFn: () => commands.getCachedImageUpdates(envId),
-    select: indexUpdates,
   })
-  return data
+  return useMemo(() => (data && localIds ? indexUpdates(data, localIds) : undefined), [data, localIds])
 }
 
 export function hasUpdate(index: ReturnType<typeof useImageUpdates>, image: string) {

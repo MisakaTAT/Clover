@@ -216,6 +216,7 @@ mod tests {
         let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
         let failure = ImageUpdateCheckResult {
             image: "db".into(),
+            local_image_id: None,
             local_digest: None,
             remote_digest: None,
             status: ImageUpdateStatus::Error,

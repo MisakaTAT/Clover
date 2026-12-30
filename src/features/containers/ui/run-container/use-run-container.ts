@@ -49,9 +49,8 @@ export function useRunContainerFlow(envId: string, recreateId?: string) {
     current.current = attempt
     const { params, policy } = request
     const image = params.image
+    let pull = policy === 'always'
     try {
-      // Recreate owns its pull, image approval and rollback in one backend operation.
-      let pull = policy === 'always'
       if (policy === 'missing') {
         setProgress({ stage: 'check', request })
         const images = await qc.ensureQueryData(imagesOptions(envId))
@@ -94,7 +93,6 @@ export function useRunContainerFlow(envId: string, recreateId?: string) {
       ]) {
         void qc.invalidateQueries({ queryKey: key, exact: true })
       }
-      if (recreateId && pull) void qc.invalidateQueries({ queryKey: qk.images(envId) })
       if (current.current !== attempt) return
       toast.success(i18n.t('ui.run.created', { name: params.name || id.slice(0, 12) }))
       setProgress({ stage: 'run', request, id })
@@ -103,6 +101,9 @@ export function useRunContainerFlow(envId: string, recreateId?: string) {
       current.current = null
       const message = getErrorMessage(error)
       setProgress((prev) => prev && { ...prev, error: message })
+    } finally {
+      // A successful pull can be followed by a failed container replacement.
+      if (recreateId && pull) void qc.invalidateQueries({ queryKey: qk.images(envId) })
     }
   }
   return { progress, submit, edit }

@@ -454,6 +454,7 @@ impl Restore {
                     let rules = db::port_forwards::list(&mut *conn, &id).await?;
                     self.overwritten.push((id.clone(), kind == "ssh", rules));
                     db::environments::update(&mut *conn, &row).await?;
+                    ctx.runtime.image_changes.clear_environment(conn, &id).await?;
                 } else {
                     db::environments::insert(&mut *conn, &row).await?;
                 }

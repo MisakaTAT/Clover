@@ -252,6 +252,7 @@ async fn update_environment_inner(ctx: &AppState, id: &str, mut input: Environme
     environments::update(&mut *tx, &row).await?;
     if target_changed {
         environments::set_host_os(&mut *tx, id, None).await?;
+        ctx.runtime.image_changes.clear_environment(&mut tx, id).await?;
     }
     tx.commit().await?;
     if !changed {
@@ -275,6 +276,7 @@ pub async fn delete_environment(ctx: &AppState, id: &str) -> AppResult<()> {
         if !environments::delete(&mut *tx, id).await? {
             return Err(missing());
         }
+        ctx.runtime.image_changes.clear_environment(&mut tx, id).await?;
         tx.commit().await?;
         ctx.runtime.environment_deleted(id);
         ctx.transports.invalidate(id);

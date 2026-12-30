@@ -5,6 +5,7 @@ use crate::{
     features::support::docker_client,
 };
 use futures_util::{StreamExt, stream};
+use std::collections::HashMap;
 use tokio::sync::broadcast::{self, error::TryRecvError};
 
 #[derive(serde::Serialize)]
@@ -51,6 +52,18 @@ impl Default for ImageChanges {
     }
 }
 
+impl ImageChanges {
+    // The environment transaction holds the write lock used by check_image_updates.
+    pub(crate) async fn clear_environment(&self, db: &mut sqlx::SqliteConnection, env: &str) -> AppResult<()> {
+        sqlx::query("DELETE FROM kv_settings WHERE key = ?")
+            .bind(format!("image_updates:{env}"))
+            .execute(db)
+            .await?;
+        let _ = self.0.send((env.to_owned(), None));
+        Ok(())
+    }
+}
+
 fn same_target(row: &ImageUpdateCheckResult, target: &ImageReference) -> bool {
     ImageReference::parse(&row.image)
         .is_ok_and(|r| r.host == target.host && r.repo == target.repo && r.tag == target.tag)
@@ -79,11 +92,12 @@ async fn check_one(
     ctx: &AppState,
     docker: &bollard::Docker,
     registry: &RegistryClient,
-    local_digests: &std::collections::HashMap<String, Vec<String>>,
+    local_images: &HashMap<String, &bollard::models::ImageSummary>,
     image: String,
 ) -> ImageUpdateCheckResult {
     let mut result = ImageUpdateCheckResult {
         image,
+        local_image_id: None,
         local_digest: None,
         remote_digest: None,
         status: ImageUpdateStatus::Unknown,
@@ -93,17 +107,20 @@ async fn check_one(
     };
     let check: AppResult<()> = async {
         let target = ImageReference::parse(&result.image)?;
-        let repo_digests = match local_digests.get(&cache_key(&result.image)) {
-            Some(cached) => cached.clone(),
-            None => docker
+        let inspected;
+        let repo_digests = if let Some(summary) = local_images.get(&cache_key(&result.image)) {
+            result.local_image_id = Some(summary.id.clone());
+            summary.repo_digests.as_slice()
+        } else {
+            inspected = docker
                 .inspect_image(&result.image, None::<bollard::query_parameters::InspectImageOptions>)
-                .await?
-                .repo_digests
-                .unwrap_or_default(),
+                .await?;
+            result.local_image_id = inspected.id;
+            inspected.repo_digests.as_deref().unwrap_or_default()
         };
         // An image can be tagged in several registries. Never compare an unrelated repository's digest.
         let digests: Vec<_> = repo_digests
-            .into_iter()
+            .iter()
             .filter_map(|entry| {
                 let (name, digest) = entry.split_once('@')?;
                 let reference = ImageReference::parse(name).ok()?;
@@ -153,40 +170,51 @@ fn merge_checks(
     merged.into_values().collect()
 }
 
+const IMAGE_CHECK_CONCURRENCY: usize = 6;
+
 pub async fn check_image_updates(
     ctx: &AppState,
     env_id: &str,
     images: Vec<String>,
     mut progress: impl FnMut(u32),
 ) -> AppResult<Vec<ImageUpdateCheckResult>> {
+    // Subscribe before resolving the client, outside any ongoing target switch.
+    let mut changes = {
+        let _session = ctx.runtime.sessions.acquire(env_id).await;
+        ctx.runtime.image_changes.0.subscribe()
+    };
     let docker = docker_client(ctx, env_id).await?;
     let registry = RegistryClient::new(ctx).await?;
-    let mut changes = ctx.runtime.image_changes.0.subscribe();
-    let mut local_digests = std::collections::HashMap::new();
-    if images.len() > 1
-        && let Ok(listed) = docker
+    let listed = if images.len() > 1 {
+        docker
             .list_images(None::<bollard::query_parameters::ListImagesOptions>)
             .await
-    {
-        for summary in listed {
-            if summary.repo_digests.is_empty() {
-                continue;
-            }
-            for tag in summary.repo_tags {
-                local_digests.insert(cache_key(&tag), summary.repo_digests.clone());
-            }
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut local_images = HashMap::new();
+    for summary in &listed {
+        if summary.repo_digests.is_empty() {
+            continue;
+        }
+        for tag in &summary.repo_tags {
+            local_images.insert(cache_key(tag), summary);
         }
     }
     let mut results = Vec::with_capacity(images.len());
     let mut checks = stream::iter(images)
-        .map(|image| check_one(ctx, &docker, &registry, &local_digests, image))
-        .buffer_unordered(6);
+        .map(|image| check_one(ctx, &docker, &registry, &local_images, image))
+        .buffer_unordered(IMAGE_CHECK_CONCURRENCY);
     while let Some(row) = checks.next().await {
         results.push(row);
         progress(results.len() as u32);
     }
     let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
     discard_changed(env_id, &mut changes, &mut results);
+    if results.is_empty() {
+        return Ok(results);
+    }
     // A check can target a single container or stack. Merge under the same write lock as invalidation.
     let key = format!("image_updates:{env_id}");
     let cached = db::kv::get(&mut *tx, &key)
@@ -245,11 +273,48 @@ pub(super) async fn invalidate_updates(ctx: &AppState, env: &str, image: Option<
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn switching_hosts_discards_cached_and_in_flight_checks() -> AppResult<()> {
+        use crate::features::environments::{
+            create_environment,
+            types::{EnvironmentConnection, EnvironmentInput},
+            update_environment,
+        };
+        let dir = tempfile::tempdir()?;
+        let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+        let local = |path: &str| EnvironmentInput {
+            name: "test".into(),
+            group_name: None,
+            tags: vec![],
+            connection: EnvironmentConnection::Local {
+                socket_path: Some(path.into()),
+            },
+        };
+        let env = create_environment(&ctx, local("/old")).await?;
+        let key = format!("image_updates:{}", env.id);
+        let legacy = serde_json::json!([{"image":"web", "status":"up_to_date", "checked_at":"yesterday"}]);
+        db::kv::set(&ctx.db, &key, &legacy).await?;
+        let mut changes = ctx.runtime.image_changes.0.subscribe();
+        let mut renamed = local("/old");
+        renamed.name = "renamed".into();
+        update_environment(&ctx, &env.id, renamed).await?;
+        let mut rows = get_cached_image_updates(&ctx, &env.id).await?;
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].local_image_id.is_none());
+        assert!(matches!(changes.try_recv(), Err(TryRecvError::Empty)));
+        update_environment(&ctx, &env.id, local("/new")).await?;
+        assert!(db::kv::get(&ctx.db, &key).await?.is_none());
+        discard_changed(&env.id, &mut changes, &mut rows);
+        assert!(rows.is_empty());
+        Ok(())
+    }
+
     #[test]
     fn check_summary_distinguishes_failures_from_skipped_images() {
         use ImageUpdateStatus::*;
         let rows = [Unknown, Error, UpdateAvailable, UpToDate].map(|status| ImageUpdateCheckResult {
             image: "web".into(),
+            local_image_id: None,
             local_digest: None,
             remote_digest: None,
             status,
@@ -274,6 +339,7 @@ mod tests {
     fn scoped_check_replaces_aliases_and_preserves_other_tags() {
         let row = |image: &str| ImageUpdateCheckResult {
             image: image.into(),
+            local_image_id: None,
             local_digest: None,
             remote_digest: None,
             status: ImageUpdateStatus::Unknown,
@@ -295,6 +361,7 @@ mod tests {
             .into_iter()
             .map(|image| ImageUpdateCheckResult {
                 image: image.to_string(),
+                local_image_id: None,
                 local_digest: None,
                 remote_digest: None,
                 status: ImageUpdateStatus::Unknown,

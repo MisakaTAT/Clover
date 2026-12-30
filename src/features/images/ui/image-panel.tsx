@@ -13,7 +13,7 @@ import { toast } from '@/shared/components/toast'
 import { imageRefLabel, listSelectableImageRefs } from '@/shared/lib/docker-image-ref'
 import { ImageTagDialog } from '@/features/images/ui/image-tag-dialog'
 import { useImageUpdates, hasUpdate } from '@/features/images/api/use-image-updates'
-import { imageUpdateKey } from '@/features/images/lib/image-updates'
+import { imageUpdateKey, localImageIds } from '@/features/images/lib/image-updates'
 import { isActive } from '@/features/tasks/model/tasks'
 import { startImageTask, useImageTasks } from '@/features/images/model/image-tasks'
 import { exportRequest } from '@/features/images/model/image-archive-schema'
@@ -74,7 +74,8 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
     return map
   }, [latestQuery.data?.items])
   const qc = useQueryClient()
-  const updates = useImageUpdates(envId)
+  const localIds = useMemo(() => localImageIds(images), [images])
+  const updates = useImageUpdates(envId, localIds)
   const [tagTarget, setTagTarget] = useState<Image | null>(null)
   const position = useListPosition(!isPending)
   const openEditor = useOpenContainerEditor(envId, position.capture)

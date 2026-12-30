@@ -1102,6 +1102,7 @@ export type ImageTransferProgress = {
 
 export type ImageUpdateCheckResult = {
 	image: string,
+	local_image_id?: string | null,
 	local_digest?: string | null,
 	remote_digest?: string | null,
 	status: ImageUpdateStatus,

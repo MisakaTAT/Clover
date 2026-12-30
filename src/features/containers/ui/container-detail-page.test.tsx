@@ -404,12 +404,14 @@ it.each([false, true])('confirms the cached update and reports recovery on failu
   const root = createRoot(node)
   const client = createQueryClient()
   client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], detail)
-  client.setQueryData(qk.imageUpdates('dev'), [{ image: 'docker.io/library/web:1', status: 'update_available' }])
+  client.setQueryData(qk.imageUpdates('dev'), [
+    { image: 'docker.io/library/web:1', local_image_id: detail.image_id, status: 'update_available' },
+  ])
   vi.spyOn(commands, 'getCachedImageUpdates').mockResolvedValue([])
   const search = new URLSearchParams({ from: '/env/dev/topology?node=c1&zoom=125' })
   history.replaceState(null, '', '/env/dev/containers/c1?' + search)
   const check = vi.spyOn(commands, 'startImageTask')
-  client.setQueryData(qk.images('dev'), [])
+  client.setQueryData(qk.images('dev'), [{ id: detail.image_id, repository: 'web', tag: '1' }])
   const recreate = vi.spyOn(commands, 'updateContainer').mockImplementation(async (_, __, _localId, output) => {
     output.onmessage('pull')
     output.onmessage('stop')

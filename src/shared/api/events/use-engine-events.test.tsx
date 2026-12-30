@@ -267,9 +267,11 @@ it('marks unmounted views stale without requesting data until the user returns',
         </QueryClientProvider>
       )
     )
+    listen.mock.calls[0][0](message({ type: 'refresh', payload: ['container'] }))
+    expect(client.getQueryState(qk.imageUpdates('env'))?.isInvalidated).toBe(false)
     listen.mock.calls[0][0](message({ type: 'refresh', payload: ['image'] }))
     expect(client.getQueryState(images.queryKey)?.isInvalidated).toBe(true)
-    expect(client.getQueryState(qk.imageUpdates('env'))?.isInvalidated).toBe(false)
+    expect(client.getQueryState(qk.imageUpdates('env'))?.isInvalidated).toBe(true)
     expect(client.getQueryState(qk.images('other'))?.isInvalidated).toBe(false)
     expect(client.getQueryState(images.queryKey)?.fetchStatus).toBe('idle')
     expect(await client.fetchQuery(images)).toEqual(['new'])

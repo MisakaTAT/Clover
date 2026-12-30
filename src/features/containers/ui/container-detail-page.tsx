@@ -82,7 +82,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
   const [remove, setRemove] = useState(false)
   const queryClient = useQueryClient()
   const local = useLocalImageIds(envId)
-  const updates = useImageUpdates(envId)
+  const updates = useImageUpdates(envId, local.data)
   const check = useImageCheck(envId)
   const [confirmedImage, setConfirmedImage] = useState<string | null>()
   const [selectedUpdate, selectUpdate] = useState('')

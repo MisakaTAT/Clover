@@ -46,6 +46,7 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
           if (!affected.has(String(key[2]))) return false
           return (
             key.length === 3 ||
+            (key[2] === 'images' && key[3] === 'updates' && resources.includes('image')) ||
             ['detail', 'inspect'].includes(String(key[4])) ||
             (key[2] === 'containers' && key[3] === 'restart-counts') ||
             (key[2] === 'stacks' && key.length === 4 && key[3] !== 'git-bindings')

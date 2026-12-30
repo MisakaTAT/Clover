@@ -40,6 +40,8 @@ pub enum ImageUpdateStatus {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct ImageUpdateCheckResult {
     pub image: String,
+    #[serde(default)]
+    pub local_image_id: Option<String>,
     pub local_digest: Option<String>,
     pub remote_digest: Option<String>,
     pub status: ImageUpdateStatus,

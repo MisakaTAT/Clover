@@ -104,11 +104,11 @@ async fn recreate_container_inner(
         .begin((env_id.to_owned(), id.to_owned()))
         .ok_or_else(|| AppError::conflict("container.recreating"))?;
     let image_ref = spec.image.clone();
-    let pull_image = matches!(source, ImageSource::Pull);
-    if pull_image {
+    if matches!(source, ImageSource::Pull) {
         progress(ContainerUpdateStep::Pull);
         let client = env.docker.docker_streaming().await?;
         super::super::images::pull::run(ctx, &client, &spec.image, &spec.platform, None).await?;
+        super::super::images::forget_update(ctx, env_id, &image_ref).await;
     }
     if !matches!(source, ImageSource::Existing) {
         let approved = crate::features::security::safe_pull(ctx, env_id, &env, &docker, &image_ref).await?;
@@ -208,9 +208,6 @@ async fn recreate_container_inner(
             log::error!("rollback failed to restart {id}: {e}");
         }
         return Err(error.param("rollback", if restored { "restored" } else { "failed" }));
-    }
-    if pull_image {
-        super::super::images::forget_update(ctx, env_id, &image_ref).await;
     }
     result
 }

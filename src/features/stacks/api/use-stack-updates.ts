@@ -7,7 +7,7 @@ export type Target = { stack: StackSummary; service?: string; container?: string
 
 export function useStackUpdates(envId: string) {
   const local = useLocalImageIds(envId)
-  const results = useImageUpdates(envId)
+  const results = useImageUpdates(envId, local.data)
   const check = useImageCheck(envId)
   const [target, setTarget] = useState<Target>()
   return { results, local, check, target, setTarget }

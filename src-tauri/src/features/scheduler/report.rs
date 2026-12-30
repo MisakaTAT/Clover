@@ -157,6 +157,7 @@ mod tests {
     fn image_report_keeps_updates_and_failures_without_persisting_raw_errors() {
         let row = |name: &str, status, code: Option<&str>| ImageUpdateCheckResult {
             image: name.into(),
+            local_image_id: None,
             local_digest: None,
             remote_digest: None,
             status,

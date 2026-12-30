@@ -312,10 +312,11 @@ async fn execute(
     let mut output = String::new();
     for command in commands {
         deployment::check()?;
-        deployment::step(if command[0] == "pull" { "pull" } else { "start" });
+        let pulling = command[0] == "pull";
+        deployment::step(if pulling { "pull" } else { "start" });
         let mut argv = project_args(binary, row);
         argv.extend(command.iter().map(String::as_str));
-        output = env
+        let result = env
             .executor
             .exec_docker(
                 &row.working_dir,
@@ -324,8 +325,12 @@ async fn execute(
                 deployment::stop_receiver(),
                 Box::new(|chunk| deployment::emit(Frame::Output(chunk))),
             )
-            .await?
-            .checked()?;
+            .await;
+        // A partial pull can move tags even when another service fails or up is cancelled.
+        if pulling {
+            super::projects::forget_pulled_images(ctx, row, service).await;
+        }
+        output = result?.checked()?;
     }
     Ok(output)
 }
@@ -444,9 +449,6 @@ pub(super) async fn deploy_to(
         deployment::emit(Frame::Saved);
     }
     let result = execute(ctx, &env, &resolved.row, &action, config_checked, service).await;
-    if result.is_ok() && matches!(action, Action::PullRedeploy) {
-        super::projects::forget_pulled_images(ctx, &resolved.row, service).await;
-    }
     finish(ctx, &resolved.row, &action, &op, result).await.map(|_| ())
 }
 

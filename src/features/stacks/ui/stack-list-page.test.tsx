@@ -424,7 +424,8 @@ it('checks only the distinct images of the selected stack and confirms before de
   const replicas = [web, { ...web, id: 'b', name: 'web-2', image: 'docker.io/library/nginx:latest' }]
   client.setQueryData(qk.containers(env.id), [...replicas, { ...web, id: 'c', stack: 'other', image: 'db' }])
   client.setQueryData(qk.imageUpdates(env.id), [])
-  const checked = [{ image: 'nginx', status: 'update_available' as const, checked_at: '' }]
+  client.setQueryData(qk.images(env.id), [{ id: 'sha256:1', repository: 'nginx', tag: 'latest' }])
+  const checked = [{ image: 'nginx', local_image_id: 'sha256:1', status: 'update_available' as const, checked_at: '' }]
   vi.mocked(commands.getCachedImageUpdates).mockResolvedValue(checked)
   vi.spyOn(commands, 'getStackDetail').mockResolvedValue({
     ...detail,

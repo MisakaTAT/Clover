@@ -11,8 +11,21 @@ export function imageUpdateKey(image: string) {
   return ref.startsWith('library/') ? ref.slice('library/'.length) : ref
 }
 
-export function indexUpdates(results: ImageUpdateCheckResult[]) {
-  return new Map(results.map((result) => [imageUpdateKey(result.image), result]))
+export function indexUpdates(results: ImageUpdateCheckResult[], localIds: ReadonlyMap<string, string>) {
+  const index = new Map<string, ImageUpdateCheckResult>()
+  for (const result of results) {
+    const key = imageUpdateKey(result.image)
+    const current = localIds.get(key)
+    // Old cache records have no image ID. Only a fresh check can tie them to a tag.
+    if (
+      current &&
+      result.local_image_id &&
+      current.replace(/^sha256:/, '') === result.local_image_id.replace(/^sha256:/, '')
+    ) {
+      index.set(key, result)
+    }
+  }
+  return index
 }
 
 export const updateBadges = {

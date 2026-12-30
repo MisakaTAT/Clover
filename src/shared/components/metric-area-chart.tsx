@@ -51,11 +51,7 @@ function MetricAreaChartInner<T extends { sampled_at: number }>({
   const percentage = series.find((item) => item.yAxisId === 'percent')
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <AreaChart
-        data={samples}
-        margin={showAxes ? axesMargin : compactMargin}
-        className="text-2xs tabular-nums"
-      >
+      <AreaChart data={samples} margin={showAxes ? axesMargin : compactMargin} className="text-2xs tabular-nums">
         {showAxes && <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />}
         <YAxis
           {...axisStyle}

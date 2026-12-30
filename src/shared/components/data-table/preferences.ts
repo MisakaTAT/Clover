@@ -25,10 +25,7 @@ function parseTablePreference(value: unknown): TablePreferences | undefined {
       ? value.order
       : undefined
   const visibility: Record<string, boolean> = {}
-  if (
-    isPlainRecord(value.visibility) &&
-    Object.values(value.visibility).every((item) => typeof item === 'boolean')
-  ) {
+  if (isPlainRecord(value.visibility) && Object.values(value.visibility).every((item) => typeof item === 'boolean')) {
     for (const [k, v] of Object.entries(value.visibility)) visibility[k] = v as boolean
   }
   const widths: Record<string, number> = {}
@@ -44,9 +41,7 @@ function parseTablePreference(value: unknown): TablePreferences | undefined {
   if (
     Array.isArray(value.sorting) &&
     value.sorting.length <= 1 &&
-    value.sorting.every(
-      (item) => isPlainRecord(item) && typeof item.id === 'string' && typeof item.desc === 'boolean'
-    )
+    value.sorting.every((item) => isPlainRecord(item) && typeof item.id === 'string' && typeof item.desc === 'boolean')
   ) {
     for (const item of value.sorting) {
       sorting.push({ id: item.id as string, desc: item.desc as boolean })

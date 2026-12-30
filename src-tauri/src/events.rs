@@ -9,6 +9,11 @@ pub use crate::ssh::known_hosts::HostKeyPromptRequired;
 pub struct PortForwardsChanged;
 
 #[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ImageUpdatesChanged {
+    pub env_id: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct StackLogChunk {
     pub stream_id: String,
     pub chunk: String,

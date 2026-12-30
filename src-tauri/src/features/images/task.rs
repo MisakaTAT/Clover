@@ -49,7 +49,7 @@ pub(super) async fn start(
             let error = match result {
                 Ok(Some(check)) => finish_check(&state, &env, check, &output).await,
                 result => {
-                    if result.is_ok() && action != "export" {
+                    if result.is_ok() && matches!(action, "build" | "push" | "import") {
                         invalidate_updates(&state, &env, name.as_deref()).await;
                     }
                     activity::audit(&state, Some(&env), "image", name.as_deref(), action, &result).await;
@@ -128,6 +128,7 @@ async fn run(
         ImageOperation::Pull { image, platform } => {
             pull::run(
                 ctx,
+                env_id,
                 &docker().await?,
                 &image,
                 platform.as_deref().unwrap_or(""),

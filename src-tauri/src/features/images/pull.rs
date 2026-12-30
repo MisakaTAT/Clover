@@ -29,6 +29,7 @@ fn pull_options(image: &str, platform: &str) -> CreateImageOptionsBuilder {
 
 pub(crate) async fn run(
     ctx: &AppState,
+    env_id: &str,
     docker: &bollard::Docker,
     image: &str,
     platform: &str,
@@ -56,6 +57,7 @@ pub(crate) async fn run(
             }
         }
     }
+    super::updates::invalidate_updates(ctx, env_id, Some(image)).await;
     if let Some((channel, mut tracker)) = progress {
         tracker.finish_success();
         tracker.emit(channel);

@@ -132,7 +132,11 @@ fn emit_frame(events: &AppEvents, stream_id: &str, frame: DockerStreamFrame) {
 }
 
 #[derive(Default)]
-struct PendingRefresh(BTreeSet<DockerResource>);
+struct PendingRefresh {
+    revision: u32,
+    resources: BTreeSet<DockerResource>,
+    images: super::images::ImageEventBatch,
+}
 
 impl PendingRefresh {
     fn record(&mut self, kind: &str, action: &str) -> Option<DockerResource> {
@@ -161,15 +165,31 @@ impl PendingRefresh {
             "volume" if matches!(action, "create" | "destroy" | "mount" | "unmount") => Volume,
             _ => return None,
         };
-        self.0.insert(resource);
+        self.resources.insert(resource);
         Some(resource)
     }
 
-    fn flush(&mut self, events: &AppEvents, id: &str) {
-        if self.0.is_empty() {
+    fn observe(&mut self, ctx: &AppState, env_id: &str, event: &DockerEvent) {
+        if self.revision != ctx.runtime.connection_revision(env_id) {
             return;
         }
-        let resources = std::mem::take(&mut self.0).into_iter().collect();
+        match self.record(&event.event_type, &event.action) {
+            Some(DockerResource::Container) => ctx.runtime.invalidate_container_summaries(env_id),
+            Some(DockerResource::Image) => self.images.record(ctx, env_id, event),
+            _ => {}
+        }
+    }
+
+    async fn flush(&mut self, ctx: &AppState, env_id: &str, stream_id: &str) {
+        self.images.flush(ctx, env_id, self.revision).await;
+        self.emit_refresh(&ctx.events, stream_id);
+    }
+
+    fn emit_refresh(&mut self, events: &AppEvents, id: &str) {
+        if self.resources.is_empty() {
+            return;
+        }
+        let resources = std::mem::take(&mut self.resources).into_iter().collect();
         emit_frame(events, id, DockerStreamFrame::Refresh(resources));
     }
 }
@@ -236,16 +256,14 @@ async fn read_events(
         tokio::select! {
             () = sleep => {
                 flush_at = None;
-                pending.flush(&ctx.events, stream_id);
+                pending.flush(ctx, env_id, stream_id).await;
             }
             item = stream.next() => {
                 let Some(raw) = item else { return Ok(()) };
                 let event = parse_docker_event(raw?);
                 super::notifications::notify_container_event(ctx, env_id, &event);
-                if pending.record(&event.event_type, &event.action) == Some(DockerResource::Container) {
-                    ctx.runtime.invalidate_container_summaries(env_id);
-                }
-                if !pending.0.is_empty() && flush_at.is_none() {
+                pending.observe(ctx, env_id, &event);
+                if !pending.resources.is_empty() && flush_at.is_none() {
                     flush_at = Some(tokio::time::Instant::now() + period);
                 }
                 *attempt = 0;
@@ -263,13 +281,16 @@ async fn run_event_stream_task(
     ctx: Arc<AppState>,
 ) {
     let mut attempt = 0usize;
-    let mut pending = PendingRefresh::default();
+    let mut pending = PendingRefresh {
+        revision: ctx.runtime.connection_revision(&env_id),
+        ..Default::default()
+    };
     let mut last_failure = None;
     let run = async {
         loop {
             emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Connecting);
             let result = read_events(&ctx, &env_id, &stream_id, &status_slot, &mut pending, &mut attempt).await;
-            pending.flush(&ctx.events, &stream_id);
+            pending.flush(&ctx, &env_id, &stream_id).await;
             // The headers callback marks successful connections even on an idle daemon.
             if *status_slot.borrow() == EventStreamStatus::Connected {
                 last_failure = None;
@@ -313,7 +334,7 @@ async fn run_event_stream_task(
         _ = ctx.db.close_event() => {},
         _ = run => return,
     }
-    pending.flush(&ctx.events, &stream_id);
+    pending.flush(&ctx, &env_id, &stream_id).await;
     info!("event stream stopped; stream_id={stream_id} env_id={env_id}");
     emit_stream_status(&ctx, &stream_id, &status_slot, EventStreamStatus::Stopped);
 }
@@ -474,14 +495,14 @@ mod tests {
         for action in ["exec_create: sh", "exec_start: sh", "exec_die", "attach", "resize"] {
             assert_eq!(pending.record("container", action), None);
         }
-        assert!(pending.0.is_empty());
+        assert!(pending.resources.is_empty());
         let action = "health_status: unhealthy";
         assert_eq!(build_detail("container", action, &[]), "unhealthy");
         for change in ["start", action, "stop"] {
             assert_eq!(pending.record("container", change), Some(DockerResource::Container));
             assert_eq!(pending.record("container", "exec_start: date"), None);
         }
-        assert_eq!(pending.0, BTreeSet::from([DockerResource::Container]));
+        assert_eq!(pending.resources, BTreeSet::from([DockerResource::Container]));
     }
 
     #[test]
@@ -499,8 +520,8 @@ mod tests {
         ] {
             pending.record(kind, action);
         }
-        pending.flush(&events, "stream");
-        pending.flush(&events, "stream");
+        pending.emit_refresh(&events, "stream");
+        pending.emit_refresh(&events, "stream");
         let event = rx.try_recv().unwrap();
         assert_eq!(event.stream_id, "stream");
         let DockerStreamFrame::Refresh(resources) = event.frame else {
@@ -508,6 +529,54 @@ mod tests {
         };
         assert_eq!(resources, [Container, Image, Network, Volume]);
         assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn external_image_events_expire_only_affected_checks_before_refresh() -> AppResult<()> {
+        use crate::{db, events::ImageUpdatesChanged, features::images::get_cached_image_updates};
+        let dir = tempfile::tempdir()?;
+        let ctx = AppState::for_test(dir.path(), [5; 32]).await?;
+        let rows = serde_json::json!([
+            {"image":"nginx", "status":"up_to_date", "checked_at":"yesterday"},
+            {"image":"web:dev", "local_image_id":"sha256:abc", "status":"up_to_date", "checked_at":"yesterday"},
+            {"image":"web:stable", "local_image_id":"sha256:abc", "status":"up_to_date", "checked_at":"yesterday"},
+            {"image":"gone", "local_image_id":"def", "status":"up_to_date", "checked_at":"yesterday"},
+            {"image":"fresh", "status":"up_to_date", "checked_at":"9999-01-01T00:00:00Z"}
+        ]);
+        db::kv::set(&ctx.db, "image_updates:dev", &rows).await?;
+        db::kv::set(&ctx.db, "image_updates:other", &rows).await?;
+        let mut updates = ctx.events.listen::<ImageUpdatesChanged>();
+        let mut pending = PendingRefresh::default();
+        for (action, id, name) in [
+            ("pull", "docker.io/library/nginx:latest", ""),
+            ("tag", "sha256:abc", "web:dev"),
+            ("untag", "sha256:abc", "web:dev"),
+            ("delete", "sha256:def", ""),
+            ("pull", "fresh", ""),
+            ("load", "", ""),
+            ("save", "web:stable", ""),
+        ] {
+            let event = parse_docker_event(EventMessage {
+                typ: Some(EventMessageTypeEnum::IMAGE),
+                action: Some(action.into()),
+                actor: Some(EventActor {
+                    id: Some(id.into()),
+                    attributes: Some(HashMap::from([("name".into(), name.into())])),
+                }),
+                ..Default::default()
+            });
+            pending.observe(&ctx, "dev", &event);
+        }
+        pending.flush(&ctx, "dev", "stream").await;
+        assert_eq!(updates.try_recv().unwrap().env_id, "dev");
+        assert!(updates.try_recv().is_err());
+        let cached = get_cached_image_updates(&ctx, "dev").await?;
+        assert_eq!(
+            cached.iter().map(|row| row.image.as_str()).collect::<Vec<_>>(),
+            ["web:stable", "fresh"]
+        );
+        assert_eq!(get_cached_image_updates(&ctx, "other").await?.len(), 5);
+        Ok(())
     }
 
     async fn tcp_environment(ctx: &AppState, endpoint: String) -> AppResult<String> {
@@ -636,6 +705,54 @@ mod tests {
             DockerStreamFrame::Status(EventStreamStatus::Stopped)
         ));
         assert!(rx.try_recv().is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn replacing_host_detaches_old_stream_and_pending_image_events() -> AppResult<()> {
+        use crate::features::environments::{types::*, update_environment};
+        let dir = tempfile::tempdir()?;
+        let ctx = Arc::new(AppState::for_test(dir.path(), [5; 32]).await?);
+        let env = tcp_environment(&ctx, "http://127.0.0.1:1".into()).await?;
+        let old = start_event_stream(&ctx, env.clone()).await?;
+        let mut pending = PendingRefresh::default();
+        let event = parse_docker_event(EventMessage {
+            typ: Some(EventMessageTypeEnum::IMAGE),
+            action: Some("pull".into()),
+            actor: Some(EventActor {
+                id: Some("web".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        pending.observe(&ctx, &env, &event);
+        update_environment(
+            &ctx,
+            &env,
+            EnvironmentInput {
+                name: "new".into(),
+                tags: vec![],
+                group_name: None,
+                connection: EnvironmentConnection::TcpTls {
+                    endpoint: "http://127.0.0.1:2".into(),
+                    tls_verify: false,
+                    ca_cert_pem: None,
+                    client_cert_pem: None,
+                    client_key_pem: None,
+                },
+            },
+        )
+        .await?;
+        let new = start_event_stream(&ctx, env.clone()).await?;
+        assert_ne!(old.stream_id, new.stream_id);
+        release(&ctx, &env, Consumer::Subscription(&old.subscription_id));
+        assert_eq!(ctx.runtime.event_streams.read().unwrap()[&env].stream_id, new.stream_id);
+        let key = format!("image_updates:{env}");
+        let rows = serde_json::json!([{"image":"web", "status":"up_to_date", "checked_at":"yesterday"}]);
+        crate::db::kv::set(&ctx.db, &key, &rows).await?;
+        pending.flush(&ctx, &env, &old.stream_id).await;
+        assert_eq!(crate::db::kv::get(&ctx.db, &key).await?, Some(rows));
+        release(&ctx, &env, Consumer::All);
         Ok(())
     }
 

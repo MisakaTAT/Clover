@@ -316,7 +316,7 @@ async fn execute(
         deployment::step(if pulling { "pull" } else { "start" });
         let mut argv = project_args(binary, row);
         argv.extend(command.iter().map(String::as_str));
-        let result = env
+        output = env
             .executor
             .exec_docker(
                 &row.working_dir,
@@ -325,12 +325,8 @@ async fn execute(
                 deployment::stop_receiver(),
                 Box::new(|chunk| deployment::emit(Frame::Output(chunk))),
             )
-            .await;
-        // A partial pull can move tags even when another service fails or up is cancelled.
-        if pulling {
-            super::projects::forget_pulled_images(ctx, row, service).await;
-        }
-        output = result?.checked()?;
+            .await?
+            .checked()?;
     }
     Ok(output)
 }

@@ -214,8 +214,16 @@ async fn recreate_container_pulls_before_stop_and_audits_success() -> AppResult<
         },
     )
     .await?;
+    let key = format!("image_updates:{env}");
+    db::kv::set(
+        &ctx.db,
+        &key,
+        &json!([{"image":s.image,"status":"up_to_date","checked_at":"yesterday"}]),
+    )
+    .await?;
     let new_id = recreate_container(&ctx, &env, "old", s, true).await?;
     assert_eq!(new_id, "new");
+    assert_eq!(db::kv::get(&ctx.db, &key).await?, Some(json!([])));
     let auth = engine.pull_auth.lock().unwrap().take().unwrap();
     assert_eq!(auth["username"], "alice");
     assert_eq!(auth["password"], "mock-password");
@@ -419,7 +427,11 @@ async fn container_stats_returns_recent_live_samples_in_chronological_order() ->
 async fn recreate_container_does_not_stop_on_pull_failure() -> AppResult<()> {
     let (_dir, ctx, env, engine) = fixture("/images/create").await?;
     let s = get_container_recreate_spec(&ctx, &env, "old").await?;
+    let key = format!("image_updates:{env}");
+    let cached = json!([{"image":s.image,"status":"up_to_date","checked_at":"yesterday"}]);
+    db::kv::set(&ctx.db, &key, &cached).await?;
     let err = recreate_container(&ctx, &env, "old", s, true).await.unwrap_err();
+    assert_eq!(db::kv::get(&ctx.db, &key).await?, Some(cached));
     assert_eq!(err.detail.as_deref(), Some("mock failure"));
     assert!(!engine.calls.lock().unwrap().iter().any(|p| p.contains("/stop")));
     Ok(())

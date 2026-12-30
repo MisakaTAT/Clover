@@ -58,34 +58,6 @@ pub(super) fn group(rows: &[ContainerSummary]) -> Projects {
     projects
 }
 
-pub(super) async fn forget_pulled_images(ctx: &AppState, row: &Stack, service: Option<&str>) {
-    let env_id = &row.environment_id;
-    ctx.runtime.invalidate_container_summaries(env_id);
-    let rows = match container_summaries(ctx, env_id).await {
-        Ok(rows) => rows,
-        Err(error) => {
-            log::warn!(
-                "Could not refresh stack images; env_id={env_id} stack={} code={}",
-                row.name,
-                error.code
-            );
-            return;
-        }
-    };
-    let Some(project) = group(&rows).remove(&row.name) else {
-        return;
-    };
-    let images: BTreeSet<_> = project
-        .containers
-        .iter()
-        .filter(|c| service.is_none_or(|name| project.container_services.get(&c.id).is_some_and(|s| s == name)))
-        .map(|c| c.image.as_str())
-        .collect();
-    for image in images {
-        crate::features::images::forget_update(ctx, env_id, image).await;
-    }
-}
-
 pub(super) async fn snapshot(ctx: &AppState, env_id: &str) -> Option<Projects> {
     container_summaries(ctx, env_id)
         .await

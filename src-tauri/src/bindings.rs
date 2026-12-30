@@ -213,6 +213,7 @@ pub(crate) fn app_events() -> tauri_specta::Events {
         DockerStreamEvent,
         StackLogChunk,
         HostKeyPromptRequired,
+        ImageUpdatesChanged,
         PortForwardsChanged,
         ForwardTraffic,
     ]

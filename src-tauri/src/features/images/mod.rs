@@ -8,7 +8,7 @@ mod updates;
 use super::{registries::ImageReference, support::docker_client};
 use crate::AppState;
 use crate::features::images::types::ImageTagInput;
-pub(crate) use updates::{ImageChanges, check_summary, forget_update};
+pub(crate) use updates::{ImageChanges, ImageEventBatch, check_summary};
 pub use updates::{check_image_updates, get_cached_image_updates};
 
 use bollard::models::{BuildPruneResponse, ImageHistoryResponseItem, ImageInspect, ImagePruneResponse};
@@ -100,7 +100,7 @@ pub async fn remove_image(ctx: &AppState, env_id: &str, image_id: &str, force: b
             "removing image; env_id={} image_id={} force={}",
             env_id, image_id, force
         );
-        docker_client(ctx, env_id)
+        let removed = docker_client(ctx, env_id)
             .await?
             .remove_image(
                 image_id,
@@ -108,7 +108,7 @@ pub async fn remove_image(ctx: &AppState, env_id: &str, image_id: &str, force: b
                 None,
             )
             .await?;
-        forget_update(ctx, env_id, image_id).await;
+        updates::forget_removed(ctx, env_id, &removed, Some(image_id)).await;
         Ok(())
     })
     .await
@@ -162,10 +162,10 @@ async fn prune_images(ctx: &AppState, env_id: &str, dangling_only: bool) -> AppR
                 .prune_images(Some(PruneImagesOptionsBuilder::default().filters(&filters).build()))
                 .await?;
 
+            let removed = response.images_deleted.unwrap_or_default();
+            updates::forget_removed(ctx, env_id, &removed, None).await;
             Ok(CleanupResult {
-                deleted_count: response
-                    .images_deleted
-                    .unwrap_or_default()
+                deleted_count: removed
                     .iter()
                     .filter(|item| item.deleted.is_some() || item.untagged.is_some())
                     .count() as u32,
@@ -190,7 +190,7 @@ pub async fn tag_image(ctx: &AppState, env_id: &str, input: ImageTagInput) -> Ap
             .tag(&input.tag)
             .build();
         docker.tag_image(&input.source_image, Some(opts)).await?;
-        forget_update(ctx, env_id, &target).await;
+        updates::invalidate_updates(ctx, env_id, Some(&target)).await;
         Ok(())
     })
     .await

@@ -7,6 +7,7 @@ import { useListPosition } from '@/shared/hooks/use-list-position'
 import { usePageSearch } from '@/shared/hooks/use-page-search'
 import { usePageIntent } from '@/shared/hooks/use-page-intent'
 import { useCreateIntent } from '@/shared/hooks/use-create-intent'
+import { qk } from '@/shared/api/query-keys'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Image, ImageOperation, VulnerabilityScanSummary } from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
@@ -63,7 +64,7 @@ interface ImagePanelProps {
 export default function ImagePanel({ envId }: ImagePanelProps) {
   const controls = useImageTable(envId)
   const { t } = useTranslation()
-  const { data: images = [], isPending, isFetching, error, refetch } = useImages(envId)
+  const { data: images = [], isPending, isFetching, error } = useImages(envId)
   const latestQuery = useLatestSecurityScans(envId)
   const { view, choose, runScan, dialogs } = useReportActions(envId)
   const latest = useMemo(() => {
@@ -213,7 +214,10 @@ export default function ImagePanel({ envId }: ImagePanelProps) {
               </DropdownMenuContent>
             </DropdownMenu>
             <ColumnSettings {...controls} />
-            <RefreshButton busy={isFetching} onClick={() => void refetch()} />
+            <RefreshButton
+              busy={isFetching}
+              onClick={() => void qc.invalidateQueries({ queryKey: qk.images(envId) })}
+            />
           </>
         }
       >

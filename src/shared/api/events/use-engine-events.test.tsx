@@ -1,9 +1,9 @@
 import { act, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { commands, events, type DockerStreamFrame, type EventSubscription } from '@/types/app-bindings'
-import { refreshKeys, useDockerEventInvalidation } from '@/shared/api/events'
+import { refreshKeys, useDockerEventInvalidation, useImageUpdateEvents } from '@/shared/api/events'
 import { useEngineEvents } from '@/shared/api/events/use-engine-events'
 import { MAX_EVENTS } from '@/shared/api/events/event-history'
 import { createQueryClient } from '@/shared/api/query-client'
@@ -245,6 +245,47 @@ it('keeps flushed and pending events across disabled periods and resets on clear
   }
 })
 
+it('discards a first image snapshot started before the event stream reconnected', async () => {
+  const client = createQueryClient()
+  const root = createRoot(document.createElement('div'))
+  const listen = vi.spyOn(events.dockerStreamEvent, 'listen').mockResolvedValue(vi.fn())
+  vi.spyOn(commands, 'startEventStream').mockResolvedValue({ stream_id: 's', subscription_id: 'token' })
+  vi.spyOn(commands, 'stopEventStream').mockResolvedValue(null)
+  let finish!: (value: string[]) => void
+  const first = new Promise<string[]>((resolve) => {
+    finish = resolve
+  })
+  const read = vi.fn(async () => ['current']).mockReturnValueOnce(first)
+  const queryKey = qk.images('dev')
+  function Workspace() {
+    useDockerEventInvalidation('dev', true)
+    useQuery({ queryKey, queryFn: read })
+    return null
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Workspace />
+        </QueryClientProvider>
+      )
+    )
+    const send = listen.mock.calls[0][0]
+    await act(async () => {
+      send(message({ type: 'status', payload: 'connected' }))
+      send(message({ type: 'status', payload: 'disconnected' }))
+      send(message({ type: 'status', payload: 'connected' }))
+      send(message({ type: 'refresh', payload: ['container', 'image', 'network', 'volume'] }))
+    })
+    expect(read).toHaveBeenCalledTimes(2)
+    await act(async () => finish(['old']))
+    expect(client.getQueryData(queryKey)).toEqual(['current'])
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+  }
+})
+
 it('marks unmounted views stale without requesting data until the user returns', async () => {
   const client = createQueryClient()
   const root = createRoot(document.createElement('div'))
@@ -344,4 +385,30 @@ it('invalidates each affected resource once under the current environment', () =
     ])
   )
   expect(qk.files('e', 'container', 'ctr', '/').slice(0, 2)).toEqual(qk.environment('e'))
+})
+
+it('reloads only the affected image checks when a background batch commits', async () => {
+  const client = createQueryClient()
+  const root = createRoot(document.createElement('div'))
+  const off = vi.fn()
+  const listen = vi.spyOn(events.imageUpdatesChanged, 'listen').mockResolvedValue(off)
+  function Probe() {
+    useImageUpdateEvents()
+    return null
+  }
+  client.setQueryData(qk.imageUpdates('dev'), [])
+  client.setQueryData(qk.imageUpdates('other'), [])
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>
+    )
+  )
+  await act(async () => listen.mock.calls[0][0]({ event: 'image-updates-changed', id: 1, payload: { env_id: 'dev' } }))
+  expect(client.getQueryState(qk.imageUpdates('dev'))?.isInvalidated).toBe(true)
+  expect(client.getQueryState(qk.imageUpdates('other'))?.isInvalidated).toBe(false)
+  await act(async () => root.unmount())
+  expect(off).toHaveBeenCalledOnce()
+  client.clear()
 })

@@ -191,6 +191,7 @@ export const events = {
 	dockerStreamEvent: makeEvent<DockerStreamEvent, DockerStreamEvent>("docker-stream-event"),
 	forwardTraffic: makeEvent<ForwardTraffic, ForwardTraffic>("forward-traffic"),
 	hostKeyPromptRequired: makeEvent<HostKeyPromptRequired, HostKeyPromptRequired>("host-key-prompt-required"),
+	imageUpdatesChanged: makeEvent<ImageUpdatesChanged, ImageUpdatesChanged>("image-updates-changed"),
 	portForwardsChanged: makeEvent<PortForwardsChanged, PortForwardsChanged>("port-forwards-changed"),
 	stackLogChunk: makeEvent<StackLogChunk, StackLogChunk>("stack-log-chunk"),
 };
@@ -1123,6 +1124,10 @@ export type ImageUpdateCheckResult = {
 };
 
 export type ImageUpdateStatus = "up_to_date" | "update_available" | "unknown" | "error";
+
+export type ImageUpdatesChanged = {
+	env_id: string,
+};
 
 export type ImportBackupInput = {
 	file_path: string,

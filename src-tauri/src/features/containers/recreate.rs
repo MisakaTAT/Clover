@@ -107,8 +107,7 @@ async fn recreate_container_inner(
     if matches!(source, ImageSource::Pull) {
         progress(ContainerUpdateStep::Pull);
         let client = env.docker.docker_streaming().await?;
-        super::super::images::pull::run(ctx, &client, &spec.image, &spec.platform, None).await?;
-        super::super::images::forget_update(ctx, env_id, &image_ref).await;
+        super::super::images::pull::run(ctx, env_id, &client, &image_ref, &spec.platform, None).await?;
     }
     if !matches!(source, ImageSource::Existing) {
         let approved = crate::features::security::safe_pull(ctx, env_id, &env, &docker, &image_ref).await?;

@@ -30,11 +30,12 @@ const appLocation = router as typeof router & { history: string[]; reset: () => 
 const currentPath = () => new URL(appLocation.history[appLocation.history.length - 1], 'https://example.org')
 
 const stream = vi.hoisted(() => ({ status: 'connected', subscriptions: 0 }))
-vi.mock('@/shared/api/events', async () => {
+vi.mock('@/shared/api/events', async (original) => {
   const { useEffect } = await import('react')
   const empty: never[] = []
   const history = { subscribe: () => () => {}, getSnapshot: () => empty }
   return {
+    ...(await original<typeof import('@/shared/api/events')>()),
     useDockerEventInvalidation(id: string, enabled: boolean) {
       useEffect(() => {
         if (!enabled) return
@@ -100,6 +101,7 @@ const tls: Environment = {
 }
 
 beforeEach(() => {
+  vi.spyOn(events.imageUpdatesChanged, 'listen').mockResolvedValue(vi.fn())
   vi.spyOn(events.portForwardsChanged, 'listen').mockResolvedValue(vi.fn())
   const values = new Map<string, string>()
   vi.stubGlobal('localStorage', {

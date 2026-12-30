@@ -1,4 +1,5 @@
 import { LoadingState } from '@/shared/components/loading-state'
+import { useImageUpdateEvents } from '@/shared/api/events'
 import { useForwardEvents } from '@/features/port-forward/api/use-port-forwards'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'wouter'
@@ -54,6 +55,7 @@ function GlobalShell() {
   const { settings } = useAppSettings()
   usePageFind(settings.hotkeys.pageSearch)
   useForwardEvents()
+  useImageUpdateEvents()
   const [location, navigate] = useLocation()
   const [lastId, setLastId] = useStoredPreference('clover.activeEnvironmentId')
   const [defaultId, setDefaultId] = useStoredPreference('clover.defaultEnvironmentId')

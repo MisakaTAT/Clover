@@ -234,7 +234,7 @@ export default function CreateStackPage({ envId, isLocal }: { envId: string; isL
       />
 
       {mode === 'manual' && (
-        <PageContent bleed className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
+        <PageContent bleed className="@container gap-3 p-4">
           <div className="grid shrink-0 gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
             <StackNameField value={name} onChange={setName} />
             <StackPaths

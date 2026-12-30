@@ -251,6 +251,8 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
       tx_per_sec: null,
       blk_read_bytes: 42,
     }
+    // A follow-up poll during chart rendering must see the same new baseline.
+    stats.mockResolvedValue([baseline])
     client.setQueryData(qk.statsHistory('dev', id), [baseline])
     await click(i18n.t('ui.containers.stats'))
     expect(node.textContent).toContain('20.0%')

@@ -77,7 +77,7 @@ impl Session {
         let options = DownloadFromContainerOptionsBuilder::default()
             .path(&self.physical(path))
             .build();
-        let mut body = self.docker.download_from_container(&self.id, Some(options));
+        let mut body = self.streaming.download_from_container(&self.id, Some(options));
         let first = body.try_next().await?.ok_or_else(invalid)?;
         let stream = stream::iter([Ok(first)])
             .chain(body.map_err(io::Error::other))
@@ -95,7 +95,7 @@ impl Session {
         let mut tick = meter(channel, Some(archive.metadata()?.len()));
         let body = ReaderStream::with_capacity(tokio::fs::File::from_std(archive), 64 * 1024)
             .inspect_ok(move |chunk| tick(chunk.len()));
-        self.docker
+        self.streaming
             .upload_to_container(&self.id, Some(options), bollard::body_try_stream(body))
             .await?;
         Ok(())

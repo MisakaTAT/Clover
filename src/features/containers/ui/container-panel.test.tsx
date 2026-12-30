@@ -326,18 +326,19 @@ it('keeps batch actions scoped to selected rows matching the active state and se
 })
 
 it('renders restart counts and live network/disk I/O columns for visible rows', async () => {
+  let showRows!: (ids: string[]) => void
   vi.stubGlobal(
     'IntersectionObserver',
     class {
-      private callback: IntersectionObserverCallback
+      private rows = new Map<string, Element>()
       constructor(callback: IntersectionObserverCallback) {
-        this.callback = callback
+        showRows = (ids) => {
+          const entries = ids.map((id) => ({ target: this.rows.get(id)!, isIntersecting: true }))
+          callback(entries as IntersectionObserverEntry[], this as unknown as IntersectionObserver)
+        }
       }
-      observe(target: Element) {
-        this.callback(
-          [{ target, isIntersecting: true } as IntersectionObserverEntry],
-          this as unknown as IntersectionObserver
-        )
+      observe(target: HTMLElement) {
+        this.rows.set(target.dataset.rowId!, target)
       }
       unobserve() {}
       disconnect() {}
@@ -386,8 +387,22 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
     expect(node.querySelector('th[data-column="netIo"]')?.textContent).toContain(i18n.t('ui.containers.colNetIo'))
     expect(node.querySelector('th[data-column="diskIo"]')?.textContent).toContain(i18n.t('ui.containers.colDiskIo'))
 
-    await act(() => new Promise((resolve) => setTimeout(resolve, 120)))
-    await vi.waitFor(() => expect(restartSpy).toHaveBeenCalledWith('dev', ['a', 'b', 'c', 'd', 'e']))
+    vi.useFakeTimers()
+    try {
+      await act(async () => showRows(['a', 'b', 'c']))
+      expect(restartSpy).toHaveBeenCalledWith('dev', ['a', 'b', 'c'])
+      expect(statsSpy).toHaveBeenCalledWith('dev', ['a', 'b'])
+      act(() => showRows(['d']))
+      await act(async () => vi.advanceTimersByTimeAsync(150))
+      act(() => showRows(['e']))
+      await act(async () => vi.advanceTimersByTimeAsync(249))
+      expect(restartSpy).toHaveBeenCalledTimes(1)
+      await act(async () => vi.advanceTimersByTimeAsync(1))
+      expect(restartSpy).toHaveBeenLastCalledWith('dev', ['a', 'b', 'c', 'd', 'e'])
+      await act(async () => vi.advanceTimersByTimeAsync(1))
+    } finally {
+      vi.useRealTimers()
+    }
     const restartIdx = node.querySelector<HTMLTableCellElement>('th[data-column="restarts"]')!.cellIndex
     await vi.waitFor(() =>
       expect(node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[restartIdx].textContent).toBe(
@@ -407,8 +422,6 @@ it('renders restart counts and live network/disk I/O columns for visible rows', 
       node.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="b"]')!.cells[restartIdx].querySelector('span')
         ?.className
     ).toContain('text-warning-foreground')
-
-    await vi.waitFor(() => expect(statsSpy).toHaveBeenCalledWith('dev', ['a', 'b']))
 
     const netIdx = node.querySelector<HTMLTableCellElement>('th[data-column="netIo"]')!.cellIndex
     const diskIdx = node.querySelector<HTMLTableCellElement>('th[data-column="diskIo"]')!.cellIndex

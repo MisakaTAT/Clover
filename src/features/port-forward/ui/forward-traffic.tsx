@@ -308,10 +308,25 @@ function TrafficSparkline({ history, hidden }: { history: TrafficSample[]; hidde
 export const ForwardTraffic = memo(function ForwardTraffic({ active }: TrafficProps) {
   const { t } = useTranslation()
   const speeds = useContext(ForwardSpeedsContext)
-  const [open, setOpen] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
+  const open = phase === 'open'
   const { rate, totals } = aggregateTraffic({ active, speeds })
   const history = useTrafficHistory(rate?.sameSnapshot ? rate : undefined)
   const flowing = Boolean(rate && (rate.tx > 0 || rate.rx > 0))
+
+  useLayoutEffect(() => {
+    if (phase !== 'closing') return
+    // Only wait for the panel itself. Reduced motion leaves no transitions to await.
+    const transitions = panel.current?.getAnimations?.() ?? []
+    let cancelled = false
+    void Promise.allSettled(transitions.map((transition) => transition.finished)).then(() => {
+      if (!cancelled) setPhase('closed')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [phase])
 
   return (
     <section className={cn('overflow-hidden', surfaceCard)}>
@@ -319,7 +334,7 @@ export const ForwardTraffic = memo(function ForwardTraffic({ active }: TrafficPr
         type="button"
         className="flex h-11 w-full cursor-pointer items-center gap-3 px-4 text-left text-xs font-medium hover:bg-muted/25 motion-safe:transition-colors"
         aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => setPhase(open ? 'closing' : 'open')}
       >
         <span className="inline-flex shrink-0 items-center gap-2">
           <Activity
@@ -359,6 +374,7 @@ export const ForwardTraffic = memo(function ForwardTraffic({ active }: TrafficPr
         />
       </button>
       <div
+        ref={panel}
         data-slot="traffic-panel"
         inert={!open}
         aria-hidden={!open}
@@ -368,7 +384,7 @@ export const ForwardTraffic = memo(function ForwardTraffic({ active }: TrafficPr
         )}
       >
         <div className="min-h-0 min-w-0">
-          {open && <PortForwardTrafficChart samples={history} />}
+          {phase !== 'closed' && <PortForwardTrafficChart samples={history} />}
           <TrafficCounters
             connections={totals.connections}
             txTotal={totals.txTotal}

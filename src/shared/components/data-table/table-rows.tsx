@@ -110,9 +110,16 @@ export function TableRows<T extends RowData>({
     visible.clear()
     observed.clear()
     let timer: ReturnType<typeof setTimeout> | undefined
+    let emittedFirstViewport = false
+    const emit = () => visibleCallbackRef.current?.([...visible])
     const scheduleEmit = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => visibleCallbackRef.current?.([...visible]), 250)
+      if (!emittedFirstViewport && visible.size > 0) {
+        emittedFirstViewport = true
+        emit()
+        return
+      }
+      timer = setTimeout(emit, 250)
     }
     emitRef.current = scheduleEmit
     const observer = new IntersectionObserver(

@@ -26,12 +26,16 @@ use crate::{AppError, AppResult};
 type Body = Either<Full<Bytes>, StreamBody<Pin<Box<dyn Stream<Item = std::io::Result<Frame<Bytes>>> + Send>>>>;
 type Sender = http1::SendRequest<Body>;
 
-const MAX_POOLED_CONNECTIONS: usize = 8;
+pub(super) const MAX_POOLED_CONNECTIONS: usize = 8;
 
 /// SSH can supply a direct channel here and reuse all three HTTP paths.
 #[async_trait]
 pub trait DockerConnector: Send + Sync {
     async fn connect(&self) -> AppResult<BoxedHijackIo>;
+    fn max_idle_connections(&self) -> usize {
+        MAX_POOLED_CONNECTIONS
+    }
+
     fn authority(&self) -> &str {
         "localhost"
     }
@@ -87,6 +91,7 @@ impl<C: DockerConnector> HttpTransport<C> {
 
     fn return_when_ready(&self, mut sender: Sender, permit: OwnedSemaphorePermit) {
         let idle = self.idle.clone();
+        let max_idle = self.connector.max_idle_connections();
         let closed = self.closed.clone();
         tokio::spawn(async move {
             // HTTP/1 keeps the connection busy until the response body has drained.
@@ -96,7 +101,7 @@ impl<C: DockerConnector> HttpTransport<C> {
                 ready = sender.ready() => {
                     if ready.is_ok() && !closed.is_cancelled() {
                         let mut pool = idle.lock().unwrap_or_else(|e| e.into_inner());
-                        if pool.len() < MAX_POOLED_CONNECTIONS {
+                        if pool.len() < max_idle {
                             pool.push(sender);
                         }
                     }

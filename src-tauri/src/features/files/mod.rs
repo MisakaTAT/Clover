@@ -69,6 +69,7 @@ impl FileDownload {
 
 struct Session {
     docker: Docker,
+    streaming: Docker,
     transport: SharedTransport,
     id: String,
     volume: bool,
@@ -132,18 +133,20 @@ impl FileTarget {
         }
         let environment = ctx.environment_context(env).await?;
         let volume = matches!(self, Self::Volume(_));
+        let streaming = environment.docker.docker_streaming().await?;
         let session = Session {
             docker: if volume {
                 environment.docker.docker().await?
             } else {
-                environment.docker.docker_streaming().await?
+                streaming.clone()
             },
+            streaming,
             transport: environment.docker.transport.clone(),
             id: id.clone(),
             volume,
         };
         if session.volume {
-            helper::run(ctx, env, session, read_only, op).await
+            helper::run(session, read_only, op).await
         } else {
             op(session).await
         }

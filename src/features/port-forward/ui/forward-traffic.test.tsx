@@ -75,6 +75,39 @@ it('morphs from inline sparkline to expanded chart with aggregated totals and no
     // Header title is not duplicated inside the expanded chart panel.
     const trafficLabel = i18n.t('ui.portForward.traffic')
     expect(node.textContent?.split(trafficLabel).length).toBe(2)
+
+    const chart = panel.querySelector('[data-slot="chart"]')
+    const toggle = () => act(async () => trigger.click())
+    let cancelTransition!: () => void
+    let finishTransition!: () => void
+    const interrupted = new Promise<void>((_, reject) => {
+      cancelTransition = () => reject(new DOMException('Cancelled', 'AbortError'))
+    })
+    const collapse = new Promise<void>((resolve) => {
+      finishTransition = resolve
+    })
+    panel.getAnimations = vi
+      .fn()
+      .mockReturnValueOnce([{ finished: interrupted }])
+      .mockReturnValueOnce([{ finished: collapse }])
+      .mockReturnValue([])
+
+    await toggle()
+    expect(panel.getAttribute('aria-hidden')).toBe('true')
+    expect(panel.querySelector('[data-slot="chart"]')).toBe(chart)
+    await toggle()
+    await act(async () => cancelTransition())
+    expect(panel.querySelector('[data-slot="chart"]')).toBe(chart)
+
+    await toggle()
+    expect(panel.querySelector('[data-slot="chart"]')).toBe(chart)
+    await act(async () => finishTransition())
+    expect(panel.querySelector('[data-slot="chart"]')).toBeNull()
+
+    // With reduced motion the panel has no CSS transitions.
+    await toggle()
+    await toggle()
+    expect(panel.querySelector('[data-slot="chart"]')).toBeNull()
   } finally {
     act(() => root.unmount())
     node.remove()

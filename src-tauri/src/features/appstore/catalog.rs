@@ -281,7 +281,7 @@ fn read_icon_base64_sync(app_dir: &Path) -> String {
 }
 
 fn list_source_blocking(apps_dir: &Path, source_id: &str) -> AppResult<Vec<AppListItem>> {
-    match std::fs::metadata(apps_dir) {
+    match std::fs::symlink_metadata(apps_dir) {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => return Ok(vec![]),
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(vec![]),

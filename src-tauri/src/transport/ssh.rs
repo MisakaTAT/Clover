@@ -61,6 +61,15 @@ pub type SshDockerTransport = HttpTransport<SshConnector>;
 
 #[async_trait]
 impl DockerConnector for SshConnector {
+    fn max_idle_connections(&self) -> usize {
+        // Each sudo bridge consumes an SSH session shared with terminals, exec and SFTP.
+        if self.host.uses_sudo() && matches!(self.endpoint.get(), Some(RemoteEndpoint::Unix { .. })) {
+            3
+        } else {
+            super::http::MAX_POOLED_CONNECTIONS
+        }
+    }
+
     async fn connect(&self) -> AppResult<BoxedHijackIo> {
         let endpoint = self
             .endpoint

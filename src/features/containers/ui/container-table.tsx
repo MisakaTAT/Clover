@@ -13,6 +13,8 @@ import {
 import { useInlineStats } from '@/features/containers/api/use-inline-stats'
 import { useRestartCounts } from '@/features/containers/api/use-restart-counts'
 
+const getContainerId = (c: Container) => c.id
+
 export function ContainerTable(props: ContainerTableProps) {
   const { t } = useTranslation()
   const { data, controls, onDetails, stackIds, onStack, selected, setSelected, selectedCount } = props
@@ -33,14 +35,14 @@ export function ContainerTable(props: ContainerTableProps) {
       <ContainerSelectionContext value={selectionValue}>
         <ContainerStatsContext value={stats}>
           <ContainerRestartCountsContext value={restartCounts}>
-            <RowMenu data={data} getRowId={(c: Container) => c.id} renderActions={props.renderActions}>
+            <RowMenu data={data} getRowId={getContainerId} renderActions={props.renderActions}>
               <DataTable<Container>
                 label={t('ui.workspace.tabContainers')}
                 estimatedRowHeight={59}
                 onVisibleRowsChange={trackVisibility ? setVisibleIds : undefined}
                 {...controls}
                 data={data}
-                getRowId={(c) => c.id}
+                getRowId={getContainerId}
                 loading={props.loading}
                 error={props.error}
                 empty={props.empty}

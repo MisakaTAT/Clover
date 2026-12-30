@@ -86,6 +86,8 @@ export interface StackTableProps {
   renderActions: (stack: StackSummary) => ReactNode
 }
 
+const getStackId = (s: StackSummary) => s.id
+
 export function StackTable({
   envId,
   controls,
@@ -136,7 +138,7 @@ export function StackTable({
           onVisibleRowsChange={statsEnabled ? setVisibleStackIds : undefined}
           {...controls}
           data={data}
-          getRowId={(s) => s.id}
+          getRowId={getStackId}
           loading={loading}
           error={error}
           empty={empty}

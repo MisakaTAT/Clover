@@ -112,7 +112,7 @@ export function TableRows<T extends RowData>({
     let timer: ReturnType<typeof setTimeout> | undefined
     const scheduleEmit = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => visibleCallbackRef.current?.([...visible]), 100)
+      timer = setTimeout(() => visibleCallbackRef.current?.([...visible]), 250)
     }
     emitRef.current = scheduleEmit
     const observer = new IntersectionObserver(

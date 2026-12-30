@@ -1,5 +1,5 @@
 import { features, type ColumnDef } from '@/shared/components/data-table/table-features'
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, memo, useMemo, useState, type ReactNode } from 'react'
 import { ColumnHeading } from '@/shared/components/data-table/column-header'
 import { columnLayout } from '@/shared/components/data-table/column-sizing'
 import type { TableView } from '@/shared/components/data-table/preferences'
@@ -44,7 +44,17 @@ interface DataTableProps<TData extends RowData> {
   onRowClick?: (row: TData) => void
 }
 
-export function DataTable<TData extends RowData>({
+const DEFAULT_COLUMN = {
+  size: 0,
+  minSize: 0,
+  maxSize: 960,
+  sortDescFirst: false,
+  sortFn: 'alphanumeric',
+} as const
+const EMPTY_IDS: string[] = []
+const EMPTY_VISIBILITY: Record<string, boolean> = {}
+
+function DataTableInner<TData extends RowData>({
   label,
   columns,
   data,
@@ -62,16 +72,27 @@ export function DataTable<TData extends RowData>({
   tableClassName,
   onRowClick,
 }: DataTableProps<TData>) {
+  const columnPinning = useMemo<ColumnPinningState>(
+    () => ({ start: pinning?.start ?? EMPTY_IDS, end: pinning?.end ?? EMPTY_IDS }),
+    [pinning?.start, pinning?.end]
+  )
+  const columnVisibility = view?.visibility ?? EMPTY_VISIBILITY
+  const sorting = view?.sorting
+  const columnOrder = view?.order ?? EMPTY_IDS
+  const tableState = useMemo(
+    () => ({
+      columnPinning,
+      columnVisibility,
+      ...(view && { sorting, columnOrder }),
+    }),
+    [columnPinning, columnVisibility, view, sorting, columnOrder]
+  )
   const table = useTable({
     features,
     data,
     columns,
-    defaultColumn: { size: 0, minSize: 0, maxSize: 960, sortDescFirst: false, sortFn: 'alphanumeric' },
-    state: {
-      columnPinning: { start: [], end: [], ...pinning },
-      columnVisibility: view?.visibility ?? {},
-      ...(view && { sorting: view.sorting, columnOrder: view.order ?? [] }),
-    },
+    defaultColumn: DEFAULT_COLUMN,
+    state: tableState,
     ...(view && { onSortingChange: (updater) => view.update({ sorting: functionalUpdate(updater, view.sorting) }) }),
     enableMultiSort: false,
     getRowId,
@@ -250,3 +271,5 @@ export function DataTable<TData extends RowData>({
     </>
   )
 }
+
+export const DataTable = memo(DataTableInner) as typeof DataTableInner

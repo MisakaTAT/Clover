@@ -341,7 +341,8 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
             .await
             .unwrap();
     }
-    assert_eq!(state.docker.connections.load(Ordering::SeqCst), 3);
+    let pooled = state.docker.connections.load(Ordering::SeqCst);
+    assert!((1..=3).contains(&pooled), "expected pooled reuse, got {pooled}");
     transport
         .send_dedicated(request())
         .await
@@ -354,7 +355,7 @@ async fn default_factory_verifies_each_hop_and_tunnels_docker() -> AppResult<()>
     let mut buf = [0; 3];
     assert_eq!(hijack.read(&mut buf).await?, 3);
     assert_eq!(&buf, b"pty");
-    assert_eq!(state.docker.connections.load(Ordering::SeqCst), 5);
+    assert_eq!(state.docker.connections.load(Ordering::SeqCst), pooled + 2);
     assert_eq!(state.probes.load(Ordering::SeqCst), 1);
     assert_eq!(state.logins.load(Ordering::SeqCst), 1);
 

@@ -50,7 +50,7 @@ pub(super) async fn container_summaries(ctx: &AppState, env_id: &str) -> AppResu
     ctx.runtime
         .container_snapshot(env_id, async {
             let env = ctx.environment_context(env_id).await?;
-            let docker = env.docker.docker_streaming().await?;
+            let docker = env.docker.docker().await?;
             let options = ListContainersOptionsBuilder::default().all(true).build();
             let mut api = docker.list_containers(Some(options)).await?;
             sort_by_created_desc_then_id(

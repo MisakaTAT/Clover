@@ -1,5 +1,7 @@
-use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{
+    pin::Pin,
+    sync::{Arc, Mutex},
+};
 
 use async_trait::async_trait;
 use bollard::{BollardRequest, errors::Error as BollardError};
@@ -14,7 +16,7 @@ use hyper::{
 };
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
-use tokio::sync::{Mutex, MutexGuard};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use super::{BoxedHijackIo, DockerHijackConnection, DockerResponse, DockerTransport, hijack};
@@ -23,6 +25,8 @@ use crate::{AppError, AppResult};
 // Bollard exports its request alias but keeps BodyType private.
 type Body = Either<Full<Bytes>, StreamBody<Pin<Box<dyn Stream<Item = std::io::Result<Frame<Bytes>>> + Send>>>>;
 type Sender = http1::SendRequest<Body>;
+
+const MAX_POOLED_CONNECTIONS: usize = 8;
 
 /// SSH can supply a direct channel here and reuse all three HTTP paths.
 #[async_trait]
@@ -35,8 +39,8 @@ pub trait DockerConnector: Send + Sync {
 
 pub struct HttpTransport<C> {
     connector: C,
-    slots: [Mutex<Option<Sender>>; 3],
-    next: AtomicUsize,
+    permits: Arc<Semaphore>,
+    idle: Arc<Mutex<Vec<Sender>>>,
     closed: CancellationToken,
 }
 
@@ -44,8 +48,8 @@ impl<C: DockerConnector> HttpTransport<C> {
     pub fn from_connector(connector: C) -> Self {
         Self {
             connector,
-            slots: Default::default(),
-            next: AtomicUsize::new(0),
+            permits: Arc::new(Semaphore::new(MAX_POOLED_CONNECTIONS)),
+            idle: Arc::new(Mutex::new(Vec::new())),
             closed: CancellationToken::new(),
         }
     }
@@ -71,15 +75,34 @@ impl<C: DockerConnector> HttpTransport<C> {
         Ok(sender)
     }
 
-    async fn ready_slot(&self, index: usize) -> MutexGuard<'_, Option<Sender>> {
-        let mut slot = self.slots[index % self.slots.len()].lock().await;
-        // Keep the sender in the pool if a different slot wins while this body drains.
-        if let Some(sender) = slot.as_mut()
-            && sender.ready().await.is_err()
-        {
-            *slot = None;
+    fn take_idle(&self) -> Option<Sender> {
+        let mut idle = self.idle.lock().unwrap_or_else(|e| e.into_inner());
+        while let Some(sender) = idle.pop() {
+            if sender.is_ready() {
+                return Some(sender);
+            }
         }
-        slot
+        None
+    }
+
+    fn return_when_ready(&self, mut sender: Sender, permit: OwnedSemaphorePermit) {
+        let idle = self.idle.clone();
+        let closed = self.closed.clone();
+        tokio::spawn(async move {
+            // HTTP/1 keeps the connection busy until the response body has drained.
+            let _permit = permit;
+            tokio::select! {
+                _ = closed.cancelled() => {}
+                ready = sender.ready() => {
+                    if ready.is_ok() && !closed.is_cancelled() {
+                        let mut pool = idle.lock().unwrap_or_else(|e| e.into_inner());
+                        if pool.len() < MAX_POOLED_CONNECTIONS {
+                            pool.push(sender);
+                        }
+                    }
+                }
+            }
+        });
     }
 
     fn normalize(&self, mut request: BollardRequest) -> Result<BollardRequest, BollardError> {
@@ -99,15 +122,16 @@ impl<C: DockerConnector> HttpTransport<C> {
 impl<C: DockerConnector> DockerTransport for HttpTransport<C> {
     async fn send_pooled(&self, request: BollardRequest) -> DockerResponse {
         let request = self.normalize(request)?;
-        let index = self.next.fetch_add(1, Ordering::Relaxed) % self.slots.len();
-        // Rotate the first choice, but wait for any ready connection before dispatch.
-        let mut slot = tokio::select! {
+        let permit = tokio::select! {
             biased;
-            slot = self.ready_slot(index) => slot,
-            slot = self.ready_slot(index + 1) => slot,
-            slot = self.ready_slot(index + 2) => slot,
+            _ = self.closed.cancelled() => {
+                return Err(std::io::Error::other(AppError::unavailable("docker.request_failed").retryable(true)).into());
+            }
+            permit = self.permits.clone().acquire_owned() => {
+                permit.map_err(|_| std::io::Error::other(AppError::unavailable("docker.request_failed").retryable(true)))?
+            }
         };
-        let mut sender = match slot.take() {
+        let mut sender = match self.take_idle() {
             Some(sender) => sender,
             None => self.sender().await?,
         };
@@ -115,7 +139,7 @@ impl<C: DockerConnector> DockerTransport for HttpTransport<C> {
             return Err(std::io::Error::other(AppError::unavailable("docker.request_failed").retryable(true)).into());
         }
         let response = sender.send_request(request).await?;
-        *slot = Some(sender);
+        self.return_when_ready(sender, permit);
         Ok(response)
     }
 
@@ -133,5 +157,6 @@ impl<C: DockerConnector> DockerTransport for HttpTransport<C> {
 
     fn invalidate(&self) {
         self.closed.cancel();
+        self.idle.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 }

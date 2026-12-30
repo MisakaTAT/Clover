@@ -254,17 +254,18 @@ async fn local_pool_dedicated_and_hijack() -> AppResult<()> {
         let response = local.send_pooled(request()).await.unwrap();
         assert_eq!(response.into_body().collect().await.unwrap().to_bytes(), "OK");
     }
-    assert_eq!(mock.connections.load(Ordering::SeqCst), 3);
+    let pooled = mock.connections.load(Ordering::SeqCst);
+    assert!((1..=3).contains(&pooled), "expected pooled reuse, got {pooled}");
     for _ in 0..2 {
         let response = local.send_dedicated(request()).await.unwrap();
         assert_eq!(response.into_body().collect().await.unwrap().to_bytes(), "OK");
     }
-    assert_eq!(mock.connections.load(Ordering::SeqCst), 5);
+    assert_eq!(mock.connections.load(Ordering::SeqCst), pooled + 2);
     let mut conn = local.open_hijack_json(Method::POST, "/exec", &json!({})).await?;
     let mut buf = [0; 3];
     assert_eq!(conn.read(&mut buf).await?, 3);
     assert_eq!(&buf, b"pty");
-    assert_eq!(mock.connections.load(Ordering::SeqCst), 6);
+    assert_eq!(mock.connections.load(Ordering::SeqCst), pooled + 3);
     let ctx = context(&dir).await?;
     let env = create(
         &ctx,
@@ -307,6 +308,49 @@ async fn local_pool_dedicated_and_hijack() -> AppResult<()> {
 }
 
 #[tokio::test]
+async fn pooled_requests_hold_capacity_until_response_bodies_finish() -> AppResult<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let endpoint = format!("tcp://{}", listener.local_addr()?);
+    let transport = TcpTlsDockerTransport::new(parse_docker_host(&endpoint)?, false, None, None, None)?;
+    let mut pending = Vec::new();
+    for _ in 0..8 {
+        let respond = async {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(&mut socket);
+            let mut line = String::new();
+            while reader.read_line(&mut line).await.unwrap() != 0 && line != "\r\n" {
+                line.clear();
+            }
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n")
+                .await
+                .unwrap();
+            socket
+        };
+        let (response, socket) = tokio::join!(transport.send_pooled(request()), respond);
+        pending.push((response.unwrap(), socket));
+    }
+    let next = transport.send_pooled(request());
+    tokio::pin!(next);
+    tokio::select! {
+        result = &mut next => panic!("unexpected response: {result:?}"),
+        _ = listener.accept() => panic!("opened a ninth pooled connection"),
+        _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+    }
+    let (response, mut socket) = pending.pop().unwrap();
+    socket.write_all(b"OK").await?;
+    response.into_body().collect().await.unwrap();
+    let task = tokio::spawn(serve(socket, Arc::new(Mock::default())));
+    let response = tokio::time::timeout(Duration::from_secs(3), next)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(response.into_body().collect().await.unwrap().to_bytes(), "OK");
+    task.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn pooled_requests_skip_a_busy_connection_without_replaying() -> AppResult<()> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let endpoint = format!("tcp://{}", listener.local_addr()?);
@@ -336,7 +380,7 @@ async fn pooled_requests_skip_a_busy_connection_without_replaying() -> AppResult
     })
     .await
     .expect("idle slots should handle all three requests");
-    assert_eq!(state.connections.load(Ordering::SeqCst), 2);
+    assert!(state.connections.load(Ordering::SeqCst) <= 2);
     assert!(!slow.is_finished());
     tokio::spawn(serve(socket, state));
     assert!(slow.await.unwrap().unwrap().status().is_success());

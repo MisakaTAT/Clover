@@ -92,7 +92,6 @@ impl RuntimeRegistry {
         env_id: &str,
         load: impl Future<Output = AppResult<Vec<bollard::models::ContainerSummary>>>,
     ) -> AppResult<ContainerSnapshot> {
-        let mut refreshed = false;
         let slot = {
             let mut cache = self.container_summaries.lock().unwrap_or_else(|e| e.into_inner());
             let slot = cache.entry(env_id.to_owned()).or_default();
@@ -101,16 +100,9 @@ impl RuntimeRegistry {
                 .is_some_and(|(at, rows)| rows.is_err() || at.elapsed() >= Duration::from_secs(2))
             {
                 *slot = Arc::default();
-                refreshed = true;
             }
             slot.clone()
         };
-        if refreshed {
-            self.container_restart_counts
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(env_id);
-        }
         // Invalidating removes the entire slot. A late response can only fill its own detached slot.
         let (_, rows) = slot
             .get_or_init(|| async {

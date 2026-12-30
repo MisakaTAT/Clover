@@ -259,19 +259,12 @@ fn read_manifest_sync(app_dir: &Path) -> AppResult<Option<AppManifest>> {
 }
 
 fn read_icon_base64_sync(app_dir: &Path) -> String {
-    use std::io::Read;
-    const MAX_ICON_BYTES: u64 = 256 * 1024;
     let logo_path = app_dir.join("logo.png");
-    let read = || -> std::io::Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        std::fs::File::open(&logo_path)?
-            .take(MAX_ICON_BYTES + 1)
-            .read_to_end(&mut bytes)?;
-        Ok(bytes)
-    };
-    match read() {
-        Ok(bytes) if bytes.len() as u64 <= MAX_ICON_BYTES => STANDARD.encode(bytes),
-        Ok(_) => String::new(),
+    if !std::fs::symlink_metadata(&logo_path).is_ok_and(|meta| meta.is_file()) {
+        return String::new();
+    }
+    match std::fs::read(&logo_path) {
+        Ok(bytes) => STANDARD.encode(bytes),
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
         Err(error) => {
             log::warn!("cannot load icon {}: {error}", logo_path.display());

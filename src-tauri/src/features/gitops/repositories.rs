@@ -69,7 +69,7 @@ pub(super) async fn pick_private_key(app: tauri::AppHandle) -> AppResult<Option<
     };
     let path = file.into_path().map_err(|_| read_error())?;
     let meta = tokio::fs::metadata(&path).await.map_err(|_| read_error())?;
-    if !meta.is_file() || meta.len() > 1024 * 1024 {
+    if !meta.is_file() {
         return Err(read_error());
     }
     let text = tokio::fs::read_to_string(path).await.map_err(|_| read_error())?;

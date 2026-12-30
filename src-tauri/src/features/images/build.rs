@@ -9,7 +9,7 @@ use tauri::ipc::Channel;
 use tokio::fs::File;
 
 fn inline_archive(content: &str) -> AppResult<Vec<u8>> {
-    if content.trim().is_empty() || content.len() > 1024 * 1024 {
+    if content.trim().is_empty() {
         return Err(AppError::validation("image.invalid_build_context"));
     }
     let mut archive = tar::Builder::new(Vec::new());

@@ -17,12 +17,11 @@ import { copyText } from '@/shared/lib/clipboard'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
-import { sanitizeHtml } from '@/shared/lib/sanitize-html'
 import { saveTextFile } from '@/shared/lib/file-dialogs'
 import { createLogSearch, logText, type defaultLogOptions, type LogLine } from '@/shared/lib/log-view'
 
 const ColoredLogText = memo(function ColoredLogText({ html }: { html: string }) {
-  return <span className="break-all whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />
+  return <span className="break-all whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
 interface LogViewerProps {

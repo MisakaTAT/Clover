@@ -36,16 +36,25 @@ export function limitLogLine(line: string) {
 }
 
 export function logHistory<T extends { line: string; html?: string }>() {
-  const lines: T[] = []
+  let lines: (T | undefined)[] = []
+  let head = 0
   let units = 0
   const size = (item: T) => item.line.length + (item.html?.length ?? 0)
   return {
     append(item: T) {
       lines.push(item)
       units += size(item)
-      while (lines.length > maxLogLines || units > maxHistoryUnits) units -= size(lines.shift()!)
+      while (lines.length - head > maxLogLines || units > maxHistoryUnits) {
+        units -= size(lines[head]!)
+        lines[head++] = undefined
+      }
+      if (head >= 512 && head * 2 >= lines.length) {
+        lines = lines.slice(head)
+        head = 0
+      }
     },
-    snapshot: () => lines.slice(),
+    // Only slots before head are empty.
+    snapshot: () => lines.slice(head) as T[],
   }
 }
 

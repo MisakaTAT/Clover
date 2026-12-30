@@ -1,4 +1,5 @@
 import { AnsiUp } from 'ansi_up'
+import { sanitizeHtml } from '@/shared/lib/sanitize-html'
 
 export const defaultLogOptions = { tail: 100, timestamps: false, follow: false }
 
@@ -23,7 +24,7 @@ export function createLogFormatter(scope: 'stream' | 'line') {
     ansi ??= new AnsiUp()
     // Compose interleaves services. Reset each row and withhold a split CSI until the next frame.
     const text = scope === 'line' ? raw.replace(incompleteControl, '') : raw
-    const html = ansi.ansi_to_html(scope === 'line' ? escape + '[0m' + text : text)
+    const html = sanitizeHtml(ansi.ansi_to_html(scope === 'line' ? escape + '[0m' + text : text))
     return { line: text.replace(ansiControl, ''), html }
   }
 }

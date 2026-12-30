@@ -6,8 +6,13 @@ use crate::{
 };
 use bollard::{models::CreateImageInfo, query_parameters::CreateImageOptionsBuilder};
 use futures_util::StreamExt;
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    time::{Duration, Instant},
+};
 use tauri::ipc::Channel;
+
+const PULL_PROGRESS_INTERVAL: Duration = Duration::from_millis(80);
 
 fn pull_options(image: &str, platform: &str) -> CreateImageOptionsBuilder {
     let image = image.trim();
@@ -30,7 +35,7 @@ pub(crate) async fn run(
     output: Option<&Channel<ImageTaskFrame>>,
 ) -> AppResult<()> {
     let mut progress = output.map(|channel| {
-        let tracker = PullProgressTracker::new(image.to_string());
+        let mut tracker = PullProgressTracker::new(image.to_string());
         tracker.emit(channel);
         (channel, tracker)
     });
@@ -45,8 +50,10 @@ pub(crate) async fn run(
             return Err(error);
         }
         if let Some((channel, tracker)) = &mut progress {
-            tracker.apply_event(event);
-            tracker.emit(channel);
+            let state_changed = tracker.apply_event(event);
+            if state_changed || tracker.last_emit.elapsed() >= PULL_PROGRESS_INTERVAL {
+                tracker.emit(channel);
+            }
         }
     }
     if let Some((channel, mut tracker)) = progress {
@@ -68,6 +75,7 @@ struct PullProgressTracker {
     summary_status: String,
     summary_detail: Option<String>,
     layers: BTreeMap<String, PullLayerState>,
+    last_emit: Instant,
 }
 
 impl PullProgressTracker {
@@ -77,10 +85,12 @@ impl PullProgressTracker {
             summary_status: "image_pull.preparing".to_string(),
             summary_detail: None,
             layers: BTreeMap::new(),
+            last_emit: Instant::now() - PULL_PROGRESS_INTERVAL,
         }
     }
 
-    fn apply_event(&mut self, event: CreateImageInfo) {
+    fn apply_event(&mut self, event: CreateImageInfo) -> bool {
+        let mut state_changed = false;
         let status = event
             .status
             .map(|value| value.trim().to_string())
@@ -90,23 +100,34 @@ impl PullProgressTracker {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
         {
+            let is_new = !self.layers.contains_key(&layer_id);
             let layer = self.layers.entry(layer_id).or_insert(PullLayerState {
                 status: String::new(),
                 current: None,
                 total: None,
             });
+            if is_new {
+                state_changed = true;
+            }
 
-            if let Some(next_status) = status.clone() {
+            if let Some(next_status) = status
+                && layer.status != next_status
+            {
                 layer.status = next_status;
+                state_changed = true;
             }
 
             if let Some(detail) = event.progress_detail {
                 layer.current = detail.current.and_then(|v| v.try_into().ok());
                 layer.total = detail.total.and_then(|v| v.try_into().ok());
             }
-        } else if let Some(next_status) = status.clone() {
+        } else if let Some(next_status) = status
+            && self.summary_status != next_status
+        {
             self.summary_status = next_status;
+            state_changed = true;
         }
+        state_changed
     }
 
     fn finish_success(&mut self) {
@@ -119,7 +140,8 @@ impl PullProgressTracker {
         }
     }
 
-    fn emit(&self, output: &Channel<ImageTaskFrame>) {
+    fn emit(&mut self, output: &Channel<ImageTaskFrame>) {
+        self.last_emit = Instant::now();
         let layers: Vec<ImagePullLayerProgress> = self
             .layers
             .iter()

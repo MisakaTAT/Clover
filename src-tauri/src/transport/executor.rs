@@ -199,7 +199,7 @@ fn local_path(raw: &str) -> AppResult<PathBuf> {
     Ok(path.to_owned())
 }
 
-const MAX_EXEC_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_DIAGNOSTIC_HISTORY_BYTES: usize = 2 * 1024 * 1024;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
@@ -212,14 +212,18 @@ pub(crate) struct OutputBuffer {
 
 impl OutputBuffer {
     pub(crate) fn push(&mut self, chunk: &[u8], callback: &mut Option<ChunkCallback<'_>>) {
-        let excess = (self.history.len() + chunk.len()).saturating_sub(MAX_EXEC_OUTPUT_BYTES);
+        // Non-streaming callers parse the entire command response.
+        let Some(callback) = callback else {
+            self.history.extend(chunk);
+            return;
+        };
+        let excess = (self.history.len() + chunk.len()).saturating_sub(MAX_DIAGNOSTIC_HISTORY_BYTES);
         self.truncated |= excess > 0;
         self.history.drain(..excess.min(self.history.len()));
         self.history
-            .extend(&chunk[chunk.len().saturating_sub(MAX_EXEC_OUTPUT_BYTES)..]);
+            .extend(&chunk[chunk.len().saturating_sub(MAX_DIAGNOSTIC_HISTORY_BYTES)..]);
 
         // The diagnostic history is bounded. Keep forwarding the live stream independently.
-        let Some(callback) = callback else { return };
         self.pending.extend_from_slice(chunk);
         let mut len = self.pending.len();
         let mut remaining = &self.pending[..];
@@ -237,13 +241,10 @@ impl OutputBuffer {
     }
 
     pub(crate) fn finish(mut self, callback: &mut Option<ChunkCallback<'_>>) -> AppResult<String> {
-        if let Some(callback) = callback {
-            if !self.pending.is_empty() {
-                callback(String::from_utf8_lossy(&self.pending).into_owned());
-            }
-        } else if self.truncated {
-            // Callers that parse the complete command response must never receive partial data.
-            return Err(AppError::unavailable("environment.command_output_too_large"));
+        if let Some(callback) = callback
+            && !self.pending.is_empty()
+        {
+            callback(String::from_utf8_lossy(&self.pending).into_owned());
         }
         if self.truncated {
             while matches!(self.history.front(), Some(0x80..=0xbf)) {
@@ -631,28 +632,30 @@ mod tests {
         let mut captured = String::new();
         let mut callback: Option<ChunkCallback<'_>> = Some(Box::new(|s| captured.push_str(&s)));
         let mut buffer = OutputBuffer::default();
-        buffer.push(&vec![b'a'; MAX_EXEC_OUTPUT_BYTES + 1], &mut callback);
+        buffer.push(&vec![b'a'; MAX_DIAGNOSTIC_HISTORY_BYTES + 1], &mut callback);
         for byte in "最终错误".as_bytes() {
             buffer.push(std::slice::from_ref(byte), &mut callback);
         }
         let history = buffer.finish(&mut callback).unwrap();
         drop(callback);
-        assert_eq!(captured.len(), MAX_EXEC_OUTPUT_BYTES + 1 + "最终错误".len());
+        assert_eq!(captured.len(), MAX_DIAGNOSTIC_HISTORY_BYTES + 1 + "最终错误".len());
         assert!(captured.ends_with("最终错误"));
         assert!(history.starts_with("[output truncated]\n"));
         assert!(history.ends_with("最终错误"));
-        assert_eq!(history.len(), MAX_EXEC_OUTPUT_BYTES + "[output truncated]\n".len());
+        assert_eq!(
+            history.len(),
+            MAX_DIAGNOSTIC_HISTORY_BYTES + "[output truncated]\n".len()
+        );
     }
 
     #[test]
-    fn complete_output_rejects_truncated_responses() {
+    fn complete_output_preserves_data_beyond_diagnostic_history() {
         let mut buffer = OutputBuffer::default();
-        buffer.push(&vec![b'x'; MAX_EXEC_OUTPUT_BYTES], &mut None);
+        buffer.push(&vec![b'x'; MAX_DIAGNOSTIC_HISTORY_BYTES], &mut None);
         buffer.push(b"extra", &mut None);
-        assert_eq!(
-            buffer.finish(&mut None).unwrap_err().code,
-            "environment.command_output_too_large"
-        );
+        let output = buffer.finish(&mut None).unwrap();
+        assert_eq!(output.len(), MAX_DIAGNOSTIC_HISTORY_BYTES + 5);
+        assert!(output.ends_with("extra"));
     }
 
     #[tokio::test]

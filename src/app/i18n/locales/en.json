@@ -310,9 +310,6 @@
         "metrics_timeout": {
           "message": "Timed out reading host metrics."
         },
-        "command_output_too_large": {
-          "message": "Host command output exceeded 2 MiB."
-        },
         "command_failed": {
           "message": "Host command exited with status {{status}}"
         }

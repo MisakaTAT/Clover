@@ -310,9 +310,6 @@
         "metrics_timeout": {
           "message": "读取宿主机监控数据超时"
         },
-        "command_output_too_large": {
-          "message": "宿主机命令输出超过 2 MiB 限制"
-        },
         "command_failed": {
           "message": "宿主机命令执行失败，退出码为 {{status}}"
         }

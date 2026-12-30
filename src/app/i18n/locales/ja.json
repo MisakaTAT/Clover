@@ -310,9 +310,6 @@
         "metrics_timeout": {
           "message": "ホストのメトリクスの読み取りがタイムアウトしました。"
         },
-        "command_output_too_large": {
-          "message": "ホストコマンドの出力が 2 MiB を超えました。"
-        },
         "command_failed": {
           "message": "ホストコマンドが終了コード {{status}} で終了しました"
         }

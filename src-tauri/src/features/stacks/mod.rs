@@ -201,6 +201,10 @@ async fn write_config(
         if files.env.bytes.is_some() {
             return Err(AppError::conflict("stack.env_file_exists").param("working_dir", &row.working_dir));
         }
+    }
+    // An existing Git binding can outlive its working directory.
+    let missing_files = files.compose.bytes.is_none() && files.env.bytes.is_none();
+    if missing_files {
         host.mkdir_all(&row.working_dir).await?;
     }
     let mut backup = ConfigBackup(Vec::new());
@@ -210,7 +214,7 @@ async fn write_config(
             continue;
         }
         // A second writer can change .env while Compose YAML is being uploaded.
-        if !backup.0.is_empty() || expected_version.is_none() {
+        if !backup.0.is_empty() || missing_files {
             match read_optional(host, &original.path).await {
                 Ok(current) if current == original.bytes => {}
                 Ok(_) => return Err(backup.rollback(host, AppError::conflict("stack.config_conflict")).await),

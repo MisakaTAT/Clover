@@ -968,6 +968,13 @@ async fn gitops_syncs_real_commits_and_rejects_unsafe_files() -> AppResult<()> {
         Some(third.clone())
     );
     assert_eq!(fs::read_to_string(dir.join(".env")).await?, "PORT=443");
+    fs::remove_dir_all(dir).await?;
+    let recovered = sync_git_stack(&ctx, &env, id, false).await?;
+    assert!(recovered.changed && recovered.deployed);
+    assert_eq!(
+        fs::read_to_string(dir.join(DEFAULT_FILE)).await?,
+        YAML.replace("nginx", "nginx:three")
+    );
     let audit = db::activity::list(&ctx.db, Some(&env), 50).await?;
     assert!(
         audit

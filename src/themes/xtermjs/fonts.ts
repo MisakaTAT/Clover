@@ -3,6 +3,15 @@ export const BUNDLED_GEIST_MONO = GEIST_MONO + ' Variable'
 export const SOURCE_CODE_PRO = 'Source Code Pro'
 export const BUNDLED_TERMINAL_FONT = SOURCE_CODE_PRO + ' Variable'
 
+let sourceCodeProPromise: Promise<unknown> | null = null
+
+export function ensureSourceCodePro(): Promise<unknown> {
+  sourceCodeProPromise ??= import('@fontsource-variable/source-code-pro').catch(() => {
+    sourceCodeProPromise = null
+  })
+  return sourceCodeProPromise
+}
+
 const GENERIC_FAMILIES = new Set([
   'serif',
   'sans-serif',

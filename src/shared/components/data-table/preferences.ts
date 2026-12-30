@@ -1,5 +1,4 @@
 import type { ColumnDef } from '@/shared/components/data-table/table-features'
-import { z } from 'zod'
 import type {
   RowData,
   ColumnPinningState,
@@ -8,18 +7,66 @@ import type {
   ColumnSizingState,
 } from '@tanstack/react-table'
 
-const preferenceSchema = z.object({
-  order: z.array(z.string()).optional().catch(undefined),
-  visibility: z.record(z.string(), z.boolean()).catch({}),
-  widths: z.record(z.string(), z.number().int().positive().max(4096)).catch({}),
-  sorting: z
-    .array(z.object({ id: z.string(), desc: z.boolean() }))
-    .max(1)
-    .catch([]),
-})
+export interface TablePreferences {
+  order?: string[]
+  visibility: Record<string, boolean>
+  widths: Record<string, number>
+  sorting: { id: string; desc: boolean }[]
+}
 
-export const tablePreferences = z.record(z.string(), preferenceSchema).catch({})
-export type TablePreferences = z.infer<typeof preferenceSchema>
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function parseTablePreference(value: unknown): TablePreferences | undefined {
+  if (!isPlainRecord(value)) return
+  const order =
+    Array.isArray(value.order) && value.order.every((item): item is string => typeof item === 'string')
+      ? value.order
+      : undefined
+  const visibility: Record<string, boolean> = {}
+  if (
+    isPlainRecord(value.visibility) &&
+    Object.values(value.visibility).every((item) => typeof item === 'boolean')
+  ) {
+    for (const [k, v] of Object.entries(value.visibility)) visibility[k] = v as boolean
+  }
+  const widths: Record<string, number> = {}
+  if (
+    isPlainRecord(value.widths) &&
+    Object.values(value.widths).every(
+      (item) => typeof item === 'number' && Number.isInteger(item) && item > 0 && item <= 4096
+    )
+  ) {
+    for (const [k, v] of Object.entries(value.widths)) widths[k] = v as number
+  }
+  const sorting: { id: string; desc: boolean }[] = []
+  if (
+    Array.isArray(value.sorting) &&
+    value.sorting.length <= 1 &&
+    value.sorting.every(
+      (item) => isPlainRecord(item) && typeof item.id === 'string' && typeof item.desc === 'boolean'
+    )
+  ) {
+    for (const item of value.sorting) {
+      sorting.push({ id: item.id as string, desc: item.desc as boolean })
+    }
+  }
+  return { order, visibility, widths, sorting }
+}
+
+export const tablePreferences = {
+  parse(value: unknown): Record<string, TablePreferences> {
+    if (!isPlainRecord(value)) return {}
+    const out: Record<string, TablePreferences> = {}
+    for (const [key, entry] of Object.entries(value)) {
+      const parsed = parseTablePreference(entry)
+      if (!parsed) return {}
+      out[key] = parsed
+    }
+    return out
+  },
+}
 export interface TableView {
   order?: string[]
   visibility: ColumnVisibilityState

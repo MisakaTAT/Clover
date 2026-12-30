@@ -82,6 +82,7 @@ function input(element: HTMLInputElement, value: string) {
 
 async function settle() {
   await act(async () => {
+    await vi.dynamicImportSettled()
     await new Promise((resolve) => setTimeout(resolve, 10))
   })
 }

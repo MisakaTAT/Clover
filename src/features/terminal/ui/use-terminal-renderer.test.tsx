@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Terminal } from '@xterm/xterm'
+import * as fonts from '@/themes/xtermjs/fonts'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AppSettingsProvider } from '@/app/settings-provider'
@@ -116,4 +117,20 @@ it('cleans up an addon that failed to activate and keeps the terminal open', () 
   expect(webgl.onContextLoss).not.toHaveBeenCalled()
   act(() => root.render(null))
   expect(webgl.dispose).toHaveBeenCalledOnce()
+})
+
+it('registers Source Code Pro before measuring a terminal opened directly', async () => {
+  const previous = Object.getOwnPropertyDescriptor(document, 'fonts')
+  const load = vi.fn().mockResolvedValue([])
+  const ensure = vi.spyOn(fonts, 'ensureSourceCodePro').mockResolvedValue(undefined)
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { check: () => true, load } })
+  try {
+    await act(async () => mount('xterm-dom'))
+    expect(ensure).toHaveBeenCalledOnce()
+    expect(load).toHaveBeenCalledWith(expect.stringContaining(fonts.BUNDLED_TERMINAL_FONT), 'W')
+    expect(ensure).toHaveBeenCalledBefore(load)
+  } finally {
+    if (previous) Object.defineProperty(document, 'fonts', previous)
+    else Reflect.deleteProperty(document, 'fonts')
+  }
 })

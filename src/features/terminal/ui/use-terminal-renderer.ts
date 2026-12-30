@@ -13,7 +13,12 @@ import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useAppSettings } from '@/app/settings-store'
 import { useXtermTheme } from '@/themes/xtermjs'
-import { BUNDLED_GEIST_MONO, BUNDLED_TERMINAL_FONT, terminalFontFamily } from '@/themes/xtermjs/fonts'
+import {
+  BUNDLED_GEIST_MONO,
+  BUNDLED_TERMINAL_FONT,
+  ensureSourceCodePro,
+  terminalFontFamily,
+} from '@/themes/xtermjs/fonts'
 
 const TERMINAL_SURFACE_BG = '#1e1e1e'
 
@@ -49,21 +54,21 @@ export function useTerminalRenderer({
   const bundledFaceList = bundledFaces.join('\0')
   const fontKey = `${fontSize}:${bundledFaceList}`
   const [loadedFontKey, setLoadedFontKey] = useState<string | null>(null)
-  const bundledReady =
-    !document.fonts ||
-    loadedFontKey === fontKey ||
-    bundledFaces.every((name) => document.fonts.check(`${fontSize}px "${name}"`, 'W'))
+  // FontFaceSet.check may succeed before the lazy stylesheet registers its faces.
+  const bundledReady = loadedFontKey === fontKey
   // xterm caches the width of W. Apply the font stack once referenced bundled faces can be measured.
   useEffect(() => {
-    if (bundledReady || !document.fonts) return
+    if (bundledReady) return
     let active = true
-    const loads = bundledFaceList
-      .split('\0')
-      .filter(Boolean)
-      .map((name) => document.fonts.load(`${fontSize}px "${name}"`, 'W'))
-    void Promise.allSettled(loads).then(() => {
+    const faces = bundledFaceList.split('\0').filter(Boolean)
+    const load = async () => {
+      if (faces.includes(BUNDLED_TERMINAL_FONT)) await ensureSourceCodePro()
+      if (!active) return
+      if (document.fonts)
+        await Promise.allSettled(faces.map((name) => document.fonts.load(`${fontSize}px "${name}"`, 'W')))
       if (active) setLoadedFontKey(fontKey)
-    })
+    }
+    void load()
     return () => {
       active = false
     }

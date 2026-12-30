@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 import { ArrowDownToLine, Moon, Plus, Server, Sun, type LucideIcon } from 'lucide-react'
+import { ensureAllLanguages } from '@/app/i18n'
 import { useIsLightMode, useTheme } from '@/app/theme'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
-import { environmentTypeKey } from '@/features/environments/model/environment-schema'
+import { environmentTypeKey } from '@/features/environments/model/environment-display'
 import { usePageParams } from '@/shared/hooks/use-page-params'
 import { APP_PATHS, containerEditorPath, environmentPath, stackEditorPath } from '@/shared/lib/app-router'
 import { ENVIRONMENT_NAV, PLATFORM_NAV } from '@/shared/lib/navigation'
@@ -71,6 +73,16 @@ const workspaceActions = [
 
 export function useCommands(): Command[] {
   const { t } = useTranslation()
+  const [, setLocalesReady] = useState(false)
+  useEffect(() => {
+    let active = true
+    void ensureAllLanguages().then(() => {
+      if (active) setLocalesReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
   const [location, navigate] = useLocation()
   const params = usePageParams()
   const { active, environments } = useEnvironmentContext()

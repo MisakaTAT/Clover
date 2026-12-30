@@ -1,6 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Channel } from '@tauri-apps/api/core'
-import { z } from 'zod'
 import { commands, type UpdateChannel, type UpdateProgress } from '@/types/app-bindings'
 import { DEFAULT_SETTINGS, useAppSettings, type UpdateCheckInterval } from '@/app/settings-store'
 import i18n from '@/app/i18n'
@@ -17,12 +16,13 @@ const UPDATE_CHECK_INTERVALS: Record<UpdateCheckInterval, number> = {
   '6h': 6 * 60 * 60_000,
   '24h': 24 * 60 * 60_000,
 }
-const cacheSchema = z.object({
-  currentVersion: z.literal(APP_VERSION),
-  release: z.object({ version: z.string().min(1), body: z.string().optional(), date: z.string().optional() }),
-})
+interface CachedRelease {
+  version: string
+  body?: string
+  date?: string
+}
 
-type Release = z.infer<typeof cacheSchema>['release'] | null
+type Release = CachedRelease | null
 interface UpdateState {
   updateStatus: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'installing' | 'installed' | 'error'
   pendingUpdate: Release
@@ -32,12 +32,31 @@ interface UpdateState {
   lastSuccessfulCheckAt: number | null
 }
 
+function parseCache(value: unknown): { currentVersion: string; release: CachedRelease } | undefined {
+  if (!value || typeof value !== 'object') return
+  const record = value as Record<string, unknown>
+  if (record.currentVersion !== APP_VERSION) return
+  const rel = record.release
+  if (!rel || typeof rel !== 'object') return
+  const r = rel as Record<string, unknown>
+  if (typeof r.version !== 'string' || !r.version.length) return
+  if (r.body !== undefined && typeof r.body !== 'string') return
+  if (r.date !== undefined && typeof r.date !== 'string') return
+  return {
+    currentVersion: APP_VERSION,
+    release: {
+      version: r.version,
+      ...(r.body !== undefined ? { body: r.body } : {}),
+      ...(r.date !== undefined ? { date: r.date } : {}),
+    },
+  }
+}
+
 function readCache(channel: UpdateChannel) {
   try {
     const raw = localStorage.getItem(cacheKey(channel))
     if (!raw) return
-    const cache = cacheSchema.parse(JSON.parse(raw))
-    return cache
+    return parseCache(JSON.parse(raw))
   } catch {
     // A missing or outdated cache just means we need a fresh check.
   }

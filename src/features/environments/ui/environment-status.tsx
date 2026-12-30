@@ -3,7 +3,8 @@ import { ToneBadge } from '@/shared/components/tone-badge'
 import { getErrorMessage } from '@/shared/lib/errors'
 import { environmentTypeTone, toneDotColor, toneText } from '@/shared/styles/variants'
 import { useEnvironmentContext } from '@/features/environments/model/environment-context'
-import { environmentTypeKey, type Environment } from '@/features/environments/model/environment-schema'
+import { environmentTypeKey } from '@/features/environments/model/environment-display'
+import type { Environment } from '@/features/environments/model/environment-schema'
 
 export function EnvironmentStatus({ environment, compact = false }: { environment: Environment; compact?: boolean }) {
   const health = useEnvironmentContext().health.get(environment.id)

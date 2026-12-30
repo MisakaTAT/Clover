@@ -7,10 +7,11 @@ import { loadSettings } from '@/app/settings-store'
 import '@/app/styles/index.css'
 
 installContextMenuGuard({ isProd: import.meta.env.PROD })
-applyLanguage(loadSettings().language)
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-)
+void applyLanguage(loadSettings().language).finally(() => {
+  ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  )
+})

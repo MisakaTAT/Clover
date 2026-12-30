@@ -1,8 +1,6 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import en from '@/app/i18n/locales/en.json'
-import ja from '@/app/i18n/locales/ja.json'
-import zhCN from '@/app/i18n/locales/zh-CN.json'
 import { commands } from '@/types/app-bindings'
 
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en', 'ja'] as const
@@ -20,10 +18,13 @@ export const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
   ja: '日本語',
 }
 
+const localeLoaders: Partial<Record<SupportedLanguage, () => Promise<{ default: Record<string, unknown> }>>> = {
+  'zh-CN': () => import('@/app/i18n/locales/zh-CN.json'),
+  ja: () => import('@/app/i18n/locales/ja.json'),
+}
+
 const resources = {
-  'zh-CN': { translation: zhCN },
   en: { translation: en },
-  ja: { translation: ja },
 } as const
 
 export function isSupportedLanguage(value: unknown): value is SupportedLanguage {
@@ -62,11 +63,45 @@ void i18n.use(initReactI18next).init({
   returnNull: false,
 })
 
-export function applyLanguage(setting: LanguageSetting) {
+let applySeq = 0
+let allLanguagesPromise: Promise<void> | null = null
+
+async function ensureLanguageBundle(language: SupportedLanguage) {
+  if (i18n.hasResourceBundle(language, 'translation')) return
+  const load = localeLoaders[language]
+  if (!load) return
+  const mod = await load()
+  i18n.addResourceBundle(language, 'translation', mod.default, true, true)
+}
+
+export function ensureAllLanguages(): Promise<void> {
+  if (SUPPORTED_LANGUAGES.every((lang) => i18n.hasResourceBundle(lang, 'translation'))) {
+    return Promise.resolve()
+  }
+  allLanguagesPromise ??= Promise.all(SUPPORTED_LANGUAGES.map((lang) => ensureLanguageBundle(lang)))
+    .then(() => undefined)
+    .catch(() => {
+      allLanguagesPromise = null
+    })
+  return allLanguagesPromise
+}
+
+export function applyLanguage(setting: LanguageSetting): Promise<void> {
   const language = resolveLanguage(setting)
+  const seq = ++applySeq
   if (typeof document !== 'undefined') document.documentElement.lang = language
-  if (i18n.language !== language) void i18n.changeLanguage(language)
   void commands.updateTrayLocale(language).catch(() => undefined)
+  if (i18n.hasResourceBundle(language, 'translation')) {
+    if (i18n.language !== language) void i18n.changeLanguage(language)
+    return Promise.resolve()
+  }
+  return ensureLanguageBundle(language)
+    .then(async () => {
+      if (seq === applySeq && i18n.language !== language) {
+        await i18n.changeLanguage(language)
+      }
+    })
+    .catch(() => undefined)
 }
 
 export default i18n

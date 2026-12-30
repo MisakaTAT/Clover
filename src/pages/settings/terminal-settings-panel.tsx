@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +15,13 @@ import { commands } from '@/types/app-bindings'
 import { SettingsActionRow, SettingsGroup, SettingsResetCard } from '@/pages/settings/settings-panel-shell'
 import type { ITheme } from '@xterm/xterm'
 import { getLoadedXtermTheme, loadAllXtermThemes, useXtermTheme } from '@/themes/xtermjs'
-import { GEIST_MONO, SOURCE_CODE_PRO, terminalFontFallback, terminalFontFamily } from '@/themes/xtermjs/fonts'
+import {
+  ensureSourceCodePro,
+  GEIST_MONO,
+  SOURCE_CODE_PRO,
+  terminalFontFallback,
+  terminalFontFamily,
+} from '@/themes/xtermjs/fonts'
 import { XTERM_THEME_NAMES } from '@/themes/xtermjs/names'
 import { Input } from '@/shared/ui/input'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -254,6 +260,9 @@ export function TerminalSettingsPanel() {
     queryFn: () => commands.listSystemFonts(),
     staleTime: Infinity,
   })
+  useEffect(() => {
+    void ensureSourceCodePro()
+  }, [])
   const [themeSwatches, setThemeSwatches] = useState<Record<string, ITheme>>({})
   const { frontend, theme, scrollback, ligatures, fontFamily, fontSize, cursorStyle, cursorBlink, lineHeight } =
     terminal

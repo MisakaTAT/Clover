@@ -139,14 +139,17 @@ impl SshPool {
     }
 
     pub async fn open_direct_tcpip(&self, env: &Environment, host: &str, port: u16) -> AppResult<Channel<Msg>> {
-        self.handle(env)
-            .await?
+        let handle = self.handle(env).await?;
+        handle
             .channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)
             .await
             .map_err(|e| {
-                AppError::unavailable("docker.tcp_open_failed")
-                    .with_source(e)
-                    .retryable(true)
+                let code = if handle.is_closed() {
+                    "ssh.disconnected"
+                } else {
+                    "docker.tcp_open_failed"
+                };
+                AppError::unavailable(code).with_source(e).retryable(true)
             })
     }
 

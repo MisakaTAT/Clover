@@ -11,7 +11,7 @@ use tokio::net::TcpStream as TokioTcpStream;
 use tokio::task::JoinSet;
 
 use super::types::ForwardTarget;
-use crate::config::timeouts::PORT_FORWARD_ACCEPT_RETRY_DELAY;
+use crate::config::timeouts::{PORT_FORWARD_ACCEPT_RETRY_DELAY, PORT_FORWARD_OPEN_TIMEOUT};
 use crate::error::{AppError, AppResult};
 use crate::{features::environments::types::Environment, ssh::SshPool};
 
@@ -108,7 +108,10 @@ pub(super) async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<Bridge
         log::warn!("setting TCP_NODELAY on local stream failed: {error}");
     }
     let target = shared.target.read().unwrap_or_else(|e| e.into_inner()).clone();
-    let channel = shared.open(&target).await?;
+    // Limit channel establishment only. An established relay can stay idle indefinitely.
+    let channel = tokio::time::timeout(PORT_FORWARD_OPEN_TIMEOUT, shared.open(&target))
+        .await
+        .map_err(|_| AppError::timeout("port_forward.remote_unreachable").retryable(true))??;
     shared.active_connections.fetch_add(1, Ordering::Relaxed);
     let _connection = ActiveConnection(&shared.active_connections);
     relay(local_stream, channel.into_stream(), &shared.tx_bytes, &shared.rx_bytes).await;
@@ -117,17 +120,25 @@ pub(super) async fn bridge_once(local_stream: TokioTcpStream, shared: Arc<Bridge
 
 // Each listening period owns its tasks. Dropping the set aborts old bridges
 // before the supervisor reconnects and discards any late open failures.
-pub(super) async fn accept_loop<F>(listener: &TokioTcpListener, bridge: impl Fn(TokioTcpStream) -> F) -> AppError
+pub(super) async fn accept_loop<F>(
+    listener: &TokioTcpListener,
+    on_unreachable: impl Fn(),
+    bridge: impl Fn(TokioTcpStream) -> F,
+) -> AppError
 where
     F: Future<Output = AppResult<()>> + Send + 'static,
 {
-    let mut bridges = JoinSet::new();
+    let mut bridges: JoinSet<AppResult<()>> = JoinSet::new();
     const MAX_ACTIVE_BRIDGES: usize = 64;
     loop {
         tokio::select! {
             Some(result) = bridges.join_next(), if !bridges.is_empty() => {
                 match result {
                     Ok(Ok(())) => {},
+                    Ok(Err(error)) if error.code == "port_forward.remote_unreachable" => {
+                        log::warn!("port forward connection could not reach target: {error}");
+                        on_unreachable();
+                    }
                     Ok(Err(error)) => return error,
                     Err(error) => log::warn!("port forward connection task failed: {error}"),
                 }
@@ -176,21 +187,58 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn open_failure_cancels_old_connections_before_the_next_accept_loop() {
+    async fn target_timeout_leaves_existing_and_future_bridges_usable() {
+        let listener = TokioTcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let mut old = TokioTcpStream::connect(address).await.unwrap();
+        let mut failing = TokioTcpStream::connect(address).await.unwrap();
+        let failed_peer = failing.local_addr().unwrap();
+        let server = accept_loop(
+            &listener,
+            || {},
+            |mut stream| async move {
+                if stream.peer_addr().unwrap() == failed_peer {
+                    return Err(AppError::timeout("port_forward.remote_unreachable").retryable(true));
+                }
+                let byte = stream.read_u8().await?;
+                stream.write_u8(byte).await?;
+                Ok(())
+            },
+        );
+        let client = async {
+            assert_eq!(failing.read(&mut [0]).await.unwrap(), 0);
+            old.write_u8(42).await.unwrap();
+            assert_eq!(old.read_u8().await.unwrap(), 42);
+            let mut next = TokioTcpStream::connect(address).await.unwrap();
+            next.write_u8(7).await.unwrap();
+            assert_eq!(next.read_u8().await.unwrap(), 7);
+        };
+        tokio::select! {
+            error = server => panic!("listener stopped: {error}"),
+            result = tokio::time::timeout(std::time::Duration::from_secs(3), client) => result.unwrap(),
+        }
+    }
+
+    #[tokio::test]
+    async fn ssh_failure_cancels_old_connections_before_the_next_accept_loop() {
         let listener = TokioTcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let mut old = TokioTcpStream::connect(address).await.unwrap();
         let old_address = old.local_addr().unwrap();
         let _next = TokioTcpStream::connect(address).await.unwrap();
-        let error = accept_loop(&listener, |mut stream| async move {
-            if stream.peer_addr().unwrap() == old_address {
-                stream.read_u8().await?;
-                return Ok(());
-            }
-            Err(AppError::unavailable("port_forward.remote_unreachable").retryable(true))
-        })
+        let error = accept_loop(
+            &listener,
+            || {},
+            |mut stream| async move {
+                if stream.peer_addr().unwrap() == old_address {
+                    stream.read_u8().await?;
+                    return Ok(());
+                }
+                Err(AppError::unavailable("ssh.disconnected").retryable(true))
+            },
+        )
         .await;
-        assert_eq!(error.code, "port_forward.remote_unreachable");
+        assert_eq!(error.code, "ssh.disconnected");
         assert!(error.retryable);
         let eof = tokio::time::timeout(std::time::Duration::from_secs(1), old.read_u8())
             .await

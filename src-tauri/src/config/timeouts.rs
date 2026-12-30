@@ -16,4 +16,5 @@ pub const DOCKER_EVENT_REFRESH_BATCH_MS: u64 = 500;
 pub const PORT_FORWARD_WARMUP_DELAYS_SECS: &[u64] = &[2, 5, 10, 30];
 pub const PORT_FORWARD_ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 pub const PORT_FORWARD_SPEED_TICK: Duration = Duration::from_secs(1);
+pub const PORT_FORWARD_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 pub const PORT_FORWARD_WARMUP_TIMEOUT: Duration = Duration::from_secs(15);

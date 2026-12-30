@@ -161,8 +161,7 @@ fn retryable(error: &AppError) -> bool {
         )
 }
 
-async fn reconnect(ctx: &AppState, rule: &mut PortForwardRule, shared: &BridgeShared) -> AppResult<()> {
-    shared.pool.warm_up(&shared.environment).await?;
+async fn refresh_target(ctx: &AppState, rule: &mut PortForwardRule, shared: &BridgeShared) -> AppResult<ForwardTarget> {
     let mut updated = rule.clone();
     let target = targets::rule_target(ctx, &mut updated).await?;
     if updated != *rule {
@@ -172,6 +171,12 @@ async fn reconnect(ctx: &AppState, rule: &mut PortForwardRule, shared: &BridgeSh
         *rule = updated;
     }
     *shared.target.write().unwrap_or_else(|e| e.into_inner()) = target.clone();
+    Ok(target)
+}
+
+async fn reconnect(ctx: &AppState, rule: &mut PortForwardRule, shared: &BridgeShared) -> AppResult<()> {
+    shared.pool.warm_up(&shared.environment).await?;
+    let target = refresh_target(ctx, rule, shared).await?;
     // An authenticated SSH session can still point at an unavailable service.
     let probe = shared.open(&target).await?;
     let _ = probe.close().await;
@@ -227,10 +232,33 @@ async fn supervise(
             outcome = tokio::time::timeout(PORT_FORWARD_WARMUP_TIMEOUT, reconnect(ctx, rule, &shared)).await;
         } else {
             attempt = 0;
-            outcome = Ok(Err(accept_loop(&listener, |stream| {
-                bridge_once(stream, shared.clone())
-            })
-            .await));
+            // A recreated container can change IP. Refresh its address independently
+            // of the listener so established connections keep relaying data.
+            let stale = tokio::sync::Notify::new();
+            let listening = accept_loop(
+                &listener,
+                || stale.notify_one(),
+                |stream| bridge_once(stream, shared.clone()),
+            );
+            tokio::pin!(listening);
+            let refresh = async {
+                loop {
+                    stale.notified().await;
+                    if rule.target_kind == super::types::ForwardTargetKind::Container {
+                        match tokio::time::timeout(PORT_FORWARD_WARMUP_TIMEOUT, refresh_target(ctx, rule, &shared))
+                            .await
+                        {
+                            Ok(Ok(_)) => ctx.events.emit(&crate::events::PortForwardsChanged),
+                            Ok(Err(e)) => warn!("port forward target refresh failed: {e}"),
+                            Err(_) => warn!("port forward target refresh timed out"),
+                        }
+                    }
+                }
+            };
+            outcome = tokio::select! {
+                error = &mut listening => Ok(Err(error)),
+                _ = refresh => unreachable!(),
+            };
         }
     }
 }

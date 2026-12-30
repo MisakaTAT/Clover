@@ -93,6 +93,7 @@ impl Session {
         let mut tick = meter(channel, Some(archive.metadata()?.len()));
         let body = ReaderStream::with_capacity(tokio::fs::File::from_std(archive), 64 * 1024)
             .inspect_ok(move |chunk| tick(chunk.len()));
+        self.check_connection()?;
         self.streaming
             .upload_to_container(&self.id, Some(options), bollard::body_try_stream(body))
             .await?;
@@ -151,7 +152,7 @@ pub(super) fn list(reader: &mut dyn Read, dir: &str, physical: &str) -> AppResul
     Ok(entries)
 }
 
-pub(super) fn read(reader: &mut dyn Read, path: String) -> AppResult<FileReadResult> {
+pub(super) fn read(reader: &mut dyn Read, path: String, identity: FileTargetIdentity) -> AppResult<FileReadResult> {
     let mut archive = Archive::new(reader);
     let mut file = archive.entries()?.next().ok_or_else(invalid)??;
     if !file.header().entry_type().is_file() {
@@ -170,6 +171,7 @@ pub(super) fn read(reader: &mut dyn Read, path: String) -> AppResult<FileReadRes
                 path,
                 size,
                 is_binary: true,
+                version: None,
                 content: String::new(),
             });
         }
@@ -181,6 +183,11 @@ pub(super) fn read(reader: &mut dyn Read, path: String) -> AppResult<FileReadRes
     }
     let text = String::from_utf8(data);
     Ok(FileReadResult {
+        version: text.as_ref().ok().map(|content| FileVersion {
+            identity,
+            path: path.clone(),
+            sha256: digest(content.as_bytes()),
+        }),
         path,
         size,
         is_binary: text.is_err(),
@@ -188,26 +195,25 @@ pub(super) fn read(reader: &mut dyn Read, path: String) -> AppResult<FileReadRes
     })
 }
 
-pub(super) fn metadata(reader: &mut dyn Read, expected: Option<[u8; 32]>) -> AppResult<Header> {
+pub(super) fn metadata(reader: &mut dyn Read, expected: &str) -> AppResult<Header> {
     let mut archive = Archive::new(reader);
     let mut file = archive.entries()?.next().ok_or_else(invalid)??;
     if !file.header().entry_type().is_file() {
-        return Err(AppError::validation("files.not_file"));
+        return Err(changed());
     }
-    if let Some(expected) = expected {
-        use sha2::{Digest, Sha256};
-        let mut hash = Sha256::new();
-        let mut buf = [0; 8192];
-        loop {
-            let n = file.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            hash.update(&buf[..n]);
+    let mut hash = Sha256::new();
+    let mut buf = [0; 8192];
+    let mut size = 0;
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
         }
-        if hash.finalize()[..] != expected {
-            return Err(AppError::conflict("files.remote_changed"));
-        }
+        size += n as u64;
+        hash.update(&buf[..n]);
+    }
+    if size != file.size() || URL_SAFE_NO_PAD.encode(hash.finalize()) != expected {
+        return Err(changed());
     }
     Ok(file.header().clone())
 }

@@ -50,8 +50,6 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
     op: impl FnOnce(Session) -> F + Send + 'static,
 ) -> AppResult<T> {
     let docker = &session.docker;
-    // A named Docker mount would otherwise silently create a missing volume.
-    docker.inspect_volume(&session.id).await?;
     let body = ContainerCreateBody {
         image: Some(image(docker).await?),
         entrypoint: Some(vec!["/bin/sleep".into()]),
@@ -75,6 +73,7 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
         }),
         ..Default::default()
     };
+    let volume_name = session.id.clone();
     // A separate owner survives cancellation even during create/start. An expired
     // sleep with AutoRemove is a second line of defence on process shutdown.
     let (_lifetime, mut cancelled) = tokio::sync::oneshot::channel::<()>();
@@ -98,6 +97,19 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
         };
         session.id = id.clone();
         let work = async {
+            // The helper now holds a reference to the mount. Check for replacement
+            // between inspect and create, including Docker auto-creating a missing volume.
+            let mounted = docker
+                .inspect_volume(&volume_name)
+                .await
+                .map_err(AppError::from)
+                .map_err(check_existing)?;
+            if volume_resource(&mounted, &session.identity.env_id, session.identity.connection_revision)
+                != session.identity.resource
+            {
+                return Err(changed());
+            }
+            session.check_connection()?;
             docker
                 .start_container(&id, None::<bollard::query_parameters::StartContainerOptions>)
                 .await?;

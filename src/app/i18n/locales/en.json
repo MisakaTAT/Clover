@@ -767,7 +767,7 @@
       },
       "files": {
         "remote_changed": {
-          "message": "Sync paused because the remote file changed. Save a local copy of your edits and reopen the remote file."
+          "message": "The remote file, target, or connection changed. Save a local copy of any edits, then refresh and reopen the target."
         },
         "editor_unavailable": {
           "message": "Could not open the system text editor."

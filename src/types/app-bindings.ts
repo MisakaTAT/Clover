@@ -96,17 +96,18 @@ export const commands = {
 	removeNetwork: (envId: string, networkId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_network", { envId, networkId }, options),
 	pruneUnusedNetworks: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<CleanupResult>("prune_unused_networks", { envId }, options),
 	saveTextFile: (path: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_text_file", { path, content }, options),
-	listFiles: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileEntry[]>("list_files", { envId, target, path }, options),
+	fileTargetIdentity: (envId: string, target: FileTarget, options?: InvokeOptions) => __TAURI_INVOKE<FileTargetIdentity>("file_target_identity", { envId, target }, options),
+	listFiles: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileList>("list_files", { envId, target, path }, options),
 	readFile: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FileReadResult>("read_file", { envId, target, path }, options),
-	writeFile: (envId: string, target: FileTarget, input: FileWriteInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_file", { envId, target, input }, options),
+	writeFile: (envId: string, target: FileTarget, input: FileWriteInput, options?: InvokeOptions) => __TAURI_INVOKE<FileVersion>("write_file", { envId, target, input }, options),
 	openExternalEditor: (envId: string, target: FileTarget, input: FileWriteInput, chooseEditor: boolean, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("open_external_editor", { envId, target, input, chooseEditor }, options),
-	syncExternalEditor: (rid: number, finish: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("sync_external_editor", { rid, finish }, options),
-	deletePath: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_path", { envId, target, path }, options),
-	mkdir: (envId: string, target: FileTarget, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mkdir", { envId, target, path }, options),
-	uploadFile: (envId: string, target: FileTarget, dirPath: string, source: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_file", { envId, target, dirPath, source, progress }, options),
+	syncExternalEditor: (rid: number, finish: boolean, options?: InvokeOptions) => __TAURI_INVOKE<FileWriteInput | null>("sync_external_editor", { rid, finish }, options),
+	deletePath: (envId: string, target: FileTarget, path: string, identity: FileTargetIdentity, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_path", { envId, target, path, identity }, options),
+	mkdir: (envId: string, target: FileTarget, path: string, identity: FileTargetIdentity, options?: InvokeOptions) => __TAURI_INVOKE<null>("mkdir", { envId, target, path, identity }, options),
+	uploadFile: (envId: string, target: FileTarget, dirPath: string, source: string, identity: FileTargetIdentity, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_file", { envId, target, dirPath, source, identity, progress }, options),
 	downloadFile: (envId: string, target: FileTarget, path: string, destination: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<FileTransferResult>("download_file", { envId, target, path, destination, progress }, options),
 	backupVolumeTarGz: (envId: string, name: string, destination: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<FileTransferResult>("backup_volume_tar_gz", { envId, name, destination, progress }, options),
-	restoreVolumeArchive: (envId: string, name: string, source: string, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_volume_archive", { envId, name, source, progress }, options),
+	restoreVolumeArchive: (envId: string, name: string, source: string, identity: FileTargetIdentity, progress: Channel<TransferProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_volume_archive", { envId, name, source, identity, progress }, options),
 	listVolumes: (envId: string, options?: InvokeOptions) => __TAURI_INVOKE<Volume[]>("list_volumes", { envId }, options),
 	createVolume: (envId: string, name: string, driver: string | null, driverOpts: { [key in string]: string } | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_volume", { envId, name, driver, driverOpts }, options),
 	inspectVolume: (envId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("inspect_volume", { envId, name }, options),
@@ -823,7 +824,13 @@ export type FileEntry = {
 
 export type FileEntryKind = "file" | "directory" | "symlink" | "other";
 
+export type FileList = {
+	entries: FileEntry[],
+	identity: FileTargetIdentity,
+};
+
 export type FileReadResult = {
+	version?: FileVersion | null,
 	path: string,
 	content: string,
 	size: number,
@@ -832,12 +839,25 @@ export type FileReadResult = {
 
 export type FileTarget = { kind: "container"; id: string } | { kind: "volume"; id: string };
 
+export type FileTargetIdentity = {
+	env_id: string,
+	connection_revision: number,
+	resource: string,
+};
+
 export type FileTransferResult = {
 	file_name: string,
 	size: number,
 };
 
+export type FileVersion = {
+	identity: FileTargetIdentity,
+	path: string,
+	sha256: string,
+};
+
 export type FileWriteInput = {
+	version: FileVersion,
 	path: string,
 	content: string,
 };
@@ -1875,17 +1895,18 @@ export type MockCommandHandlers = {
     removeNetwork: (args: { envId: string; networkId: string }) => null | Promise<null>,
     pruneUnusedNetworks: (args: { envId: string }) => CleanupResult | Promise<CleanupResult>,
     saveTextFile: (args: { path: string; content: string }) => null | Promise<null>,
-    listFiles: (args: { envId: string; target: FileTarget; path: string }) => FileEntry[] | Promise<FileEntry[]>,
+    fileTargetIdentity: (args: { envId: string; target: FileTarget }) => FileTargetIdentity | Promise<FileTargetIdentity>,
+    listFiles: (args: { envId: string; target: FileTarget; path: string }) => FileList | Promise<FileList>,
     readFile: (args: { envId: string; target: FileTarget; path: string }) => FileReadResult | Promise<FileReadResult>,
-    writeFile: (args: { envId: string; target: FileTarget; input: FileWriteInput }) => null | Promise<null>,
+    writeFile: (args: { envId: string; target: FileTarget; input: FileWriteInput }) => FileVersion | Promise<FileVersion>,
     openExternalEditor: (args: { envId: string; target: FileTarget; input: FileWriteInput; chooseEditor: boolean }) => number | null | Promise<number | null>,
-    syncExternalEditor: (args: { rid: number; finish: boolean }) => string | null | Promise<string | null>,
-    deletePath: (args: { envId: string; target: FileTarget; path: string }) => null | Promise<null>,
-    mkdir: (args: { envId: string; target: FileTarget; path: string }) => null | Promise<null>,
-    uploadFile: (args: { envId: string; target: FileTarget; dirPath: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
+    syncExternalEditor: (args: { rid: number; finish: boolean }) => FileWriteInput | null | Promise<FileWriteInput | null>,
+    deletePath: (args: { envId: string; target: FileTarget; path: string; identity: FileTargetIdentity }) => null | Promise<null>,
+    mkdir: (args: { envId: string; target: FileTarget; path: string; identity: FileTargetIdentity }) => null | Promise<null>,
+    uploadFile: (args: { envId: string; target: FileTarget; dirPath: string; source: string; identity: FileTargetIdentity; progress: Channel<TransferProgress> }) => null | Promise<null>,
     downloadFile: (args: { envId: string; target: FileTarget; path: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
     backupVolumeTarGz: (args: { envId: string; name: string; destination: string; progress: Channel<TransferProgress> }) => FileTransferResult | Promise<FileTransferResult>,
-    restoreVolumeArchive: (args: { envId: string; name: string; source: string; progress: Channel<TransferProgress> }) => null | Promise<null>,
+    restoreVolumeArchive: (args: { envId: string; name: string; source: string; identity: FileTargetIdentity; progress: Channel<TransferProgress> }) => null | Promise<null>,
     listVolumes: (args: { envId: string }) => Volume[] | Promise<Volume[]>,
     createVolume: (args: { envId: string; name: string; driver: string | null; driverOpts: { [key in string]: string } | null }) => null | Promise<null>,
     inspectVolume: (args: { envId: string; name: string }) => string | Promise<string>,
@@ -2136,6 +2157,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): MockC
             case "remove_network": calls.push({ command: "removeNetwork", args }); return mockCommandHandler(mockHandlers.removeNetwork, "remove_network", args);
             case "prune_unused_networks": calls.push({ command: "pruneUnusedNetworks", args }); return mockCommandHandler(mockHandlers.pruneUnusedNetworks, "prune_unused_networks", args);
             case "save_text_file": calls.push({ command: "saveTextFile", args }); return mockCommandHandler(mockHandlers.saveTextFile, "save_text_file", args);
+            case "file_target_identity": calls.push({ command: "fileTargetIdentity", args }); return mockCommandHandler(mockHandlers.fileTargetIdentity, "file_target_identity", args);
             case "list_files": calls.push({ command: "listFiles", args }); return mockCommandHandler(mockHandlers.listFiles, "list_files", args);
             case "read_file": calls.push({ command: "readFile", args }); return mockCommandHandler(mockHandlers.readFile, "read_file", args);
             case "write_file": calls.push({ command: "writeFile", args }); return mockCommandHandler(mockHandlers.writeFile, "write_file", args);

@@ -98,6 +98,7 @@ pub(crate) fn bindings() -> Builder<tauri::Wry> {
             features::networks::commands::remove_network,
             features::networks::commands::prune_unused_networks,
             features::files::commands::save_text_file,
+            features::files::commands::file_target_identity,
             features::files::commands::list_files,
             features::files::commands::read_file,
             features::files::commands::write_file,

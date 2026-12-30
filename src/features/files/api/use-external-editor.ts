@@ -13,7 +13,7 @@ export function useExternalEditor(
   envId: string,
   target: FileTarget,
   path: string | undefined,
-  onSync: (content: string) => void
+  onSync: (result: FileWriteInput) => void
 ) {
   const qc = useQueryClient()
   const { t } = useTranslation()
@@ -58,10 +58,10 @@ export function useExternalEditor(
     if (!resource || !path) return
     if (finish) setBusy(true)
     try {
-      const content = await commands.syncExternalEditor(resource.rid, finish)
+      const result = await commands.syncExternalEditor(resource.rid, finish)
       if (session.current !== resource) return
-      if (content !== null) {
-        onSync(content)
+      if (result !== null) {
+        onSync(result)
         toast.success(t('ui.files.externalSynced'))
         const dir = path.slice(0, path.lastIndexOf('/')) || '/'
         void qc.invalidateQueries({ queryKey: qk.files(envId, kind, id, dir) })

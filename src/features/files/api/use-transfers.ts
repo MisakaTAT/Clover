@@ -4,7 +4,13 @@ import i18n from '@/app/i18n'
 import { qk } from '@/shared/api/query-keys'
 import { useTranslation } from 'react-i18next'
 import { Channel } from '@tauri-apps/api/core'
-import { commands, type FileTarget, type FileTransferResult, type TransferProgress } from '@/types/app-bindings'
+import {
+  commands,
+  type FileTarget,
+  type FileTargetIdentity,
+  type FileTransferResult,
+  type TransferProgress,
+} from '@/types/app-bindings'
 import { toast } from '@/shared/components/toast'
 import { toastAppError } from '@/shared/lib/errors'
 import { pickDownloadPath, pickFile } from '@/shared/lib/file-dialogs'
@@ -12,7 +18,8 @@ import { useMemo, useState } from 'react'
 
 export type Transfer = 'backup' | 'restore'
 export type ActiveTransfer = Transfer | 'upload' | 'download'
-type Request = { name: string; kind: Transfer; archive?: string }
+type RestoreSource = { path: string; identity: FileTargetIdentity }
+type Request = { name: string; kind: Transfer; archive?: RestoreSource }
 const transferKey = (envId: string, targetKind: FileTarget['kind'] = 'volume') =>
   [...(targetKind === 'volume' ? qk.volumes(envId) : qk.containers(envId)), 'transfer'] as const
 
@@ -64,7 +71,7 @@ function transferFile<R extends FileTransferResult | null>(
   )
 }
 type FileTransferRequest = { name: string; path: string } & (
-  { kind: 'upload' } | { kind: 'download'; filename: string }
+  { kind: 'upload'; identity: FileTargetIdentity } | { kind: 'download'; filename: string }
 )
 
 export function useFileTransfer(envId: string, targetKind: FileTarget['kind']) {
@@ -85,7 +92,7 @@ export function useFileTransfer(envId: string, targetKind: FileTarget['kind']) {
         toast.success(i18n.t('ui.files.downloaded', { name: result.file_name }))
       } else {
         await transferFile(envId, kind, name, local, (channel) =>
-          commands.uploadFile(envId, target, path, local, channel)
+          commands.uploadFile(envId, target, path, local, request.identity, channel)
         )
         toast.success(i18n.t('ui.files.uploaded'))
         await client.invalidateQueries({ queryKey: qk.files(envId, targetKind, name, path) })
@@ -95,10 +102,10 @@ export function useFileTransfer(envId: string, targetKind: FileTarget['kind']) {
   })
 }
 
-export function useVolumeTransferActions(envId: string, onRestored?: () => void) {
+export function useVolumeTransferActions(envId: string, onRestored?: () => void, identity?: FileTargetIdentity) {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const [source, setSource] = useState<{ name: string; path: string } | null>(null)
+  const [source, setSource] = useState<({ name: string } & RestoreSource) | null>(null)
   const mutationKey = transferKey(envId)
   const transfer = useMutation({
     mutationKey,
@@ -109,12 +116,17 @@ export function useVolumeTransferActions(envId: string, onRestored?: () => void)
         await transferFile(envId, kind, name, path, (channel) => commands.backupVolumeTarGz(envId, name, path, channel))
         toast.success(t('ui.files.backedUp'))
       } else if (archive) {
-        await transferFile(envId, kind, name, archive, (channel) =>
-          commands.restoreVolumeArchive(envId, name, archive, channel)
+        await transferFile(envId, kind, name, archive.path, (channel) =>
+          commands.restoreVolumeArchive(envId, name, archive.path, archive.identity, channel)
         )
         toast.success(t('ui.files.restored'))
       } else {
-        return pickFile({ title: t('ui.files.restore'), filters: [{ name: 'Tar', extensions: ['tar', 'gz'] }] })
+        const expected = identity ?? (await commands.fileTargetIdentity(envId, { kind: 'volume', id: name }))
+        const path = await pickFile({
+          title: t('ui.files.restore'),
+          filters: [{ name: 'Tar', extensions: ['tar', 'gz'] }],
+        })
+        if (path) return { path, identity: expected }
       }
     },
     onSettled: (_, __, { name, archive }) => {
@@ -122,13 +134,13 @@ export function useVolumeTransferActions(envId: string, onRestored?: () => void)
     },
     onError: (error) => toastAppError(error),
   })
-  function run(name: string, kind: Transfer, archive?: string) {
+  function run(name: string, kind: Transfer, archive?: RestoreSource) {
     if (client.isMutating({ mutationKey, predicate: (m) => (m.state.variables as Request).name === name })) return
     transfer.mutate(
       { name, kind, archive },
       {
-        onSuccess: (path) => {
-          if (path) setSource({ name, path })
+        onSuccess: (selected) => {
+          if (selected) setSource({ name, ...selected })
           if (archive) onRestored?.()
         },
       }

@@ -115,7 +115,9 @@ it('mounts the six container tabs on demand and masks sensitive overview values'
   client.setQueryData([...qk.containers('dev'), 'c1', 'detail'], { ...detail, id })
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { languages: navigator.languages, platform: navigator.platform, clipboard: { writeText } })
-  const files = vi.spyOn(commands, 'listFiles').mockResolvedValue([])
+  const files = vi
+    .spyOn(commands, 'listFiles')
+    .mockResolvedValue({ entries: [], identity: { env_id: 'dev', connection_revision: 0, resource: 'container:id' } })
   const points = [
     {
       sampled_at: 100,

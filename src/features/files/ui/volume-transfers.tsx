@@ -1,3 +1,4 @@
+import type { FileTargetIdentity } from '@/types/app-bindings'
 import { RowAction } from '@/features/resources/ui/row-actions'
 import { DialogPresence } from '@/shared/components/dialog-presence'
 import { createContext, useContext, type ReactNode } from 'react'
@@ -7,10 +8,11 @@ import { ConfirmDialog } from '@/shared/components'
 import { Button } from '@/shared/ui/button'
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu'
 
-import { useVolumeTransferActions, type ActiveTransfer, type Transfer } from '@/features/files/api/use-transfers'
+import { useVolumeTransferActions, type ActiveTransfer } from '@/features/files/api/use-transfers'
 
 interface TransferScopeProps {
   envId: string
+  identity?: FileTargetIdentity
   busy: Map<string, ActiveTransfer>
   children: ReactNode
   onRestored?: () => void
@@ -18,12 +20,12 @@ interface TransferScopeProps {
 
 const Transfers = createContext<{
   busy: Map<string, ActiveTransfer>
-  run: (name: string, kind: Transfer, path?: string) => void
+  run: ReturnType<typeof useVolumeTransferActions>['run']
 } | null>(null)
 
-export function VolumeTransferScope({ envId, busy, children, onRestored }: TransferScopeProps) {
+export function VolumeTransferScope({ envId, busy, children, onRestored, identity }: TransferScopeProps) {
   const { t } = useTranslation()
-  const { source, clearSource, run } = useVolumeTransferActions(envId, onRestored)
+  const { source, clearSource, run } = useVolumeTransferActions(envId, onRestored, identity)
   return (
     <Transfers value={{ busy, run }}>
       {children}
@@ -42,7 +44,7 @@ export function VolumeTransferScope({ envId, busy, children, onRestored }: Trans
             onOpenChange={(open) => {
               if (!open) clearSource()
             }}
-            onConfirm={() => run(source.name, 'restore', source.path)}
+            onConfirm={() => run(source.name, 'restore', source)}
           />
         )}
       </DialogPresence>

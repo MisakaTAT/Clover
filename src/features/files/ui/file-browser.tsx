@@ -44,7 +44,14 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { commands, type FileEntry, type FileReadResult, type FileTarget } from '@/types/app-bindings'
+import {
+  commands,
+  type FileEntry,
+  type FileReadResult,
+  type FileTargetIdentity,
+  type FileWriteInput,
+  type FileTarget,
+} from '@/types/app-bindings'
 import { LoadingState, ConfirmDialog, EmptyState } from '@/shared/components'
 import { CodeViewer } from '@/shared/components/code-viewer'
 import { toast } from '@/shared/components/toast'
@@ -263,7 +270,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
   const pending = transfers.get(target.id)
   const transferring = pending === 'upload' || pending === 'download'
   const [folder, setFolder] = useState<string | null>(null)
-  const [remove, setRemove] = useState<FileEntry | null>(null)
+  const [remove, setRemove] = useState<{ path: string; identity: FileTargetIdentity } | null>(null)
   const [open, setOpen] = useState<OpenFile | null>(null)
   const requestLeave = useRequestLeave()
   const draft = useRef('')
@@ -278,7 +285,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     refetchOnWindowFocus: false,
   })
   const entries = useMemo(
-    () => visibleEntries(list.data ?? [], deferredFilter, sort),
+    () => visibleEntries(list.data?.entries ?? [], deferredFilter, sort),
     [list.data, deferredFilter, sort]
   )
   const virtualEnabled = entries.length > 50
@@ -345,7 +352,10 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     setResizing(false)
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
   }
-  const editable = open && !open.result.is_binary
+  const editable =
+    open && !open.result.is_binary && open.result.version
+      ? { path: open.result.path, content: open.result.content, version: open.result.version }
+      : null
   function updateDirty(next: boolean) {
     if (next === dirty) return
     setDirty(next)
@@ -375,29 +385,29 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     onSuccess: (result, entry) => change({ entry, result }),
   })
   const write = useInvalidatingMutation({
-    mutationFn: ({ file, content }: { file: OpenFile; content: string }) =>
-      commands.writeFile(envId, target, { path: file.entry.path, content }),
+    mutationFn: ({ input }: { file: OpenFile; input: FileWriteInput }) => commands.writeFile(envId, target, input),
     gcTime: 0,
     invalidate: [queryKey],
-    onSuccess: (_, { file, content }) => {
-      change({ ...file, result: { ...file.result, content } })
+    onSuccess: (version, { file, input: { content } }) => {
+      change({ ...file, result: { ...file.result, content, version } })
       toast.success(t('ui.files.saved'))
     },
   })
   const mkdir = useInvalidatingMutation({
-    mutationFn: (name: string) => commands.mkdir(envId, target, (dir === '/' ? '' : dir) + '/' + name),
+    mutationFn: ({ name, identity }: { name: string; identity: FileTargetIdentity }) =>
+      commands.mkdir(envId, target, (dir === '/' ? '' : dir) + '/' + name, identity),
     invalidate: [queryKey],
     onSuccess: () => setFolder(null),
   })
   const deletePath = useInvalidatingMutation({
-    mutationFn: (path: string) => commands.deletePath(envId, target, path),
+    mutationFn: ({ path, identity }: NonNullable<typeof remove>) => commands.deletePath(envId, target, path, identity),
     invalidate: [queryKey],
-    onSuccess: (_, path) => {
+    onSuccess: (_, { path }) => {
       if (open && (open.entry.path === path || open.entry.path.startsWith(path + '/'))) change(null)
     },
   })
-  const external = useExternalEditor(envId, target, open?.entry.path, (content) => {
-    if (open) change({ ...open, result: { ...open.result, content } })
+  const external = useExternalEditor(envId, target, open?.entry.path, ({ content, version }) => {
+    if (open) change({ ...open, result: { ...open.result, content, version } })
   })
   const working =
     read.isPending || write.isPending || mkdir.isPending || deletePath.isPending || transferring || external.busy
@@ -408,8 +418,8 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     else if (open?.entry.path !== entry.path) requestLeave(() => read.mutate(entry))
   }
   function save(leave?: () => void) {
-    if (!editable || !dirty || busy) return
-    write.mutate({ file: open, content: draft.current }, { onSuccess: () => leave?.() })
+    if (!open || !editable || !dirty || busy) return
+    write.mutate({ file: open, input: { ...editable, content: draft.current } }, { onSuccess: () => leave?.() })
   }
   function download(entry: FileEntry) {
     if (busy) return
@@ -417,9 +427,9 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
     transfer.mutate({ name: target.id, kind: 'download', path: entry.path, filename })
   }
   function upload() {
-    if (busy) return
+    if (busy || !list.data) return
     transfer.mutate(
-      { name: target.id, kind: 'upload', path: dir },
+      { name: target.id, kind: 'upload', path: dir, identity: list.data.identity },
       {
         onSuccess: (kind) => {
           if (kind === 'upload') change(null)
@@ -459,6 +469,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
         </Button>
         {target.kind === 'volume' && (
           <VolumeTransferScope
+            identity={list.data?.identity}
             busy={transfers}
             envId={envId}
             onRestored={() => {
@@ -590,7 +601,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                         title={t('ui.common.delete')}
                         aria-label={t('ui.common.delete') + ' ' + entry.name}
                         disabled={busy || dirty || external.active}
-                        onClick={() => setRemove(entry)}
+                        onClick={() => list.data && setRemove({ path: entry.path, identity: list.data.identity })}
                       >
                         <Trash2 />
                       </Button>
@@ -707,16 +718,10 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                     <ExternalLink />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-auto min-w-40">
-                    <DropdownMenuItem
-                      onClick={() =>
-                        void external.start({ path: open.entry.path, content: open.result.content }, false)
-                      }
-                    >
+                    <DropdownMenuItem onClick={() => void external.start(editable, false)}>
                       {t('ui.files.systemEditor')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => void external.start({ path: open.entry.path, content: open.result.content }, true)}
-                    >
+                    <DropdownMenuItem onClick={() => void external.start(editable, true)}>
                       {t('ui.files.chooseEditor')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -807,8 +812,8 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
               className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (busy || !validName(folder)) return
-                mkdir.mutate(folder)
+                if (busy || !list.data || !validName(folder)) return
+                mkdir.mutate({ name: folder, identity: list.data.identity })
               }}
             >
               <Input
@@ -847,7 +852,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
             confirmText={t('ui.common.delete')}
             onConfirm={() => {
               if (busy) return
-              deletePath.mutate(remove.path)
+              deletePath.mutate(remove)
             }}
           />
         )}

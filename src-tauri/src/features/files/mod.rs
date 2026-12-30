@@ -2,11 +2,15 @@ pub(crate) mod commands;
 mod editor;
 mod local_file;
 pub(crate) mod types;
+use crate::runtime::{KeyedLocks, RuntimeRegistry};
 use crate::{
     AppError, AppErrorKind, AppResult, AppState, features::files::types::*, transport::SharedTransport,
     utils::check_plain_file_name,
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use bollard::Docker;
+use sha2::{Digest, Sha256};
+use std::sync::{Arc, LazyLock};
 use std::{
     fs::File,
     io::{Cursor, Read},
@@ -68,7 +72,41 @@ impl FileDownload {
     }
 }
 
+fn changed() -> AppError {
+    AppError::conflict("files.remote_changed")
+}
+fn check_existing(error: AppError) -> AppError {
+    if error.kind == AppErrorKind::NotFound {
+        changed()
+    } else {
+        error
+    }
+}
+fn digest(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(bytes))
+}
+
+// Drivers without creation metadata can still be browsed and backed up.
+const UNVERIFIED_VOLUME: &str = "volume:unverified";
+
+fn volume_resource(volume: &bollard::models::Volume, env: &str, revision: u32) -> String {
+    crate::features::volumes::types::VolumeTarget::from_volume(volume, env, revision)
+        .map(|target| format!("volume:{}", target.fingerprint))
+        .unwrap_or_else(|| UNVERIFIED_VOLUME.to_owned())
+}
+
+impl FileTargetIdentity {
+    fn check_connection(&self, runtime: &RuntimeRegistry, env: &str) -> AppResult<()> {
+        if self.env_id != env || self.connection_revision != runtime.connection_revision(env) {
+            return Err(changed());
+        }
+        Ok(())
+    }
+}
+
 struct Session {
+    identity: FileTargetIdentity,
+    runtime: Arc<RuntimeRegistry>,
     docker: Docker,
     streaming: Docker,
     transport: SharedTransport,
@@ -76,6 +114,9 @@ struct Session {
     volume: bool,
 }
 impl Session {
+    fn check_connection(&self) -> AppResult<()> {
+        self.identity.check_connection(&self.runtime, &self.identity.env_id)
+    }
     fn physical(&self, path: &str) -> String {
         if self.volume {
             if path == "/" {
@@ -90,9 +131,9 @@ impl Session {
 }
 
 enum PutMode {
-    Write { expected: Option<[u8; 32]> },
-    Upload,
-    Mkdir,
+    Write(FileVersion),
+    Upload(FileTargetIdentity),
+    Mkdir(FileTargetIdentity),
 }
 
 impl FileTarget {
@@ -125,50 +166,104 @@ impl FileTarget {
         result
     }
 
-    async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Send + 'static>(
-        &self,
-        ctx: &AppState,
-        env: &str,
-        read_only: bool,
-        op: impl FnOnce(Session) -> F + Send + 'static,
-    ) -> AppResult<T> {
+    async fn session(&self, ctx: &AppState, env: &str) -> AppResult<Session> {
         let (Self::Container(id) | Self::Volume(id)) = self;
         if !id.starts_with(|c: char| c.is_ascii_alphanumeric())
             || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         {
             return Err(AppError::validation("files.path"));
         }
+        let connection_revision = ctx.runtime.connection_revision(env);
         let environment = ctx.environment_context(env).await?;
+        let docker = environment.docker.docker().await?;
+        let (id, resource) = match self {
+            Self::Container(_) => {
+                let full_id = docker
+                    .inspect_container(id, None)
+                    .await?
+                    .id
+                    .filter(|id| !id.is_empty())
+                    .ok_or_else(changed)?;
+                let resource = format!("container:{full_id}");
+                (full_id, resource)
+            }
+            Self::Volume(_) => (
+                id.clone(),
+                volume_resource(&docker.inspect_volume(id).await?, env, connection_revision),
+            ),
+        };
+        let identity = FileTargetIdentity {
+            env_id: env.into(),
+            connection_revision,
+            resource,
+        };
         let session = Session {
-            docker: environment.docker.docker().await?,
+            identity,
+            runtime: ctx.runtime.clone(),
+            docker,
             streaming: environment.docker.docker_streaming().await?,
             transport: environment.docker.transport.clone(),
-            id: id.clone(),
+            id,
             volume: matches!(self, Self::Volume(_)),
         };
+        session.check_connection()?;
+        Ok(session)
+    }
+
+    async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Send + 'static>(
+        &self,
+        ctx: &AppState,
+        env: &str,
+        expected: Option<&FileTargetIdentity>,
+        op: impl FnOnce(Session) -> F + Send + 'static,
+    ) -> AppResult<T> {
+        // Serialize read/compare/write across editors for the same target.
+        static WRITES: LazyLock<KeyedLocks> = LazyLock::new(KeyedLocks::default);
+        let _guard = if let Some(expected) = expected {
+            let guard = WRITES.acquire(&format!("{env}:{}", expected.resource)).await;
+            expected.check_connection(&ctx.runtime, env)?;
+            Some(guard)
+        } else {
+            None
+        };
+        let session = self
+            .session(ctx, env)
+            .await
+            .map_err(|e| if expected.is_some() { check_existing(e) } else { e })?;
+        if expected.is_some_and(|value| value.resource == UNVERIFIED_VOLUME || value != &session.identity) {
+            return Err(changed());
+        }
         if session.volume {
-            helper::run(session, read_only, op).await
+            helper::run(session, expected.is_none(), op).await
         } else {
             op(session).await
         }
     }
 
-    pub async fn list(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<Vec<FileEntry>> {
+    pub async fn list(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<FileList> {
         let dir = normalize_posix_path(path)?;
-        self.run(ctx, env, true, move |s| async move {
-            if let Ok(entries) = s.exec_list(&dir).await {
-                return Ok(entries);
-            }
-            let physical = s.physical(&dir);
-            s.get(&dir.clone(), move |reader| archive::list(reader, &dir, &physical))
-                .await
+        self.run(ctx, env, None, move |s| async move {
+            let entries = match s.exec_list(&dir).await {
+                Ok(entries) => entries,
+                Err(_) => {
+                    let physical = s.physical(&dir);
+                    s.get(&dir.clone(), move |reader| archive::list(reader, &dir, &physical))
+                        .await?
+                }
+            };
+            Ok(FileList {
+                entries,
+                identity: s.identity,
+            })
         })
         .await
     }
     pub async fn read(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<FileReadResult> {
         let path = normalize_posix_path(path)?;
-        self.run(ctx, env, true, move |s| async move {
-            s.get(&path.clone(), move |reader| archive::read(reader, path)).await
+        self.run(ctx, env, None, move |s| async move {
+            let identity = s.identity.clone();
+            s.get(&path.clone(), move |reader| archive::read(reader, path, identity))
+                .await
         })
         .await
     }
@@ -185,14 +280,22 @@ impl FileTarget {
         check_plain_file_name(name, "files.path")?;
         let name = name.to_owned();
         let dir = if dir.is_empty() { "/" } else { dir }.to_owned();
-        let dest = path.clone();
-        self.run(ctx, env, false, move |s| async move {
-            let old = if let PutMode::Write { expected } = mode {
-                match s.get(&dest, move |reader| archive::metadata(reader, expected)).await {
-                    Ok(h) => Some(h),
-                    Err(e) if e.kind == AppErrorKind::NotFound && expected.is_none() => None,
-                    Err(e) => return Err(e),
+        let (identity, expected) = match mode {
+            PutMode::Write(version) => {
+                if version.path != path {
+                    return Err(changed());
                 }
+                (version.identity, Some(version.sha256))
+            }
+            PutMode::Upload(identity) | PutMode::Mkdir(identity) => (identity, None),
+        };
+        self.run(ctx, env, Some(&identity), move |s| async move {
+            let old = if let Some(expected) = expected {
+                Some(
+                    s.get(&path, move |reader| archive::metadata(reader, &expected))
+                        .await
+                        .map_err(check_existing)?,
+                )
             } else {
                 None
             };
@@ -201,30 +304,36 @@ impl FileTarget {
         })
         .await
     }
-    async fn write(
-        &self,
-        ctx: &AppState,
-        env: &str,
-        input: FileWriteInput,
-        expected: Option<[u8; 32]>,
-    ) -> AppResult<()> {
+    async fn write(&self, ctx: &AppState, env: &str, input: FileWriteInput) -> AppResult<FileVersion> {
+        let version = FileVersion {
+            sha256: digest(input.content.as_bytes()),
+            ..input.version.clone()
+        };
         self.mutation(ctx, env, "write", &input.path, async {
             self.put(
                 ctx,
                 env,
                 normalize_posix_path(&input.path)?,
                 Some(FileSource::Bytes(input.content.into_bytes())),
-                PutMode::Write { expected },
+                PutMode::Write(input.version),
                 None,
             )
             .await
         })
-        .await
+        .await?;
+        Ok(version)
     }
-    pub async fn mkdir(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<()> {
+    pub async fn mkdir(&self, ctx: &AppState, env: &str, path: &str, identity: FileTargetIdentity) -> AppResult<()> {
         self.mutation(ctx, env, "mkdir", path, async {
-            self.put(ctx, env, normalize_posix_path(path)?, None, PutMode::Mkdir, None)
-                .await
+            self.put(
+                ctx,
+                env,
+                normalize_posix_path(path)?,
+                None,
+                PutMode::Mkdir(identity),
+                None,
+            )
+            .await
         })
         .await
     }
@@ -233,10 +342,11 @@ impl FileTarget {
         ctx: &AppState,
         env: &str,
         dir: &str,
-        name: &str,
-        source: FileSource,
+        file: (&str, FileSource),
+        identity: FileTargetIdentity,
         progress: ProgressChannel,
     ) -> AppResult<()> {
+        let (name, source) = file;
         self.mutation(ctx, env, "upload", &join(dir, name), async {
             check_plain_file_name(name, "files.path")?;
             self.put(
@@ -244,21 +354,22 @@ impl FileTarget {
                 env,
                 join(&normalize_posix_path(dir)?, name),
                 Some(source),
-                PutMode::Upload,
+                PutMode::Upload(identity),
                 Some(progress),
             )
             .await
         })
         .await
     }
-    pub async fn delete(&self, ctx: &AppState, env: &str, path: &str) -> AppResult<()> {
+    pub async fn delete(&self, ctx: &AppState, env: &str, path: &str, identity: FileTargetIdentity) -> AppResult<()> {
         self.mutation(ctx, env, "delete", path, async {
             let path = normalize_posix_path(path)?;
             if path == "/" {
                 return Err(AppError::validation("files.root"));
             }
             let target = path.clone();
-            self.run(ctx, env, false, move |s| async move {
+            self.run(ctx, env, Some(&identity), move |s| async move {
+                s.check_connection()?;
                 s.exec(vec!["rm", "-rf", "--", &s.physical(&target)]).await?;
                 Ok(())
             })
@@ -280,7 +391,7 @@ impl FileTarget {
             path.rsplit('/').next().unwrap()
         }
         .to_owned();
-        self.run(ctx, env, true, move |s| async move {
+        self.run(ctx, env, None, move |s| async move {
             s.get_with_progress(&path, Some(progress), move |reader| {
                 archive::download(reader, name, false)
             })
@@ -298,7 +409,7 @@ pub async fn backup_volume(
 ) -> AppResult<FileDownload> {
     let file_name = format!("{name}.tar.gz");
     FileTarget::Volume(name.into())
-        .run(ctx, env, true, move |s| async move {
+        .run(ctx, env, None, move |s| async move {
             // The trailing /. archives the contents without adding a volume/ prefix.
             s.get_with_progress("/.", Some(progress), move |reader| {
                 archive::download(reader, file_name, true)
@@ -313,6 +424,7 @@ pub async fn restore_volume(
     env: &str,
     name: &str,
     source: FileSource,
+    identity: FileTargetIdentity,
     progress: ProgressChannel,
 ) -> AppResult<()> {
     let target = FileTarget::Volume(name.into());
@@ -320,7 +432,7 @@ pub async fn restore_volume(
         .mutation(ctx, env, "restore", "/", async {
             let tar = archive::blocking(move || archive::restore(source)).await?;
             target
-                .run(ctx, env, false, move |s| async move {
+                .run(ctx, env, Some(&identity), move |s| async move {
                     s.put("/", tar, Some(progress)).await
                 })
                 .await
@@ -340,6 +452,41 @@ type ProgressChannel = tauri::ipc::Channel<TransferProgress>;
 mod tests {
     use super::*;
     use tar::{Builder, EntryType, Header};
+    fn identity() -> FileTargetIdentity {
+        FileTargetIdentity {
+            env_id: "test".into(),
+            connection_revision: 0,
+            resource: "container:app".into(),
+        }
+    }
+
+    #[test]
+    fn rejects_stale_connection_deleted_files_and_replaced_volumes() -> AppResult<()> {
+        let runtime = RuntimeRegistry::default();
+        identity().check_connection(&runtime, "test")?;
+        assert!(identity().check_connection(&runtime, "other").is_err());
+        runtime.connection_changed("test");
+        assert_eq!(
+            identity().check_connection(&runtime, "test").unwrap_err().code,
+            "files.remote_changed"
+        );
+        assert_eq!(
+            check_existing(AppError::not_found("docker.request_failed")).code,
+            "files.remote_changed"
+        );
+        let mut volume = bollard::models::Volume {
+            name: "data".into(),
+            driver: "local".into(),
+            ..Default::default()
+        };
+        assert_eq!(volume_resource(&volume, "test", 0), UNVERIFIED_VOLUME);
+        volume.created_at = Some("2026-01-01T00:00:00Z".into());
+        let before = volume_resource(&volume, "test", 0);
+        volume.created_at = Some("2026-01-02T00:00:00Z".into());
+        assert_ne!(before, volume_resource(&volume, "test", 0));
+        Ok(())
+    }
+
     #[test]
     fn paths_cannot_escape_or_inject() {
         for (path, expected) in [
@@ -369,8 +516,8 @@ mod tests {
                     &ctx,
                     "test",
                     "/data",
-                    name,
-                    FileSource::Bytes(Vec::new()),
+                    (name, FileSource::Bytes(Vec::new())),
+                    identity(),
                     ProgressChannel::new(|_| Ok(())),
                 )
                 .await
@@ -414,14 +561,15 @@ mod tests {
     }
 
     #[test]
-    fn external_write_rejects_a_changed_remote_file_even_if_size_matches() -> AppResult<()> {
-        use sha2::{Digest, Sha256};
-        let expected = Sha256::digest(b"abc").into();
+    fn write_rejects_a_changed_remote_file_even_if_size_matches() -> AppResult<()> {
         let make = |data: &[u8]| archive::pack("file".into(), Some(FileSource::Bytes(data.to_vec())), None);
-        archive::metadata(&mut make(b"abc")?, Some(expected))?;
-        let err = archive::metadata(&mut make(b"xyz")?, Some(expected)).unwrap_err();
+        let expected = archive::read(&mut make(b"abc")?, "/file".into(), identity())?
+            .version
+            .unwrap()
+            .sha256;
+        archive::metadata(&mut make(b"abc")?, &expected)?;
+        let err = archive::metadata(&mut make(b"xyz")?, &expected).unwrap_err();
         assert_eq!(err.code, "files.remote_changed");
-        archive::metadata(&mut make(b"xyz")?, None)?;
         Ok(())
     }
 
@@ -429,7 +577,7 @@ mod tests {
     fn detects_binary_and_reads_complete_utf8_across_chunk_boundaries() {
         let read = |bytes| {
             let mut tar = archive::pack("test".into(), Some(FileSource::Bytes(bytes)), None).unwrap();
-            archive::read(&mut tar, "/test".into()).unwrap()
+            archive::read(&mut tar, "/test".into(), identity()).unwrap()
         };
         for binary in [vec![0], vec![0xff], vec![0xe4]] {
             let r = read(binary);

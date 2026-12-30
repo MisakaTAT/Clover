@@ -767,7 +767,7 @@
       },
       "files": {
         "remote_changed": {
-          "message": "远程文件已更改，已暂停同步。请另存本地修改后重新打开远程文件。"
+          "message": "远程文件、目标或连接已变更。请先另存本地修改，再刷新并重新打开目标。"
         },
         "editor_unavailable": {
           "message": "无法打开系统文本编辑器。"

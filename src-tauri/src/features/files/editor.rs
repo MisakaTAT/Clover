@@ -1,6 +1,5 @@
-use super::{FileTarget, FileWriteInput};
+use super::{FileTarget, FileVersion, FileWriteInput, digest};
 use crate::{AppError, AppResult, AppState};
-use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -27,7 +26,7 @@ struct Revision {
 }
 
 struct SyncState {
-    synced: [u8; 32],
+    synced: FileVersion,
     revision: Option<Revision>,
     pending: Option<Revision>,
 }
@@ -145,14 +144,14 @@ impl ExternalEditor {
             target,
             path: remote,
             state: Mutex::new(SyncState {
-                synced: Sha256::digest(input.content).into(),
+                synced: input.version,
                 revision: None,
                 pending: None,
             }),
         })
     }
 
-    pub(super) async fn sync(&self, ctx: &AppState, finish: bool) -> AppResult<Option<String>> {
+    pub(super) async fn sync(&self, ctx: &AppState, finish: bool) -> AppResult<Option<FileWriteInput>> {
         let mut state = self.state.lock().await;
         let path = &self.local_path;
         let current = revision(path).await?;
@@ -170,19 +169,22 @@ impl ExternalEditor {
         if content.contains('\0') || revision(path).await? != current {
             return Err(AppError::validation("files.editor_text"));
         }
-        let digest: [u8; 32] = Sha256::digest(&content).into();
-        if digest == state.synced {
+        if digest(content.as_bytes()) == state.synced.sha256 {
             state.revision = Some(current);
             return Ok(None);
         }
         let input = FileWriteInput {
             path: self.path.clone(),
             content: content.clone(),
+            version: state.synced.clone(),
         };
-        self.target.write(ctx, &self.env, input, Some(state.synced)).await?;
-        state.synced = digest;
+        state.synced = self.target.write(ctx, &self.env, input).await?;
         state.revision = Some(current);
-        Ok(Some(content))
+        Ok(Some(FileWriteInput {
+            content,
+            path: self.path.clone(),
+            version: state.synced.clone(),
+        }))
     }
 }
 

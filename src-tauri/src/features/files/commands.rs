@@ -34,12 +34,21 @@ async fn save(app: &AppHandle, path: String, download: FileDownload) -> AppResul
 }
 
 #[tauri::command]
+pub async fn file_target_identity(
+    env_id: String,
+    target: FileTarget,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<FileTargetIdentity> {
+    Ok(target.session(&ctx, &env_id).await?.identity)
+}
+
+#[tauri::command]
 pub async fn list_files(
     env_id: String,
     target: FileTarget,
     path: String,
     ctx: State<'_, Arc<AppState>>,
-) -> AppResult<Vec<FileEntry>> {
+) -> AppResult<FileList> {
     target.list(&ctx, &env_id, &path).await
 }
 
@@ -59,8 +68,8 @@ pub async fn write_file(
     target: FileTarget,
     input: FileWriteInput,
     ctx: State<'_, Arc<AppState>>,
-) -> AppResult<()> {
-    target.write(&ctx, &env_id, input, None).await
+) -> AppResult<FileVersion> {
+    target.write(&ctx, &env_id, input).await
 }
 
 #[tauri::command]
@@ -93,7 +102,7 @@ pub async fn sync_external_editor(
     rid: u32,
     finish: bool,
     ctx: State<'_, Arc<AppState>>,
-) -> AppResult<Option<String>> {
+) -> AppResult<Option<FileWriteInput>> {
     let editor = webview
         .resources_table()
         .get::<ExternalEditor>(rid)
@@ -106,29 +115,45 @@ pub async fn delete_path(
     env_id: String,
     target: FileTarget,
     path: String,
+    identity: FileTargetIdentity,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
-    target.delete(&ctx, &env_id, &path).await
+    target.delete(&ctx, &env_id, &path, identity).await
 }
 
 #[tauri::command]
-pub async fn mkdir(env_id: String, target: FileTarget, path: String, ctx: State<'_, Arc<AppState>>) -> AppResult<()> {
-    target.mkdir(&ctx, &env_id, &path).await
+pub async fn mkdir(
+    env_id: String,
+    target: FileTarget,
+    path: String,
+    identity: FileTargetIdentity,
+    ctx: State<'_, Arc<AppState>>,
+) -> AppResult<()> {
+    target.mkdir(&ctx, &env_id, &path, identity).await
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn upload_file(
     env_id: String,
     target: FileTarget,
     dir_path: String,
     source: String,
+    identity: FileTargetIdentity,
     progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
     let (file_name, source) = open_source(&app, source).await?;
     target
-        .upload(ctx.inner(), &env_id, &dir_path, &file_name, source, progress)
+        .upload(
+            ctx.inner(),
+            &env_id,
+            &dir_path,
+            (&file_name, source),
+            identity,
+            progress,
+        )
         .await
 }
 
@@ -172,12 +197,13 @@ pub async fn restore_volume_archive(
     env_id: String,
     name: String,
     source: String,
+    identity: FileTargetIdentity,
     progress: tauri::ipc::Channel<super::TransferProgress>,
     app: AppHandle,
     ctx: State<'_, Arc<AppState>>,
 ) -> AppResult<()> {
     let (_, source) = open_source(&app, source).await?;
-    files::restore_volume(ctx.inner(), &env_id, &name, source, progress).await
+    files::restore_volume(ctx.inner(), &env_id, &name, source, identity, progress).await
 }
 
 #[tauri::command]

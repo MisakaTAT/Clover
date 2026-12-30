@@ -149,13 +149,18 @@ struct Target {
 
 async fn send(ctx: &AppState, target: &Target, payload: Value) -> AppResult<()> {
     let endpoint = crypto::decrypt_string(&ctx.secrets.master_key()?, &target.endpoint_enc)?;
-    let builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::none());
-    let client = network_settings::http_client(ctx, ProxyScope::Notifications, builder)
-        .await?
-        .build()
-        .map_err(|error| AppError::internal("http.client_init_failed").with_source(error))?;
+    let client = ctx
+        .runtime
+        .notification_http_client(async {
+            let builder = reqwest::Client::builder()
+                .timeout(Duration::from_secs(15))
+                .redirect(reqwest::redirect::Policy::none());
+            network_settings::http_client(ctx, ProxyScope::Notifications, builder)
+                .await?
+                .build()
+                .map_err(|error| AppError::internal("http.client_init_failed").with_source(error))
+        })
+        .await?;
     let response = client.post(endpoint).json(&payload).send().await.map_err(|error| {
         let detail = if error.is_timeout() {
             "Notification request timed out"

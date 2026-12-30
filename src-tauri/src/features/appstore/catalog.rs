@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tokio::fs;
-use tokio::io::AsyncReadExt;
 
 use crate::error::{AppError, AppResult};
 use crate::features::appstore::types::{
@@ -147,68 +146,26 @@ impl AppstoreRepo {
     }
 
     pub(crate) async fn list_apps(&self, source_id: Option<&str>) -> AppResult<Vec<AppListItem>> {
-        let mut items = Vec::new();
         if let Some(id) = source_id {
             return self.list_source(&self.source(id).await?).await;
         }
-        for source in self.load_settings().await?.sources.into_iter().filter(|s| s.enabled) {
-            items.extend(self.list_source(&source).await?);
-        }
-        Ok(items)
+        let sources: Vec<_> = self
+            .load_settings()
+            .await?
+            .sources
+            .into_iter()
+            .filter(|s| s.enabled)
+            .collect();
+        let batches = futures_util::future::try_join_all(sources.iter().map(|source| self.list_source(source))).await?;
+        Ok(batches.into_iter().flatten().collect())
     }
 
     async fn list_source(&self, source: &AppstoreSource) -> AppResult<Vec<AppListItem>> {
-        let cache_dir = self.cache_dir_for_source(source);
-        let apps_dir = self.apps_dir(&cache_dir);
-        if !is_directory(&apps_dir).await? {
-            return Ok(vec![]);
-        }
-
-        let mut items = Vec::new();
-        let mut entries = fs::read_dir(&apps_dir)
+        let apps_dir = self.apps_dir(&self.cache_dir_for_source(source));
+        let source_id = source.id.clone();
+        tokio::task::spawn_blocking(move || list_source_blocking(&apps_dir, &source_id))
             .await
-            .map_err(|e| AppError::internal("appstore.apps_dir_read_failed").with_source(e))?;
-        while let Some(entry) = entries
-            .next_entry()
-            .await
-            .map_err(|e| AppError::internal("appstore.apps_dir_entry_failed").with_source(e))?
-        {
-            if !entry
-                .file_type()
-                .await
-                .map_err(|e| AppError::internal("appstore.apps_dir_entry_type_failed").with_source(e))?
-                .is_dir()
-            {
-                continue;
-            }
-
-            let app_dir = entry.path();
-            let key = entry.file_name().to_string_lossy().into_owned();
-            let manifest = match self.read_manifest(&app_dir).await {
-                Ok(Some(manifest)) => manifest,
-                Ok(None) => continue,
-                Err(error) => {
-                    log::warn!("cannot load manifest in {}: {error}", app_dir.display());
-                    continue;
-                }
-            };
-
-            items.push(AppListItem {
-                source_id: source.id.clone(),
-                key,
-                name: manifest.additional.name,
-                app_type: manifest.additional.app_type,
-                tags: manifest.tags,
-                tags_en: manifest.additional.tags,
-                description: manifest.additional.description,
-                short_desc_zh: manifest.additional.short_desc_zh,
-                short_desc_en: manifest.additional.short_desc_en,
-                website: manifest.additional.website.unwrap_or_default(),
-            });
-        }
-
-        items.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(items)
+            .map_err(|e| AppError::internal("appstore.apps_dir_read_failed").with_source(e))?
     }
 
     pub(crate) async fn get_app_icon(&self, source_id: &str, app_key: &str) -> AppResult<String> {
@@ -264,115 +221,176 @@ impl AppstoreRepo {
     }
 
     async fn read_detail(&self, source_id: String, app_key: &str, app_dir: PathBuf) -> AppResult<AppDetail> {
-        let manifest = self
-            .read_manifest(&app_dir)
-            .await?
-            .ok_or_else(|| AppError::not_found("appstore.manifest_not_found").param("app", app_key))?;
+        let app_key = app_key.to_owned();
+        tokio::task::spawn_blocking(move || read_detail_blocking(source_id, &app_key, &app_dir))
+            .await
+            .map_err(|e| AppError::internal("appstore.manifest_read_failed").with_source(e))?
+    }
 
-        let readme_zh = read_optional(&app_dir.join("README.md")).await.unwrap_or_default();
-        let readme_en = read_optional(&app_dir.join("README_en.md")).await.unwrap_or_default();
+    async fn read_icon_base64(&self, app_dir: &Path) -> String {
+        let app_dir = app_dir.to_path_buf();
+        tokio::task::spawn_blocking(move || read_icon_base64_sync(&app_dir))
+            .await
+            .unwrap_or_default()
+    }
+}
 
-        Ok(AppDetail {
-            source_id,
-            key: app_key.to_string(),
+fn read_optional_sync(path: &Path) -> Option<String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => {
+            log::warn!("cannot read {}: {error}", path.display());
+            None
+        }
+    }
+}
+
+fn read_manifest_sync(app_dir: &Path) -> AppResult<Option<AppManifest>> {
+    let data_yml = app_dir.join("data.yml");
+    let yaml_str = match std::fs::read_to_string(data_yml) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(AppError::internal("appstore.manifest_read_failed").with_source(error)),
+    };
+    let manifest = serde_yaml::from_str(&yaml_str)
+        .map_err(|e| AppError::internal("appstore.manifest_parse_failed").with_source(e))?;
+    Ok(Some(manifest))
+}
+
+fn read_icon_base64_sync(app_dir: &Path) -> String {
+    use std::io::Read;
+    const MAX_ICON_BYTES: u64 = 256 * 1024;
+    let logo_path = app_dir.join("logo.png");
+    let read = || -> std::io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        std::fs::File::open(&logo_path)?
+            .take(MAX_ICON_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    match read() {
+        Ok(bytes) if bytes.len() as u64 <= MAX_ICON_BYTES => STANDARD.encode(bytes),
+        Ok(_) => String::new(),
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => {
+            log::warn!("cannot load icon {}: {error}", logo_path.display());
+            String::new()
+        }
+    }
+}
+
+fn list_source_blocking(apps_dir: &Path, source_id: &str) -> AppResult<Vec<AppListItem>> {
+    match std::fs::metadata(apps_dir) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return Ok(vec![]),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(vec![]),
+        Err(error) => return Err(AppError::internal("appstore.apps_dir_read_failed").with_source(error)),
+    }
+    let mut items = Vec::new();
+    for entry in
+        std::fs::read_dir(apps_dir).map_err(|e| AppError::internal("appstore.apps_dir_read_failed").with_source(e))?
+    {
+        let entry = entry.map_err(|e| AppError::internal("appstore.apps_dir_entry_failed").with_source(e))?;
+        if !entry
+            .file_type()
+            .map_err(|e| AppError::internal("appstore.apps_dir_entry_type_failed").with_source(e))?
+            .is_dir()
+        {
+            continue;
+        }
+        let app_dir = entry.path();
+        let manifest = match read_manifest_sync(&app_dir) {
+            Ok(Some(manifest)) => manifest,
+            Ok(None) => continue,
+            Err(error) => {
+                log::warn!("cannot load manifest in {}: {error}", app_dir.display());
+                continue;
+            }
+        };
+        items.push(AppListItem {
+            source_id: source_id.to_owned(),
+            key: entry.file_name().to_string_lossy().into_owned(),
             name: manifest.additional.name,
+            app_type: manifest.additional.app_type,
             tags: manifest.tags,
             tags_en: manifest.additional.tags,
             description: manifest.additional.description,
             short_desc_zh: manifest.additional.short_desc_zh,
             short_desc_en: manifest.additional.short_desc_en,
             website: manifest.additional.website.unwrap_or_default(),
-            github: manifest.additional.github.unwrap_or_default(),
-            document: manifest.additional.document.unwrap_or_default(),
-            icon: self.read_icon_base64(&app_dir).await,
-            versions: self.read_version_infos(&app_dir).await?,
-            readme_zh,
-            readme_en,
-        })
+        });
     }
+    items.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(items)
+}
 
-    async fn read_manifest(&self, app_dir: &Path) -> AppResult<Option<AppManifest>> {
-        let data_yml = app_dir.join("data.yml");
-        let yaml_str = match fs::read_to_string(data_yml).await {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(AppError::internal("appstore.manifest_read_failed").with_source(error)),
-        };
-        let manifest = serde_yaml::from_str(&yaml_str)
-            .map_err(|e| AppError::internal("appstore.manifest_parse_failed").with_source(e))?;
-        Ok(Some(manifest))
-    }
-
-    async fn read_icon_base64(&self, app_dir: &Path) -> String {
-        const MAX_ICON_BYTES: u64 = 256 * 1024;
-        let logo_path = app_dir.join("logo.png");
-        let read = async {
-            let mut bytes = Vec::new();
-            fs::File::open(&logo_path)
-                .await?
-                .take(MAX_ICON_BYTES + 1)
-                .read_to_end(&mut bytes)
-                .await?;
-            std::io::Result::Ok(bytes)
-        };
-        match read.await {
-            Ok(bytes) if bytes.len() as u64 <= MAX_ICON_BYTES => STANDARD.encode(bytes),
-            Ok(_) => String::new(),
-            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+fn read_version_info_sync(app_dir: &Path, ver_name: String) -> Option<AppVersionInfo> {
+    let ver_dir = app_dir.join(&ver_name);
+    let compose_preview = read_optional_sync(&ver_dir.join("docker-compose.yml"))?;
+    let ver_data = ver_dir.join("data.yml");
+    let mut form_fields = match read_optional_sync(&ver_data) {
+        Some(yaml) => match serde_yaml::from_str::<VersionManifest>(&yaml) {
+            Ok(vm) => vm.additional.form_fields,
             Err(error) => {
-                log::warn!("cannot load icon {}: {error}", logo_path.display());
-                String::new()
+                log::warn!("invalid version manifest {}: {error}", ver_data.display());
+                Vec::new()
             }
-        }
+        },
+        None => Vec::new(),
+    };
+    if let Some(runtime) = super::runtime::detect(&compose_preview) {
+        runtime.extend_form(&mut form_fields, &ver_name);
     }
+    Some(AppVersionInfo {
+        version: ver_name,
+        form_fields,
+        compose_preview,
+    })
+}
 
-    async fn version_names(app_dir: &Path) -> AppResult<Vec<String>> {
-        let mut names = Vec::new();
-        let mut entries = fs::read_dir(app_dir).await?;
-        while let Some(entry) = entries.next_entry().await? {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if is_version_name(&name)
-                && entry.file_type().await?.is_dir()
-                && fs::symlink_metadata(entry.path().join("docker-compose.yml"))
-                    .await
-                    .is_ok_and(|m| m.is_file())
-            {
-                names.push(name);
-            }
-        }
-        names.sort_by(|a, b| compare_versions(b, a).then_with(|| b.cmp(a)));
-        Ok(names)
-    }
+fn read_detail_blocking(source_id: String, app_key: &str, app_dir: &Path) -> AppResult<AppDetail> {
+    let manifest = read_manifest_sync(app_dir)?
+        .ok_or_else(|| AppError::not_found("appstore.manifest_not_found").param("app", app_key))?;
+    let readme_zh = read_optional_sync(&app_dir.join("README.md")).unwrap_or_default();
+    let readme_en = read_optional_sync(&app_dir.join("README_en.md")).unwrap_or_default();
+    let icon = read_icon_base64_sync(app_dir);
 
-    async fn read_version_infos(&self, app_dir: &Path) -> AppResult<Vec<AppVersionInfo>> {
-        let mut version_infos = Vec::new();
-        for ver_name in Self::version_names(app_dir).await? {
-            let ver_dir = app_dir.join(&ver_name);
-            let Some(compose_preview) = read_optional(&ver_dir.join("docker-compose.yml")).await else {
-                continue;
-            };
-            let ver_data = ver_dir.join("data.yml");
-            let mut form_fields = match read_optional(&ver_data).await {
-                Some(yaml) => match serde_yaml::from_str::<VersionManifest>(&yaml) {
-                    Ok(vm) => vm.additional.form_fields,
-                    Err(error) => {
-                        log::warn!("invalid version manifest {}: {error}", ver_data.display());
-                        Vec::new()
-                    }
-                },
-                None => Vec::new(),
-            };
-            if let Some(runtime) = super::runtime::detect(&compose_preview) {
-                runtime.extend_form(&mut form_fields, &ver_name);
-            }
-            version_infos.push(AppVersionInfo {
-                version: ver_name,
-                form_fields,
-                compose_preview,
-            });
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(app_dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_version_name(&name)
+            && entry.file_type()?.is_dir()
+            && std::fs::symlink_metadata(entry.path().join("docker-compose.yml")).is_ok_and(|m| m.is_file())
+        {
+            names.push(name);
         }
-        Ok(version_infos)
     }
+    names.sort_by(|a, b| compare_versions(b, a).then_with(|| b.cmp(a)));
+
+    let versions = names
+        .into_iter()
+        .filter_map(|ver_name| read_version_info_sync(app_dir, ver_name))
+        .collect();
+
+    Ok(AppDetail {
+        source_id,
+        key: app_key.to_string(),
+        name: manifest.additional.name,
+        tags: manifest.tags,
+        tags_en: manifest.additional.tags,
+        description: manifest.additional.description,
+        short_desc_zh: manifest.additional.short_desc_zh,
+        short_desc_en: manifest.additional.short_desc_en,
+        website: manifest.additional.website.unwrap_or_default(),
+        github: manifest.additional.github.unwrap_or_default(),
+        document: manifest.additional.document.unwrap_or_default(),
+        icon,
+        versions,
+        readme_zh,
+        readme_en,
+    })
 }
 
 // Compare digit runs by magnitude without overflowing on timestamps or build IDs.
@@ -453,17 +471,6 @@ fn compare_versions(a: &str, b: &str) -> Ordering {
         (Some(a), Some(b)) => prerelease_cmp(a, b),
         _ => pre_a.is_none().cmp(&pre_b.is_none()),
     })
-}
-
-async fn read_optional(path: &Path) -> Option<String> {
-    match fs::read_to_string(path).await {
-        Ok(text) => Some(text),
-        Err(error) if error.kind() == ErrorKind::NotFound => None,
-        Err(error) => {
-            log::warn!("cannot read {}: {error}", path.display());
-            None
-        }
-    }
 }
 
 pub(crate) fn default_appstore_settings() -> AppstoreSettings {

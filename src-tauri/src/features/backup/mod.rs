@@ -384,6 +384,9 @@ impl Restore {
         if importing_sources {
             ctx.runtime.invalidate_appstore_apps(None);
         }
+        if strategy.is_some() && categories.contains(&Category::NetworkSettings) {
+            ctx.runtime.invalidate_notification_client().await;
+        }
         for id in &restore.affected_envs {
             ctx.transports.invalidate(id);
             ctx.ssh_pool.invalidate_environment(id);

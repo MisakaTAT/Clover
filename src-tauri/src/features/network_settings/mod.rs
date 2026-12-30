@@ -355,6 +355,7 @@ pub(super) async fn save(
         notifications: module(settings.notifications, passwords.notifications, &previous.notifications)?,
     };
     db::kv::set(&ctx.db, KEY, &serde_json::to_value(&record)?).await?;
+    ctx.runtime.invalidate_notification_client().await;
     Ok(record.public())
 }
 

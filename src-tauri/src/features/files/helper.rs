@@ -45,6 +45,8 @@ async fn image(docker: &Docker) -> AppResult<String> {
 }
 
 pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Send + 'static>(
+    ctx: &AppState,
+    env_id: &str,
     mut session: Session,
     read_only: bool,
     op: impl FnOnce(Session) -> F + Send + 'static,
@@ -52,8 +54,18 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
     let docker = &session.docker;
     // A named Docker mount would otherwise silently create a missing volume.
     docker.inspect_volume(&session.id).await?;
-    let body = ContainerCreateBody {
-        image: Some(image(docker).await?),
+    let cached_image = ctx.runtime.cached_volume_helper_image(env_id);
+    let helper_image = match cached_image.clone() {
+        Some(id) => id,
+        None => {
+            let resolved = image(docker).await?;
+            ctx.runtime.cache_volume_helper_image(env_id, resolved.clone());
+            resolved
+        }
+    };
+    let volume_name = session.id.clone();
+    let make_body = move |image_id: String| ContainerCreateBody {
+        image: Some(image_id),
         entrypoint: Some(vec!["/bin/sleep".into()]),
         cmd: Some(vec!["3600".into()]),
         host_config: Some(HostConfig {
@@ -62,7 +74,7 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
             readonly_rootfs: Some(true),
             mounts: Some(vec![Mount {
                 typ: Some(MountType::VOLUME),
-                source: Some(session.id.clone()),
+                source: Some(volume_name.clone()),
                 target: Some("/volume".into()),
                 read_only: Some(read_only),
                 volume_options: Some(MountVolumeOptions {
@@ -78,11 +90,32 @@ pub(super) async fn run<T: Send + 'static, F: Future<Output = AppResult<T>> + Se
     // A separate owner survives cancellation even during create/start. An expired
     // sleep with AutoRemove is a second line of defence on process shutdown.
     let (_lifetime, mut cancelled) = tokio::sync::oneshot::channel::<()>();
+    let runtime = ctx.runtime.clone();
+    let env_key = env_id.to_owned();
+    let from_cache = cached_image.is_some();
+    let body = make_body(helper_image);
     let owner = async move {
         let docker = session.docker.clone();
         let name = format!("clover-files-{}", uuid::Uuid::new_v4());
         let opts = CreateContainerOptionsBuilder::default().name(&name).build();
-        let id = match docker.create_container(Some(opts), body).await.map_err(AppError::from) {
+        let created = match docker
+            .create_container(Some(opts.clone()), body)
+            .await
+            .map_err(AppError::from)
+        {
+            Ok(created) => Ok(created),
+            Err(e) if from_cache && e.kind == AppErrorKind::NotFound => {
+                runtime.clear_volume_helper_image(&env_key);
+                let fresh = image(&docker).await?;
+                runtime.cache_volume_helper_image(&env_key, fresh.clone());
+                docker
+                    .create_container(Some(opts), make_body(fresh))
+                    .await
+                    .map_err(AppError::from)
+            }
+            Err(e) => Err(e),
+        };
+        let id = match created {
             Ok(created) => created.id,
             Err(e) => {
                 // A lost create response may still leave an unstarted helper. It

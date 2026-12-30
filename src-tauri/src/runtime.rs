@@ -80,6 +80,8 @@ pub struct RuntimeRegistry {
     pub(crate) appstore_sync: tokio::sync::Mutex<()>,
     pub(crate) appstore_files: tokio::sync::RwLock<()>,
     appstore_apps: Mutex<HashMap<String, Arc<Vec<AppListItem>>>>,
+    volume_helper_images: Mutex<HashMap<String, String>>,
+    notification_client: tokio::sync::Mutex<Option<reqwest::Client>>,
     notification_dedupe: Mutex<HashMap<String, Instant>>,
     metrics: Mutex<Option<(String, Arc<metrics::MetricHistory>)>>,
     pub(crate) port_forwards: RwLock<HashMap<String, PortForwardRuntimeState>>,
@@ -159,6 +161,45 @@ impl RuntimeRegistry {
         } else {
             cache.clear();
         }
+    }
+
+    pub(crate) fn cached_volume_helper_image(&self, env_id: &str) -> Option<String> {
+        self.volume_helper_images
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(env_id)
+            .cloned()
+    }
+
+    pub(crate) fn cache_volume_helper_image(&self, env_id: &str, image_id: String) {
+        self.volume_helper_images
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(env_id.to_owned(), image_id);
+    }
+
+    pub(crate) fn clear_volume_helper_image(&self, env_id: &str) {
+        self.volume_helper_images
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(env_id);
+    }
+
+    pub(crate) async fn notification_http_client(
+        &self,
+        build: impl Future<Output = AppResult<reqwest::Client>>,
+    ) -> AppResult<reqwest::Client> {
+        let mut slot = self.notification_client.lock().await;
+        if let Some(client) = slot.as_ref() {
+            return Ok(client.clone());
+        }
+        let client = build.await?;
+        *slot = Some(client.clone());
+        Ok(client)
+    }
+
+    pub(crate) async fn invalidate_notification_client(&self) {
+        *self.notification_client.lock().await = None;
     }
 
     pub(crate) fn claim_notification(&self, key: &str) -> bool {
@@ -338,6 +379,7 @@ impl RuntimeRegistry {
 
     fn close_sessions(&self, env_id: &str) {
         self.invalidate_container_summaries(env_id);
+        self.clear_volume_helper_image(env_id);
         self.clear_metric_history(env_id);
         self.terminals
             .write()

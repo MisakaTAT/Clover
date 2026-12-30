@@ -79,6 +79,7 @@ async fn check_one(
     ctx: &AppState,
     docker: &bollard::Docker,
     registry: &RegistryClient,
+    local_digests: &std::collections::HashMap<String, Vec<String>>,
     image: String,
 ) -> ImageUpdateCheckResult {
     let mut result = ImageUpdateCheckResult {
@@ -92,13 +93,16 @@ async fn check_one(
     };
     let check: AppResult<()> = async {
         let target = ImageReference::parse(&result.image)?;
-        let local = docker
-            .inspect_image(&result.image, None::<bollard::query_parameters::InspectImageOptions>)
-            .await?;
+        let repo_digests = match local_digests.get(&cache_key(&result.image)) {
+            Some(cached) => cached.clone(),
+            None => docker
+                .inspect_image(&result.image, None::<bollard::query_parameters::InspectImageOptions>)
+                .await?
+                .repo_digests
+                .unwrap_or_default(),
+        };
         // An image can be tagged in several registries. Never compare an unrelated repository's digest.
-        let digests: Vec<_> = local
-            .repo_digests
-            .unwrap_or_default()
+        let digests: Vec<_> = repo_digests
             .into_iter()
             .filter_map(|entry| {
                 let (name, digest) = entry.split_once('@')?;
@@ -158,9 +162,24 @@ pub async fn check_image_updates(
     let docker = docker_client(ctx, env_id).await?;
     let registry = RegistryClient::new(ctx).await?;
     let mut changes = ctx.runtime.image_changes.0.subscribe();
+    let mut local_digests = std::collections::HashMap::new();
+    if images.len() > 1
+        && let Ok(listed) = docker
+            .list_images(None::<bollard::query_parameters::ListImagesOptions>)
+            .await
+    {
+        for summary in listed {
+            if summary.repo_digests.is_empty() {
+                continue;
+            }
+            for tag in summary.repo_tags {
+                local_digests.insert(cache_key(&tag), summary.repo_digests.clone());
+            }
+        }
+    }
     let mut results = Vec::with_capacity(images.len());
     let mut checks = stream::iter(images)
-        .map(|image| check_one(ctx, &docker, &registry, image))
+        .map(|image| check_one(ctx, &docker, &registry, &local_digests, image))
         .buffer_unordered(6);
     while let Some(row) = checks.next().await {
         results.push(row);

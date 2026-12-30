@@ -3,6 +3,7 @@ use crate::{AppError, AppResult};
 
 pub(super) const HUB: &str = "registry-1.docker.io";
 
+#[derive(Clone)]
 pub(super) struct Address {
     pub host: String,
     pub display: String,

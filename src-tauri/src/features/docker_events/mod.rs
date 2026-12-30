@@ -225,17 +225,28 @@ async fn read_events(
     let docker = env.docker.event_client(connected).await?;
     let mut stream = docker.events(None);
     let period = Duration::from_millis(DOCKER_EVENT_REFRESH_BATCH_MS);
-    let mut timer = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut flush_at: Option<tokio::time::Instant> = None;
     loop {
+        let sleep = async {
+            match flush_at {
+                Some(deadline) => tokio::time::sleep_until(deadline).await,
+                None => std::future::pending::<()>().await,
+            }
+        };
         tokio::select! {
-            _ = timer.tick() => pending.flush(&ctx.events, stream_id),
+            () = sleep => {
+                flush_at = None;
+                pending.flush(&ctx.events, stream_id);
+            }
             item = stream.next() => {
                 let Some(raw) = item else { return Ok(()) };
                 let event = parse_docker_event(raw?);
                 super::notifications::notify_container_event(ctx, env_id, &event);
                 if pending.record(&event.event_type, &event.action) == Some(DockerResource::Container) {
                     ctx.runtime.invalidate_container_summaries(env_id);
+                }
+                if !pending.0.is_empty() && flush_at.is_none() {
+                    flush_at = Some(tokio::time::Instant::now() + period);
                 }
                 *attempt = 0;
                 emit_frame(&ctx.events, stream_id, DockerStreamFrame::Data(Box::new(event)));

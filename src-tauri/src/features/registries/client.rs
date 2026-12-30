@@ -8,7 +8,7 @@ use reqwest::{
     Client, Method, RequestBuilder, Response, StatusCode, Url,
     header::{ACCEPT, WWW_AUTHENTICATE},
 };
-use std::{error::Error, time::Duration};
+use std::{collections::HashMap, error::Error, sync::Mutex, time::Duration};
 
 const MANIFESTS: &str = concat!(
     "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, ",
@@ -22,7 +22,7 @@ fn denied() -> AppError {
     AppError::auth("registry.auth_failed")
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Challenge {
     realm: String,
     service: Option<String>,
@@ -54,7 +54,11 @@ fn bearer(header: &str) -> Option<Challenge> {
     (!challenge.realm.is_empty()).then_some(challenge)
 }
 
-pub(crate) struct RegistryClient(Client);
+pub(crate) struct RegistryClient {
+    http: Client,
+    challenges: Mutex<HashMap<String, Challenge>>,
+    credentials: Mutex<HashMap<String, (Address, Option<DockerCredentials>)>>,
+}
 
 fn basic(req: RequestBuilder, auth: &DockerCredentials) -> RequestBuilder {
     req.basic_auth(auth.username.as_deref().unwrap_or_default(), auth.password.as_deref())
@@ -121,11 +125,33 @@ impl RegistryClient {
         let builder = Client::builder()
             .timeout(Duration::from_secs(15))
             .redirect(reqwest::redirect::Policy::none());
-        network_settings::http_client(ctx, ProxyScope::Registries, builder)
+        let http = network_settings::http_client(ctx, ProxyScope::Registries, builder)
             .await?
             .build()
-            .map(Self)
-            .map_err(request_error)
+            .map_err(request_error)?;
+        Ok(Self {
+            http,
+            challenges: Mutex::default(),
+            credentials: Mutex::default(),
+        })
+    }
+
+    async fn resolve_cached(&self, ctx: &AppState, host: &str) -> AppResult<(Address, Option<DockerCredentials>)> {
+        if let Some(entry) = self
+            .credentials
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(host)
+            .cloned()
+        {
+            return Ok(entry);
+        }
+        let resolved = resolve(ctx, host).await?;
+        self.credentials
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(host.to_owned(), resolved.clone());
+        Ok(resolved)
     }
 
     async fn token(
@@ -147,7 +173,7 @@ impl RegistryClient {
             return Err(AppError::auth("registry.untrusted_realm").with_detail(realm.origin().ascii_serialization()));
         }
         let endpoint = format!("Bearer {}", realm.origin().ascii_serialization());
-        let mut request = self.0.get(realm);
+        let mut request = self.http.get(realm);
         if let Some(service) = challenge.service {
             request = request.query(&[("service", service)]);
         }
@@ -188,7 +214,28 @@ impl RegistryClient {
             None => (Method::GET, String::new()),
         };
         let url = format!("{}/v2/{path}", addr.origin);
-        let request = || self.0.request(method.clone(), &url).header(ACCEPT, MANIFESTS);
+        let request = || self.http.request(method.clone(), &url).header(ACCEPT, MANIFESTS);
+        // Reuse a previously discovered Bearer challenge for this registry to skip the 401 probe RTT.
+        if let Some(img) = image {
+            let cached = self
+                .challenges
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&addr.origin)
+                .cloned();
+            if let Some(challenge) = cached
+                && let Ok(token) = self.token(addr, challenge, auth, Some(img.repo.as_str())).await
+            {
+                let response = send(request().bearer_auth(token)).await?;
+                if response.status() != StatusCode::UNAUTHORIZED {
+                    return checked(response, false).await;
+                }
+                self.challenges
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&addr.origin);
+            }
+        }
         let response = send(request()).await?;
         if response.status() != StatusCode::UNAUTHORIZED {
             let response = checked(response, false).await?;
@@ -207,6 +254,16 @@ impl RegistryClient {
             .filter_map(|v| v.to_str().ok())
             .collect();
         let retry = if let Some(challenge) = challenges.iter().find_map(|h| bearer(h)) {
+            if image.is_some() {
+                self.challenges.lock().unwrap_or_else(|e| e.into_inner()).insert(
+                    addr.origin.clone(),
+                    Challenge {
+                        realm: challenge.realm.clone(),
+                        service: challenge.service.clone(),
+                        scope: None,
+                    },
+                );
+            }
             let token = self
                 .token(addr, challenge, auth, image.map(|i| i.repo.as_str()))
                 .await?;
@@ -242,14 +299,14 @@ impl RegistryClient {
                         Some("401" | "403" | "429")
                     ) =>
                 {
-                    let (_, auth) = resolve(ctx, HUB).await?;
+                    let (_, auth) = self.resolve_cached(ctx, HUB).await?;
                     let auth = auth.ok_or(err)?;
                     self.request(&addr, Some(&auth), Some(image)).await?
                 }
                 result => result?,
             }
         } else {
-            let (addr, auth) = resolve(ctx, &image.host).await?;
+            let (addr, auth) = self.resolve_cached(ctx, &image.host).await?;
             self.request(&addr, auth.as_ref(), Some(image)).await?
         };
         Ok(response

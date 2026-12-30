@@ -10,6 +10,7 @@ use reqwest::{
 };
 use std::{collections::HashMap, error::Error, sync::Mutex, time::Duration};
 
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const MANIFESTS: &str = concat!(
     "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, ",
     "application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"
@@ -122,13 +123,19 @@ async fn checked(mut response: Response, authentication: bool) -> AppResult<Resp
 
 impl RegistryClient {
     pub async fn new(ctx: &AppState) -> AppResult<Self> {
-        let builder = Client::builder()
-            .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none());
-        let http = network_settings::http_client(ctx, ProxyScope::Registries, builder)
-            .await?
-            .build()
-            .map_err(request_error)?;
+        // Only the HTTP pool is shared. Each batch resolves its own credentials and challenges.
+        let http = ctx
+            .runtime
+            .registry_http_client(async {
+                let builder = Client::builder()
+                    .timeout(REQUEST_TIMEOUT)
+                    .redirect(reqwest::redirect::Policy::none());
+                network_settings::http_client(ctx, ProxyScope::Registries, builder)
+                    .await?
+                    .build()
+                    .map_err(request_error)
+            })
+            .await?;
         Ok(Self {
             http,
             challenges: Mutex::default(),

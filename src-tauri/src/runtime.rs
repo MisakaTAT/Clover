@@ -81,6 +81,7 @@ pub struct RuntimeRegistry {
     pub(crate) appstore_files: tokio::sync::RwLock<()>,
     appstore_apps: Mutex<HashMap<String, Arc<Vec<AppListItem>>>>,
     notification_client: tokio::sync::Mutex<Option<reqwest::Client>>,
+    registry_client: tokio::sync::Mutex<Option<reqwest::Client>>,
     notification_dedupe: Mutex<HashMap<String, Instant>>,
     metrics: Mutex<Option<(String, Arc<metrics::MetricHistory>)>>,
     pub(crate) port_forwards: RwLock<HashMap<String, PortForwardRuntimeState>>,
@@ -166,7 +167,21 @@ impl RuntimeRegistry {
         &self,
         build: impl Future<Output = AppResult<reqwest::Client>>,
     ) -> AppResult<reqwest::Client> {
-        let mut slot = self.notification_client.lock().await;
+        Self::http_client(&self.notification_client, build).await
+    }
+
+    pub(crate) async fn registry_http_client(
+        &self,
+        build: impl Future<Output = AppResult<reqwest::Client>>,
+    ) -> AppResult<reqwest::Client> {
+        Self::http_client(&self.registry_client, build).await
+    }
+
+    async fn http_client(
+        cache: &tokio::sync::Mutex<Option<reqwest::Client>>,
+        build: impl Future<Output = AppResult<reqwest::Client>>,
+    ) -> AppResult<reqwest::Client> {
+        let mut slot = cache.lock().await;
         if let Some(client) = slot.as_ref() {
             return Ok(client.clone());
         }
@@ -175,7 +190,8 @@ impl RuntimeRegistry {
         Ok(client)
     }
 
-    pub(crate) async fn invalidate_notification_client(&self) {
+    pub(crate) async fn invalidate_http_clients(&self) {
+        *self.registry_client.lock().await = None;
         *self.notification_client.lock().await = None;
     }
 

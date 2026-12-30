@@ -107,7 +107,7 @@ struct StoredModule {
 }
 
 #[derive(Serialize, Deserialize)]
-struct StoredSettings {
+pub(super) struct StoredSettings {
     mode: ProxyMode,
     no_proxy: String,
     #[serde(flatten)]
@@ -207,7 +207,7 @@ impl StoredSettings {
     }
 }
 
-async fn stored(db: &sqlx::SqlitePool) -> AppResult<StoredSettings> {
+async fn stored(db: impl sqlx::SqliteExecutor<'_>) -> AppResult<StoredSettings> {
     Ok(db::kv::get(db, KEY)
         .await?
         .map(serde_json::from_value)
@@ -323,7 +323,8 @@ pub(super) async fn save(
     settings: NetworkSettings,
     passwords: ProxyPasswords,
 ) -> AppResult<NetworkSettings> {
-    let previous = stored(&ctx.db).await?;
+    let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
+    let previous = stored(&mut *tx).await?;
     let module = |input: ModuleProxySettings, secret, old: &StoredModule| -> AppResult<StoredModule> {
         Ok(StoredModule {
             mode: input.mode,
@@ -354,9 +355,42 @@ pub(super) async fn save(
         gitops: module(settings.gitops, passwords.gitops, &previous.gitops)?,
         notifications: module(settings.notifications, passwords.notifications, &previous.notifications)?,
     };
-    db::kv::set(&ctx.db, KEY, &serde_json::to_value(&record)?).await?;
-    ctx.runtime.invalidate_notification_client().await;
+    let affected = write_settings(ctx, &mut tx, &previous, &record).await?;
+    tx.commit().await?;
+    for id in affected {
+        ctx.ssh_pool.invalidate_environment(&id);
+        ctx.transports.invalidate(&id);
+        ctx.runtime.invalidate_container_summaries(&id);
+    }
+    ctx.runtime.invalidate_http_clients().await;
     Ok(record.public())
+}
+
+// Compare effective routes inside the write transaction. Backups re-encrypt the
+// same endpoint on import, so comparing the stored ciphertext would reset live connections.
+pub(super) async fn write_settings(
+    ctx: &AppState,
+    conn: &mut sqlx::SqliteConnection,
+    previous: &StoredSettings,
+    next: &StoredSettings,
+) -> AppResult<Vec<String>> {
+    let changed = match (
+        resolve_scope(previous, ctx, ProxyScope::Global),
+        resolve_scope(next, ctx, ProxyScope::Global),
+    ) {
+        (Ok(old), Ok(new)) => old != new,
+        _ => true,
+    };
+    db::kv::set(&mut *conn, KEY, &serde_json::to_value(next)?).await?;
+    if !changed {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM environments WHERE kind = 'ssh' AND json_valid(config_json)
+         AND json_extract(config_json, '$.proxy.mode') = 'app_settings'",
+    )
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 fn set_credentials(url: &mut Url, username: &str, password: &str) -> AppResult<()> {
@@ -393,6 +427,7 @@ fn proxy(mut url: Url) -> AppResult<Proxy> {
     Proxy::all(url).map_err(|_| AppError::validation("network_settings.proxy_invalid"))
 }
 
+#[derive(PartialEq)]
 enum ResolvedProxy {
     Direct,
     System,

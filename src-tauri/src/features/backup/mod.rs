@@ -299,6 +299,7 @@ struct Restore {
     result: BackupImportResult,
     strategy: Option<BackupConflictStrategy>,
     affected_envs: Vec<String>,
+    network_saved: bool,
     overwritten: Vec<(String, bool, Vec<db::port_forwards::PortForwardRule>)>,
     restore_desktop: Option<serde_json::Value>,
 }
@@ -346,6 +347,7 @@ impl Restore {
             result: Default::default(),
             strategy,
             affected_envs: Vec::new(),
+            network_saved: false,
             overwritten: Vec::new(),
             restore_desktop: None,
         };
@@ -384,13 +386,13 @@ impl Restore {
         if importing_sources {
             ctx.runtime.invalidate_appstore_apps(None);
         }
-        if strategy.is_some() && categories.contains(&Category::NetworkSettings) {
-            ctx.runtime.invalidate_notification_client().await;
-        }
         for id in &restore.affected_envs {
-            ctx.transports.invalidate(id);
             ctx.ssh_pool.invalidate_environment(id);
+            ctx.transports.invalidate(id);
             ctx.runtime.invalidate_container_summaries(id);
+        }
+        if restore.network_saved {
+            ctx.runtime.invalidate_http_clients().await;
         }
         for (id, _, _) in &restore.overwritten {
             ctx.runtime.connection_changed(id);
@@ -589,13 +591,16 @@ impl Restore {
         {
             let (settings, passwords) = network_parts(&network);
             network_settings::validate_backup_settings(&settings, &passwords).map_err(|_| invalid())?;
-            if self.accepts(
-                Category::NetworkSettings,
-                db::kv::get(&mut *conn, NETWORK).await?.is_some(),
-            ) {
+            let previous = db::kv::get(&mut *conn, NETWORK).await?;
+            if self.accepts(Category::NetworkSettings, previous.is_some()) {
                 network.convert(&ctx.secrets.master_key()?, false)?;
-                db::kv::set(&mut *conn, NETWORK, &serde_json::to_value(network)?).await?;
-                reconnect = true;
+                let previous = previous
+                    .and_then(|value| serde_json::from_value(value).ok())
+                    .unwrap_or_default();
+                let next = serde_json::from_value(serde_json::to_value(network)?)?;
+                self.affected_envs
+                    .extend(network_settings::write_settings(ctx, conn, &previous, &next).await?);
+                self.network_saved = true;
             }
         }
         if selected(Category::KnownHosts) {

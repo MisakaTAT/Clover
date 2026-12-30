@@ -8,6 +8,40 @@ use tokio::{
 
 const SOURCE: &str = "https://example.org/store.git";
 
+#[tokio::test]
+async fn proxy_changes_only_retire_inherited_ssh_transports() -> AppResult<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = AppState::for_test(dir.path(), [7; 32]).await?;
+    for mode in ["direct", "app_settings"] {
+        let config = serde_json::json!({
+            "kind": "ssh", "host": "localhost", "port": 22, "username": "user",
+            "auth": {"type": "agent"}, "proxy": {"mode": mode}
+        });
+        sqlx::query(
+            "INSERT INTO environments(id,name,kind,config_json,created_at,updated_at) VALUES (?,?,'ssh',?,'now','now')",
+        )
+        .bind(mode)
+        .bind(mode)
+        .bind(config.to_string())
+        .execute(&ctx.db)
+        .await?;
+    }
+    let inherited = ctx.environment_context("app_settings").await?;
+    let direct = ctx.environment_context("direct").await?;
+    let mut settings = NetworkSettings::default();
+    settings.registries.mode = ModuleProxyMode::Direct;
+    let mut settings = save(&ctx, settings, Default::default()).await?;
+    assert!(Arc::ptr_eq(&inherited, &ctx.environment_context("app_settings").await?));
+    settings.mode = ProxyMode::Direct;
+    save(&ctx, settings, Default::default()).await?;
+    assert!(!Arc::ptr_eq(
+        &inherited,
+        &ctx.environment_context("app_settings").await?
+    ));
+    assert!(Arc::ptr_eq(&direct, &ctx.environment_context("direct").await?));
+    Ok(())
+}
+
 fn global_secret(value: String) -> ProxyPasswords {
     ProxyPasswords {
         global: Some(value),

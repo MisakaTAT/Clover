@@ -9,10 +9,10 @@ import type { DockerResource } from '@/types/app-bindings'
 export function refreshKeys(envId: string, resources: DockerResource[]) {
   const keys = new Set<(id: string) => readonly string[]>()
   const affected = {
-    container: [qk.dashboard, qk.images, qk.volumes, qk.containers, qk.stacks, qk.topology],
-    image: [qk.dashboard, qk.images],
-    network: [qk.networks, qk.topology],
-    volume: [qk.volumes, qk.topology],
+    container: [qk.dashboard, qk.images, qk.volumes, qk.containers, qk.stacks, qk.topology, qk.networks],
+    image: [qk.dashboard, qk.images, qk.dockerDiskUsage],
+    network: [qk.networks, qk.topology, qk.containers, qk.dashboard],
+    volume: [qk.volumes, qk.topology, qk.dockerDiskUsage, qk.dashboard],
   }
   for (const resource of resources) {
     for (const key of affected[resource]) keys.add(key)
@@ -26,7 +26,12 @@ export function useDockerEventInvalidation(envId: string, enabled: boolean) {
   const stream = useEngineEvents({
     envId,
     enabled,
+    onReconnect: () => void qc.invalidateQueries({ queryKey: [...qk.environment(envId), 'files'] }),
     onEvent: ({ event_type, action, actor_id }) => {
+      // Browsing a volume creates mount/unmount events through the temporary helper itself.
+      if (event_type === 'volume' && actor_id && ['create', 'destroy'].includes(action)) {
+        void qc.invalidateQueries({ queryKey: qk.volumeFiles(envId, actor_id) })
+      }
       if (
         event_type === 'container' &&
         actor_id &&

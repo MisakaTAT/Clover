@@ -21,19 +21,22 @@ interface UseEngineEventsOptions {
   envId: string
   enabled?: boolean
   onRefresh?: (resources: DockerResource[]) => void
+  onReconnect?: () => void
   onEvent?: (event: DockerEvent) => void
 }
 
-export function useEngineEvents({ envId, enabled = true, onRefresh, onEvent }: UseEngineEventsOptions) {
+export function useEngineEvents({ envId, enabled = true, onRefresh, onReconnect, onEvent }: UseEngineEventsOptions) {
   const history = useMemo(createEventHistory, [envId])
   const [status, setStatus] = useState<EventStreamStatus>('connecting')
   const onRefreshRef = useRef(onRefresh)
+  const onReconnectRef = useRef(onReconnect)
   const onEventRef = useRef(onEvent)
   const pendingEventsRef = useRef<DockerEvent[]>([])
   const pendingEventIdsRef = useRef(new Set<string>())
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   onRefreshRef.current = onRefresh
+  onReconnectRef.current = onReconnect
   onEventRef.current = onEvent
 
   const flushEvents = useCallback(() => {
@@ -52,6 +55,7 @@ export function useEngineEvents({ envId, enabled = true, onRefresh, onEvent }: U
 
     let disposed = false
     let subscription: EventSubscription | undefined
+    let connected = false
     let errorStreak = 0
     let lastToast: { key: string; at: number } | undefined
     let unlisten: (() => void) | undefined
@@ -97,6 +101,8 @@ export function useEngineEvents({ envId, enabled = true, onRefresh, onEvent }: U
         }
         case 'status':
           if (frame.payload === 'connected') {
+            if (connected) onReconnectRef.current?.()
+            connected = true
             errorStreak = 0
             lastToast = undefined
           }

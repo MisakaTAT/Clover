@@ -326,12 +326,12 @@ it('drops the previous host and container metrics on environment switch but keep
 
 it('invalidates each affected resource once under the current environment', () => {
   const keys = refreshKeys('e', ['network', 'volume', 'container', 'image'])
-  expect(keys).toHaveLength(7)
+  expect(keys).toHaveLength(8)
   expect(keys).not.toContainEqual(qk.dockerAccess('e'))
   expect(keys).not.toContainEqual(qk.hostMetrics('e'))
   expect(keys).not.toContainEqual(qk.hostDiskUsage('e'))
-  expect(keys).not.toContainEqual(qk.dockerDiskUsage('e'))
-  expect(refreshKeys('e', ['network', 'volume'])).not.toContainEqual(qk.dashboard('e'))
+  expect(keys).toContainEqual(qk.dockerDiskUsage('e'))
+  expect(refreshKeys('e', ['network', 'volume'])).toContainEqual(qk.dashboard('e'))
   expect(keys).toEqual(
     expect.arrayContaining([
       qk.dashboard('e'),

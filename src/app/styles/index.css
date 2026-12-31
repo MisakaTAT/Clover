@@ -154,10 +154,14 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html,
   body {
-    @apply bg-background text-foreground select-none;
+    @apply select-none;
   }
-  :where(input, textarea, [contenteditable='true']) {
+  body {
+    @apply bg-background text-foreground;
+  }
+  :where(input, textarea, [contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']) {
     @apply select-text;
   }
   html {

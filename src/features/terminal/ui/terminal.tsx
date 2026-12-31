@@ -120,10 +120,7 @@ export default function Terminal({ envId, containerId, onSessionChange }: Termin
   const isContainerExec = Boolean(containerId)
 
   return (
-    <div
-      className="relative h-full w-full overflow-hidden p-2 select-text"
-      style={{ background: terminalThemeBackground }}
-    >
+    <div className="relative h-full w-full overflow-hidden p-2" style={{ background: terminalThemeBackground }}>
       <ContextMenu.Root
         open={terminalVisible && menuSelection !== null}
         onOpenChange={(open) => setMenuSelection(open ? (xtermRef.current?.getSelection() ?? '') : null)}

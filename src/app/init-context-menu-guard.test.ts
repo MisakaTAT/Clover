@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { installContextMenuGuard } from '@/app/init-context-menu-guard'
+import { installContextMenuGuard, installSelectionGuard } from '@/app/init-context-menu-guard'
+
+const cleanups: Array<() => void> = []
 
 afterEach(() => {
+  while (cleanups.length) cleanups.pop()?.()
   window.getSelection()?.removeAllRanges()
   document.body.replaceChildren()
 })
@@ -12,74 +15,128 @@ function dispatchContextMenu(target: EventTarget) {
   return event
 }
 
-describe('installContextMenuGuard', () => {
-  it('prevents the context menu on non-editable elements in production', () => {
-    const target = document.createElement('div')
-    installContextMenuGuard({ isProd: true, target })
+function dispatchSelectStart(target: EventTarget) {
+  const event = new Event('selectstart', { bubbles: true, cancelable: true })
+  target.dispatchEvent(event)
+  return event
+}
 
-    expect(dispatchContextMenu(target).defaultPrevented).toBe(true)
+function dispatchPointerDown(target: EventTarget, button = 0) {
+  const event = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button })
+  target.dispatchEvent(event)
+  return event
+}
+
+function dispatchKeyDown(target: EventTarget, init: KeyboardEventInit) {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+  target.dispatchEvent(event)
+  return event
+}
+
+describe('installContextMenuGuard', () => {
+  it('prevents the native context menu everywhere in production', () => {
+    const root = document.createElement('div')
+    const plain = document.createElement('div')
+    const input = document.createElement('input')
+    input.type = 'text'
+    const selectable = document.createElement('pre')
+    selectable.className = 'select-text'
+    root.append(plain, input, selectable)
+
+    cleanups.push(installContextMenuGuard({ isProd: true, target: root }))
+
+    expect(dispatchContextMenu(plain).defaultPrevented).toBe(true)
+    expect(dispatchContextMenu(input).defaultPrevented).toBe(true)
+    expect(dispatchContextMenu(selectable).defaultPrevented).toBe(true)
   })
 
   it('does not register a handler in development', () => {
     const target = document.createElement('div')
-    installContextMenuGuard({ isProd: false, target })
+    cleanups.push(installContextMenuGuard({ isProd: false, target }))
 
     expect(dispatchContextMenu(target).defaultPrevented).toBe(false)
   })
+})
 
-  it('allows the context menu on editable controls but still blocks non-text inputs', () => {
+describe('installSelectionGuard', () => {
+  it('blocks selectstart outside selectable, editable, and native editor regions', () => {
     const root = document.createElement('div')
-    const textInput = document.createElement('input')
-    textInput.type = 'text'
-    const textarea = document.createElement('textarea')
-    const contentEditable = document.createElement('div')
-    contentEditable.setAttribute('contenteditable', 'true')
-    const checkbox = document.createElement('input')
-    checkbox.type = 'checkbox'
-    root.append(textInput, textarea, contentEditable, checkbox)
-
-    installContextMenuGuard({ isProd: true, target: root })
-
-    expect(dispatchContextMenu(textInput).defaultPrevented).toBe(false)
-    expect(dispatchContextMenu(textarea).defaultPrevented).toBe(false)
-    expect(dispatchContextMenu(contentEditable).defaultPrevented).toBe(false)
-    expect(dispatchContextMenu(checkbox).defaultPrevented).toBe(true)
-  })
-
-  it('allows the context menu inside selectable text regions unless overridden by select-none', () => {
-    const root = document.createElement('div')
+    const plain = document.createElement('span')
     const selectable = document.createElement('pre')
     selectable.className = 'select-text'
     const code = document.createElement('code')
-    const nestedUnselectable = document.createElement('span')
-    nestedUnselectable.className = 'select-none'
-    selectable.append(code, nestedUnselectable)
-    const selectAll = document.createElement('span')
-    selectAll.className = 'select-all'
-    root.append(selectable, selectAll)
-
-    installContextMenuGuard({ isProd: true, target: root })
-
-    expect(dispatchContextMenu(code).defaultPrevented).toBe(false)
-    expect(dispatchContextMenu(selectAll).defaultPrevented).toBe(false)
-    expect(dispatchContextMenu(nestedUnselectable).defaultPrevented).toBe(true)
-  })
-
-  it('allows the context menu when a non-empty text selection is active', () => {
-    const root = document.createElement('div')
-    const paragraph = document.createElement('p')
-    paragraph.textContent = 'Selectable error detail'
-    root.append(paragraph)
+    const nestedNone = document.createElement('span')
+    nestedNone.className = 'select-none'
+    selectable.append(code, nestedNone)
+    const input = document.createElement('input')
+    input.type = 'text'
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    const monaco = document.createElement('div')
+    monaco.className = 'monaco-editor'
+    const xterm = document.createElement('div')
+    xterm.className = 'xterm'
+    root.append(plain, selectable, input, checkbox, monaco, xterm)
     document.body.append(root)
 
-    installContextMenuGuard({ isProd: true, target: root })
+    cleanups.push(installSelectionGuard({ target: root }))
+
+    expect(dispatchSelectStart(plain).defaultPrevented).toBe(true)
+    expect(dispatchSelectStart(checkbox).defaultPrevented).toBe(true)
+    expect(dispatchSelectStart(nestedNone).defaultPrevented).toBe(true)
+    expect(dispatchSelectStart(code).defaultPrevented).toBe(false)
+    expect(dispatchSelectStart(input).defaultPrevented).toBe(false)
+    expect(dispatchSelectStart(monaco).defaultPrevented).toBe(false)
+    expect(dispatchSelectStart(xterm).defaultPrevented).toBe(false)
+  })
+
+  it('clears stale selections on primary click outside selectable regions, but preserves right-click', () => {
+    const root = document.createElement('div')
+    const selectable = document.createElement('span')
+    selectable.className = 'select-all'
+    selectable.textContent = 'abc123456789'
+    const plain = document.createElement('div')
+    plain.textContent = 'Sidebar item'
+    root.append(selectable, plain)
+    document.body.append(root)
+
+    cleanups.push(installSelectionGuard({ target: root }))
 
     const range = document.createRange()
-    range.selectNodeContents(paragraph)
+    range.selectNodeContents(selectable)
     const selection = window.getSelection()!
     selection.removeAllRanges()
     selection.addRange(range)
 
-    expect(dispatchContextMenu(paragraph).defaultPrevented).toBe(false)
+    dispatchPointerDown(plain, 2)
+    expect(selection.isCollapsed).toBe(false)
+
+    dispatchPointerDown(selectable, 0)
+    expect(selection.isCollapsed).toBe(false)
+
+    dispatchPointerDown(plain, 0)
+    expect(selection.isCollapsed).toBe(true)
+  })
+
+  it('blocks Ctrl/Cmd+A outside editable controls and native editors, while respecting IME composition', () => {
+    const root = document.createElement('div')
+    const plain = document.createElement('div')
+    const input = document.createElement('input')
+    input.type = 'text'
+    const monaco = document.createElement('div')
+    monaco.className = 'monaco-editor'
+    const xterm = document.createElement('div')
+    xterm.className = 'xterm'
+    root.append(plain, input, monaco, xterm)
+    document.body.append(root)
+
+    cleanups.push(installSelectionGuard({ target: root }))
+
+    expect(dispatchKeyDown(plain, { key: 'a', ctrlKey: true }).defaultPrevented).toBe(true)
+    expect(dispatchKeyDown(plain, { key: 'A', metaKey: true }).defaultPrevented).toBe(true)
+    expect(dispatchKeyDown(plain, { key: 'a', ctrlKey: true, isComposing: true }).defaultPrevented).toBe(false)
+    expect(dispatchKeyDown(input, { key: 'a', ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(dispatchKeyDown(monaco, { key: 'a', ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(dispatchKeyDown(xterm, { key: 'a', ctrlKey: true }).defaultPrevented).toBe(false)
   })
 })

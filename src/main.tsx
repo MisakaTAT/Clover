@@ -2,10 +2,11 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from '@/App'
 import { applyLanguage } from '@/app/i18n'
-import { installContextMenuGuard } from '@/app/init-context-menu-guard'
+import { installContextMenuGuard, installSelectionGuard } from '@/app/init-context-menu-guard'
 import { loadSettings } from '@/app/settings-store'
 import '@/app/styles/index.css'
 
+installSelectionGuard()
 installContextMenuGuard({ isProd: import.meta.env.PROD })
 
 void applyLanguage(loadSettings().language).finally(() => {

@@ -276,10 +276,10 @@ export function NetworkAndMountFields({
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 gap-1.5 border-dashed bg-transparent px-3 text-muted-foreground hover:text-foreground"
+          className="border-dashed bg-transparent text-muted-foreground hover:text-foreground"
           onClick={() => appendPort(emptyPort())}
         >
-          <Plus className="size-3" />
+          <Plus />
           {t('ui.run.addPortMapping')}
         </Button>
       </SettingRow>
@@ -366,10 +366,10 @@ export function NetworkAndMountFields({
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 gap-1.5 border-dashed bg-transparent px-3 text-muted-foreground hover:text-foreground"
+          className="border-dashed bg-transparent text-muted-foreground hover:text-foreground"
           onClick={() => appendVolume(emptyVolume())}
         >
-          <Plus className="size-3" />
+          <Plus />
           {t('ui.run.addMount')}
         </Button>
       </SettingRow>

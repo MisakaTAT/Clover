@@ -98,21 +98,7 @@ export function ResourceFields({ form }: FormProps) {
       <FormSection title={t('ui.run.limits')}>
         <OptionGrid form={form} fields={['pidsLimit', 'blkioWeight', 'ulimits']} />
       </FormSection>
-      <FormSection
-        title={title}
-        action={
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-primary"
-            onClick={() => append({ hostPath: '', containerPath: '', permissions: 'rwm' })}
-          >
-            <Plus />
-            {t('ui.run.addEntry')}
-          </Button>
-        }
-      >
+      <FormSection title={title}>
         <OptionGrid form={form} fields={['gpus', 'deviceCgroupRules']} />
         {fields.map((row, i) => {
           const deviceErr = form.formState.errors.devices?.[i]
@@ -134,6 +120,7 @@ export function ResourceFields({ form }: FormProps) {
                   type="button"
                   size="icon"
                   variant="ghost"
+                  className="shrink-0 text-muted-foreground hover:text-destructive"
                   onClick={() => remove(i)}
                   aria-label={t('ui.run.removeEntry', { section: title, index: String(i + 1) })}
                 >
@@ -148,6 +135,16 @@ export function ResourceFields({ form }: FormProps) {
             </div>
           )
         })}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="w-fit border-dashed bg-transparent text-muted-foreground hover:text-foreground"
+          onClick={() => append({ hostPath: '', containerPath: '', permissions: 'rwm' })}
+        >
+          <Plus />
+          {t('ui.run.addEntry')}
+        </Button>
       </FormSection>
     </>
   )

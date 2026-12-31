@@ -479,15 +479,15 @@ export function StackDetailPage({
             )}
 
             {showMissingVars && vars && (
-              <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+              <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
                 <div>
                   <p className="font-semibold tabular-nums">
                     {t('ui.stacks.missingRuntimeVars', { count: missing.length })}
                   </p>
-                  <p className="text-xs text-muted-foreground">{t('ui.stacks.runtimeHint')}</p>
+                  <p className="text-muted-foreground">{t('ui.stacks.runtimeHint')}</p>
                 </div>
                 <Button
-                  size="sm"
+                  size="xs"
                   variant="outline"
                   disabled={busy}
                   onClick={() => edit(yaml, { vars: [...vars, ...missing] })}

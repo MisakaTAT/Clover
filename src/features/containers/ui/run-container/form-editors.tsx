@@ -101,17 +101,7 @@ export function KeyValueEditor({
 }: KeyValueEditorProps) {
   const { t } = useTranslation()
   return (
-    <FormSection
-      title={title}
-      invalid={invalid}
-      action={
-        <Button type="button" variant="ghost" size="sm" className="gap-1 px-2 text-primary" onClick={onAdd}>
-          <Plus className="size-3" />
-          {t('ui.run.addEntry')}
-        </Button>
-      }
-      hint={hint}
-    >
+    <FormSection title={title} invalid={invalid} hint={hint}>
       {fields.length > 0 && (
         <div className="space-y-2">
           {fields.map((row, i) => {
@@ -145,6 +135,16 @@ export function KeyValueEditor({
           })}
         </div>
       )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit border-dashed bg-transparent text-muted-foreground hover:text-foreground"
+        onClick={onAdd}
+      >
+        <Plus />
+        {t('ui.run.addEntry')}
+      </Button>
     </FormSection>
   )
 }
@@ -219,12 +219,6 @@ export function ArgListEditor({
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" className="gap-1 px-2 text-primary" onClick={onAddArg}>
-              <Plus className="size-3" />
-              {t('ui.run.addArg')}
-            </Button>
-          </div>
           {fields.length === 0 ? (
             <FieldDescription className={SECTION_HINT}>{t('ui.run.noArgs')}</FieldDescription>
           ) : (
@@ -247,6 +241,16 @@ export function ArgListEditor({
               ))}
             </div>
           )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit border-dashed bg-transparent text-muted-foreground hover:text-foreground"
+            onClick={onAddArg}
+          >
+            <Plus />
+            {t('ui.run.addArg')}
+          </Button>
         </div>
       )}
     </FormSection>

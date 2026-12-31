@@ -50,7 +50,7 @@ function CleanupResults({ steps }: { steps: CleanupStep[] }) {
           <span className="shrink-0 font-medium">{t(diskCategories.find((c) => c.key === step.key)!.label)}</span>
           {step.status === 'success' ? (
             <span className="flex items-center gap-2 tabular-nums">
-              <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <CircleCheck className="size-4 shrink-0 text-success-foreground" />
               {t('ui.images.pruned', { count: String(step.result.deleted_count), size: step.result.reclaimed })}
             </span>
           ) : step.status === 'volumes' ? (

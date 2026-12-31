@@ -177,7 +177,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
           <Icon />
           <span className="@max-2xl:hidden">{label}</span>
           {id === 'files' && filesDirty && (
-            <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />
+            <span className="size-1.5 rounded-full bg-warning" title={t('ui.common.unsaved')} />
           )}
         </TabsTrigger>
       ))}
@@ -280,11 +280,7 @@ export function ContainerDetailPage({ environment, containerId }: { environment:
                 {availableUpdate ? (
                   <ToolbarButton
                     icon={CircleArrowUp}
-                    className={
-                      localId
-                        ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
-                        : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
-                    }
+                    className={localId ? '[&>svg]:text-warning-foreground' : '[&>svg]:text-success-foreground'}
                     label={label}
                     busy={activeUpdate}
                     disabled={updateDisabled}

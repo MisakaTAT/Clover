@@ -187,7 +187,7 @@ export function ConnectionSection({
               />
             </label>
             {(plainTcp || !verify) && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">
+              <p className="text-xs text-warning-foreground">
                 {plainTcp ? t('ui.env.plainTcp') : t('ui.env.noVerify')}
               </p>
             )}

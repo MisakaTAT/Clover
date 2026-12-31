@@ -176,9 +176,7 @@ export function SecurityPolicyForm({ policy, scanners }: { policy: SecurityPolic
               )}
             </div>
             {capabilities?.onUpdate === false && (
-              <p className="mt-1.5 text-xs leading-5 text-amber-700 dark:text-amber-400">
-                {t('ui.security.prepareReport')}
-              </p>
+              <p className="mt-1.5 text-xs leading-5 text-warning-foreground">{t('ui.security.prepareReport')}</p>
             )}
           </Expandable>
         </section>

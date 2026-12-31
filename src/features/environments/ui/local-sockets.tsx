@@ -60,7 +60,7 @@ export function LocalSockets({ value, onSelect }: { value: string; onSelect: (pa
                   aria-hidden
                   className={
                     socket.accessible
-                      ? 'size-1.5 rounded-full bg-emerald-500'
+                      ? 'size-1.5 rounded-full bg-success'
                       : 'size-1.5 rounded-full bg-muted-foreground/60'
                   }
                 />

@@ -123,7 +123,7 @@ export function ForwardStatus() {
           </>
         )}
         {issues > 0 && (
-          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 text-warning-foreground">
             <TriangleAlert aria-hidden />
             {issues}
           </span>

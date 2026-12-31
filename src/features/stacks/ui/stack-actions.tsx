@@ -256,8 +256,8 @@ export function StackActions({
               className={cn(
                 'mr-1 inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-xs font-medium tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50',
                 localOnly
-                  ? 'border-amber-500/20 bg-amber-500/[0.06] text-amber-600 hover:bg-amber-500/12 dark:border-amber-400/20 dark:bg-amber-400/[0.08] dark:text-amber-300'
-                  : 'border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-600 hover:bg-emerald-500/12 dark:border-emerald-400/20 dark:bg-emerald-400/[0.08] dark:text-emerald-300'
+                  ? 'border-warning/25 bg-warning/[0.08] text-warning-foreground hover:bg-warning/15'
+                  : 'border-success/25 bg-success/[0.08] text-success-foreground hover:bg-success/15'
               )}
             >
               <CircleArrowUp className="size-3.5 shrink-0" aria-hidden />
@@ -337,11 +337,7 @@ export function StackActions({
               <ToolbarButton
                 icon={CircleArrowUp}
                 label={t(localOnly ? 'ui.images.apply' : 'ui.stacks.pull')}
-                className={
-                  localOnly
-                    ? '[&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'
-                    : '[&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400'
-                }
+                className={localOnly ? '[&>svg]:text-warning-foreground' : '[&>svg]:text-success-foreground'}
                 disabled={updateDisabled}
                 onClick={confirmUpdate}
               >

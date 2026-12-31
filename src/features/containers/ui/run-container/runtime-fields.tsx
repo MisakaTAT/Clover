@@ -33,7 +33,7 @@ export function RuntimeFields({ form }: { form: UseFormReturn<RunContainerFormVa
           <Toggle form={form} name="privileged" />
         </div>
         {privileged && (
-          <FieldDescription className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+          <FieldDescription className="text-xs leading-relaxed text-warning-foreground">
             {t('ui.run.privilegedHint')}
           </FieldDescription>
         )}

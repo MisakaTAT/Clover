@@ -358,7 +358,7 @@ export function StackDetailPage({
                   >
                     <FileCode2 />
                     {t('ui.stacks.tabEditor')}
-                    {changed && <span className="size-1.5 rounded-full bg-amber-500" title={t('ui.common.unsaved')} />}
+                    {changed && <span className="size-1.5 rounded-full bg-warning" title={t('ui.common.unsaved')} />}
                   </TabsTrigger>
                   {isGit && (
                     <TabsTrigger

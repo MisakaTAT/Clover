@@ -48,10 +48,10 @@ import { RuleRates, RuleTrafficCounters } from '@/features/port-forward/ui/forwa
 
 const icons = { start: Play, stop: Square, restart: RotateCw, delete: Trash2 }
 const colors = {
-  listening: 'bg-emerald-500',
+  listening: 'bg-success',
   stopped: 'bg-muted-foreground/60',
-  starting: 'bg-sky-500 animate-pulse',
-  reconnecting: 'bg-amber-500 animate-pulse',
+  starting: 'bg-info animate-pulse',
+  reconnecting: 'bg-warning animate-pulse',
   failed: 'bg-destructive',
 }
 
@@ -262,7 +262,7 @@ const ForwardRow = memo(function ForwardRow({ rule: r, controls }: { rule: PortF
             title={action}
             onClick={() => run(primary, [r])}
           >
-            <Icon className={cn(!active && !retry && 'text-emerald-600 dark:text-emerald-400')} />
+            <Icon className={cn(!active && !retry && 'text-success-foreground')} />
           </Button>
           <Button
             variant="ghost"

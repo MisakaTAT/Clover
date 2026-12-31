@@ -14,7 +14,7 @@ function LayerRow({ layer }: { layer: ImagePullViewModel['layers'][number] }) {
         <span
           className={
             'size-1.5 shrink-0 rounded-full ' +
-            (layer.done ? 'bg-emerald-500' : active ? 'bg-primary' : 'bg-muted-foreground/50')
+            (layer.done ? 'bg-success' : active ? 'bg-primary' : 'bg-muted-foreground/50')
           }
         />
         <span className="shrink-0 font-mono">{layer.id}</span>

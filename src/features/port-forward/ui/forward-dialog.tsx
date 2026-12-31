@@ -366,7 +366,7 @@ export function ForwardDialog({
             </div>
           )}
           {!bind.startsWith('127.') && bind !== '::1' && (
-            <p className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
+            <p className="flex items-center gap-2 text-xs text-warning-foreground">
               <TriangleAlert className="size-4 shrink-0" />
               {t('ui.portForward.expose')}
             </p>

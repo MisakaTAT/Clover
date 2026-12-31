@@ -248,8 +248,8 @@ function Editor({
             noValidate
           >
             {spec && (
-              <div className="mb-4 flex items-start gap-2 border-l-2 border-amber-500/60 bg-muted/30 px-3 py-2 text-sm">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <div className="mb-4 flex items-start gap-2 border-l-2 border-warning/60 bg-muted/30 px-3 py-2 text-sm">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
                 <div>
                   <p>{recreate ? t('ui.workbench.rollback') : t('ui.workbench.duplicateHint')}</p>
                   {recreate && changes.size > 0 && (

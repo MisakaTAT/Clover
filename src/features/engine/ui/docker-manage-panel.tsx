@@ -159,9 +159,7 @@ function DaemonForm({ envId, data }: Props & { data: DaemonSettings }) {
             {!restarting && !saving && (
               <span
                 role="status"
-                className={
-                  state === 'pending' ? 'text-xs text-amber-600 dark:text-amber-400' : 'text-xs text-muted-foreground'
-                }
+                className={state === 'pending' ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}
               >
                 {dirty
                   ? t('ui.daemon.unsaved')

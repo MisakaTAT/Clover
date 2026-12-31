@@ -246,8 +246,8 @@ function WorkloadOverview({
   const { t } = useTranslation()
   const [, navigate] = useLocation()
   const statuses = [
-    { label: t('ui.overview.running'), count: info?.containers_running, color: 'bg-emerald-500' },
-    { label: t('ui.overview.paused'), count: info?.containers_paused, color: 'bg-amber-400' },
+    { label: t('ui.overview.running'), count: info?.containers_running, color: 'bg-success' },
+    { label: t('ui.overview.paused'), count: info?.containers_paused, color: 'bg-warning' },
     { label: t('ui.overview.stopped'), count: info?.containers_stopped, color: 'bg-muted-foreground/30' },
   ]
   const rows = [
@@ -454,7 +454,7 @@ function EngineSpecs({ info, showCapacity }: { info?: DockerEngineInfo; showCapa
       </div>
       <div>
         <dt className="text-muted-foreground">Live Restore</dt>
-        <dd className={liveRestore ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>
+        <dd className={liveRestore ? 'text-success-foreground' : 'text-muted-foreground'}>
           {liveRestore == null ? MISSING_VALUE : t(liveRestore ? 'ui.common.enabled' : 'ui.common.notEnabled')}
         </dd>
       </div>

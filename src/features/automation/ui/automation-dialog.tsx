@@ -181,7 +181,7 @@ function JobFields({
           />
         </label>
       )}
-      {kind === 'docker_prune' && <p className="text-amber-700 dark:text-amber-400">{t('ui.automation.pruneNote')}</p>}
+      {kind === 'docker_prune' && <p className="text-warning-foreground">{t('ui.automation.pruneNote')}</p>}
     </>
   )
 }

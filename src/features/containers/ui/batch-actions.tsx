@@ -129,7 +129,7 @@ export function BatchActions({ envId, rows, setSelected }: BatchActionsProps) {
         {result.map((item) => (
           <div key={item.container_id} className="flex items-start gap-2 border-b py-2 text-sm">
             {item.success ? (
-              <Check className="size-4 text-emerald-500" />
+              <Check className="size-4 text-success-foreground" />
             ) : (
               <CircleAlert className="size-4 text-destructive" />
             )}

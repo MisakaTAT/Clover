@@ -49,7 +49,7 @@ function RailButton({ icon: Icon, label, current, updateHint, onClick }: RailBut
           {updateHint && (
             <span
               aria-hidden
-              className="pointer-events-none absolute -top-px -right-px grid size-[13px] place-items-center rounded-full bg-primary text-white ring-2 ring-rail"
+              className="pointer-events-none absolute -top-px -right-px grid size-[13px] place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-rail"
             >
               <ArrowUp className="size-2.5" strokeWidth={2.8} />
             </span>

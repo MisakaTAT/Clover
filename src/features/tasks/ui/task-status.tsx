@@ -5,9 +5,9 @@ import { taskStateLabels, type TaskState } from '@/features/tasks/model/tasks'
 const styles = {
   running: [Loader2, 'bg-primary/8 text-primary', 'animate-spin'],
   cancelling: [Loader2, 'bg-muted text-muted-foreground', 'animate-spin'],
-  completed: [CheckCircle2, 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', ''],
+  completed: [CheckCircle2, 'bg-success/10 text-success-foreground', ''],
   failed: [CircleAlert, 'bg-destructive/10 text-destructive', ''],
-  partial: [CircleAlert, 'bg-amber-500/10 text-amber-700 dark:text-amber-400', ''],
+  partial: [CircleAlert, 'bg-warning/10 text-warning-foreground', ''],
   skipped: [CircleMinus, 'bg-muted text-muted-foreground', ''],
   cancelled: [Ban, 'bg-muted text-muted-foreground', ''],
 } as const

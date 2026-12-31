@@ -226,7 +226,7 @@ export function DeploymentDialog({ task, close, environment, edit, retry, select
                         className={
                           'size-4 shrink-0 ' +
                           (done
-                            ? 'text-emerald-500'
+                            ? 'text-success-foreground'
                             : !current || cancelled
                               ? 'text-muted-foreground'
                               : failed

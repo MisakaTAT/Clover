@@ -32,16 +32,14 @@ export const updateBadges = {
   up_to_date: {
     tone: 'info',
     label: 'ui.images.current',
-    badgeClass:
-      'border-sky-500/15 bg-sky-500/[0.05] text-sky-600/85 dark:border-sky-400/15 dark:bg-sky-400/[0.07] dark:text-sky-300/85',
-    textClass: 'text-sky-600/85 dark:text-sky-300/85',
+    badgeClass: 'border-info/20 bg-info/[0.06] text-info-foreground',
+    textClass: 'text-info-foreground',
   },
   update_available: {
     tone: 'success',
     label: 'ui.images.available',
-    badgeClass:
-      'border-emerald-500/15 bg-emerald-500/[0.06] text-emerald-600 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08] dark:text-emerald-300',
-    textClass: 'text-emerald-600 dark:text-emerald-300',
+    badgeClass: 'border-success/20 bg-success/[0.07] text-success-foreground',
+    textClass: 'text-success-foreground',
   },
   unknown: {
     tone: 'muted',
@@ -52,9 +50,8 @@ export const updateBadges = {
   error: {
     tone: 'danger',
     label: 'ui.images.checkFailed',
-    badgeClass:
-      'border-rose-500/15 bg-rose-500/[0.06] text-rose-600 dark:border-rose-400/15 dark:bg-rose-400/[0.08] dark:text-rose-300',
-    textClass: 'text-rose-600 dark:text-rose-300',
+    badgeClass: 'border-destructive/20 bg-destructive/[0.07] text-destructive',
+    textClass: 'text-destructive',
   },
 } as const satisfies Record<ImageUpdateStatus, { tone: string; label: string; badgeClass: string; textClass: string }>
 
@@ -78,8 +75,7 @@ export const deploymentBadges = {
   pending: {
     tone: 'pending',
     label: 'ui.images.pending',
-    badgeClass:
-      'border-amber-500/15 bg-amber-500/[0.06] text-amber-600 dark:border-amber-400/15 dark:bg-amber-400/[0.08] dark:text-amber-300',
-    textClass: 'text-amber-600 dark:text-amber-300',
+    badgeClass: 'border-warning/25 bg-warning/[0.07] text-warning-foreground',
+    textClass: 'text-warning-foreground',
   },
 } as const

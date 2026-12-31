@@ -35,7 +35,7 @@ function StatusLabel({ state }: { state?: ProbeState }) {
   if (!state || state.status === 'probing') return null
 
   if (state.status === 'match') {
-    return <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">{t('ui.hostKeys.matches')}</span>
+    return <span className="shrink-0 text-xs text-success-foreground">{t('ui.hostKeys.matches')}</span>
   }
   if (state.status === 'failed') {
     return (
@@ -44,9 +44,7 @@ function StatusLabel({ state }: { state?: ProbeState }) {
       </span>
     )
   }
-  return (
-    <span className="shrink-0 text-xs font-medium text-red-600 dark:text-red-400">{t('ui.hostKeys.mismatch')}</span>
-  )
+  return <span className="shrink-0 text-xs font-medium text-destructive">{t('ui.hostKeys.mismatch')}</span>
 }
 
 export function HostKeyCard({
@@ -66,7 +64,7 @@ export function HostKeyCard({
 
   const address = entry.host + ':' + entry.port
   return (
-    <article className={cn('px-4 py-3 first:rounded-t-xl last:rounded-b-xl', mismatch && 'bg-red-500/5')}>
+    <article className={cn('px-4 py-3 first:rounded-t-xl last:rounded-b-xl', mismatch && 'bg-destructive/5')}>
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -127,7 +125,7 @@ export function HostKeyCard({
       </div>
 
       {mismatch ? (
-        <div className="mt-2 flex items-center gap-2 border-t border-red-500/20 pt-2">
+        <div className="mt-2 flex items-center gap-2 border-t border-destructive/20 pt-2">
           <div className="min-w-0 flex-1 space-y-1">
             <span className="text-xs text-muted-foreground">{t('ui.hostKeys.currentFingerprint')}</span>
             <FingerprintLine value={state.fingerprint} tone="danger" />

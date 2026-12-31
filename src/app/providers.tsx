@@ -9,6 +9,7 @@ import { TooltipProvider } from '@/shared/components/tooltip'
 import { createQueryClient } from '@/shared/api/query-client'
 import { HostKeyGuard } from '@/features/host-keys/ui/host-key-guard'
 import { useAutoUpdates } from '@/app/app-updater'
+import { EditContextMenu } from '@/app/edit-context-menu'
 
 function AutoUpdateCheck() {
   useAutoUpdates()
@@ -50,6 +51,7 @@ export function AppProviders({ children }: AppProvidersProps) {
           </TooltipProvider>
         </QueryClientProvider>
         <Toaster position="bottom-right" />
+        <EditContextMenu />
       </AppSettingsProvider>
     </ThemeProvider>
   )

@@ -13,13 +13,13 @@ const NON_TEXT_INPUT_TYPES = new Set([
 
 const NATIVE_EDITOR_SELECTOR = '.monaco-editor, .monaco-hover, .xterm'
 
-function resolveEventElement(target: EventTarget | null): Element | null {
+export function resolveEventElement(target: EventTarget | null): Element | null {
   if (target instanceof Element) return target
   if (target instanceof Node) return target.parentElement
   return null
 }
 
-function isEditableTarget(element: Element | null): boolean {
+export function isEditableTarget(element: Element | null): boolean {
   const editable = element?.closest(
     'input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'
   )
@@ -43,10 +43,10 @@ function isNativeSelectionZone(element: Element | null): boolean {
 
 export function installContextMenuGuard({
   isProd,
-  target = document,
+  target = window,
 }: {
   isProd: boolean
-  target?: Document | HTMLElement
+  target?: Window | Document | HTMLElement
 }): () => void {
   if (!isProd) return () => {}
 

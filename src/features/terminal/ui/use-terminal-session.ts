@@ -5,6 +5,7 @@ import i18n from '@/app/i18n'
 import { useTerminalResize } from '@/features/terminal/ui/use-terminal-resize'
 import { commands, type AppError, type TerminalEvent } from '@/types/app-bindings'
 import { Channel } from '@tauri-apps/api/core'
+import { readClipboardText } from '@/shared/lib/clipboard'
 import { resolveAppError, toastAppError, type ResolvedAppError } from '@/shared/lib/errors'
 
 const encoder = new TextEncoder()
@@ -35,7 +36,7 @@ export function useTerminalSession(envId: string, containerId: string | undefine
     const epoch = envEpochRef.current
     const isCurrent = () => epoch === envEpochRef.current && terminalMountRef.current?.getClientRects().length
     try {
-      const text = await navigator.clipboard.readText()
+      const text = await readClipboardText()
       if (text && isCurrent()) xtermRef.current?.paste(text)
     } catch (error) {
       if (isCurrent()) toastAppError(error, i18n.t('ui.terminal.pasteFailed'))

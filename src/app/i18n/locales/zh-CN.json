@@ -9,31 +9,31 @@
     "errors": {
       "security": {
         "invalid_report": {
-          "message": "请选择含镜像 ID 的完整 Trivy 或 Grype 镜像报告。"
+          "message": "请选择含镜像 ID 的完整 Trivy 或 Grype 镜像报告"
         },
         "invalid_policy": {
           "message": "Safe-Pull 策略无效"
         },
         "image_mismatch": {
-          "message": "报告与所选镜像的 ID 不符。"
+          "message": "报告与所选镜像的 ID 不符"
         },
         "report_not_found": {
-          "message": "未找到匹配的报告。"
+          "message": "未找到匹配的报告"
         },
         "threshold_exceeded": {
-          "message": "漏洞数量超过策略上限。"
+          "message": "漏洞数量超过策略上限"
         },
         "safe_pull_blocked": {
-          "message": "Safe-Pull 已拦截更新，原容器未受影响。"
+          "message": "Safe-Pull 已拦截更新，原容器未受影响"
         },
         "scanner_unavailable": {
           "message": "当前扫描引擎不可用。请在安全中心切换引擎或导入报告。"
         },
         "scan_failed": {
-          "message": "镜像漏洞扫描执行失败。"
+          "message": "镜像漏洞扫描执行失败"
         },
         "scan_timeout": {
-          "message": "扫描超过 10 分钟，请重试。"
+          "message": "扫描超过 10 分钟，请重试"
         }
       },
       "stack": {
@@ -41,13 +41,13 @@
           "message": "部署已取消"
         },
         "cancel_unconfirmed": {
-          "message": "无法确认命令是否已停止，请先检查应用栈状态。"
+          "message": "无法确认命令是否已停止，请先检查应用栈状态"
         },
         "already_exists": {
           "message": "已有应用栈使用此名称或工作目录"
         },
         "compose_cli_missing": {
-          "message": "请确认目标主机已安装 Docker Compose，且应用可通过 PATH 运行 docker compose 或 docker-compose。"
+          "message": "请确认目标主机已安装 Docker Compose，且应用可通过 PATH 运行 docker compose 或 docker-compose"
         },
         "compose_file_invalid": {
           "message": "请填写安全的 Compose 文件名，不含目录"
@@ -74,10 +74,10 @@
           "message": "请检查 .env 的键值格式和重复键"
         },
         "env_file_exists": {
-          "message": "{{working_dir}} 中已有 .env，请检查该文件或选择其他目录。"
+          "message": "{{working_dir}} 中已有 .env，请检查该文件或选择其他目录"
         },
         "files_exist": {
-          "message": "{{working_dir}} 中已有 Compose 文件，请接管现有应用栈或选择其他目录。"
+          "message": "{{working_dir}} 中已有 Compose 文件，请接管现有应用栈或选择其他目录"
         },
         "name_invalid": {
           "message": "名称须以小写字母或数字开头，只能包含小写字母、数字、- 和 _"
@@ -95,7 +95,7 @@
           "message": "此应用栈的来源不支持该操作"
         },
         "replicas_invalid": {
-          "message": "副本数须为 0 至 50 的整数。"
+          "message": "副本数须为 0 至 50 的整数"
         }
       },
       "app": {
@@ -200,7 +200,7 @@
           "message": "解析模板源设置失败"
         },
         "source_not_found": {
-          "message": "模板源不存在: {{source_id}}"
+          "message": "模板源不存在：{{source_id}}"
         },
         "sync_failed": {
           "message": "同步模板仓库失败"
@@ -262,16 +262,16 @@
           "message": "容器统计信息为空"
         },
         "invalid_recreate": {
-          "message": "缺少容器 ID、原名称、运行状态或镜像。"
+          "message": "缺少容器 ID、原名称、运行状态或镜像"
         },
         "auto_remove_recreate": {
           "message": "此容器在停止时会被 Docker 自动删除，无法安全重建。可使用复制容器保留原容器。"
         },
         "invalid_logs_query": {
-          "message": "请选择输出流及有效的日志时间范围。"
+          "message": "请选择输出流及有效的日志时间范围"
         },
         "recreating": {
-          "message": "此容器正在重建中。"
+          "message": "此容器正在重建中"
         },
         "compose_managed": {
           "message": "请在应用栈中更新此 Compose 服务。外部项目需先接管。"
@@ -288,27 +288,27 @@
           "message": "序列化 Docker daemon 配置失败"
         },
         "unsupported": {
-          "message": "本地 Docker 守护进程配置仅支持 Linux 主机。"
+          "message": "本地 Docker 守护进程配置仅支持 Linux 主机"
         }
       },
       "environment": {
         "host_exec_unsupported": {
-          "message": "此环境仅支持 Docker API，无法执行宿主机命令或访问宿主机文件。"
+          "message": "此环境仅支持 Docker API，无法执行宿主机命令或访问宿主机文件"
         },
         "kind_locked": {
-          "message": "已有环境的连接类型无法更改。"
+          "message": "已有环境的连接类型无法更改"
         },
         "client_key_pair_required": {
-          "message": "请同时提供客户端证书和匹配的私钥。"
+          "message": "请同时提供客户端证书和匹配的私钥"
         },
         "sudo_password_required": {
           "message": "请为新目标重新输入 sudo 密码"
         },
         "invalid_config": {
-          "message": "请检查环境名称、连接配置和文件路径。"
+          "message": "请检查环境名称、连接配置和文件路径"
         },
         "not_found": {
-          "message": "未找到环境。"
+          "message": "未找到环境"
         },
         "metrics_timeout": {
           "message": "读取宿主机监控数据超时"
@@ -352,7 +352,7 @@
           "message": "等待 Docker hijack 响应超时"
         },
         "host_unsupported": {
-          "message": "暂不支持的 Docker Host: {{raw}}"
+          "message": "暂不支持的 Docker Host：{{raw}}"
         },
         "permission_denied": {
           "message": "当前用户没有访问 Docker Socket 的权限：{{path}}"
@@ -437,10 +437,10 @@
           "message": "镜像拉取失败"
         },
         "invalid_reference": {
-          "message": "镜像仓库名、标签或摘要无效。"
+          "message": "镜像仓库名、标签或摘要无效"
         },
         "push_failed": {
-          "message": "镜像推送失败。"
+          "message": "镜像推送失败"
         },
         "task_cancelled": {
           "message": "镜像任务已取消"
@@ -572,7 +572,7 @@
           "message": "地址或端口无效"
         },
         "proxy_failed": {
-          "message": "无法通过网络代理连接 SSH 服务器，请检查代理地址和认证信息。"
+          "message": "无法通过网络代理连接 SSH 服务器，请检查代理地址和认证信息"
         },
         "agent_unavailable": {
           "message": "无法连接 SSH Agent 或获取密钥列表"
@@ -621,7 +621,7 @@
           "message": "握手失败"
         },
         "host_key_changed": {
-          "action": "这可能是中间人攻击。请确认服务器确实更换了密钥后再重新信任",
+          "action": "这可能是中间人攻击。请确认服务器确实更换了密钥后再重新信任。",
           "message": "{{host}}:{{port}} 的主机密钥已变更"
         },
         "host_key_probe_failed": {
@@ -660,7 +660,7 @@
           "message": "请输入加密私钥的口令"
         },
         "password_required": {
-          "message": "请输入 SSH 登录密码。"
+          "message": "请输入 SSH 登录密码"
         },
         "password_auth_failed": {
           "message": "密码认证失败"
@@ -697,7 +697,7 @@
           "message": "服务管理器执行 docker restart 失败"
         },
         "service_restart_failed": {
-          "action": "可能是权限、单元名或服务状态问题。若本机可执行 systemctl restart docker.service，请在连接中填写 sudo 密码",
+          "action": "可能是权限、单元名或服务状态问题。若本机可执行 systemctl restart docker.service，请在连接中填写 sudo 密码。",
           "message": "systemctl 重启 docker 未成功"
         },
         "su_password_invalid": {
@@ -773,10 +773,10 @@
           "message": "远程文件、目标或连接已变更。请先另存本地修改，再刷新并重新打开目标。"
         },
         "editor_unavailable": {
-          "message": "无法打开系统文本编辑器。"
+          "message": "无法打开系统文本编辑器"
         },
         "editor_text": {
-          "message": "文件仍在写入或不是 UTF-8 文本，请保存为 UTF-8 后重试。"
+          "message": "文件仍在写入或不是 UTF-8 文本，请保存为 UTF-8 后重试"
         },
         "local_dir_missing": {
           "message": "所选目录不存在"
@@ -800,25 +800,25 @@
           "message": "路径或名称无效。上传或新建目录时请使用单个名称，禁止使用 .. 或路径分隔符。"
         },
         "root": {
-          "message": "禁止删除根目录。"
+          "message": "禁止删除根目录"
         },
         "archive": {
-          "message": "归档已损坏，或包含不支持或不安全的条目。"
+          "message": "归档已损坏，或包含不支持或不安全的条目"
         },
         "not_file": {
-          "message": "请选择普通文件。"
+          "message": "请选择普通文件"
         },
         "not_directory": {
-          "message": "请选择目录。"
+          "message": "请选择目录"
         },
         "exec": {
           "message": "命令执行失败。请检查容器是否运行，以及所需工具和权限是否可用。"
         },
         "helper_image": {
-          "message": "请先在此环境中拉取 busybox:stable 或 alpine 镜像以访问卷文件。"
+          "message": "请先在此环境中拉取 busybox:stable 或 alpine 镜像以访问卷文件"
         },
         "upload": {
-          "message": "请选择一个文件上传。"
+          "message": "请选择一个文件上传"
         }
       },
       "registry": {
@@ -829,22 +829,22 @@
           "message": "镜像仓库认证失败"
         },
         "invalid_challenge": {
-          "message": "仓库未提供有效的 Basic 或 Bearer 认证方式，请检查仓库地址和反向代理配置。"
+          "message": "仓库未提供有效的 Basic 或 Bearer 认证方式，请检查仓库地址和反向代理配置"
         },
         "untrusted_realm": {
-          "message": "仓库指定的认证地址不受信任，已停止发送凭据。"
+          "message": "仓库指定的认证地址不受信任，已停止发送凭据"
         },
         "invalid_token_response": {
-          "message": "认证服务未返回有效的访问令牌。"
+          "message": "认证服务未返回有效的访问令牌"
         },
         "not_found": {
-          "message": "找不到该镜像仓库。"
+          "message": "找不到该镜像仓库"
         },
         "invalid": {
-          "message": "请填写名称、仓库域名（可带端口）、用户名和密码。"
+          "message": "请填写名称、仓库域名（可带端口）、用户名和密码"
         },
         "duplicate": {
-          "message": "此仓库已有凭据。"
+          "message": "此仓库已有凭据"
         },
         "timeout": {
           "message": "镜像仓库请求超时"
@@ -861,58 +861,58 @@
           "message": "请为当前仓库地址和认证方式填写密钥"
         },
         "repository_missing": {
-          "message": "找不到 Git 仓库。"
+          "message": "找不到 Git 仓库"
         },
         "remote_failed": {
-          "message": "无法访问 Git 仓库，请检查地址、分支、凭据与主机信任设置。"
+          "message": "无法访问 Git 仓库，请检查地址、分支、凭据与主机信任设置"
         },
         "path_invalid": {
           "message": "请填写仓库内普通文件的相对路径，禁止上级目录和符号链接"
         },
         "binding_missing": {
-          "message": "此应用栈没有关联的 Git 仓库。"
+          "message": "此应用栈没有关联的 Git 仓库"
         },
         "file_missing": {
-          "message": "所选分支中找不到该文件。"
+          "message": "所选分支中找不到该文件"
         },
         "branch_missing": {
-          "message": "找不到远程分支。"
+          "message": "找不到远程分支"
         },
         "repository_in_use": {
-          "message": "此仓库仍有关联的应用栈，无法删除。"
+          "message": "此仓库仍有关联的应用栈，无法删除"
         },
         "key_file_invalid": {
           "message": "无法读取 SSH 私钥。请选择有效的私钥文件。"
         },
         "commit_invalid": {
-          "message": "请选择绑定分支历史中的有效提交。"
+          "message": "请选择绑定分支历史中的有效提交"
         }
       },
       "notifications": {
         "invalid": {
-          "message": "请检查渠道名称、类型、地址和订阅事件。"
+          "message": "请检查渠道名称、类型、地址和订阅事件"
         },
         "queue_full": {
-          "message": "通知队列已满，部分告警未发送。"
+          "message": "通知队列已满，部分告警未发送"
         },
         "delivery_failed": {
-          "message": "通知发送失败，请检查渠道地址。"
+          "message": "通知发送失败，请检查渠道地址"
         }
       },
       "http": {
         "client_init_failed": {
-          "message": "无法初始化 HTTP 客户端。"
+          "message": "无法初始化 HTTP 客户端"
         }
       },
       "scheduler": {
         "invalid": {
-          "message": "请检查任务类型、环境、间隔及配置。"
+          "message": "请检查任务类型、环境、间隔及配置"
         },
         "busy": {
-          "message": "此任务正在执行中。"
+          "message": "此任务正在执行中"
         },
         "stopped": {
-          "message": "调度器正在停止。"
+          "message": "调度器正在停止"
         }
       },
       "network_settings": {
@@ -932,21 +932,21 @@
           "message": "请为当前代理地址和用户名输入密码"
         },
         "test_failed": {
-          "message": "无法连接 Docker Hub，请检查网络和代理设置。"
+          "message": "无法连接 Docker Hub，请检查网络和代理设置"
         }
       },
       "backup": {
         "environment_busy": {
-          "message": "要覆盖的环境正在执行操作，请稍后重新导入。"
+          "message": "要覆盖的环境正在执行操作，请稍后重新导入"
         },
         "passphrase_too_short": {
-          "message": "备份口令至少需要 8 个字符。"
+          "message": "备份口令至少需要 8 个字符"
         },
         "invalid_passphrase": {
-          "message": "备份口令错误或文件已损坏。"
+          "message": "备份口令错误或文件已损坏"
         },
         "invalid_file": {
-          "message": "备份文件已损坏或版本不受支持。"
+          "message": "备份文件已损坏或版本不受支持"
         }
       }
     },
@@ -982,7 +982,7 @@
       "all_interfaces": "所有网卡 (0.0.0.0)"
     },
     "registry": {
-      "connected": "仓库连接成功。"
+      "connected": "仓库连接成功"
     },
     "network": {
       "detail": "查看网络详情",
@@ -1016,11 +1016,11 @@
       "current": "当前",
       "fallback": "备用",
       "notDetected": "未检测到",
-      "dockerHint": "首次运行可能需要下载 Trivy 镜像和漏洞库。",
+      "dockerHint": "首次运行可能需要下载 Trivy 镜像和漏洞库",
       "ignore": "忽略无修复版本的漏洞",
       "protection": "Safe-Pull 更新保护",
-      "blockHint": "镜像检查失败或漏洞数超限时，停止更新并保留原容器。",
-      "prepareReport": "更新前需导入与新镜像 ID 匹配的报告。",
+      "blockHint": "镜像检查失败或漏洞数超限时，停止更新并保留原容器",
+      "prepareReport": "更新前需导入与新镜像 ID 匹配的报告",
       "block": "检查级别",
       "criticalOnly": "仅严重",
       "criticalAndHigh": "严重和高危",
@@ -1032,7 +1032,7 @@
       "settings": "扫描设置",
       "latestOnly": "每个镜像仅显示最新报告",
       "importOnly": "仅支持导入报告",
-      "importHint": "仅导入来源可信、镜像 ID 匹配的 Trivy 或 Grype JSON 报告。",
+      "importHint": "仅导入来源可信、镜像 ID 匹配的 Trivy 或 Grype JSON 报告",
       "image": "镜像",
       "import": "导入报告",
       "scan": "扫描镜像",
@@ -1040,8 +1040,8 @@
       "source": "报告来源",
       "time": "记录时间",
       "failed": "扫描失败",
-      "emptyHint": "选择镜像扫描，或导入报告。",
-      "noImages": "当前环境没有镜像。",
+      "emptyHint": "选择镜像扫描，或导入报告",
+      "noImages": "当前环境没有镜像",
       "view": "查看报告",
       "empty": "暂无扫描报告",
       "report": "漏洞报告",
@@ -1072,14 +1072,14 @@
       "retryAt": "将在 {{time}} 自动重试",
       "retryIn": "将在 {{seconds}} 秒后自动重试",
       "checkingTimeout": "重试进行中，超时倒计时 {{seconds}} 秒",
-      "failedBody": "请检查服务器状态及 Docker 服务是否正常运行。",
+      "failedBody": "请检查服务器状态及 Docker 服务是否正常运行",
       "failedTitle": "无法连接 Docker",
-      "notReadyBody": "请确认目标服务器已安装并启动 Docker 服务。",
+      "notReadyBody": "请确认目标服务器已安装并启动 Docker 服务",
       "notReadyTitle": "Docker 未就绪",
-      "permBody": "请将用户 {{username}} 加入 docker 用户组。",
-      "sudoHint": "也可在「管理全部环境」中为此 SSH 连接开启 sudo 权限提升。",
+      "permBody": "请将用户 {{username}} 加入 docker 用户组",
+      "sudoHint": "也可在「管理全部环境」中为此 SSH 连接开启 sudo 权限提升",
       "permTitle": "Docker 权限不足",
-      "sshBody": "请检查服务器地址、端口、认证信息和网络连通性。",
+      "sshBody": "请检查服务器地址、端口、认证信息和网络连通性",
       "sshTitle": "无法连接服务器"
     },
     "appstore": {
@@ -1166,13 +1166,13 @@
       "selectAll": "全选",
       "notEnabled": "未启用",
       "opening": "正在打开…",
-      "preparing": "准备中...",
+      "preparing": "准备中…",
       "refresh": "刷新",
       "reload": "重新加载",
       "restoreDefaults": "恢复默认",
       "retry": "重试",
       "unsaved": "有未保存的更改",
-      "leaveWarning": "离开后，未保存的修改将会丢失。",
+      "leaveWarning": "离开后，未保存的修改将会丢失",
       "keepEditing": "继续编辑",
       "discard": "放弃修改",
       "saveAndLeave": "保存并离开",
@@ -1196,12 +1196,12 @@
       "colNetIo": "网络 I/O",
       "colDiskIo": "磁盘 I/O",
       "viewStack": "查看应用栈「{{name}}」",
-      "stackLookupFailed": "无法获取应用栈列表。",
+      "stackLookupFailed": "无法获取应用栈列表",
       "deleteTitle": "删除容器",
       "empty": "没有容器",
-      "emptyBody": "从镜像启动容器，运行你的应用。",
+      "emptyBody": "从镜像启动容器，运行你的应用",
       "forceRemove": "强制删除",
-      "forceRemoveDesc": "容器「{{name}}」正在运行，将使用强制移除。",
+      "forceRemoveDesc": "容器「{{name}}」正在运行，将使用强制移除",
       "logs": "日志",
       "noMatch": "无匹配的容器 \"{{query}}\"",
       "pruned": "已清理已停止容器",
@@ -1234,14 +1234,14 @@
       "pause": "暂停",
       "unpause": "恢复",
       "updateConfirm": "将拉取 {{image}}，沿用当前配置和挂载重新创建并启动容器。运行中的服务会短暂中断。",
-      "updateStorage": "仅保存在容器可写层中的数据将丢失。",
+      "updateStorage": "仅保存在容器可写层中的数据将丢失",
       "updateStop": "停止原容器",
       "updateCreate": "创建新容器",
       "updateStart": "启动新容器",
       "restoring": "恢复原容器",
-      "restored": "已恢复原容器。",
-      "restoreFailed": "原容器恢复失败，请检查容器名称和运行状态。",
-      "restoreUnknown": "无法确认原容器状态，请检查容器列表。",
+      "restored": "已恢复原容器",
+      "restoreFailed": "原容器恢复失败，请检查容器名称和运行状态",
+      "restoreUnknown": "无法确认原容器状态，请检查容器列表",
       "applyConfirm": "将使用本地的 {{image}} 和现有配置重新创建并启动容器。运行中的服务会短暂中断。"
     },
     "daemon": {
@@ -1269,7 +1269,7 @@
       "restartPending": "重启命令已执行，但 Docker 尚未恢复连接",
       "restartPendingAction": "稍后重试，或检查 Docker 服务状态",
       "revert": "撤销未保存修改",
-      "saved": "Docker 配置已保存，需手动重启后生效。",
+      "saved": "Docker 配置已保存，需手动重启后生效",
       "socketHint": "设置 Docker 的首个监听地址，留空使用默认地址",
       "socketPath": "Socket 路径"
     },
@@ -1349,7 +1349,7 @@
       "currentFingerprint": "服务器当前指纹",
       "deleted": "已删除 {{host}}:{{port}} 的指纹",
       "deletedDesc": "下次连接该主机时会重新要求确认",
-      "deleteDesc": "删除 {{host}}:{{port}} 的指纹后，下次连接该主机时需要重新确认。",
+      "deleteDesc": "删除 {{host}}:{{port}} 的指纹后，下次连接该主机时需要重新确认",
       "deleteTitle": "删除指纹",
       "emptyBody": "首次连接服务器时会显示指纹并请你确认，确认后会记录在这里。你也可以先手动录入从服务器上抄来的指纹。",
       "emptyTitle": "还没有已信任的主机",
@@ -1374,15 +1374,15 @@
       "deleteDesc": "确认删除镜像「{{name}}」？\n\n默认情况下，若仍有容器使用该镜像，删除会失败。可勾选强制删除以解除引用并删除（可能影响运行中的容器，请谨慎）。",
       "deleteTitle": "删除镜像",
       "empty": "没有镜像",
-      "emptyBody": "从仓库拉取镜像、构建新镜像或导入本地镜像文件。",
+      "emptyBody": "从仓库拉取镜像、构建新镜像或导入本地镜像文件",
       "exported": "镜像已导出到本地",
       "exportTitle": "导出镜像",
       "exportToLocal": "导出到本地",
       "fileName": "文件名",
-      "fileNameHint": "可自定义名称；未带 `.tar` 会自动补上。",
+      "fileNameHint": "可自定义名称；未带 `.tar` 会自动补上",
       "forceDelete": "强制删除",
       "imageFile": "镜像文件",
-      "imageFileHint": "支持上传 Docker 镜像包，系统会自动完成远程导入。",
+      "imageFileHint": "支持上传 Docker 镜像包，系统会自动完成远程导入",
       "imageRef": "镜像引用",
       "imported": "镜像已导入",
       "importTitle": "导入镜像",
@@ -1392,10 +1392,10 @@
       "noLayers": "暂无镜像层信息",
       "noMatch": "无匹配的镜像 \"{{query}}\"",
       "noTags": "无标签",
-      "pruneCacheDesc": "删除 Docker build 过程中留下的缓存层，不影响已存在的镜像和容器，但后续构建可能变慢。",
+      "pruneCacheDesc": "删除 Docker build 过程中留下的缓存层，不影响已存在的镜像和容器，但后续构建可能变慢",
       "pruneCacheTitle": "清理构建缓存",
       "pruned": "清理项 {{count}} 个，回收 {{size}}",
-      "pruneDanglingDesc": "仅删除没有标签且不再被引用的悬空镜像，用于回收无效层占用的空间。",
+      "pruneDanglingDesc": "仅删除没有标签且不再被引用的悬空镜像，用于回收无效层占用的空间",
       "pruneDanglingTitle": "清理悬空镜像",
       "prunedCache": "已清理构建缓存",
       "prunedDangling": "已清理悬空镜像",
@@ -1405,7 +1405,7 @@
       "pull": "拉取镜像",
       "pullAction": "拉取",
       "saveDirectory": "保存目录",
-      "saveDirectoryHint": "镜像会以 tar 包形式保存到该目录。",
+      "saveDirectoryHint": "镜像会以 tar 包形式保存到该目录",
       "selectDirectoryPlaceholder": "请选择本地目录",
       "selectFilePlaceholder": "请选择本地镜像 tar 包",
       "recreate": "更新容器",
@@ -1427,7 +1427,7 @@
       "built": "已构建 {{image}}",
       "archive": "本地归档",
       "dockerfilePath": "归档内 Dockerfile 路径",
-      "archiveHelp": "整个 tar 包会发送到当前环境，请先移除密钥等敏感文件。",
+      "archiveHelp": "整个 tar 包会发送到当前环境，请先移除密钥等敏感文件",
       "inlineHelp": "仅发送 Dockerfile。需要复制本地文件时，请选择本地归档。",
       "platform": "目标平台",
       "target": "构建阶段",
@@ -1444,7 +1444,7 @@
       "apply": "应用本地镜像"
     },
     "logs": {
-      "connecting": "正在连接日志流...",
+      "connecting": "正在连接日志流…",
       "copyAll": "复制全部",
       "pauseLogs": "暂停日志更新",
       "resumeLogs": "恢复日志更新",
@@ -1505,7 +1505,7 @@
       "deleteDesc": "确认删除网络「{{name}}」？\n\n若仍有容器连接该网络，删除会失败。",
       "deleteTitle": "删除网络",
       "empty": "没有网络",
-      "emptyBody": "创建网络，让容器通过名称相互访问。",
+      "emptyBody": "创建网络，让容器通过名称相互访问",
       "gateway": "网关（可选）",
       "internal": "Internal（禁止对外路由）",
       "noMatch": "无匹配的网络 \"{{query}}\"",
@@ -1539,7 +1539,7 @@
       "engine": "Docker 引擎",
       "images": "镜像",
       "kernel": "内核版本",
-      "loadingHost": "加载主机信息...",
+      "loadingHost": "加载主机信息…",
       "memory": "内存",
       "paused": "已暂停",
       "running": "运行中",
@@ -1660,7 +1660,7 @@
       "containerPort": "容器端口",
       "createTitle": "创建转发规则",
       "deleted": "已删除规则",
-      "emptyBody": "通过 SSH 将容器或内网服务的 TCP 端口转发到本机。",
+      "emptyBody": "通过 SSH 将容器或内网服务的 TCP 端口转发到本机",
       "emptyTitle": "尚未创建转发规则",
       "kpiRx": "下行",
       "kpiTx": "上行",
@@ -1686,14 +1686,14 @@
       "saveOnly": "仅保存",
       "saveStart": "保存并启动",
       "saveRestart": "保存并重启",
-      "restartHint": "保存后将重启转发，当前连接会断开。",
+      "restartHint": "保存后将重启转发，当前连接会断开",
       "saved": "转发规则已保存",
       "bound": "已监听 {{address}}",
       "auto": "自动分配",
       "autoStart": "Clover 启动时自动转发",
       "yes": "是",
       "no": "否",
-      "expose": "其他设备也可能通过此地址访问远程服务。",
+      "expose": "其他设备也可能通过此地址访问远程服务",
       "invalidPort": "请输入 1 到 65535 之间的整数",
       "useAuto": "改为自动分配",
       "noContainers": "此环境没有运行中的容器",
@@ -1714,7 +1714,7 @@
       "stopDone": "转发已停止",
       "listenDone": "已开始本地监听",
       "needSsh": "先添加 SSH 环境",
-      "sshHint": "通过 SSH 转发容器或内网服务的 TCP 端口。",
+      "sshHint": "通过 SSH 转发容器或内网服务的 TCP 端口",
       "addEnv": "添加环境",
       "method": "转发方式",
       "published": "宿主机发布端口",
@@ -1753,7 +1753,7 @@
       "cliMode": "命令创建",
       "cmdArg0": "例如 nginx",
       "cmdArgN": "例如 -g / daemon off;",
-      "cmdHint": "留空则沿用镜像默认 CMD。",
+      "cmdHint": "留空则沿用镜像默认 CMD",
       "cmdPlaceholder": "例如：nginx -g 'daemon off;'",
       "cmdTitle": "启动命令（CMD）",
       "containerName": "容器名称",
@@ -1784,7 +1784,7 @@
       "duplicateKey": "键名重复",
       "entrypointArg0": "例如 /docker-entrypoint.sh",
       "entrypointArgN": "例如 nginx",
-      "entrypointHint": "留空则沿用镜像默认 ENTRYPOINT。",
+      "entrypointHint": "留空则沿用镜像默认 ENTRYPOINT",
       "entrypointPlaceholder": "例如：/docker-entrypoint.sh nginx",
       "entrypointTitle": "入口命令（ENTRYPOINT）",
       "envTitle": "环境变量",
@@ -1839,7 +1839,7 @@
       "namespaces": "命名空间",
       "network": "网络",
       "networkAliases": "网络别名",
-      "networkCustomHint": "固定 IP 须在网络的可分配范围内。",
+      "networkCustomHint": "固定 IP 须在网络的可分配范围内",
       "networkLoading": "正在加载网络…",
       "networkStorage": "网络与存储",
       "noArgs": "暂未添加参数",
@@ -1861,7 +1861,7 @@
       "ports": "端口映射",
       "preview": "启动预览",
       "privileged": "特权模式",
-      "privilegedHint": "特权模式会显著扩大容器可访问的主机能力（谨慎启用！）",
+      "privilegedHint": "特权模式会显著扩大容器可访问的主机能力（谨慎启用）",
       "processTab": "变量与启动",
       "protocol": "协议",
       "pullAlways": "始终拉取",
@@ -1876,7 +1876,7 @@
       "removeArg": "删除{{section}}参数 {{index}}",
       "removeEntry": "删除{{section}}第 {{index}} 项",
       "replaceForm": "覆盖已编辑的表单？",
-      "replaceHint": "表单将替换为当前命令的配置。",
+      "replaceHint": "表单将替换为当前命令的配置",
       "resourcesTab": "资源与设备",
       "restartConflict": "自动删除容器时，请关闭自动重启",
       "restartTitle": "重启策略",
@@ -1926,7 +1926,7 @@
       "configured": "已配置",
       "connection": "连接",
       "importSsh": "从 SSH 配置导入",
-      "agentDesc": "使用本机 SSH Agent 管理的密钥进行认证。",
+      "agentDesc": "使用本机 SSH Agent 管理的密钥进行认证",
       "network": "网络与隧道",
       "dockerAccess": "Docker 访问"
     },
@@ -1935,7 +1935,7 @@
         "contributors": "开发者名单",
         "contributorsDesc": "查看项目贡献者",
         "copyright": "Copyright © {{years}} <0>{{author}}</0>. All rights reserved.",
-        "description": "Clover 是一款现代、轻量的 Docker 桌面客户端，支持 Windows、macOS 和 Linux，为多主机管理提供一致的本地与远程工作流。",
+        "description": "Clover 是一款现代、轻量的 Docker 桌面客户端，支持 Windows、macOS 和 Linux，为多主机管理提供一致的本地与远程工作流",
         "feedback": "反馈建议",
         "feedbackDesc": "提交 issue 或功能建议",
         "releaseNotes": "更新说明",
@@ -2120,7 +2120,7 @@
         "network": "网络"
       },
       "reset": {
-        "confirmSuffix": "，此操作无法撤销。",
+        "confirmSuffix": "，此操作无法撤销",
         "confirmTitle": "恢复默认设置？"
       },
       "terminal": {
@@ -2141,7 +2141,7 @@
         },
         "fontFamily": {
           "description": "建议使用等宽字体。多个字体名称用英文逗号分隔。",
-          "fallback": "{{missing}} 不可用，已回退至 {{active}}。",
+          "fallback": "{{missing}} 不可用，已回退至 {{active}}",
           "searchPlaceholder": "搜索或输入字体名称",
           "title": "终端字体"
         },
@@ -2220,7 +2220,7 @@
       "send": "发送",
       "cpuPercent": "CPU 使用率",
       "disk": "磁盘 读 / 写",
-      "loading": "获取资源数据中...",
+      "loading": "获取资源数据中…",
       "memPercent": "内存使用率",
       "memUsage": "内存使用"
     },
@@ -2232,8 +2232,8 @@
     "terminal": {
       "clearScreen": "清屏",
       "connect": "连接终端",
-      "connectingExec": "正在启动容器终端并建立连接，请稍候",
-      "connectingRemote": "正在连接远程终端，请稍候",
+      "connectingExec": "正在启动容器终端并建立连接…",
+      "connectingRemote": "正在连接远程终端…",
       "connected": "终端已连接",
       "copied": "已复制所选内容",
       "customShell": "自定义 Shell",
@@ -2313,7 +2313,7 @@
       "deleteDesc": "确认删除存储卷「{{name}}」？\n\n若仍有容器正在使用该卷，删除会失败。",
       "deleteTitle": "删除存储卷",
       "empty": "没有存储卷",
-      "emptyBody": "创建存储卷，在容器重建后保留数据。",
+      "emptyBody": "创建存储卷，在容器重建后保留数据",
       "enableNfs": "启用 NFS 存储",
       "mode": "模式",
       "nfsAddr": "地址",
@@ -2324,7 +2324,7 @@
       "noMatch": "无匹配的存储卷 \"{{query}}\"",
       "prunedDesc": "已删除 {{count}} 个存储卷",
       "skipped": "已跳过变更、缺失或正在使用的存储卷：{{names}}",
-      "unknownIdentity": "Docker 返回的信息不足，无法核实存储卷身份。",
+      "unknownIdentity": "Docker 返回的信息不足，无法核实存储卷身份",
       "pruneDesc": "删除当前没有被任何容器使用的本地存储卷。被清理后，其中的数据将无法恢复。",
       "pruneTitle": "清理未使用存储卷",
       "details": "存储卷详情",
@@ -2365,10 +2365,10 @@
       "accessible": "可访问",
       "denied": "不可访问",
       "missing": "未找到",
-      "noSockets": "未发现本机 Socket，可手动填写路径。",
+      "noSockets": "未发现本机 Socket，可手动填写路径",
       "import": "从 ~/.ssh/config 导入",
       "searchConfig": "搜索别名、主机或用户名",
-      "noHosts": "在 ~/.ssh/config 中未找到可导入的主机。",
+      "noHosts": "在 ~/.ssh/config 中未找到可导入的主机",
       "keyFile": "私钥文件",
       "networkProxy": "网络代理",
       "proxyDirect": "直连",
@@ -2381,8 +2381,8 @@
       "elevation": "sudo 权限提升",
       "reuseLoginPassword": "复用 SSH 登录密码",
       "sudoOptional": "sudo 密码（可选）",
-      "reenterCredentials": "请重新输入新目标所需的凭据。",
-      "targetChanged": "保存后，现有应用栈、GitOPS、端口转发和定时任务将应用于新目标。",
+      "reenterCredentials": "请重新输入新目标所需的凭据",
+      "targetChanged": "保存后，现有应用栈、GitOPS、端口转发和定时任务将应用于新目标",
       "useJump": "跳板机",
       "proxy": "跳板机地址",
       "jumpExample": "user@gateway:22",
@@ -2393,7 +2393,7 @@
       "cert": "客户端证书（PEM，可选）",
       "key": "客户端私钥（PEM，可选）",
       "plainTcp": "tcp:// 使用明文连接，TLS 设置不生效。要启用 TLS，请使用 https://。",
-      "noVerify": "将不验证服务器身份。",
+      "noVerify": "将不验证服务器身份",
       "keep": "留空保留原私钥",
       "requiredName": "请输入环境名称",
       "invalidHost": "请输入主机名或 IP 地址，不含端口",
@@ -2418,8 +2418,8 @@
       "deleteTitle": "删除环境？",
       "deleteBody": "删除「{{name}}」及其端口转发规则？主机上的 Docker 资源将保留。",
       "empty": "尚未添加环境",
-      "emptyBody": "探测本机 Docker，或通过 SSH、TCP 连接远程引擎。",
-      "localHint": "请启动本机 Docker 引擎，检查 Socket 路径和访问权限。",
+      "emptyBody": "探测本机 Docker，或通过 SSH、TCP 连接远程引擎",
+      "localHint": "请启动本机 Docker 引擎，检查 Socket 路径和访问权限",
       "tlsHint": "请检查服务端点和网络连通性。使用 HTTPS 时，请核对 CA 和客户端证书。",
       "tcp": "TCP",
       "autoSocket": "自动探测 Socket",
@@ -2436,7 +2436,7 @@
     },
     "stacks": {
       "gitSync": "Git 同步",
-      "unsupported": "管理应用栈需要主机 Shell 权限，请切换到本机或 SSH 环境。",
+      "unsupported": "管理应用栈需要主机 Shell 权限，请切换到本机或 SSH 环境",
       "search": "搜索名称、目录或端口",
       "allSources": "全部来源",
       "running": "运行中",
@@ -2450,7 +2450,7 @@
       "appstore": "应用模板",
       "git": "GitOPS",
       "create": "新建应用栈",
-      "none": "用 Compose 文件部署一组服务，或接管已有的 Compose 项目。",
+      "none": "用 Compose 文件部署一组服务，或接管已有的 Compose 项目",
       "name": "应用栈名称",
       "directory": "工作目录",
       "file": "Compose 文件名",
@@ -2463,7 +2463,7 @@
       "servicesCount": "服务",
       "deleteTitle": "删除应用栈「{{name}}」？",
       "deleteRecordOnly": "仅删除记录",
-      "cleanupHint": "如果已手动清理资源，请取消所有勾选，仅删除 Clover 中的记录。",
+      "cleanupHint": "如果已手动清理资源，请取消所有勾选，仅删除 Clover 中的记录",
       "downFirst": "先执行 Compose down，移除容器和网络",
       "volumes": "移除存储卷，卷内数据将永久丢失",
       "files": "永久删除整个工作目录，包括其中与应用栈无关的文件",
@@ -2487,7 +2487,7 @@
       "saved": "配置已保存",
       "structured": "键值表格",
       "raw": "原始 .env",
-      "rawHint": "此处会显示敏感值，保存时仅保留键值对。",
+      "rawHint": "此处会显示敏感值，保存时仅保留键值对",
       "key": "变量名",
       "value": "变量值",
       "secret": "敏感",
@@ -2511,7 +2511,7 @@
       "reloadDisk": "从磁盘重新加载",
       "updateService": "更新服务",
       "updateConfirm": "将拉取当前配置指定的镜像，并重新部署有变化的服务。相关服务会短暂中断。",
-      "serviceConfirm": "将拉取该服务的镜像并重新部署，服务可能短暂中断。",
+      "serviceConfirm": "将拉取该服务的镜像并重新部署，服务可能短暂中断",
       "serviceName": "服务",
       "serviceCount": "{{count}} 个服务",
       "currentImage": "当前镜像",
@@ -2528,8 +2528,8 @@
       "colUpdated": "更新时间",
       "tabOverview": "服务",
       "tabEditor": "编排与配置",
-      "diskReadOnly": "当前环境为只读模式，仅支持查看服务与容器运维。",
-      "diskMissingDir": "未从容器标签检测到宿主机目录，关联目录后即可编辑配置与部署。",
+      "diskReadOnly": "当前环境为只读模式，仅支持查看服务与容器运维",
+      "diskMissingDir": "未从容器标签检测到宿主机目录，关联目录后即可编辑配置与部署",
       "bindHostDir": "关联宿主机目录",
       "browseDir": "选择目录",
       "selectDir": "选择此目录",
@@ -2542,10 +2542,10 @@
       "addExistingDir": "添加到列表",
       "starterTemplate": "起步模板",
       "chooseTemplate": "选择模板…",
-      "existingDirDesc": "输入宿主机上已有 Compose 项目的目录路径，探测配置文件后即可直接加入应用栈列表管理。",
+      "existingDirDesc": "输入宿主机上已有 Compose 项目的目录路径，探测配置文件后即可直接加入应用栈列表管理",
       "probeDir": "探测目录",
       "openExisting": "打开已有项目",
-      "existingDirHint": "该目录已存在 Compose 配置，可直接将其加入应用栈列表。",
+      "existingDirHint": "该目录已存在 Compose 配置，可直接将其加入应用栈列表",
       "createMode": {
         "manual": "新建编排",
         "git": "从 Git 导入",
@@ -2558,7 +2558,7 @@
         "deepCheck": "Compose 校验",
         "undefinedVars": "有 {{count}} 个引用的环境变量未在 .env 中定义",
         "addMissingVars": "一键补全",
-        "noIssues": "未发现配置语法或变量问题。"
+        "noIssues": "未发现配置语法或变量问题"
       }
     },
     "workbench": {
@@ -2634,14 +2634,14 @@
       "downloaded": "已下载 {{name}}",
       "dirty": "未保存",
       "saved": "文件已保存",
-      "binary": "这是二进制文件，请下载后查看。",
+      "binary": "这是二进制文件，请下载后查看",
       "deleteConfirm": "永久删除 {{path}} 及其全部内容？",
       "openExternal": "打开方式",
       "systemEditor": "系统文本编辑器",
       "chooseEditor": "选择其他编辑器",
       "editInline": "切回内嵌编辑器",
       "externalSynced": "已同步到远程",
-      "externalActive": "在外部编辑器中保存后自动同步到远程。",
+      "externalActive": "在外部编辑器中保存后自动同步到远程",
       "expandEditor": "展开编辑器",
       "showList": "显示文件列表"
     },
@@ -2650,7 +2650,7 @@
       "aliyun": "阿里云 ACR",
       "tencent": "腾讯云 ACR",
       "add": "新建仓库",
-      "empty": "配置凭据后，各环境拉取、推送和检查镜像更新时会按域名自动认证。",
+      "empty": "配置凭据后，各环境拉取、推送和检查镜像更新时会按域名自动认证",
       "test": "测试登录",
       "makeDefault": "设为默认",
       "remove": "删除 {{name}} 的仓库凭据？",
@@ -2696,8 +2696,8 @@
       "cleanupResult": "清理结果",
       "reviewAgain": "重新查看占用",
       "scope": "仅删除预览中的存储卷。其他所选资源按执行时的状态清理。筛选只影响显示。删除后无法恢复。",
-      "incomplete": "资源明细不完整，暂时无法清理此类型。",
-      "busy": "此类型有操作正在进行，完成后可再清理。",
+      "incomplete": "资源明细不完整，暂时无法清理此类型",
+      "busy": "此类型有操作正在进行，完成后可再清理",
       "host": "主机监控"
     },
     "topology": {
@@ -2705,7 +2705,7 @@
       "all": "全部应用栈",
       "isolated": "孤立节点",
       "empty": "没有匹配的资源",
-      "emptyBody": "创建容器、网络或存储卷后，可在这里查看它们之间的连接。",
+      "emptyBody": "创建容器、网络或存储卷后，可在这里查看它们之间的连接",
       "in": "放大",
       "out": "缩小",
       "reset": "重置视图",
@@ -2728,12 +2728,12 @@
       "ok": "成功",
       "error": "失败",
       "clear": "清理历史日志",
-      "warning": "将永久删除所有环境中所选时间范围的日志，当前筛选条件不影响清理范围。",
+      "warning": "将永久删除所有环境中所选时间范围的日志，当前筛选条件不影响清理范围",
       "retention": "清理范围",
       "older": "清理 {{days}} 天前的日志",
       "allLogs": "全部日志",
-      "empty": "没有符合条件的操作记录。",
-      "emptyBody": "这里会记录各环境中的操作及其执行结果。",
+      "empty": "没有符合条件的操作记录",
+      "emptyBody": "这里会记录各环境中的操作及其执行结果",
       "search": "搜索操作、资源、操作者或详情",
       "prev": "上一页",
       "next": "下一页",
@@ -2818,25 +2818,25 @@
       "retrySync": "重试同步",
       "missingBranch": "仓库连接成功，但找不到默认分支「{{branch}}」。请检查仓库设置。",
       "confirmForce": "将从「{{branch}}」拉取最新配置，并在「{{env}}」中重新部署「{{stack}}」。即使配置没有变化，也会重新部署。",
-      "noLinkedStacks": "此环境中没有关联到该仓库的应用栈。",
+      "noLinkedStacks": "此环境中没有关联到该仓库的应用栈",
       "repositories": "仓库",
       "search": "搜索仓库、地址或分支",
       "updated": "配置更新时间",
       "copied": "已复制仓库地址",
       "linked": "关联应用栈",
-      "startStack": "选择分支和 Compose 文件，将应用栈部署到当前环境。",
+      "startStack": "选择分支和 Compose 文件，将应用栈部署到当前环境",
       "target": "目标环境",
       "title": "GitOPS 仓库管理",
       "add": "添加仓库",
       "edit": "编辑仓库",
-      "empty": "添加 Git 仓库后，即可从 Compose 文件创建应用栈，并按需自动同步。",
+      "empty": "添加 Git 仓库后，即可从 Compose 文件创建应用栈，并按需自动同步",
       "url": "仓库地址",
       "defaultBranch": "默认分支",
       "auth": "认证方式",
       "none": "公开仓库",
       "https_token": "HTTP(S) 令牌",
       "ssh_key": "SSH 私钥",
-      "keep": "仓库地址不变时，留空保留原私钥。",
+      "keep": "仓库地址不变时，留空保留原私钥",
       "test": "测试连接",
       "connected_one": "连接成功，共 {{count}} 个分支",
       "connected_other": "连接成功，共 {{count}} 个分支",
@@ -2861,7 +2861,7 @@
       "deploying": "部署中",
       "deploy_failed": "部署失败",
       "error": "同步失败",
-      "tokenHint": "使用 HTTPS，或通过 HTTP 连接到私有 IP 地址或 localhost。",
+      "tokenHint": "使用 HTTPS，或通过 HTTP 连接到私有 IP 地址或 localhost",
       "pickKey": "选择私钥文件",
       "passphrase": "私钥密码（可选）",
       "check": "检查变更",
@@ -2871,7 +2871,7 @@
       "history": "历史与回滚",
       "rollback": "回滚",
       "rollbackConfirm": "确定将配置回滚到提交 {{sha}} 并重新部署吗？",
-      "rollbackAutoSync": "下次自动同步时将再次部署分支的最新提交。",
+      "rollbackAutoSync": "下次自动同步时将再次部署分支的最新提交",
       "detach": "解除 Git 绑定",
       "detachConfirm": "确定解除与 {{repo}} 的绑定并转为手动管理吗？现有容器将继续运行，宿主机文件将保留。",
       "clearPassphrase": "清除已保存的私钥密码",
@@ -2885,15 +2885,15 @@
       "addChannel": "新建渠道",
       "editJob": "编辑任务",
       "editChannel": "编辑渠道",
-      "noJobs": "新建定时任务，自动执行例行维护。",
-      "noChannels": "添加通知渠道，接收订阅的告警。",
+      "noJobs": "新建定时任务，自动执行例行维护",
+      "noChannels": "添加通知渠道，接收订阅的告警",
       "type": "任务类型",
       "interval": "执行间隔",
       "all": "全部环境",
       "retention": "保留天数",
       "stack": "Git 应用栈",
       "pruneNote": "将删除已停止的容器、未使用的网络、悬空镜像及未使用的构建缓存。保留存储卷。",
-      "cleanupNote": "将永久删除该范围内 {{days}} 天前的活动日志。",
+      "cleanupNote": "将永久删除该范围内 {{days}} 天前的活动日志",
       "provider": "渠道类型",
       "endpoint": "Webhook 或 Apprise 地址",
       "keep": "留空保留当前地址",
@@ -2981,7 +2981,7 @@
     },
     "backup": {
       "title": "配置备份与迁移",
-      "description": "使用口令加密配置与凭据，可在其他设备上恢复。",
+      "description": "使用口令加密配置与凭据，可在其他设备上恢复",
       "export": "导出配置",
       "import": "导入配置",
       "environments": "环境",
@@ -2997,16 +2997,16 @@
       "passphrase": "备份口令",
       "confirm": "确认口令",
       "hint": "至少 8 个字符。请妥善保管口令，遗失后无法恢复备份。",
-      "mismatch": "两次输入的口令不一致。",
+      "mismatch": "两次输入的口令不一致",
       "preview": "预览备份",
       "strategy": "遇到冲突时",
       "skip": "跳过",
       "overwrite": "覆盖",
-      "overwriteWarning": "覆盖模式将替换本地同名的环境、仓库、凭据与偏好设置，此操作不可撤销。",
+      "overwriteWarning": "覆盖模式将替换本地同名的环境、仓库、凭据与偏好设置，此操作不可撤销",
       "stats": "共 {{total}} 项，冲突 {{conflicts}} 项",
-      "unavailable": "找不到关联环境的任务将跳过。",
-      "imported": "已导入 {{imported}} 项，跳过 {{skipped}} 项。",
-      "exported": "已导出 {{total}} 项配置。"
+      "unavailable": "找不到关联环境的任务将跳过",
+      "imported": "已导入 {{imported}} 项，跳过 {{skipped}} 项",
+      "exported": "已导出 {{total}} 项配置"
     }
   }
 }

@@ -9,19 +9,19 @@
     "errors": {
       "security": {
         "invalid_report": {
-          "message": "Choose a complete Trivy or Grype image report with an image ID."
+          "message": "Choose a complete Trivy or Grype image report with an image ID"
         },
         "invalid_policy": {
           "message": "Invalid Safe-Pull policy"
         },
         "image_mismatch": {
-          "message": "The report does not match the selected image ID."
+          "message": "The report does not match the selected image ID"
         },
         "report_not_found": {
-          "message": "No matching report found."
+          "message": "No matching report found"
         },
         "threshold_exceeded": {
-          "message": "Findings exceed the configured limit."
+          "message": "Findings exceed the configured limit"
         },
         "safe_pull_blocked": {
           "message": "Safe-Pull blocked this update. The original container was left untouched."
@@ -30,7 +30,7 @@
           "message": "The selected scan engine is unavailable. Choose another engine in the security center or import a report."
         },
         "scan_failed": {
-          "message": "Vulnerability scan failed."
+          "message": "Vulnerability scan failed"
         },
         "scan_timeout": {
           "message": "The scan timed out after 10 minutes. Try again."
@@ -47,7 +47,7 @@
           "message": "A stack already uses this name or working directory"
         },
         "compose_cli_missing": {
-          "message": "Check that Docker Compose is installed on the target host and that docker compose or docker-compose is on the application's PATH."
+          "message": "Check that Docker Compose is installed on the target host and that docker compose or docker-compose is on the application's PATH"
         },
         "compose_file_invalid": {
           "message": "Use a plain Compose filename without a directory"
@@ -95,7 +95,7 @@
           "message": "This operation is unavailable for this stack source"
         },
         "replicas_invalid": {
-          "message": "Enter a whole number of replicas from 0 to 50."
+          "message": "Enter a whole number of replicas from 0 to 50"
         }
       },
       "app": {
@@ -126,7 +126,7 @@
           "message": "Couldn't write app settings"
         },
         "invalid_notification_event": {
-          "message": "Select a valid desktop notification event."
+          "message": "Select a valid desktop notification event"
         }
       },
       "appstore": {
@@ -218,7 +218,7 @@
           "message": "Invalid or duplicate template source ID"
         },
         "repo_url_required": {
-          "message": "Enter the template repository URL."
+          "message": "Enter the template repository URL"
         }
       },
       "config": {
@@ -238,15 +238,15 @@
           "message": "The saved credentials are malformed"
         },
         "keyring_access_failed": {
-          "action": "Make sure a keychain service is available. On Linux this needs a Secret Service implementation such as gnome-keyring or KWallet",
+          "action": "Make sure a keychain service is available. On Linux this needs a Secret Service implementation such as gnome-keyring or KWallet.",
           "message": "Couldn't access the system keychain"
         },
         "keyring_read_failed": {
-          "action": "Make sure a keychain service is available. On Linux this needs a Secret Service implementation such as gnome-keyring or KWallet",
+          "action": "Make sure a keychain service is available. On Linux this needs a Secret Service implementation such as gnome-keyring or KWallet.",
           "message": "Couldn't read from the system keychain"
         },
         "keyring_write_failed": {
-          "action": "Make sure a keychain service is available. On Linux this needs a Secret Service implementation such as gnome-keyring or KWallet",
+          "action": "Make sure a keychain service is available. On Linux this needs a Secret Service implementation such as gnome-keyring or KWallet.",
           "message": "Couldn't write to the system keychain"
         },
         "master_key_invalid": {
@@ -262,16 +262,16 @@
           "message": "No container stats available"
         },
         "invalid_recreate": {
-          "message": "The container ID, original name, running state or image is missing."
+          "message": "The container ID, original name, running state or image is missing"
         },
         "auto_remove_recreate": {
           "message": "Docker removes this container when it stops. Duplicate it instead to keep the original."
         },
         "invalid_logs_query": {
-          "message": "Select an output stream and a valid log time range."
+          "message": "Select an output stream and a valid log time range"
         },
         "recreating": {
-          "message": "This container is already being recreated."
+          "message": "This container is already being recreated"
         },
         "compose_managed": {
           "message": "Update this Compose service from Stacks. Adopt external projects first."
@@ -288,7 +288,7 @@
           "message": "Couldn't serialize the Docker daemon config"
         },
         "unsupported": {
-          "message": "Local Docker daemon configuration is only supported on Linux hosts."
+          "message": "Local Docker daemon configuration is only supported on Linux hosts"
         }
       },
       "environment": {
@@ -296,22 +296,22 @@
           "message": "This environment only supports the Docker API. Host commands and files are unavailable."
         },
         "kind_locked": {
-          "message": "You can’t change the connection type of an existing environment."
+          "message": "You can’t change the connection type of an existing environment"
         },
         "client_key_pair_required": {
-          "message": "Provide the client certificate and its matching private key."
+          "message": "Provide the client certificate and its matching private key"
         },
         "sudo_password_required": {
           "message": "Enter the sudo password for the new target"
         },
         "invalid_config": {
-          "message": "Check the environment name, connection settings and file paths."
+          "message": "Check the environment name, connection settings and file paths"
         },
         "not_found": {
-          "message": "Environment not found."
+          "message": "Environment not found"
         },
         "metrics_timeout": {
-          "message": "Timed out reading host metrics."
+          "message": "Timed out reading host metrics"
         },
         "command_failed": {
           "message": "Host command exited with status {{status}}"
@@ -322,7 +322,7 @@
           "message": "Volume or environment changed, or the volume is in use. Refresh the list and try again."
         },
         "stdio_bridge_missing": {
-          "message": "Install Docker CLI or socat on the remote host to connect to Docker with sudo."
+          "message": "Install Docker CLI or socat on the remote host to connect to Docker with sudo"
         },
         "stdio_bridge_failed": {
           "message": "Could not connect to the remote Docker socket with sudo. Check the Docker service and socket path."
@@ -437,10 +437,10 @@
           "message": "Image pull failed"
         },
         "invalid_reference": {
-          "message": "Invalid image repository, tag or digest."
+          "message": "Invalid image repository, tag or digest"
         },
         "push_failed": {
-          "message": "Image push failed."
+          "message": "Image push failed"
         },
         "task_cancelled": {
           "message": "Image task cancelled"
@@ -500,7 +500,7 @@
           "message": "Start the container first"
         },
         "no_address": {
-          "message": "The container has no usable IP address or published port."
+          "message": "The container has no usable IP address or published port"
         },
         "rule_changed": {
           "message": "The rule or environment changed. Try again."
@@ -515,7 +515,7 @@
           "message": "Enter a valid IP address or hostname without a protocol or port"
         },
         "accept_failed": {
-          "message": "The local listener could not accept a connection."
+          "message": "The local listener could not accept a connection"
         }
       },
       "serde": {
@@ -621,7 +621,7 @@
           "message": "Handshake failed"
         },
         "host_key_changed": {
-          "action": "This could be a man-in-the-middle attack. Confirm the server really rotated its key before trusting it again",
+          "action": "This could be a man-in-the-middle attack. Confirm the server really rotated its key before trusting it again.",
           "message": "The host key for {{host}}:{{port}} has changed"
         },
         "host_key_probe_failed": {
@@ -636,7 +636,7 @@
           "message": "Host identity verification failed"
         },
         "key_decryption_failed": {
-          "message": "Couldn't decrypt the private key. Check the passphrase and key file"
+          "message": "Couldn't decrypt the private key. Check the passphrase and key file."
         },
         "key_not_found": {
           "message": "Key file missing or unreadable: {{path}}"
@@ -660,13 +660,13 @@
           "message": "Enter the passphrase for this encrypted private key"
         },
         "password_required": {
-          "message": "Enter the SSH login password."
+          "message": "Enter the SSH login password"
         },
         "password_auth_failed": {
           "message": "Password authentication failed"
         },
         "proxy_jump_invalid": {
-          "message": "Invalid ProxyJump. Use [user@]host[:port] and separate hops with commas"
+          "message": "Invalid ProxyJump. Use [user@]host[:port] and separate hops with commas."
         },
         "public_key_auth_failed": {
           "message": "Key authentication failed"
@@ -689,7 +689,7 @@
           "message": "Couldn't restart the Docker service"
         },
         "service_manager_missing": {
-          "action": "None of systemctl, rc-service or service is available. Restart Docker manually on the server",
+          "action": "None of systemctl, rc-service or service is available. Restart Docker manually on the server.",
           "message": "No service manager detected"
         },
         "service_operation_failed": {
@@ -697,7 +697,7 @@
           "message": "The service manager couldn't run docker restart"
         },
         "service_restart_failed": {
-          "action": "This may be a permission, unit name or service state issue. If systemctl restart docker.service works on the host, add a sudo password to the connection",
+          "action": "This may be a permission, unit name or service state issue. If systemctl restart docker.service works on the host, add a sudo password to the connection.",
           "message": "systemctl couldn't restart docker"
         },
         "su_password_invalid": {
@@ -773,7 +773,7 @@
           "message": "The remote file, target, or connection changed. Save a local copy of any edits, then refresh and reopen the target."
         },
         "editor_unavailable": {
-          "message": "Could not open the system text editor."
+          "message": "Could not open the system text editor"
         },
         "editor_text": {
           "message": "The file is being written or is not UTF-8 text. Save as UTF-8 and retry."
@@ -800,25 +800,25 @@
           "message": "Invalid path or filename. Use a single name for uploads and new folders, without .. or slashes."
         },
         "root": {
-          "message": "The root directory cannot be deleted."
+          "message": "The root directory cannot be deleted"
         },
         "archive": {
-          "message": "The archive is damaged or contains unsupported or unsafe entries."
+          "message": "The archive is damaged or contains unsupported or unsafe entries"
         },
         "not_file": {
-          "message": "Select a regular file."
+          "message": "Select a regular file"
         },
         "not_directory": {
-          "message": "Select a directory."
+          "message": "Select a directory"
         },
         "exec": {
           "message": "Command failed. Check that the container is running and has the required tools and permissions."
         },
         "helper_image": {
-          "message": "Pull busybox:stable or alpine in this environment to access volume files."
+          "message": "Pull busybox:stable or alpine in this environment to access volume files"
         },
         "upload": {
-          "message": "Choose one file to upload."
+          "message": "Choose one file to upload"
         }
       },
       "registry": {
@@ -835,16 +835,16 @@
           "message": "The registry specified an untrusted authentication endpoint. Credentials were withheld."
         },
         "invalid_token_response": {
-          "message": "The authentication service did not return a valid access token."
+          "message": "The authentication service did not return a valid access token"
         },
         "not_found": {
-          "message": "Registry not found."
+          "message": "Registry not found"
         },
         "invalid": {
-          "message": "Enter a name, registry host with optional port, username and password."
+          "message": "Enter a name, registry host with optional port, username and password"
         },
         "duplicate": {
-          "message": "Credentials for this registry already exist."
+          "message": "Credentials for this registry already exist"
         },
         "timeout": {
           "message": "Registry request timed out"
@@ -861,7 +861,7 @@
           "message": "Enter a credential for this repository URL and authentication method"
         },
         "repository_missing": {
-          "message": "Git repository not found."
+          "message": "Git repository not found"
         },
         "remote_failed": {
           "message": "Could not access the Git repository. Check the URL, branch, credentials and host trust settings."
@@ -870,27 +870,27 @@
           "message": "Use a relative path to a regular file in the repository without parent paths or symlinks"
         },
         "binding_missing": {
-          "message": "No Git binding found for this stack."
+          "message": "No Git binding found for this stack"
         },
         "file_missing": {
-          "message": "File not found on the selected branch."
+          "message": "File not found on the selected branch"
         },
         "branch_missing": {
-          "message": "Remote branch not found."
+          "message": "Remote branch not found"
         },
         "repository_in_use": {
-          "message": "This repository is still bound to a stack and cannot be deleted."
+          "message": "This repository is still bound to a stack and cannot be deleted"
         },
         "key_file_invalid": {
           "message": "Could not read the SSH private key. Choose a valid private key file."
         },
         "commit_invalid": {
-          "message": "Select a valid commit from the linked branch’s history."
+          "message": "Select a valid commit from the linked branch’s history"
         }
       },
       "notifications": {
         "invalid": {
-          "message": "Check the channel name, provider, URL and events."
+          "message": "Check the channel name, provider, URL and events"
         },
         "queue_full": {
           "message": "The notification queue was full. Some alerts were not sent."
@@ -901,18 +901,18 @@
       },
       "http": {
         "client_init_failed": {
-          "message": "The HTTP client could not be initialized."
+          "message": "The HTTP client could not be initialized"
         }
       },
       "scheduler": {
         "invalid": {
-          "message": "Check the job type, environment, interval and settings."
+          "message": "Check the job type, environment, interval and settings"
         },
         "busy": {
-          "message": "This job is already running."
+          "message": "This job is already running"
         },
         "stopped": {
-          "message": "The scheduler is stopping."
+          "message": "The scheduler is stopping"
         }
       },
       "network_settings": {
@@ -940,13 +940,13 @@
           "message": "An environment being replaced is busy. Try importing again when the operation finishes."
         },
         "passphrase_too_short": {
-          "message": "The backup passphrase must contain at least 8 characters."
+          "message": "The backup passphrase must contain at least 8 characters"
         },
         "invalid_passphrase": {
-          "message": "The passphrase is incorrect or the backup is damaged."
+          "message": "The passphrase is incorrect or the backup is damaged"
         },
         "invalid_file": {
-          "message": "The backup file is damaged or its version is unsupported."
+          "message": "The backup file is damaged or its version is unsupported"
         }
       }
     },
@@ -982,7 +982,7 @@
       "all_interfaces": "All interfaces (0.0.0.0)"
     },
     "registry": {
-      "connected": "Registry connection succeeded."
+      "connected": "Registry connection succeeded"
     },
     "network": {
       "detail": "View network details",
@@ -1016,11 +1016,11 @@
       "current": "Current",
       "fallback": "Fallback",
       "notDetected": "Not detected",
-      "dockerHint": "The first run may download the Trivy image and vulnerability database.",
+      "dockerHint": "The first run may download the Trivy image and vulnerability database",
       "ignore": "Ignore vulnerabilities without a fix",
       "protection": "Safe-Pull update protection",
-      "blockHint": "If the image check fails or a limit is exceeded, the update stops and keeps the original container.",
-      "prepareReport": "Import a report matching the new image ID before updating.",
+      "blockHint": "If the image check fails or a limit is exceeded, the update stops and keeps the original container",
+      "prepareReport": "Import a report matching the new image ID before updating",
       "block": "Check for",
       "criticalOnly": "Critical only",
       "criticalAndHigh": "Critical and high",
@@ -1032,7 +1032,7 @@
       "settings": "Scan settings",
       "latestOnly": "Latest per image",
       "importOnly": "Report import only",
-      "importHint": "Import a trusted Trivy or Grype JSON report matching the image ID.",
+      "importHint": "Import a trusted Trivy or Grype JSON report matching the image ID",
       "image": "Image",
       "import": "Import report",
       "scan": "Scan image",
@@ -1040,8 +1040,8 @@
       "source": "Source",
       "time": "Recorded",
       "failed": "Scan failed",
-      "emptyHint": "Select an image to scan or import a report.",
-      "noImages": "This environment has no images.",
+      "emptyHint": "Select an image to scan or import a report",
+      "noImages": "This environment has no images",
       "view": "View report",
       "empty": "No scan reports",
       "report": "Vulnerability report",
@@ -1072,14 +1072,14 @@
       "retryAt": "Retrying automatically at {{time}}",
       "retryIn": "Retrying automatically in {{seconds}} seconds",
       "checkingTimeout": "Retry in progress, timing out in {{seconds}} seconds",
-      "failedBody": "Check the server status and make sure the Docker service is running.",
+      "failedBody": "Check the server status and make sure the Docker service is running",
       "failedTitle": "Can't reach Docker",
-      "notReadyBody": "Make sure Docker is installed and running on the server.",
+      "notReadyBody": "Make sure Docker is installed and running on the server",
       "notReadyTitle": "Docker isn't ready",
-      "permBody": "Add user {{username}} to the docker group.",
-      "sudoHint": "Or enable sudo elevation for this SSH connection under “Manage all environments”.",
+      "permBody": "Add user {{username}} to the docker group",
+      "sudoHint": "Or enable sudo elevation for this SSH connection under “Manage all environments”",
       "permTitle": "Insufficient Docker permissions",
-      "sshBody": "Check the host, port, credentials, and network reachability.",
+      "sshBody": "Check the host, port, credentials, and network reachability",
       "sshTitle": "Can't reach the server"
     },
     "appstore": {
@@ -1172,7 +1172,7 @@
       "restoreDefaults": "Restore defaults",
       "retry": "Retry",
       "unsaved": "Unsaved changes",
-      "leaveWarning": "Leaving will discard any unsaved changes.",
+      "leaveWarning": "Leaving will discard any unsaved changes",
       "keepEditing": "Keep editing",
       "discard": "Discard changes",
       "saveAndLeave": "Save and leave",
@@ -1180,7 +1180,7 @@
       "search": "Search",
       "selectDirectory": "Choose folder",
       "selectFile": "Choose file",
-      "selectPlaceholder": "Select…"
+      "selectPlaceholder": "Select"
     },
     "containers": {
       "copyId": "Copy container ID",
@@ -1196,12 +1196,12 @@
       "colNetIo": "Network I/O",
       "colDiskIo": "Disk I/O",
       "viewStack": "View stack “{{name}}”",
-      "stackLookupFailed": "Could not load stacks.",
+      "stackLookupFailed": "Could not load stacks",
       "deleteTitle": "Delete container",
       "empty": "No containers",
-      "emptyBody": "Run a container from an image to start your application.",
+      "emptyBody": "Run a container from an image to start your application",
       "forceRemove": "Force delete",
-      "forceRemoveDesc": "The container \"{{name}}\" is running and will be force-removed.",
+      "forceRemoveDesc": "The container \"{{name}}\" is running and will be force-removed",
       "logs": "Logs",
       "noMatch": "No containers match \"{{query}}\"",
       "pruned": "Stopped containers pruned",
@@ -1234,12 +1234,12 @@
       "pause": "Pause",
       "unpause": "Unpause",
       "updateConfirm": "Clover will pull {{image}}, then recreate and start the container with its current settings and mounts. Running services will be briefly interrupted.",
-      "updateStorage": "Data stored only in the container’s writable layer will be lost.",
+      "updateStorage": "Data stored only in the container’s writable layer will be lost",
       "updateStop": "Stop original container",
       "updateCreate": "Create new container",
       "updateStart": "Start new container",
       "restoring": "Restore original container",
-      "restored": "The original container was restored.",
+      "restored": "The original container was restored",
       "restoreFailed": "Recovery failed. Check the container name and running state.",
       "restoreUnknown": "Could not verify the original container’s state. Check the container list.",
       "applyConfirm": "Recreate and start the container with the local {{image}} image and its existing settings. Running services will be briefly interrupted."
@@ -1269,7 +1269,7 @@
       "restartPending": "Restart ran, but Docker hasn't come back online",
       "restartPendingAction": "Try again shortly, or check the Docker service",
       "revert": "Discard unsaved changes",
-      "saved": "Docker config saved - restart manually to apply.",
+      "saved": "Docker config saved - restart manually to apply",
       "socketHint": "Set the first Docker listener. Leave blank for the default address.",
       "socketPath": "Socket path"
     },
@@ -1349,7 +1349,7 @@
       "currentFingerprint": "Current server fingerprint",
       "deleted": "Deleted the fingerprint for {{host}}:{{port}}",
       "deletedDesc": "You'll be asked to confirm again on the next connection",
-      "deleteDesc": "After deleting the fingerprint for {{host}}:{{port}}, the next connection to that host will need confirmation again.",
+      "deleteDesc": "After deleting the fingerprint for {{host}}:{{port}}, the next connection to that host will need confirmation again",
       "deleteTitle": "Delete fingerprint",
       "emptyBody": "The first time you connect to a server, its fingerprint is shown for confirmation and recorded here. You can also add one manually, copied from the server.",
       "emptyTitle": "No trusted hosts yet",
@@ -1374,15 +1374,15 @@
       "deleteDesc": "Delete the image \"{{name}}\"?\n\nBy default the deletion fails while a container still uses it. Tick force delete to drop the reference anyway - this can affect running containers.",
       "deleteTitle": "Delete image",
       "empty": "No images",
-      "emptyBody": "Pull from a registry, build an image or import a local archive.",
+      "emptyBody": "Pull from a registry, build an image or import a local archive",
       "exported": "Image exported",
       "exportTitle": "Export image",
       "exportToLocal": "Export to disk",
       "fileName": "File name",
-      "fileNameHint": "Name it whatever you like - `.tar` is appended if missing.",
+      "fileNameHint": "Name it whatever you like - `.tar` is appended if missing",
       "forceDelete": "Force delete",
       "imageFile": "Image file",
-      "imageFileHint": "Upload a Docker image archive and it's imported on the server automatically.",
+      "imageFileHint": "Upload a Docker image archive and it's imported on the server automatically",
       "imageRef": "Image reference",
       "imported": "Image imported",
       "importTitle": "Import image",
@@ -1395,7 +1395,7 @@
       "pruneCacheDesc": "Deletes cache layers left by docker build. Existing images and containers are untouched, but later builds may be slower.",
       "pruneCacheTitle": "Prune build cache",
       "pruned": "{{count}} removed, {{size}} reclaimed",
-      "pruneDanglingDesc": "Deletes only untagged, unreferenced images to reclaim space held by dead layers.",
+      "pruneDanglingDesc": "Deletes only untagged, unreferenced images to reclaim space held by dead layers",
       "pruneDanglingTitle": "Prune dangling images",
       "prunedCache": "Build cache pruned",
       "prunedDangling": "Dangling images pruned",
@@ -1405,7 +1405,7 @@
       "pull": "Pull image",
       "pullAction": "Pull",
       "saveDirectory": "Destination folder",
-      "saveDirectoryHint": "The image is written to this folder as a tar archive.",
+      "saveDirectoryHint": "The image is written to this folder as a tar archive",
       "selectDirectoryPlaceholder": "Choose a local folder",
       "selectFilePlaceholder": "Choose a local image tar file",
       "recreate": "Update container",
@@ -1505,7 +1505,7 @@
       "deleteDesc": "Delete the network \"{{name}}\"?\n\nDeletion fails while containers are still attached to it.",
       "deleteTitle": "Delete network",
       "empty": "No networks",
-      "emptyBody": "Create a network so containers can reach each other by name.",
+      "emptyBody": "Create a network so containers can reach each other by name",
       "gateway": "Gateway (optional)",
       "internal": "Internal (no external routing)",
       "noMatch": "No networks match \"{{query}}\"",
@@ -1660,7 +1660,7 @@
       "containerPort": "Container port",
       "createTitle": "Create forwarding rule",
       "deleted": "Rule deleted",
-      "emptyBody": "Forward a TCP port from a container or a private network service to this computer over SSH.",
+      "emptyBody": "Forward a TCP port from a container or a private network service to this computer over SSH",
       "emptyTitle": "No forwarding rules yet",
       "kpiRx": "Download",
       "kpiTx": "Upload",
@@ -1686,14 +1686,14 @@
       "saveOnly": "Save only",
       "saveStart": "Save and start",
       "saveRestart": "Save and restart",
-      "restartHint": "Saving restarts this forward and disconnects current clients.",
+      "restartHint": "Saving restarts this forward and disconnects current clients",
       "saved": "Forwarding rule saved",
       "bound": "Listening on {{address}}",
       "auto": "Automatic",
       "autoStart": "Start forwarding when Clover opens",
       "yes": "Yes",
       "no": "No",
-      "expose": "Other devices may reach the remote service through this address.",
+      "expose": "Other devices may reach the remote service through this address",
       "invalidPort": "Enter an integer from 1 to 65535",
       "useAuto": "Use automatic port",
       "noContainers": "No running containers in this environment",
@@ -1714,7 +1714,7 @@
       "stopDone": "Forwarding stopped",
       "listenDone": "Local listener started",
       "needSsh": "Add an SSH environment first",
-      "sshHint": "Use SSH to forward TCP ports from containers or private network services.",
+      "sshHint": "Use SSH to forward TCP ports from containers or private network services",
       "addEnv": "Add environment",
       "method": "Forwarding method",
       "published": "Published host port",
@@ -1753,7 +1753,7 @@
       "cliMode": "Command",
       "cmdArg0": "e.g. nginx",
       "cmdArgN": "e.g. -g / daemon off;",
-      "cmdHint": "Leave blank to use the image CMD.",
+      "cmdHint": "Leave blank to use the image CMD",
       "cmdPlaceholder": "e.g. nginx -g 'daemon off;'",
       "cmdTitle": "Command (CMD)",
       "containerName": "Container name",
@@ -1784,11 +1784,11 @@
       "duplicateKey": "Duplicate key",
       "entrypointArg0": "e.g. /docker-entrypoint.sh",
       "entrypointArgN": "e.g. nginx",
-      "entrypointHint": "Leave blank to use the image ENTRYPOINT.",
+      "entrypointHint": "Leave blank to use the image ENTRYPOINT",
       "entrypointPlaceholder": "e.g. /docker-entrypoint.sh nginx",
       "entrypointTitle": "Entrypoint",
       "envTitle": "Environment variables",
-      "expectedRun": "Start with docker run or docker container run.",
+      "expectedRun": "Start with docker run or docker container run",
       "exposedPorts": "Exposed ports",
       "extraHosts": "Host entries",
       "formMode": "Form",
@@ -1839,7 +1839,7 @@
       "namespaces": "Namespaces",
       "network": "Network",
       "networkAliases": "Network aliases",
-      "networkCustomHint": "Static IPs must be in the network's assignable range.",
+      "networkCustomHint": "Static IPs must be in the network's assignable range",
       "networkLoading": "Loading networks…",
       "networkStorage": "Network & storage",
       "noArgs": "No arguments yet",
@@ -1861,7 +1861,7 @@
       "ports": "Ports",
       "preview": "Launch preview",
       "privileged": "Privileged mode",
-      "privilegedHint": "Privileged mode gives the container far more host access - enable with care.",
+      "privilegedHint": "Privileged mode gives the container far more host access - enable with care",
       "processTab": "Variables & startup",
       "protocol": "Protocol",
       "pullAlways": "Always pull",
@@ -1876,7 +1876,7 @@
       "removeArg": "Remove {{section}} argument {{index}}",
       "removeEntry": "Remove {{section}} entry {{index}}",
       "replaceForm": "Replace your form edits?",
-      "replaceHint": "The form will use the settings from this command.",
+      "replaceHint": "The form will use the settings from this command",
       "resourcesTab": "Resources & devices",
       "restartConflict": "Disable automatic restart when using auto-remove",
       "restartTitle": "Restart policy",
@@ -1886,7 +1886,7 @@
       "securityOpt": "Security options",
       "selectImage": "Select an image",
       "selectNetwork": "Select a network",
-      "shellUnsupported": "Use a single command without pipes, redirection or shell expansion.",
+      "shellUnsupported": "Use a single command without pipes, redirection or shell expansion",
       "shmSizeMb": "Shared memory (MiB)",
       "stopSignal": "Stop signal",
       "stopTimeout": "Stop timeout (s)",
@@ -1926,7 +1926,7 @@
       "configured": "Configured",
       "connection": "Connection",
       "importSsh": "Import SSH config",
-      "agentDesc": "Authenticate with keys managed by the local SSH agent.",
+      "agentDesc": "Authenticate with keys managed by the local SSH agent",
       "network": "Network & tunnels",
       "dockerAccess": "Docker access"
     },
@@ -1977,7 +1977,7 @@
         "resetDesc": "Restore debug settings to defaults",
         "toastReset": "Default log levels restored",
         "dependencyLogLevel": {
-          "description": "Level for logs coming from third-party dependencies. Keep it at warn to hide their debug noise",
+          "description": "Level for logs coming from third-party dependencies. Keep it at warn to hide their debug noise.",
           "title": "Dependency log level",
           "toastLoadFailed": "Couldn't load the dependency log level",
           "toastSaved": "Dependency log level saved",
@@ -2036,7 +2036,7 @@
           "interval24h": "24 hours",
           "lastChecked": "Last successful check {{time}}",
           "autoDownload": "Automatically download updates",
-          "autoDownloadDesc": "Download updates in the background and ask before installing.",
+          "autoDownloadDesc": "Download updates in the background and ask before installing",
           "installing": "Installing…",
           "changed": "The available update changed. Review it before installing.",
           "availableDesc": "Update {{version}} available",
@@ -2046,7 +2046,7 @@
           "description": "Check for and install the latest version",
           "downloadingDesc": "Downloading the update, {{progress}}",
           "downloadingAction": "Downloading…",
-          "installedDesc": "The update is ready. Restart the app to apply it",
+          "installedDesc": "The update is ready. Restart the app to apply it.",
           "install": "Install {{version}}",
           "latestDesc": "No updates available on this channel",
           "progressDownloaded": "Downloaded {{size}}",
@@ -2055,12 +2055,12 @@
           "toastCheckFailedDesc": "Make sure the updater is configured, then try again",
           "viewRelease": "View on GitHub",
           "toastInstalled": "{{name}} {{version}} installed",
-          "toastInstalledDesc": "The update is installed. Restart the app to use the new version",
+          "toastInstalledDesc": "The update is installed. Restart the app to use the new version.",
           "restartNow": "Restart now",
           "restartFailed": "App restart failed",
-          "restartFailedDesc": "The update is installed. Reopen the app manually to use the new version",
+          "restartFailedDesc": "The update is installed. Reopen the app manually to use the new version.",
           "toastInstallFailed": "Update install failed",
-          "toastInstallFailedDesc": "Something went wrong during install. Try again later",
+          "toastInstallFailedDesc": "Something went wrong during install. Try again later.",
           "toastLatest": "No updates available on this channel"
         },
         "version": {
@@ -2103,7 +2103,7 @@
         },
         "toast": {
           "conflict": "{{hotkey}} is already assigned to {{action}}. Choose another shortcut.",
-          "invalid": "Use a modifier key with another key, or press F1-F24.",
+          "invalid": "Use a modifier key with another key, or press F1-F24",
           "reset": "Shortcuts restored to defaults",
           "updated": "Shortcut changed to {{hotkey}}"
         },
@@ -2141,7 +2141,7 @@
         },
         "fontFamily": {
           "description": "Use a monospace font for consistent spacing. Separate multiple font names with commas.",
-          "fallback": "Using {{active}} because {{missing}} could not be loaded.",
+          "fallback": "Using {{active}} because {{missing}} could not be loaded",
           "searchPlaceholder": "Search or enter a font name",
           "title": "Font"
         },
@@ -2185,7 +2185,7 @@
         "bypassHint": "Separate domains, IP addresses or CIDR ranges with commas",
         "saved": "Network settings saved",
         "registries": "Image registries",
-        "registriesDesc": "Check for image updates and test registry connections. Docker Engine handles image pulls and pushes",
+        "registriesDesc": "Check for image updates and test registry connections. Docker Engine handles image pulls and pushes.",
         "appstoreDesc": "Sync application template repositories",
         "username": "Username (optional)",
         "password": "Password (optional)",
@@ -2197,7 +2197,7 @@
         "off": "Off",
         "inherit": "Inherit",
         "systemDesc": "Use the system proxy for all modules without a separate configuration",
-        "offDesc": "Proxy disabled. Modules without a separate configuration connect directly",
+        "offDesc": "Proxy disabled. Modules without a separate configuration connect directly.",
         "manualDesc": "Current proxy: {{url}}",
         "appUpdate": "App updates",
         "appUpdateDesc": "Check for new versions and download update packages",
@@ -2313,7 +2313,7 @@
       "deleteDesc": "Delete the volume \"{{name}}\"?\n\nDeletion fails while a container is still using it.",
       "deleteTitle": "Delete volume",
       "empty": "No volumes",
-      "emptyBody": "Create a volume to keep data when you recreate a container.",
+      "emptyBody": "Create a volume to keep data when you recreate a container",
       "enableNfs": "Use NFS storage",
       "mode": "Mode",
       "nfsAddr": "Address",
@@ -2324,7 +2324,7 @@
       "noMatch": "No volumes match \"{{query}}\"",
       "prunedDesc": "{{count}} volumes removed",
       "skipped": "Skipped changed, missing or busy volumes · {{names}}",
-      "unknownIdentity": "Docker did not provide enough information to verify this volume.",
+      "unknownIdentity": "Docker did not provide enough information to verify this volume",
       "pruneDesc": "Deletes local volumes no container is using. The data inside them can't be recovered afterwards.",
       "pruneTitle": "Prune unused volumes",
       "details": "Volume details",
@@ -2368,7 +2368,7 @@
       "noSockets": "No sockets detected. Enter the socket path manually.",
       "import": "Import from ~/.ssh/config",
       "searchConfig": "Search aliases, hosts or users",
-      "noHosts": "No hosts found in ~/.ssh/config.",
+      "noHosts": "No hosts found in ~/.ssh/config",
       "keyFile": "Key file",
       "networkProxy": "Network proxy",
       "proxyDirect": "Direct",
@@ -2381,8 +2381,8 @@
       "elevation": "Elevate privileges with sudo",
       "reuseLoginPassword": "Use the SSH login password",
       "sudoOptional": "sudo password (optional)",
-      "reenterCredentials": "Re-enter the credentials required for the new target.",
-      "targetChanged": "After you save, existing stacks, GitOPS, port forwards and scheduled jobs will use the new target.",
+      "reenterCredentials": "Re-enter the credentials required for the new target",
+      "targetChanged": "After you save, existing stacks, GitOPS, port forwards and scheduled jobs will use the new target",
       "useJump": "Jump host",
       "proxy": "Jump host address",
       "jumpExample": "user@gateway:22",
@@ -2393,7 +2393,7 @@
       "cert": "Client certificate (PEM, optional)",
       "key": "Client key (PEM, optional)",
       "plainTcp": "tcp:// uses an unencrypted connection. Use https:// for TLS. TLS settings do not apply to tcp://.",
-      "noVerify": "The server identity will not be verified.",
+      "noVerify": "The server identity will not be verified",
       "keep": "Leave blank to keep the saved private key",
       "requiredName": "Enter an environment name",
       "invalidHost": "Enter a hostname or IP address without a port",
@@ -2418,9 +2418,9 @@
       "deleteTitle": "Delete environment?",
       "deleteBody": "Delete “{{name}}” and its port forwarding rules? Docker resources will remain on the host.",
       "empty": "No environments yet",
-      "emptyBody": "Detect Docker on this machine or connect to a remote engine over SSH or TCP.",
-      "localHint": "Start the local Docker engine and check that the socket path is correct and accessible.",
-      "tlsHint": "Check the endpoint, network access and, for HTTPS, the CA and client certificates.",
+      "emptyBody": "Detect Docker on this machine or connect to a remote engine over SSH or TCP",
+      "localHint": "Start the local Docker engine and check that the socket path is correct and accessible",
+      "tlsHint": "Check the endpoint, network access and, for HTTPS, the CA and client certificates",
       "tcp": "TCP",
       "autoSocket": "Automatically detect the socket",
       "sshRemote": "Remote SSH",
@@ -2442,15 +2442,15 @@
       "running": "Running",
       "partial": "Partial",
       "problem": "Issues",
-      "nothingToStart": "This stack has no containers to start.",
-      "nothingToStop": "This stack has no containers to stop.",
+      "nothingToStart": "This stack has no containers to start",
+      "nothingToStop": "This stack has no containers to stop",
       "stopped": "Stopped",
       "empty": "No containers",
       "unknown": "Unknown",
       "appstore": "Templates",
       "git": "GitOPS",
       "create": "New stack",
-      "none": "Deploy services together from a Compose file or adopt an existing Compose project.",
+      "none": "Deploy services together from a Compose file or adopt an existing Compose project",
       "name": "Stack name",
       "directory": "Working directory",
       "file": "Compose filename",
@@ -2463,7 +2463,7 @@
       "servicesCount": "Services",
       "deleteTitle": "Delete stack “{{name}}”?",
       "deleteRecordOnly": "Delete record only",
-      "cleanupHint": "If you already removed the resources manually, uncheck all options to delete only the record in Clover.",
+      "cleanupHint": "If you already removed the resources manually, uncheck all options to delete only the record in Clover",
       "downFirst": "Run Compose down first to remove containers and networks",
       "volumes": "Remove volumes and permanently delete their data",
       "files": "Permanently delete this directory and all its contents, including unrelated files",
@@ -2528,7 +2528,7 @@
       "colUpdated": "Updated",
       "tabOverview": "Services",
       "tabEditor": "Compose & Config",
-      "diskReadOnly": "Read-only mode: host shell is unavailable, so only container inspection and power actions are enabled.",
+      "diskReadOnly": "Read-only mode: host shell is unavailable, so only container inspection and power actions are enabled",
       "diskMissingDir": "No host working directory was detected for this project. Bind a host directory to edit and deploy.",
       "bindHostDir": "Bind host directory",
       "browseDir": "Choose directory",
@@ -2542,7 +2542,7 @@
       "addExistingDir": "Add to Stacks",
       "starterTemplate": "Starter template",
       "chooseTemplate": "Choose template…",
-      "existingDirDesc": "Enter an existing Compose directory on the host to preview its config and add it to the stack list.",
+      "existingDirDesc": "Enter an existing Compose directory on the host to preview its config and add it to the stack list",
       "probeDir": "Probe directory",
       "openExisting": "Open existing",
       "existingDirHint": "A Compose file already exists in this directory. You can register and open it directly.",
@@ -2558,7 +2558,7 @@
         "deepCheck": "Compose check",
         "undefinedVars": "{{count}} referenced variables are not defined in .env",
         "addMissingVars": "Add missing",
-        "noIssues": "No syntax or variable issues found."
+        "noIssues": "No syntax or variable issues found"
       }
     },
     "workbench": {
@@ -2641,7 +2641,7 @@
       "chooseEditor": "Choose another editor",
       "editInline": "Switch to the built-in editor",
       "externalSynced": "Synced to remote",
-      "externalActive": "Saving in the external editor automatically updates the remote file.",
+      "externalActive": "Saving in the external editor automatically updates the remote file",
       "expandEditor": "Expand editor",
       "showList": "Show file list"
     },
@@ -2650,7 +2650,7 @@
       "aliyun": "Alibaba Cloud ACR",
       "tencent": "Tencent Cloud ACR",
       "add": "Add registry",
-      "empty": "Add a registry to authenticate image pulls, pushes and update checks across environments.",
+      "empty": "Add a registry to authenticate image pulls, pushes and update checks across environments",
       "test": "Test login",
       "makeDefault": "Set as default",
       "remove": "Delete credentials for {{name}}?",
@@ -2705,7 +2705,7 @@
       "all": "All stacks",
       "isolated": "Isolated nodes",
       "empty": "No matching resources",
-      "emptyBody": "Create containers, networks or volumes to see how they connect.",
+      "emptyBody": "Create containers, networks or volumes to see how they connect",
       "in": "Zoom in",
       "out": "Zoom out",
       "reset": "Reset view",
@@ -2728,12 +2728,12 @@
       "ok": "Success",
       "error": "Failed",
       "clear": "Clear history",
-      "warning": "This permanently deletes logs in the selected time range across all environments, regardless of current filters.",
+      "warning": "This permanently deletes logs in the selected time range across all environments, regardless of current filters",
       "retention": "Time range",
       "older": "Older than {{days}} days",
       "allLogs": "All logs",
-      "empty": "No activity matches these filters.",
-      "emptyBody": "Actions across your environments and their results will appear here.",
+      "empty": "No activity matches these filters",
+      "emptyBody": "Actions across your environments and their results will appear here",
       "search": "Search audit logs",
       "prev": "Previous page",
       "next": "Next page",
@@ -2818,25 +2818,25 @@
       "retrySync": "Retry sync",
       "missingBranch": "Connected, but the default branch “{{branch}}” was not found. Check the repository settings.",
       "confirmForce": "Fetch the latest configuration from “{{branch}}” and redeploy “{{stack}}” in “{{env}}” even if nothing has changed?",
-      "noLinkedStacks": "No stacks in this environment are linked to this repository.",
+      "noLinkedStacks": "No stacks in this environment are linked to this repository",
       "repositories": "Repositories",
       "search": "Name, URL or branch",
       "updated": "Configuration updated",
       "copied": "Repository URL copied",
       "linked": "Linked stacks",
-      "startStack": "Choose a branch and Compose file to deploy a stack to this environment.",
+      "startStack": "Choose a branch and Compose file to deploy a stack to this environment",
       "target": "Target environment",
       "title": "GitOPS repositories",
       "add": "Add repository",
       "edit": "Edit repository",
-      "empty": "Add a Git repository to create stacks from Compose files and keep them in sync.",
+      "empty": "Add a Git repository to create stacks from Compose files and keep them in sync",
       "url": "Repository URL",
       "defaultBranch": "Default branch",
       "auth": "Authentication",
       "none": "Public",
       "https_token": "HTTP(S) token",
       "ssh_key": "SSH private key",
-      "keep": "Leave blank to keep the saved private key for this URL.",
+      "keep": "Leave blank to keep the saved private key for this URL",
       "test": "Test connection",
       "connected_one": "Connected. Found {{count}} branch.",
       "connected_other": "Connected. Found {{count}} branches.",
@@ -2861,7 +2861,7 @@
       "deploying": "Deploying",
       "deploy_failed": "Deployment failed",
       "error": "Sync failed",
-      "tokenHint": "Use HTTPS, or HTTP with a private IP address or localhost.",
+      "tokenHint": "Use HTTPS, or HTTP with a private IP address or localhost",
       "pickKey": "Choose private key file",
       "passphrase": "Private key passphrase (optional)",
       "check": "Check for changes",
@@ -2871,7 +2871,7 @@
       "history": "History and rollback",
       "rollback": "Roll back",
       "rollbackConfirm": "Restore the configuration from commit {{sha}} and redeploy?",
-      "rollbackAutoSync": "The next automatic sync will deploy the latest commit on this branch again.",
+      "rollbackAutoSync": "The next automatic sync will deploy the latest commit on this branch again",
       "detach": "Detach from Git",
       "detachConfirm": "Detach from {{repo}} and manage this stack manually? Containers will keep running and host files will be preserved.",
       "clearPassphrase": "Clear saved key passphrase",
@@ -2885,8 +2885,8 @@
       "addChannel": "New channel",
       "editJob": "Edit job",
       "editChannel": "Edit channel",
-      "noJobs": "Create a job to run recurring maintenance.",
-      "noChannels": "Add a channel to receive alerts.",
+      "noJobs": "Create a job to run recurring maintenance",
+      "noChannels": "Add a channel to receive alerts",
       "type": "Job type",
       "interval": "Run every",
       "all": "All environments",
@@ -2981,7 +2981,7 @@
     },
     "backup": {
       "title": "Configuration backup and migration",
-      "description": "Encrypt settings and credentials with a passphrase for use on another device.",
+      "description": "Encrypt settings and credentials with a passphrase for use on another device",
       "export": "Export configuration",
       "import": "Import configuration",
       "environments": "Environments",
@@ -2997,16 +2997,16 @@
       "passphrase": "Backup passphrase",
       "confirm": "Confirm passphrase",
       "hint": "Use at least 8 characters. Keep the passphrase safe. You need it to restore the backup.",
-      "mismatch": "The passphrases do not match.",
+      "mismatch": "The passphrases do not match",
       "preview": "Preview backup",
       "strategy": "On conflict",
       "skip": "Skip",
       "overwrite": "Overwrite",
       "overwriteWarning": "Overwrite will replace existing matching environments, repositories, credentials, and preferences. This cannot be undone.",
       "stats": "{{total}} total · {{conflicts}} conflicts",
-      "unavailable": "Jobs without a matching environment will be skipped.",
-      "imported": "Imported {{imported}} items and skipped {{skipped}}.",
-      "exported": "Exported {{total}} configuration items."
+      "unavailable": "Jobs without a matching environment will be skipped",
+      "imported": "Imported {{imported}} items and skipped {{skipped}}",
+      "exported": "Exported {{total}} configuration items"
     }
   }
 }

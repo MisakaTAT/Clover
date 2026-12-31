@@ -59,7 +59,7 @@ export default function CreateStackPage({ envId, isLocal }: { envId: string; isL
   const create = useCreateStack(envId, (stack) => navigate(environmentPath(envId, 'stacks', stack.id)))
   const { vars: manualVars } = resolveEnv(envDraft)
 
-  // GitOps state
+  // GitOPS state
   const repos = useGitRepositories()
   const [gitName, setGitName] = useState('')
   const [repoId, setRepoId] = useState(params.get('repo') ?? '')

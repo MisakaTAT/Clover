@@ -301,7 +301,7 @@ pub fn spawn_scheduler(ctx: Arc<AppState>) {
                 let ctx = ctx.clone();
                 git = Some(tokio::spawn(async move {
                     if let Err(e) = gitops::poll(&ctx).await {
-                        log::warn!("GitOps polling failed; code={}", e.code)
+                        log::warn!("GitOPS polling failed; code={}", e.code)
                     }
                 }));
             }

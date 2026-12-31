@@ -159,11 +159,15 @@ function JobFields({
           {/* Keep the saved scope while bindings are loading or unavailable. */}
           <input type="hidden" name="stack_id" value={stackId} />
           {stackUnavailable && (
-            <p role="alert" className="text-destructive">
+            <p role="alert" className="text-xs text-destructive">
               {t('ui.automation.stackUnavailable')}
             </p>
           )}
-          {git.error && <p role="alert">{getErrorMessage(git.error)}</p>}
+          {git.error && (
+            <p role="alert" className="text-xs text-destructive">
+              {getErrorMessage(git.error)}
+            </p>
+          )}
         </div>
       )}
       {kind === 'image_update_check' && (

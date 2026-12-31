@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { defaultStackName, validStackName } from '@/features/stacks/model/env-vars'
 import { useStackOperation } from '@/features/stacks/api/use-stack-operation'
 import { StackNameField } from '@/features/stacks/ui/stack-editors'
-import { getErrorMessage } from '@/shared/lib/errors'
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { TemplateIcon } from '@/shared/lib/resource-icons'
 import { Controller, useForm } from 'react-hook-form'
 import { BookOpen, ChevronDown, FileCode2, Globe, RefreshCw } from 'lucide-react'
@@ -79,7 +79,7 @@ interface AppDetailDialogProps {
 
 export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }: AppDetailDialogProps) {
   const { t, i18n } = useTranslation()
-  const { data: detail, error } = useAppDetail(sourceId, appKey)
+  const { data: detail, error, isFetching, refetch } = useAppDetail(sourceId, appKey)
   const operation = useStackOperation(environment.id)
   const [resume] = useState(() => {
     const d = operation.current?.deployment
@@ -182,7 +182,7 @@ export function AppDetailDialog({ sourceId, appKey, environment, mode, onClose }
       }
     >
       {!detail && error ? (
-        <p role="alert">{getErrorMessage(error)}</p>
+        <QueryErrorAlert error={error} busy={isFetching} onRetry={() => void refetch()} />
       ) : !detail ? (
         <LoadingState />
       ) : mode === 'readme' ? (

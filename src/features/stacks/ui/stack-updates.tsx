@@ -83,7 +83,7 @@ function StackUpdateConfirm({
       {detail.isError ? (
         <QueryErrorAlert error={detail.error} onRetry={detail.refetch} />
       ) : invalidService ? (
-        <p role="alert">{t('backend.errors.stack.service_invalid.message')}</p>
+        <QueryErrorAlert message={t('backend.errors.stack.service_invalid.message')} />
       ) : !data ? (
         <LoadingState />
       ) : (

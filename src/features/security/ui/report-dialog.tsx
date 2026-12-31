@@ -8,7 +8,8 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { commands, type VulnerabilityScanSummary, type VulnerabilityFinding } from '@/types/app-bindings'
 import { qk } from '@/shared/api/query-keys'
-import { getErrorMessage, openExternalUrl } from '@/shared/lib/errors'
+import { openExternalUrl } from '@/shared/lib/errors'
+import { QueryErrorAlert } from '@/shared/components/query-error-alert'
 import { Button } from '@/shared/ui/button'
 import { LoadingState, DataTable, SearchInput, ToneBadge, type ColumnDef } from '@/shared/components'
 import { Switch } from '@/shared/ui/switch'
@@ -168,7 +169,9 @@ export function ReportDialog({ envId, scanId, close }: { envId: string; scanId: 
         </div>
       )}
       {report.isPending && <LoadingState />}
-      {report.error && <p role="alert">{getErrorMessage(report.error)}</p>}
+      {report.error && (
+        <QueryErrorAlert error={report.error} busy={report.isFetching} onRetry={() => void report.refetch()} />
+      )}
       {report.data && (
         <>
           <div className="flex shrink-0 flex-wrap gap-1.5">

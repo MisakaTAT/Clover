@@ -1,4 +1,3 @@
-import { cn } from '@/shared/lib/utils'
 import { CodeFile, Folder, SearchResults, SecurityReport } from '@/shared/components/empty-illustrations/documents'
 import {
   Alerts,
@@ -49,20 +48,13 @@ export type IllustrationName = keyof typeof illustrations
 export function EmptyIllustration({ name, compact }: { name: IllustrationName; compact: boolean }) {
   const Illustration = illustrations[name]
   return (
-    <div
-      className={cn(
-        'relative mx-auto grid max-w-full place-items-center',
-        compact ? 'mb-2 h-20 w-48' : 'mb-4 h-32 w-72'
-      )}
-      aria-hidden
-    >
-      <div className="absolute inset-0 bg-[radial-gradient(var(--border)_1px,transparent_1px)] mask-radial-from-40% mask-radial-to-75% bg-size-[12px_12px]" />
+    <div aria-hidden className="mx-auto mb-2 grid max-w-full place-items-center py-4">
       <svg
-        className="relative w-full text-primary"
-        viewBox="0 0 288 112"
+        className={compact ? 'size-12 text-primary' : 'size-20 text-primary'}
+        viewBox="-40 -40 80 80"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="3"
         strokeLinecap="round"
         strokeLinejoin="round"
       >

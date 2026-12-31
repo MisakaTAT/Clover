@@ -94,7 +94,7 @@ export function useImageTable(envId: string) {
         cell: function Security({ row }) {
           const { latest, view } = useContext(TableState)!
           const scan = latest.get(row.original.id)
-          return scan ? <ScanBadges scan={scan} onView={() => view(scan.id)} /> : MISSING_VALUE
+          return scan ? <ScanBadges compact scan={scan} onView={() => view(scan.id)} /> : MISSING_VALUE
         },
       },
       {

@@ -1757,8 +1757,14 @@ export type VulnerabilityScanQuery = {
 	status?: string | null,
 	severity?: string | null,
 	image_ref?: string | null,
+	sort?: VulnerabilityScanSort | null,
 	limit?: number | null,
 	offset?: number | null,
+};
+
+export type VulnerabilityScanSort = {
+	id: string,
+	desc: boolean,
 };
 
 export type VulnerabilityScanSummary = {

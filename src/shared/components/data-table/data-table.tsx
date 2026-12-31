@@ -34,6 +34,7 @@ interface DataTableProps<TData extends RowData> {
   rowHeight?: number
   estimatedRowHeight?: number
   rowLimit?: number
+  manualSorting?: boolean
   pinning?: Partial<ColumnPinningState>
   onVisibleRowsChange?: (ids: string[]) => void
   loading?: boolean
@@ -63,6 +64,7 @@ function DataTableInner<TData extends RowData>({
   rowHeight,
   estimatedRowHeight,
   rowLimit,
+  manualSorting = false,
   pinning,
   onVisibleRowsChange,
   loading,
@@ -95,6 +97,7 @@ function DataTableInner<TData extends RowData>({
     state: tableState,
     ...(view && { onSortingChange: (updater) => view.update({ sorting: functionalUpdate(updater, view.sorting) }) }),
     enableMultiSort: false,
+    manualSorting,
     getRowId,
   })
   const sorted = table.getRowModel().rows

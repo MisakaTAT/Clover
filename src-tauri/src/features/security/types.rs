@@ -46,12 +46,19 @@ pub struct VulnerabilityScanDetail {
     pub findings: Vec<VulnerabilityFinding>,
 }
 
+#[derive(Deserialize, Type)]
+pub struct VulnerabilityScanSort {
+    pub id: String,
+    pub desc: bool,
+}
+
 #[derive(Default, Deserialize, Type)]
 pub struct VulnerabilityScanQuery {
     pub latest_per_image: bool,
     pub status: Option<String>,
     pub severity: Option<String>,
     pub image_ref: Option<String>,
+    pub sort: Option<VulnerabilityScanSort>,
     pub limit: Option<u32>,
     pub offset: Option<u32>,
 }

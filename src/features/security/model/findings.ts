@@ -1,15 +1,8 @@
-import { OctagonAlert, TriangleAlert, CircleAlert, Info } from 'lucide-react'
 import type { VulnerabilityFinding, VulnerabilitySeverity } from '@/types/app-bindings'
 
-export const levels = ['critical', 'high', 'medium', 'low', 'unknown'] as const
+export const severities = ['critical', 'high', 'medium', 'low'] as const
+export const levels = [...severities, 'unknown'] as const
 export type SeverityFilter = VulnerabilitySeverity | 'all'
-
-export const severities = [
-  ['critical', 'danger', OctagonAlert],
-  ['high', 'warning', TriangleAlert],
-  ['medium', 'info', CircleAlert],
-  ['low', 'default', Info],
-] as const
 
 export const labels = {
   all: 'ui.security.all',

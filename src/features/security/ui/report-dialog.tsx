@@ -22,24 +22,50 @@ import {
   tones,
   colors,
   levels,
+  severities,
   type SeverityFilter,
 } from '@/features/security/model/findings'
 
-export function ScanBadges({ scan, onView }: { scan: VulnerabilityScanSummary; onView: () => void }) {
+interface ScanBadgesProps {
+  scan: VulnerabilityScanSummary
+  onView: () => void
+  compact?: boolean
+}
+
+export function ScanBadges({ scan, onView, compact = false }: ScanBadgesProps) {
   const { t } = useTranslation()
+  const populated = levels.filter((level) => scan[`${level}_count`] > 0)
+  const full = scan.unknown_count > 0 ? levels : severities
+  const badges = compact || !populated.length ? populated : full
+  const visible = compact ? badges.slice(0, 2) : badges
+  const hidden = badges.slice(visible.length)
+  const layout = compact ? 'text-2xs' : 'flex-wrap text-xs'
+  const badgeClass = compact ? 'truncate p-1' : 'min-w-11 p-1 text-center'
+  const describe = (level: (typeof levels)[number]) => t(labels[level]) + ' ' + scan[`${level}_count`]
   return (
     <button
       type="button"
       title={t('ui.security.view')}
       onClick={onView}
-      className="inline-flex max-w-full cursor-pointer flex-wrap gap-1 rounded-lg text-xs font-medium tabular-nums"
+      className={`inline-flex max-w-full cursor-pointer items-center gap-1 rounded-lg font-medium tabular-nums ${layout}`}
     >
-      {levels.map((level) =>
-        level === 'unknown' && !scan.unknown_count ? null : (
-          <span key={level} title={t(labels[level])} className={`rounded-md px-1.5 py-1 ${colors[level]}`}>
-            {level[0].toUpperCase()} {scan[`${level}_count`]}
+      {badges.length === 0 && <ToneBadge tone="success">{t('ui.security.noFindings')}</ToneBadge>}
+      {visible.map((level) => {
+        const count = scan[`${level}_count`]
+        const color = count ? colors[level] : 'bg-muted/60 text-muted-foreground'
+        return (
+          <span key={level} title={describe(level)} className={`rounded-md ${badgeClass} ${color}`}>
+            {level[0].toUpperCase()} {count}
           </span>
         )
+      })}
+      {hidden.length > 0 && (
+        <span
+          className="shrink-0 rounded-md bg-muted px-1.5 py-1 text-muted-foreground"
+          title={hidden.map(describe).join(' · ')}
+        >
+          +{hidden.length}
+        </span>
       )}
     </button>
   )

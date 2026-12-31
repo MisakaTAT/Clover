@@ -5,10 +5,11 @@ import type { RowData, ColumnVisibilityState } from '@tanstack/react-table'
 import { resolvePreferences, type TableControls } from '@/shared/components/data-table/preferences'
 
 type ResourceTable =
-  'containers' | 'stacks' | 'stack-services' | 'images' | 'networks' | 'volumes' | 'events' | 'findings'
+  'containers' | 'stacks' | 'stack-services' | 'images' | 'networks' | 'volumes' | 'events' | 'security' | 'findings'
 
 const pinning: Partial<Record<ResourceTable, { start: string[]; end: string[] }>> = {
   containers: { start: ['select', 'name'], end: ['actions'] },
+  security: { start: ['image_ref'], end: ['actions'] },
   images: { start: ['repository'], end: ['actions'] },
   stacks: { start: ['name'], end: ['actions'] },
   'stack-services': { start: ['name'], end: ['actions'] },

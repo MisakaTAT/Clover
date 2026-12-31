@@ -1,5 +1,3 @@
-import type { ScannerAvailability } from '@/types/app-bindings'
-
 export function scannerName(scanner: string) {
   switch (scanner) {
     case 'trivy':
@@ -13,10 +11,8 @@ export function scannerName(scanner: string) {
   }
 }
 
-export function scanCapabilities(engine: string, scanners: ScannerAvailability) {
-  const trivy = scanners.trivy_cli || scanners.docker_fallback
-  const grype = scanners.grype_cli
-  const manual = engine === 'grype' ? grype : engine === 'trivy' ? trivy : trivy || grype
-  // Safe-Pull only attempts a missing scan when a host CLI is available.
-  return { manual, onUpdate: manual && (scanners.trivy_cli || scanners.grype_cli) }
+// Saved reports identify the engine, while live status also identifies the runtime.
+export function scannerRuntime(scanner: string) {
+  const name = scannerName(scanner)
+  return scanner === 'trivy' || scanner === 'grype' ? name + ' (CLI)' : name
 }

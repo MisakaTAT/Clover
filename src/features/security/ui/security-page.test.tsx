@@ -157,8 +157,9 @@ it('saves policy settings, loads a report on demand and filters findings', async
     await flush()
     expect(node.textContent).toContain('Safe-Pull')
     expect(node.textContent).toContain('app:latest')
+    expect(node.querySelector('tbody')?.textContent).toContain('L 0')
+    expect(node.querySelector('th[data-column="image_digest"]')).toBeTruthy()
     expect(detail).not.toHaveBeenCalled()
-    // Docker can run a manual scan, but Safe-Pull needs a matching report on a Docker-only host.
     expect(node.textContent).toContain('Trivy (Docker)')
     act(() => node.querySelector<HTMLElement>(`[aria-label="${i18n.t('ui.activity.next')}"]`)!.click())
     expect(list).toHaveBeenLastCalledWith('dev', expect.objectContaining({ offset: 50 }))
@@ -181,26 +182,53 @@ it('saves policy settings, loads a report on demand and filters findings', async
     await (await openFilter(i18n.t('ui.security.status'))).choose(i18n.t('ui.security.failed'))
     expect(list).toHaveBeenLastCalledWith('dev', expect.objectContaining({ status: 'failed', latest_per_image: false }))
     expect(latest.getAttribute('aria-checked')).toBe('false')
-    const protection = node.querySelector<HTMLElement>('[role="switch"]')!
-    expect(node.querySelector('input[type="number"]')).toBeNull()
+    const critical = Array.from(node.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((button) =>
+      button.textContent?.startsWith(i18n.t('ui.security.critical'))
+    )!
+    act(() => critical.click())
+    expect(list).toHaveBeenLastCalledWith('dev', expect.objectContaining({ severity: 'critical', offset: 0 }))
+    act(() => critical.click())
+    expect(critical.getAttribute('aria-pressed')).toBe('false')
+    const settings = Array.from(node.querySelectorAll('button')).find(
+      (button) => button.getAttribute('aria-label') === i18n.t('ui.security.settings')
+    )!
+    const openSettings = async () => {
+      await act(async () => settings.click())
+      return document.querySelector<HTMLElement>('[role="dialog"]')!
+    }
+    const policyDialog = await openSettings()
+    expect(policyDialog.textContent).toContain(i18n.t('ui.security.dockerHint'))
+    const engines = await openFilter(i18n.t('ui.security.engine'))
+    const menu = document.getElementById(engines.trigger.getAttribute('aria-controls')!)!
+    expect(menu.textContent).toContain('Trivy (CLI)' + i18n.t('ui.security.notDetected'))
+    expect(menu.textContent).toContain('Grype (CLI)' + i18n.t('ui.security.notDetected'))
+    expect(menu.textContent).toContain('Trivy (Docker)' + i18n.t('ui.security.current'))
+    await engines.choose(i18n.t('ui.security.auto'))
+    const protection = policyDialog.querySelector<HTMLElement>('[role="switch"]')!
+    expect(policyDialog.querySelector('input[type="number"]')).toBeNull()
     act(() => protection.click())
-    expect(node.textContent).toContain(i18n.t('ui.security.prepareReport'))
-    expect(node.querySelectorAll('input[type="number"]')).toHaveLength(1)
-    act(() =>
-      Array.from(node.querySelectorAll<HTMLButtonElement>('form button'))
+    expect(policyDialog.textContent).not.toContain(i18n.t('ui.security.prepareReport'))
+    expect(policyDialog.querySelectorAll('input[type="number"]')).toHaveLength(1)
+    await act(async () =>
+      Array.from(policyDialog.querySelectorAll('button'))
         .find((b) => b.textContent === i18n.t('ui.common.cancel'))!
         .click()
     )
-    expect(protection.getAttribute('aria-checked')).toBe('false')
     expect(save).not.toHaveBeenCalled()
-    act(() => protection.click())
-    await act(async () => node.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
+    const reopened = await openSettings()
+    const toggle = reopened.querySelector<HTMLElement>('[role="switch"]')!
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    act(() => toggle.click())
+    await act(async () => reopened.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
+    await flush()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(node.textContent).toContain('Safe-Pull ' + i18n.t('ui.common.enabled'))
     expect(save).toHaveBeenCalledWith('dev', expect.objectContaining({ safe_pull_enabled: true, max_high: null }))
-    await act(async () =>
-      Array.from(node.querySelectorAll('button'))
-        .find((b) => b.textContent === i18n.t('ui.security.view'))!
-        .click()
-    )
+    const imageHeader = node.querySelector<HTMLButtonElement>('th[data-column="image_ref"] button')!
+    act(() => imageHeader.click())
+    expect(list).toHaveBeenLastCalledWith('dev', expect.objectContaining({ sort: { id: 'image_ref', desc: false } }))
+    await flush()
+    await act(async () => node.querySelector<HTMLButtonElement>('tbody button')!.click())
     await flush()
     expect(detail).toHaveBeenCalledWith('dev', 'record')
     const dialog = document.querySelector('[role="dialog"]')!

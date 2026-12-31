@@ -581,6 +581,20 @@ async fn safe_pull_checks_exact_report_before_any_disruption() -> AppResult<()> 
             )
             .await?;
             assert_eq!((rows.total, rows.items.len()), (2, 2));
+            let oldest = list_vulnerability_scans(
+                &ctx,
+                &env,
+                crate::features::security::types::VulnerabilityScanQuery {
+                    sort: Some(crate::features::security::types::VulnerabilityScanSort {
+                        id: "scanned_at".into(),
+                        desc: false,
+                    }),
+                    limit: Some(1),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            assert_eq!(oldest.items[0].id, doc.summary.id);
             let latest = list_vulnerability_scans(
                 &ctx,
                 &env,

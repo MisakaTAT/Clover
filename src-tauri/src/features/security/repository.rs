@@ -122,7 +122,19 @@ pub(super) async fn list(
         FROM vulnerability_scans",
     );
     push_filters(&mut rows, env, query);
-    rows.push(" ORDER BY scanned_at DESC, rowid DESC LIMIT ")
+    let order = match query.sort.as_ref().map(|sort| (sort.id.as_str(), sort.desc)) {
+        Some(("image_ref", false)) => "image_ref COLLATE NOCASE, scanned_at DESC, rowid DESC",
+        Some(("image_ref", true)) => "image_ref COLLATE NOCASE DESC, scanned_at DESC, rowid DESC",
+        Some(("image_digest", false)) => "image_digest, scanned_at DESC, rowid DESC",
+        Some(("image_digest", true)) => "image_digest DESC, scanned_at DESC, rowid DESC",
+        Some(("scanner", false)) => "scanner, scanned_at DESC, rowid DESC",
+        Some(("scanner", true)) => "scanner DESC, scanned_at DESC, rowid DESC",
+        Some(("scanned_at", false)) => "scanned_at, rowid",
+        _ => "scanned_at DESC, rowid DESC",
+    };
+    rows.push(" ORDER BY ")
+        .push(order)
+        .push(" LIMIT ")
         .push_bind(limit)
         .push(" OFFSET ")
         .push_bind(offset);

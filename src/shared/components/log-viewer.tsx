@@ -15,6 +15,7 @@ import { ArrowDown, ArrowUp, Clock, Copy, Download, Eraser, Pause, Play, Refresh
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { copyText } from '@/shared/lib/clipboard'
 import { Button } from '@/shared/ui/button'
+import { ButtonGroup } from '@/shared/ui/button-group'
 import { Input } from '@/shared/ui/input'
 import { getErrorMessage, toastAppError } from '@/shared/lib/errors'
 import { saveTextFile } from '@/shared/lib/file-dialogs'
@@ -104,7 +105,7 @@ export function LogViewer({
   return (
     <div hidden={!active} className="@container flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2">
-        <div className="flex min-w-52 flex-1 items-center gap-0.5 @max-3xl:basis-full">
+        <div className="flex min-w-52 flex-1 items-center gap-1.5 @max-3xl:basis-full">
           <Input
             type="search"
             aria-label={t('ui.workbench.search')}
@@ -122,7 +123,7 @@ export function LogViewer({
           />
           <Button
             size="icon-sm"
-            variant={regex ? 'default' : 'ghost'}
+            variant={regex ? 'default' : 'outline'}
             aria-pressed={regex}
             aria-label={t('ui.workbench.regex')}
             title={t('ui.workbench.regex')}
@@ -141,26 +142,28 @@ export function LogViewer({
               >
                 {invalid ? t('ui.workbench.invalidRegex') : `${total ? current + 1 : 0} / ${total}`}
               </span>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                disabled={!total}
-                aria-label={t('ui.workbench.previous')}
-                title={t('ui.workbench.previous')}
-                onClick={() => jump(-1)}
-              >
-                <ArrowUp />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                disabled={!total}
-                aria-label={t('ui.workbench.next')}
-                title={t('ui.workbench.next')}
-                onClick={() => jump(1)}
-              >
-                <ArrowDown />
-              </Button>
+              <ButtonGroup>
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  disabled={!total}
+                  aria-label={t('ui.workbench.previous')}
+                  title={t('ui.workbench.previous')}
+                  onClick={() => jump(-1)}
+                >
+                  <ArrowUp />
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  disabled={!total}
+                  aria-label={t('ui.workbench.next')}
+                  title={t('ui.workbench.next')}
+                  onClick={() => jump(1)}
+                >
+                  <ArrowDown />
+                </Button>
+              </ButtonGroup>
             </>
           )}
         </div>
@@ -177,12 +180,26 @@ export function LogViewer({
           />
         </div>
         <span aria-hidden className="mx-0.5 hidden h-4 w-px shrink-0 bg-border @3xl:block" />
-        <div className="flex items-center gap-1">
+        <Button
+          size="sm"
+          variant={following ? 'default' : 'outline'}
+          title={followLabel}
+          aria-label={followLabel}
+          aria-pressed={following}
+          onClick={() => {
+            if (follow && status === 'ended') onRefresh()
+            else onOptionsChange({ ...options, follow: !follow })
+          }}
+        >
+          {following ? <Square /> : <Play />}
+          {following ? t('ui.logs.stopFollow') : t('ui.logs.follow')}
+        </Button>
+        <ButtonGroup>
           <Button
             size="icon-sm"
             aria-label={t('ui.logs.timestamps')}
-            variant={timestamps ? 'secondary' : 'ghost'}
-            className={timestamps ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}
+            variant="outline"
+            className="aria-pressed:bg-muted aria-pressed:text-primary dark:aria-pressed:bg-input/60"
             title={t('ui.logs.showTimestamps')}
             aria-pressed={timestamps}
             onClick={() => onOptionsChange({ ...options, timestamps: !timestamps })}
@@ -190,37 +207,22 @@ export function LogViewer({
             <Clock />
           </Button>
           <Button
-            size="sm"
-            variant={following ? 'default' : 'outline'}
-            title={followLabel}
-            aria-label={followLabel}
-            aria-pressed={following}
-            onClick={() => {
-              if (follow && status === 'ended') onRefresh()
-              else onOptionsChange({ ...options, follow: !follow })
-            }}
-          >
-            {following ? <Square /> : <Play />}
-            {following ? t('ui.logs.stopFollow') : t('ui.logs.follow')}
-          </Button>
-          <Button
             size="icon-sm"
-            variant={paused ? 'secondary' : 'ghost'}
-            className={paused ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}
+            variant="outline"
+            className="aria-pressed:bg-muted aria-pressed:text-primary dark:aria-pressed:bg-input/60"
             disabled={!following || status !== 'live'}
             aria-label={pauseLabel}
+            aria-pressed={Boolean(paused)}
             title={pauseLabel}
             onClick={() => setPaused(paused ? undefined : lines)}
           >
             {paused ? <Play /> : <Pause />}
           </Button>
-        </div>
-        <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
-        <div className="flex items-center gap-0.5">
+        </ButtonGroup>
+        <ButtonGroup>
           <Button
             size="icon-sm"
-            variant="ghost"
-            className="text-muted-foreground hover:text-foreground"
+            variant="outline"
             disabled={busy}
             aria-label={t('ui.common.refresh')}
             title={t('ui.common.refresh')}
@@ -233,8 +235,7 @@ export function LogViewer({
           </Button>
           <Button
             size="icon-sm"
-            variant="ghost"
-            className="text-muted-foreground hover:text-foreground"
+            variant="outline"
             disabled={!visible.length}
             aria-label={t('ui.logs.clearLogs')}
             title={t('ui.logs.clearLogs')}
@@ -247,8 +248,7 @@ export function LogViewer({
           </Button>
           <Button
             size="icon-sm"
-            variant="ghost"
-            className="text-muted-foreground hover:text-foreground"
+            variant="outline"
             disabled={!visible.length}
             aria-label={t('ui.logs.copyAll')}
             title={t('ui.logs.copyAll')}
@@ -258,8 +258,7 @@ export function LogViewer({
           </Button>
           <Button
             size="sm"
-            variant="ghost"
-            className="text-muted-foreground hover:text-foreground"
+            variant="outline"
             aria-label={t('ui.common.export')}
             title={t('ui.common.export')}
             disabled={!visible.length}
@@ -270,7 +269,7 @@ export function LogViewer({
             <Download />
             <span className="@max-5xl:hidden">{t('ui.common.export')}</span>
           </Button>
-        </div>
+        </ButtonGroup>
       </div>
       {error ? (
         <p role="alert" className="px-3 py-2 text-sm text-destructive">

@@ -61,6 +61,7 @@ import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
 import { SearchInput } from '@/shared/components/search-input'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
+import { ButtonGroup } from '@/shared/ui/button-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
 import { Input } from '@/shared/ui/input'
 import {
@@ -702,54 +703,59 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
                   {t('ui.common.save')}
                 </Button>
               )}
-              {editable && !external.active && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    disabled={busy || dirty}
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title={t('ui.files.openExternal')}
-                        aria-label={t('ui.files.openExternal')}
-                      />
-                    }
-                  >
-                    <ExternalLink />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-auto min-w-40">
-                    <DropdownMenuItem onClick={() => void external.start(editable, false)}>
-                      {t('ui.files.systemEditor')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => void external.start(editable, true)}>
-                      {t('ui.files.chooseEditor')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+              {(editable || external.active) && (
+                <ButtonGroup>
+                  {editable && !external.active && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        disabled={busy || dirty}
+                        render={
+                          <Button
+                            size="icon-sm"
+                            variant="outline"
+                            title={t('ui.files.openExternal')}
+                            aria-label={t('ui.files.openExternal')}
+                          />
+                        }
+                      >
+                        <ExternalLink />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-auto min-w-40">
+                        <DropdownMenuItem onClick={() => void external.start(editable, false)}>
+                          {t('ui.files.systemEditor')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => void external.start(editable, true)}>
+                          {t('ui.files.chooseEditor')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                  {external.active && (
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      title={t('ui.files.editInline')}
+                      aria-label={t('ui.files.editInline')}
+                      disabled={busy}
+                      onClick={() => void external.finish()}
+                    >
+                      <Pencil />
+                    </Button>
+                  )}
+                  {editable && (
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      title={t(expanded ? 'ui.files.showList' : 'ui.files.expandEditor')}
+                      aria-label={t(expanded ? 'ui.files.showList' : 'ui.files.expandEditor')}
+                      onClick={() => setExpanded((value) => !value)}
+                    >
+                      {expanded ? <Minimize2 /> : <Maximize2 />}
+                    </Button>
+                  )}
+                </ButtonGroup>
               )}
-              {external.active && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t('ui.files.editInline')}
-                  aria-label={t('ui.files.editInline')}
-                  disabled={busy}
-                  onClick={() => void external.finish()}
-                >
-                  <Pencil />
-                </Button>
-              )}
-              {editable && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t(expanded ? 'ui.files.showList' : 'ui.files.expandEditor')}
-                  aria-label={t(expanded ? 'ui.files.showList' : 'ui.files.expandEditor')}
-                  onClick={() => setExpanded((value) => !value)}
-                >
-                  {expanded ? <Minimize2 /> : <Maximize2 />}
-                </Button>
-              )}
+              {(editable || external.active) && <span aria-hidden className="h-4 w-px shrink-0 bg-border" />}
               <Button
                 variant="ghost"
                 size="icon-sm"

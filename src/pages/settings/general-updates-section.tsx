@@ -134,7 +134,7 @@ export function GeneralUpdatesSection({ update }: { update: ReturnType<typeof us
             {pendingUpdate && !transferring && updateStatus !== 'installed' && (
               <Button
                 size="icon"
-                variant="ghost"
+                variant="outline"
                 disabled={busy}
                 title={t('ui.settings.general.update.check')}
                 aria-label={t('ui.settings.general.update.check')}

@@ -221,7 +221,7 @@
 :root:not(.dark) [data-slot='button'].border-border.bg-background:hover:not(:disabled) {
   background-color: color-mix(in oklch, var(--muted) 70%, transparent);
 }
-:root:not(.dark) [data-slot='button'].border-border.bg-background[aria-expanded='true'] {
+:root:not(.dark) [data-slot='button'].border-border.bg-background:is([aria-expanded='true'], [aria-pressed='true']) {
   background-color: var(--muted);
 }
 

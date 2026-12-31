@@ -38,17 +38,18 @@ export function ContainerInspect({ json }: { json: string }) {
               <Icon />
             </Button>
           ))}
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="aria-pressed:bg-muted aria-pressed:text-primary dark:aria-pressed:bg-input/60"
+            aria-pressed={wrap}
+            title={t('ui.workbench.wrap')}
+            aria-label={t('ui.workbench.wrap')}
+            onClick={() => setWrap(!wrap)}
+          >
+            <WrapText />
+          </Button>
         </ButtonGroup>
-        <Button
-          variant={wrap ? 'secondary' : 'ghost'}
-          size="icon-sm"
-          aria-pressed={wrap}
-          title={t('ui.workbench.wrap')}
-          aria-label={t('ui.workbench.wrap')}
-          onClick={() => setWrap(!wrap)}
-        >
-          <WrapText />
-        </Button>
         <Button className="ml-auto" variant="outline" size="sm" onClick={() => void copy(json)}>
           {copied ? <Check /> : <Copy />}
           {t('ui.common.copyJson')}

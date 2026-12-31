@@ -210,7 +210,7 @@ export function ContainerProcesses({
           <Button
             type="button"
             size="icon-sm"
-            variant="ghost"
+            variant="outline"
             title={t('ui.common.refresh')}
             aria-label={t('ui.common.refresh')}
             disabled={query.isFetching}

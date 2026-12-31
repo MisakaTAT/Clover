@@ -242,28 +242,30 @@ export default function TopologyPanel({ envId }: { envId: string }) {
           }}
         />
         {results.length > 0 && (
-          <div className="flex items-center gap-0.5 text-muted-foreground">
-            <span aria-live="polite" className="mr-1 tabular-nums">
+          <div className="flex items-center gap-1.5 text-muted-foreground">
+            <span aria-live="polite" className="tabular-nums">
               {index + 1}/{results.length}
             </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={results.length < 2}
-              aria-label={t('ui.workbench.previous')}
-              onClick={() => step(-1)}
-            >
-              <ChevronUp />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={results.length < 2}
-              aria-label={t('ui.workbench.next')}
-              onClick={() => step(1)}
-            >
-              <ChevronDown />
-            </Button>
+            <ButtonGroup>
+              <Button
+                variant="outline"
+                size="icon"
+                disabled={results.length < 2}
+                aria-label={t('ui.workbench.previous')}
+                onClick={() => step(-1)}
+              >
+                <ChevronUp />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                disabled={results.length < 2}
+                aria-label={t('ui.workbench.next')}
+                onClick={() => step(1)}
+              >
+                <ChevronDown />
+              </Button>
+            </ButtonGroup>
           </div>
         )}
         <StackPicker

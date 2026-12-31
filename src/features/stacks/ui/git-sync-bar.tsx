@@ -160,7 +160,7 @@ export function GitSyncBar({
             <History />
             {t('ui.gitops.history')}
           </Button>
-          <Button size="sm" variant="ghost" disabled={disabled || sync.busy} onClick={() => setDialog('settings')}>
+          <Button size="sm" variant="outline" disabled={disabled || sync.busy} onClick={() => setDialog('settings')}>
             <Settings2 />
             {t('ui.gitops.settings')}
           </Button>

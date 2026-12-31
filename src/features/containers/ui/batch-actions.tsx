@@ -75,6 +75,7 @@ export function BatchActions({ envId, rows, setSelected }: BatchActionsProps) {
           <Button size="sm" variant="destructive" disabled={batch.isPending} onClick={() => setDeleting(rows)}>
             {t('ui.common.delete')}
           </Button>
+          <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
           <Button
             size="icon-sm"
             variant="ghost"

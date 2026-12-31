@@ -118,7 +118,7 @@ export function BatchActions({ envId, rows, setSelected }: BatchActionsProps) {
         footer={
           retryTargets.length > 0 && (
             <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={retryFailed}>
+              <Button variant="outline" onClick={retryFailed}>
                 <RotateCcw />
                 {t('ui.workbench.retryFailed')}
               </Button>

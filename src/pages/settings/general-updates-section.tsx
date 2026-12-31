@@ -43,7 +43,7 @@ export function GeneralUpdatesSection({ update }: { update: ReturnType<typeof us
     ? REPOSITORY_URL + '/releases/tag/v' + encodeURIComponent(pendingUpdate.version.replace(/^v/, ''))
     : ''
   const releaseLink = pendingUpdate && (
-    <Button variant="ghost" className="text-muted-foreground" onClick={() => void openExternalUrl(releaseUrl)}>
+    <Button variant="outline" onClick={() => void openExternalUrl(releaseUrl)}>
       {t('ui.settings.general.update.viewRelease')}
       <ArrowUpRight />
     </Button>

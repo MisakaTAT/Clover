@@ -104,7 +104,7 @@ export function HostDirPickerDialog({
           <span className="mr-auto truncate font-mono text-xs text-muted-foreground" title={footerText || undefined}>
             {footerText}
           </span>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onClose}>
             {t('ui.common.cancel')}
           </Button>
           <Button type="button" disabled={!canConfirm} onClick={() => confirm()}>

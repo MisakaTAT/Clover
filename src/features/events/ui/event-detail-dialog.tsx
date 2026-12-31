@@ -45,7 +45,7 @@ export function EventDetailDialog({ event, onClose, onOpenResource }: Props) {
       footer={
         section && target ? (
           <div className="flex justify-end">
-            <Button size="sm" onClick={onOpenResource}>
+            <Button onClick={onOpenResource}>
               {t('ui.events.openResource')}
               <ArrowUpRight />
             </Button>

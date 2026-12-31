@@ -56,7 +56,7 @@ export function HostNetwork({ envId, interfaces, networks, clock }: HostNetworkP
           ) : (
             <DropdownMenu>
               <DropdownMenuTrigger
-                className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="inline-flex h-6 min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 title={t('ui.dashboard.selectInterface')}
               >
                 <span className={active?.name ? 'truncate font-mono' : 'truncate'}>

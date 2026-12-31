@@ -280,64 +280,66 @@ function WorkloadOverview({
       loading={loadingSummary && !info}
       className={canMonitorHost ? 'xl:col-span-4' : 'xl:col-span-6'}
     >
-      <button
-        type="button"
-        className="flex w-full grow flex-col items-stretch justify-between gap-3 text-left transition-colors hover:text-primary"
-        onClick={() => navigate(environmentPath(envId, 'containers'))}
-      >
-        <span className="flex items-center justify-between font-semibold">
-          {t('ui.overview.containers')}
-          <ChevronRight className="size-4 text-muted-foreground" />
-        </span>
-        <span className="flex items-baseline gap-2">
-          <span className="text-3xl font-semibold tracking-tight tabular-nums">
-            {info?.containers_running ?? MISSING_VALUE}
+      <div className="-m-4 flex grow flex-col">
+        <button
+          type="button"
+          className="group flex w-full grow cursor-pointer flex-col items-stretch justify-between gap-3 p-4 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          onClick={() => navigate(environmentPath(envId, 'containers'))}
+        >
+          <span className="flex items-center justify-between font-semibold">
+            {t('ui.overview.containers')}
+            <ChevronRight className="size-4 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-foreground group-focus-visible:translate-x-0.5 group-focus-visible:text-foreground" />
           </span>
-          <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
-        </span>
-        <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
-          {statuses.map(({ label, count, color }) => {
-            const value = Number(count)
-            return Number.isFinite(value) && value > 0 ? (
-              <span key={label} className={color} style={{ flexGrow: value }} />
-            ) : null
-          })}
-        </span>
-        <span className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
-          {statuses.map(({ count, label, color }) => (
-            <span key={label} className="inline-flex items-center gap-1">
-              <span aria-hidden className={cn('size-1.5 rounded-full', color)} />
-              <span>{label}</span>
-              <strong className="font-medium text-foreground">{count ?? MISSING_VALUE}</strong>
+          <span className="flex items-baseline gap-2">
+            <span className="text-3xl font-semibold tracking-tight tabular-nums">
+              {info?.containers_running ?? MISSING_VALUE}
             </span>
-          ))}
-        </span>
-      </button>
-      <div className="mt-4 grid grow auto-rows-fr divide-y divide-border border-t border-border">
-        {rows
-          .filter((row) => canMonitorHost || row.section !== 'stacks')
-          .map(({ section, icon: Icon, label, count, size }) => (
-            <button
-              type="button"
-              key={section}
-              className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:text-primary"
-              onClick={() => navigate(environmentPath(envId, section))}
-            >
-              <span className="flex items-center gap-2">
-                <Icon className="size-4 text-muted-foreground" />
-                {label}
+            <span className="text-xs text-muted-foreground">{t('ui.overview.running')}</span>
+          </span>
+          <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
+            {statuses.map(({ label, count, color }) => {
+              const value = Number(count)
+              return Number.isFinite(value) && value > 0 ? (
+                <span key={label} className={color} style={{ flexGrow: value }} />
+              ) : null
+            })}
+          </span>
+          <span className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+            {statuses.map(({ count, label, color }) => (
+              <span key={label} className="inline-flex items-center gap-1">
+                <span aria-hidden className={cn('size-1.5 rounded-full', color)} />
+                <span>{label}</span>
+                <strong className="font-medium text-foreground">{count ?? MISSING_VALUE}</strong>
               </span>
-              <span className="flex items-center gap-2 tabular-nums">
-                {section !== 'stacks' && (
-                  <span className="text-xs text-muted-foreground">
-                    {size == null ? MISSING_VALUE : formatBytes(size)}
-                  </span>
-                )}
-                <strong className="min-w-7 text-right font-medium">{count ?? MISSING_VALUE}</strong>
-                <ChevronRight className="size-4 text-muted-foreground" />
-              </span>
-            </button>
-          ))}
+            ))}
+          </span>
+        </button>
+        <div className="grid grow auto-rows-fr divide-y divide-border/70 border-t border-border">
+          {rows
+            .filter((row) => canMonitorHost || row.section !== 'stacks')
+            .map(({ section, icon: Icon, label, count, size }) => (
+              <button
+                type="button"
+                key={section}
+                className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                onClick={() => navigate(environmentPath(envId, section))}
+              >
+                <span className="flex items-center gap-2">
+                  <Icon className="size-4 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground" />
+                  {label}
+                </span>
+                <span className="flex items-center gap-2 tabular-nums">
+                  {section !== 'stacks' && (
+                    <span className="text-xs text-muted-foreground">
+                      {size == null ? MISSING_VALUE : formatBytes(size)}
+                    </span>
+                  )}
+                  <strong className="min-w-7 text-right font-medium">{count ?? MISSING_VALUE}</strong>
+                  <ChevronRight className="size-4 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-foreground group-focus-visible:translate-x-0.5 group-focus-visible:text-foreground" />
+                </span>
+              </button>
+            ))}
+        </div>
       </div>
     </DashboardCard>
   )
@@ -373,18 +375,22 @@ function EngineInfo({
         <h2 className="text-sm font-semibold">{t('ui.overview.engine')}</h2>
         <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
           {info && (
-            <button type="button" className="transition-colors hover:text-primary" onClick={() => setDetailsOpen(true)}>
+            <button
+              type="button"
+              className="cursor-pointer rounded-sm transition-colors outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => setDetailsOpen(true)}
+            >
               {t('ui.engineDetails.details')}
             </button>
           )}
           {canConfigureEngine && (
             <button
               type="button"
-              className="flex items-center gap-1 transition-colors hover:text-primary"
+              className="group flex cursor-pointer items-center gap-1 rounded-sm transition-colors outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => navigate(environmentPath(envId, 'engine'))}
             >
               {t('ui.nav.engine')}
-              <ArrowUpRight className="size-3.5" />
+              <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-focus-visible:translate-x-0.5 group-focus-visible:-translate-y-0.5" />
             </button>
           )}
         </div>
@@ -415,7 +421,7 @@ function EngineSpecs({ info, showCapacity }: { info?: DockerEngineInfo; showCapa
   ]
   if (showCapacity) specs.push(['CPU', info?.ncpu], [t('ui.overview.memory'), info?.mem_total])
   return (
-    <dl className="mt-2 grid grow auto-rows-fr divide-y divide-border text-xs tabular-nums *:flex *:min-w-0 *:items-center *:justify-between *:gap-4 *:py-0.5">
+    <dl className="mt-2 grid grow auto-rows-fr divide-y divide-border/70 text-xs tabular-nums *:flex *:min-w-0 *:items-center *:justify-between *:gap-4 *:py-0.5">
       {specs.map(([label, value, mono]) => (
         <div key={label}>
           <dt className="shrink-0 text-muted-foreground">{label}</dt>
@@ -430,7 +436,7 @@ function EngineSpecs({ info, showCapacity }: { info?: DockerEngineInfo; showCapa
           {directory ? (
             <button
               type="button"
-              className="group flex max-w-full items-center gap-1.5 hover:text-primary"
+              className="group flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm transition-colors outline-none hover:text-primary focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-ring"
               title={directory}
               aria-label={t('ui.overview.copyDirectory')}
               onClick={() => void copyText(directory, t('ui.overview.directoryCopied'))}

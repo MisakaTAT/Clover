@@ -6,6 +6,7 @@ import { usePageParam } from '@/shared/hooks/use-page-params'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Eraser } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
+import { cn } from '@/shared/lib/utils'
 import { formatBytes, MISSING_VALUE } from '@/shared/lib/format'
 import type { DockerDiskUsage } from '@/types/app-bindings'
 import { diskCategories } from '@/features/engine/model/disk-cleanup'
@@ -100,52 +101,65 @@ function UsageBreakdown({ usage, open }: { usage?: DockerDiskUsage; open: (key: 
             )
           })}
       </div>
-      <Table
-        aria-label={t('ui.dashboard.usage')}
-        containerClassName="grow"
-        className="h-full text-right text-xs text-muted-foreground tabular-nums [&_td]:py-1.5 [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0"
-      >
-        <TableHeader>
-          <TableRow>
-            <TableHead className="min-w-28 text-left">{t('ui.nav.resources')}</TableHead>
-            <TableHead className="w-[20%] min-w-22 text-right">{t('ui.images.colSize')}</TableHead>
-            <TableHead className="w-[22%] min-w-26 text-right">{t('ui.dashboard.reclaimable')}</TableHead>
-            <TableHead className="w-[14%] min-w-16 text-right">{t('ui.dashboard.count')}</TableHead>
-            <TableHead pinned className="w-22 min-w-20 bg-card text-right">
-              {t('ui.common.actions')}
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {diskCategories.map((category) => {
-            const { key, label, color } = category
-            const item = usage?.[key]
-            return (
-              <TableRow key={key} className="border-border/70">
-                <TableCell className="text-left font-medium text-foreground">
-                  <span className={'mr-2 inline-block size-2 rounded-full ' + color} />
-                  {t(label)}
-                </TableCell>
-                <TableCell>{displaySize(item?.size_bytes)}</TableCell>
-                <TableCell>{displaySize(item?.reclaimable_bytes)}</TableCell>
-                <TableCell>{item?.count ?? MISSING_VALUE}</TableCell>
-                <TableCell pinned className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    aria-label={t(label) + ' · ' + t('ui.common.details')}
-                    disabled={!item?.count}
-                    onClick={() => open(key)}
-                  >
-                    {t('ui.common.details')}
-                    <ChevronRight />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+      <div className="-mx-4 -mb-4 flex grow flex-col">
+        <Table
+          aria-label={t('ui.dashboard.usage')}
+          containerClassName="grow"
+          className="h-full text-right text-xs text-muted-foreground tabular-nums [&_td]:py-2 [&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4"
+        >
+          <TableHeader>
+            <TableRow className="border-border/70 hover:bg-transparent">
+              <TableHead className="min-w-28 text-left">{t('ui.nav.resources')}</TableHead>
+              <TableHead className="w-[20%] min-w-22 text-right">{t('ui.images.colSize')}</TableHead>
+              <TableHead className="w-[22%] min-w-26 text-right">{t('ui.dashboard.reclaimable')}</TableHead>
+              <TableHead className="w-[14%] min-w-16 text-right">{t('ui.dashboard.count')}</TableHead>
+              <TableHead pinned className="w-24 min-w-22 bg-card text-right">
+                {t('ui.common.actions')}
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {diskCategories.map((category) => {
+              const { key, label, color } = category
+              const item = usage?.[key]
+              const hasItems = Boolean(item?.count)
+              return (
+                <TableRow
+                  key={key}
+                  className={cn('group border-border/70', hasItems ? 'cursor-pointer' : 'hover:bg-inherit')}
+                  onClick={hasItems ? () => open(key) : undefined}
+                >
+                  <TableCell className="text-left font-medium text-foreground">
+                    <span className={'mr-2 inline-block size-2 rounded-full ' + color} />
+                    {t(label)}
+                  </TableCell>
+                  <TableCell>{displaySize(item?.size_bytes)}</TableCell>
+                  <TableCell>{displaySize(item?.reclaimable_bytes)}</TableCell>
+                  <TableCell>{item?.count ?? MISSING_VALUE}</TableCell>
+                  <TableCell pinned className="text-right">
+                    <button
+                      type="button"
+                      aria-label={t(label) + ' · ' + t('ui.common.details')}
+                      disabled={!hasItems}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        open(key)
+                      }}
+                      className="inline-flex h-6 cursor-pointer items-center justify-end gap-0.5 rounded-sm text-xs font-medium text-muted-foreground transition-colors outline-none group-hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45"
+                    >
+                      {t('ui.common.details')}
+                      <ChevronRight
+                        aria-hidden
+                        className="size-3.5 transition-transform group-hover:translate-x-0.5 group-focus-visible:translate-x-0.5"
+                      />
+                    </button>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
     </>
   )
 }

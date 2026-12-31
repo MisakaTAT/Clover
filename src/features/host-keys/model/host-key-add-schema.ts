@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import { trimmedRequiredString } from '@/shared/lib/form-zod'
 import { isValidFingerprint } from '@/features/host-keys/model/host-key'
 

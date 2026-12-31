@@ -1,5 +1,5 @@
 import i18n from '@/app/i18n'
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import { splitArguments } from '@/features/containers/lib/shell-arguments'
 
 const keyValueRowSchema = z.object({

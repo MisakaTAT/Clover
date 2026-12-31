@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import { endpoint } from '@/shared/lib/endpoint'
 import type { EnvironmentInput, EnvironmentConnection, EnvironmentSummary, SshConfigHost } from '@/types/app-bindings'
 

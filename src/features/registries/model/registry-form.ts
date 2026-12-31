@@ -1,5 +1,5 @@
 import { normalizeRegistryHost } from '@/shared/lib/docker-image-ref'
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import type { CreateRegistryInput, RegistrySummary } from '@/types/app-bindings'
 
 export const presets = [

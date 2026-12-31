@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import { imageRefLabel } from '@/shared/lib/docker-image-ref'
 import type { Image, ImageOperation } from '@/types/app-bindings'
 import { archiveFilePathSchema, safeFileNameSchema, trimmedRequiredString } from '@/shared/lib/form-zod'

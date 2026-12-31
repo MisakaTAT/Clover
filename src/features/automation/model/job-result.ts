@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import i18n from '@/app/i18n'
 import { translateErrorCode } from '@/shared/lib/errors'
 

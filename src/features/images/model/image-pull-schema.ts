@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import { trimmedRequiredString } from '@/shared/lib/form-zod'
 
 export const imagePullFormSchema = z.object({

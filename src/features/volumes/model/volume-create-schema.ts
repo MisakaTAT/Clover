@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import { driverOptionsMap, driverOptionsSchema, trimmedRequiredString } from '@/shared/lib/form-zod'
 
 export const volumeCreateFormSchema = z

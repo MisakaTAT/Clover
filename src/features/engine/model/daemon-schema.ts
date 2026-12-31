@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import type { DaemonSettings, DaemonUpdate } from '@/types/app-bindings'
 
 const mirrorUrlSchema = z

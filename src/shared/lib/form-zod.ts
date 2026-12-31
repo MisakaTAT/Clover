@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 
 const archiveFilePattern = /\.(tar|tgz|tar\.gz|gz|xz|tar\.xz|zst|tar\.zst)$/i
 const invalidFileNameCharSet = new Set(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])

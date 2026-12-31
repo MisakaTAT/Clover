@@ -50,7 +50,7 @@
           "message": "対象ホストに Docker Compose がインストールされ、アプリの PATH から docker compose または docker-compose を実行できることを確認してください"
         },
         "compose_file_invalid": {
-          "message": "ディレクトリを含まない Compose ファイル名を指定してください"
+          "message": "パスを含まない有効な Compose ファイル名を指定してください"
         },
         "compose_file_missing": {
           "message": "作業ディレクトリに Compose ファイルが見つかりません"
@@ -89,7 +89,7 @@
           "message": "Compose のサービス名が無効です"
         },
         "working_dir_invalid": {
-          "message": "スタック専用の安全なディレクトリを絶対パスで指定してください"
+          "message": "スタック専用のディレクトリを絶対パスで指定してください"
         },
         "source_invalid": {
           "message": "このスタックの作成元ではこの操作を実行できません"
@@ -206,7 +206,7 @@
           "message": "テンプレートリポジトリの同期に失敗しました"
         },
         "sync_join_failed": {
-          "message": "テンプレート同期タスクに失敗しました"
+          "message": "テンプレート同期タスクが異常終了しました"
         },
         "version_invalid": {
           "message": "バージョンに使用できない文字が含まれています：{{value}}"
@@ -265,7 +265,7 @@
           "message": "コンテナ ID、元の名前、稼働状態、またはイメージがありません"
         },
         "auto_remove_recreate": {
-          "message": "このコンテナは停止時に自動削除されます。元のコンテナを残すには複製してください。"
+          "message": "このコンテナは停止時に自動削除されるため、その場で再作成できません。元のコンテナを残すには「コンテナを複製」を使用してください。"
         },
         "invalid_logs_query": {
           "message": "出力ストリームと有効な時間範囲を指定してください"
@@ -322,7 +322,7 @@
           "message": "ボリュームまたは環境が変更されたか、ボリュームが使用中です。一覧を更新して再試行してください。"
         },
         "stdio_bridge_missing": {
-          "message": "sudo で Docker に接続するには、リモートホストに Docker CLI または socat をインストールしてください"
+          "message": "sudo 経由で Docker に接続するには、リモートホストに Docker CLI または socat をインストールしてください"
         },
         "stdio_bridge_failed": {
           "message": "sudo でリモートの Docker ソケットに接続できません。Docker サービスとソケットパスを確認してください。"
@@ -340,16 +340,16 @@
           "message": "Docker に接続できませんでした"
         },
         "hijack_closed": {
-          "message": "Docker hijack 接続が閉じられました"
+          "message": "Docker ストリーム接続が閉じられました"
         },
         "hijack_head_too_large": {
-          "message": "Docker hijack の応答ヘッダーが長すぎます"
+          "message": "Docker ストリームの応答ヘッダーが長すぎます"
         },
         "hijack_status_invalid": {
-          "message": "Docker hijack のステータスを解析できませんでした"
+          "message": "Docker ストリームのステータスを解析できませんでした"
         },
         "hijack_timeout": {
-          "message": "Docker hijack の応答待ちがタイムアウトしました"
+          "message": "Docker ストリームの応答待ちがタイムアウトしました"
         },
         "host_unsupported": {
           "message": "サポートされていない Docker ホストです：{{raw}}"
@@ -463,7 +463,7 @@
       "port_forward": {
         "bind_address_invalid": {
           "action": "ローカルアドレス一覧から選ぶか、127.0.0.1 を入力してください",
-          "message": "バインドアドレスは IP リテラルである必要があります：{{bind_addr}}"
+          "message": "バインドアドレスには有効な IP アドレスを指定してください：{{bind_addr}}"
         },
         "bind_address_multicast": {
           "message": "バインドアドレスにマルチキャストアドレスは指定できません"
@@ -611,7 +611,7 @@
           "message": "サーバーに接続を拒否されました"
         },
         "disconnected": {
-          "message": "リモート側から接続が閉じられました"
+          "message": "リモートホストにより接続が閉じられました"
         },
         "exec_failed": {
           "message": "リモートコマンドを実行できませんでした"
@@ -698,7 +698,7 @@
         },
         "service_restart_failed": {
           "action": "権限、ユニット名、サービス状態のいずれかが原因の可能性があります。ホスト上で systemctl restart docker.service が実行できる場合は、接続に sudo パスワードを設定してください。",
-          "message": "systemctl による docker の再起動に失敗しました"
+          "message": "systemctl による Docker の再起動に失敗しました"
         },
         "su_password_invalid": {
           "action": "root のパスワードを入力し直してください",
@@ -716,7 +716,7 @@
         },
         "sudo_password_required": {
           "action": "サーバー接続に sudo パスワードを設定するか、sudoers でこのユーザーに NOPASSWD を設定してください",
-          "message": "sudo を非対話で実行できません"
+          "message": "現在のユーザーはパスワードなしで sudo を実行できません"
         },
         "sudo_unavailable": {
           "action": "root もしくは sudo 権限のあるアカウントを使用してください",
@@ -770,7 +770,7 @@
       },
       "files": {
         "remote_changed": {
-          "message": "リモートファイル、操作対象、または接続が変わりました。編集内容をローカルに保存し、更新してから対象を開き直してください。"
+          "message": "リモートファイルまたは接続状態が変更されました。ローカルの変更を保存してから更新し、開き直してください。"
         },
         "editor_unavailable": {
           "message": "システムのテキストエディターを開けませんでした"
@@ -803,7 +803,7 @@
           "message": "ルートディレクトリは削除できません"
         },
         "archive": {
-          "message": "アーカイブが破損しているか、未対応または安全でない項目が含まれています"
+          "message": "アーカイブが破損しているか、未対応または不正なパスが含まれています"
         },
         "not_file": {
           "message": "通常ファイルを選択してください"
@@ -1115,7 +1115,7 @@
       "install": "インストール",
       "noDescription": "説明はありません",
       "noMatch": "一致するアプリがありません",
-      "notSyncedBody": "テンプレートリポジトリを同期すると、厳選された数百のアプリを閲覧・検索し、バージョンを選んでサーバーへ配置できます",
+      "notSyncedBody": "テンプレートリポジトリを同期すると、アプリテンプレートを閲覧・検索し、バージョンを選んでサーバーへデプロイできます",
       "notSyncedTitle": "アプリテンプレートが未同期です",
       "openSettings": "アプリテンプレート設定を開く",
       "selectSource": "テンプレートソースを選択",
@@ -1201,12 +1201,12 @@
       "empty": "コンテナがありません",
       "emptyBody": "イメージからコンテナを起動して、アプリを実行できます",
       "forceRemove": "強制削除",
-      "forceRemoveDesc": "コンテナ「{{name}}」は実行中のため、強制的に削除されます",
+      "forceRemoveDesc": "コンテナ「{{name}}」は実行中のため、強制削除されます",
       "logs": "ログ",
       "noMatch": "「{{query}}」に一致するコンテナはありません",
       "pruned": "停止済みコンテナを整理しました",
       "prunedDesc": "{{count}} 件を削除、{{size}} を解放",
-      "pruneDesc": "停止中のコンテナをすべて削除します。実行中のコンテナには影響しませんが、停止済みコンテナのメタデータは完全に失われます。",
+      "pruneDesc": "停止中のコンテナをすべて削除します（実行中のコンテナには影響しません）。この操作は取り消せません。",
       "pruneTitle": "停止済みコンテナを整理",
       "removeDesc": "コンテナ「{{name}}」を削除しますか？",
       "restart": "再起動",
@@ -1257,7 +1257,7 @@
       "rotationHint": "新しいコンテナのログサイズと保存数を制限します",
       "maxSize": "ファイルごとのサイズ",
       "maxFiles": "保存ファイル数",
-      "liveRestoreHint": "Docker デーモンが異常停止しても実行中のコンテナの状態を保持します",
+      "liveRestoreHint": "Docker デーモンの停止・再起動時も実行中のコンテナを稼働させたままにします",
       "logRotation": "ログローテーション",
       "mirrors": "レジストリミラー",
       "mirrorsHint": "1 行に 1 つの URL を入力します。空欄でミラーを無効にします。",
@@ -1340,7 +1340,7 @@
       "cleanUp": "整理",
       "clear": "すべて削除",
       "clearAll": "すべて削除",
-      "clearDesc": "サーバーに紐づくものを含め、信頼済みの {{count}} 件すべてを削除します。次回接続時にすべてのホストで再確認が必要になり、この操作は取り消せません。",
+      "clearDesc": "保存済みサーバーに紐づくものを含め、信頼済みの {{count}} 件すべてを削除します。次回接続時にすべてのホストで再確認が必要になり、この操作は取り消せません。",
       "cleared": "{{count}} 件すべてを削除しました",
       "clearedDesc": "次回接続時にすべてのホストで再確認を求めます",
       "clearTitle": "すべてのフィンガープリントを削除",
@@ -1351,7 +1351,7 @@
       "deletedDesc": "次回接続時に再確認を求めます",
       "deleteDesc": "{{host}}:{{port}} のフィンガープリントを削除すると、次回接続時に再確認が必要になります",
       "deleteTitle": "フィンガープリントを削除",
-      "emptyBody": "サーバーへの初回接続時にフィンガープリントの確認を求め、承認後ここに記録されます。サーバーから控えた値を手動で追加することもできます。",
+      "emptyBody": "サーバーへの初回接続時に確認・信頼したフィンガープリントがここに記録されます。既知のフィンガープリントを手動で追加することもできます。",
       "emptyTitle": "信頼済みのホストはまだありません",
       "fingerprintLabel": "フィンガープリント",
       "hostLabel": "ホスト",
@@ -1379,10 +1379,10 @@
       "exportTitle": "イメージをエクスポート",
       "exportToLocal": "ローカルに書き出す",
       "fileName": "ファイル名",
-      "fileNameHint": "任意の名前を付けられます。`.tar` がなければ自動で付きます。",
+      "fileNameHint": "任意の名前を付けられます。.tar がない場合は自動で付きます。",
       "forceDelete": "強制削除",
       "imageFile": "イメージファイル",
-      "imageFileHint": "Docker イメージのアーカイブをアップロードすると、サーバー側で自動的に読み込まれます",
+      "imageFileHint": "Docker イメージの tar アーカイブを選択し、現在の環境へインポートします",
       "imageRef": "イメージ参照",
       "imported": "イメージを読み込みました",
       "importTitle": "イメージをインポート",
@@ -1395,7 +1395,7 @@
       "pruneCacheDesc": "docker build が残したキャッシュ層を削除します。既存のイメージやコンテナには影響しませんが、次回のビルドは遅くなる場合があります。",
       "pruneCacheTitle": "ビルドキャッシュを整理",
       "pruned": "{{count}} 件を削除、{{size}} を解放",
-      "pruneDanglingDesc": "タグがなく参照もされていないイメージのみを削除し、不要なレイヤーの領域を解放します",
+      "pruneDanglingDesc": "タグがなく未使用のイメージを削除してディスク容量を解放します",
       "pruneDanglingTitle": "未参照イメージを整理",
       "prunedCache": "ビルドキャッシュを整理しました",
       "prunedDangling": "未参照イメージを整理しました",
@@ -1494,7 +1494,7 @@
       "automation": "自動化"
     },
     "networks": {
-      "attachable": "Attachable（他のエンジンからコンテナを接続可能）",
+      "attachable": "Attachable（スタンドアロンコンテナの接続を許可）",
       "colAttrs": "属性",
       "internalShort": "内部",
       "attachableShort": "接続可",
@@ -1511,7 +1511,7 @@
       "noMatch": "「{{query}}」に一致するネットワークはありません",
       "pruned": "未使用ネットワークを整理しました",
       "prunedDesc": "{{count}} 件を削除",
-      "pruneDesc": "コンテナが接続されていないネットワークを削除します。システム既定のネットワークは対象外です。カスタムネットワークを使い続ける場合は実行しないでください。",
+      "pruneDesc": "コンテナが接続されていないカスタムネットワークを削除します（システム既定のネットワークは維持されます）",
       "pruneTitle": "未使用ネットワークを整理",
       "subnet": "サブネット（任意）",
       "subnetHint": "サブネットを空にすると Docker がアドレスプールを割り当てます",
@@ -1861,7 +1861,7 @@
       "ports": "ポート転送",
       "preview": "起動プレビュー",
       "privileged": "特権モード",
-      "privilegedHint": "特権モードはコンテナからホストへのアクセス範囲を大きく広げます。慎重に有効化してください。",
+      "privilegedHint": "コンテナにホストに近い権限を付与します。安全のため慎重に有効化してください。",
       "processTab": "環境変数と起動",
       "protocol": "プロトコル",
       "pullAlways": "常に取得",
@@ -1985,10 +1985,10 @@
         },
         "devtools": {
           "action": "開発者ツールを開く",
-          "description": "現在のメインウィンドウの DevTools を開きます",
+          "description": "現在のメインウィンドウの開発者ツールを開きます",
           "title": "開発者ツール",
-          "toastFailed": "DevTools を開けませんでした",
-          "toastOpened": "DevTools を開きました"
+          "toastFailed": "開発者ツールを開けませんでした",
+          "toastOpened": "開発者ツールを開きました"
         },
         "logLevel": {
           "description": "Clover 自身のログレベルを選びます",
@@ -2046,16 +2046,16 @@
           "description": "最新バージョンを確認してインストールします",
           "downloadingDesc": "更新をダウンロード中… {{progress}}",
           "downloadingAction": "ダウンロード中…",
-          "installedDesc": "更新の準備が完了しました。アプリを再起動すると適用されます。",
+          "installedDesc": "新しいバージョンの準備ができました。アプリを再起動すると適用されます。",
           "install": "{{version}} をインストール",
           "latestDesc": "このチャンネルには利用可能なアップデートがありません",
           "progressDownloaded": "{{size}} をダウンロード済み",
           "progressPreparing": "ダウンロードの準備中",
           "toastCheckFailed": "更新の確認に失敗しました",
-          "toastCheckFailedDesc": "updater の設定を確認してから再試行してください",
+          "toastCheckFailedDesc": "ネットワークまたは更新設定を確認して再試行してください",
           "viewRelease": "GitHub で見る",
           "toastInstalled": "{{name}} {{version}} をインストールしました",
-          "toastInstalledDesc": "インストールが完了しました。アプリを再起動して新しいバージョンをご利用ください。",
+          "toastInstalledDesc": "更新をインストールしました。アプリを再起動すると反映されます。",
           "restartNow": "今すぐ再起動",
           "restartFailed": "アプリの再起動に失敗しました",
           "restartFailedDesc": "更新はインストール済みです。新しいバージョンを使うには手動でアプリを再起動してください。",
@@ -2131,7 +2131,7 @@
         "cursorStyle": {
           "bar": "バー",
           "block": "ブロック",
-          "description": "ターミナルカーソルの形を設定します",
+          "description": "ターミナルカーソルのスタイルを設定します",
           "title": "カーソルの形状",
           "underline": "アンダーライン"
         },
@@ -2146,7 +2146,7 @@
           "title": "フォント"
         },
         "fontSize": {
-          "description": "ターミナル文字の表示サイズを調整します",
+          "description": "ターミナルの文字サイズを設定します",
           "title": "フォントサイズ"
         },
         "frontend": {
@@ -2158,7 +2158,7 @@
           "title": "合字"
         },
         "lineHeight": {
-          "description": "行の高さを調整します。全体の縦方向の密度に影響します。",
+          "description": "ターミナルの行間の高さを調整します",
           "title": "行の高さ"
         },
         "resetDesc": "ターミナル設定を初期値に戻します",
@@ -2243,14 +2243,14 @@
       "execUser": "実行ユーザー（任意）",
       "execUserPlaceholder": "root または 1000:1000",
       "exportDone": "エクスポート完了",
-      "exportFailed": "エクスポートが完了しませんでした",
+      "exportFailed": "エクスポートに失敗しました",
       "exportHtml": "HTML で書き出す",
       "exportTxt": "TXT で書き出す",
       "notConnectedTitle": "ターミナル未接続",
       "paste": "貼り付け",
       "pasteFailed": "クリップボードから貼り付けられませんでした",
       "reconnect": "再接続",
-      "remoteBody": "このサーバーのリモートシェルに接続し、コマンドを入力できるようになります",
+      "remoteBody": "現在のサーバーのリモートシェルに接続します",
       "searchPlaceholder": "ターミナルの内容を検索",
       "selectAll": "すべて選択",
       "noMatches": "一致なし"
@@ -2324,7 +2324,7 @@
       "noMatch": "「{{query}}」に一致するボリュームはありません",
       "prunedDesc": "ボリュームを {{count}} 件削除しました",
       "skipped": "変更済み、削除済み、または使用中のためスキップしました：{{names}}",
-      "unknownIdentity": "Docker の情報が不足しているため、ボリュームを識別できません",
+      "unknownIdentity": "Docker から返された情報が不足しているため、対象のボリュームを確認できません",
       "pruneDesc": "どのコンテナからも使われていないローカルボリュームを削除します。中のデータは復元できません。",
       "pruneTitle": "未使用ボリュームを整理",
       "details": "ボリュームの詳細",
@@ -2497,7 +2497,7 @@
       "allServices": "すべてのサービス",
       "go": "スタックの詳細を開く",
       "forceUp": "強制再作成",
-      "confirmForceUp": "環境「{{env}}」のスタック「{{stack}}」の全サービスコンテナを再作成し、設定から外れたサービスのコンテナを削除します。サービスが一時的に中断される場合があります。",
+      "confirmForceUp": "「{{env}}」のスタック「{{stack}}」の全コンテナを再作成し、設定から削除されたサービスを取り除きます。サービスが一時的に中断される場合があります。",
       "build": "イメージをビルド",
       "noCache": "キャッシュを使わずにビルド",
       "buildUp": "ビルドしてデプロイ",
@@ -2695,7 +2695,7 @@
       "confirmCleanup": "選択した種類を削除しますか？",
       "cleanupResult": "削除結果",
       "reviewAgain": "使用量を再確認",
-      "scope": "削除できるボリュームはプレビュー内のものに限られます。その他の選択項目は実行時の状態に基づいて削除します。フィルターは表示のみに適用されます。削除は取り消せません。",
+      "scope": "ボリュームはプレビュー内の項目のみ削除され、その他の選択リソースは実行時の状態に基づいて削除されます。フィルターは表示のみに影響し、削除は取り消せません。",
       "incomplete": "詳細情報が不足しているため、この種類は削除できません",
       "busy": "別の操作が完了してから再試行してください",
       "host": "ホスト監視"
@@ -2817,7 +2817,7 @@
       "syncing": "同期中",
       "retrySync": "同期を再試行",
       "missingBranch": "接続できましたが、デフォルトブランチ「{{branch}}」が見つかりません。リポジトリ設定を確認してください。",
-      "confirmForce": "「{{branch}}」から最新の設定を取得し、変更がなくても「{{env}}」の「{{stack}}」を再デプロイしますか？",
+      "confirmForce": "「{{branch}}」から最新設定を取得し、変更がなくても「{{env}}」の「{{stack}}」を強制再デプロイしますか？",
       "noLinkedStacks": "この環境には、このリポジトリにリンクされたスタックがありません",
       "repositories": "リポジトリ",
       "search": "名前、URL、ブランチを検索",
@@ -2893,7 +2893,7 @@
       "retention": "保存日数",
       "stack": "Git スタック",
       "pruneNote": "停止済みコンテナ、未使用ネットワーク、未タグのイメージと未使用のビルドキャッシュを削除します。ボリュームは保持します。",
-      "cleanupNote": "対象範囲の {{days}} 日より前のアクティビティログを完全に削除します",
+      "cleanupNote": "対象範囲の {{days}} 日より前の操作ログを完全に削除します",
       "provider": "サービス",
       "endpoint": "Webhook または Apprise の URL",
       "keep": "空欄で現在の URL を保持",
@@ -2988,7 +2988,7 @@
       "registries": "レジストリ",
       "repositories": "Git リポジトリ",
       "channels": "通知チャンネル",
-      "jobs": "スケジュールタスク",
+      "jobs": "定期ジョブ",
       "network": "ネットワークプロキシ",
       "sources": "テンプレートソース",
       "hosts": "SSH ホストのフィンガープリント",

@@ -50,7 +50,7 @@
           "message": "Check that Docker Compose is installed on the target host and that docker compose or docker-compose is on the application's PATH"
         },
         "compose_file_invalid": {
-          "message": "Use a plain Compose filename without a directory"
+          "message": "Enter a valid Compose filename without a path"
         },
         "compose_file_missing": {
           "message": "Compose file not found in the working directory"
@@ -89,7 +89,7 @@
           "message": "Invalid Compose service name"
         },
         "working_dir_invalid": {
-          "message": "Choose a safe, dedicated absolute directory for this stack"
+          "message": "Specify a dedicated absolute directory path for this stack"
         },
         "source_invalid": {
           "message": "This operation is unavailable for this stack source"
@@ -206,7 +206,7 @@
           "message": "Couldn't sync the template repositories"
         },
         "sync_join_failed": {
-          "message": "The template sync task failed"
+          "message": "The template sync task terminated unexpectedly"
         },
         "version_invalid": {
           "message": "The version contains invalid characters: {{value}}"
@@ -265,7 +265,7 @@
           "message": "The container ID, original name, running state or image is missing"
         },
         "auto_remove_recreate": {
-          "message": "Docker removes this container when it stops. Duplicate it instead to keep the original."
+          "message": "This container auto-removes on stop and cannot be recreated in place. Use Duplicate Container to keep the original."
         },
         "invalid_logs_query": {
           "message": "Select an output stream and a valid log time range"
@@ -322,7 +322,7 @@
           "message": "Volume or environment changed, or the volume is in use. Refresh the list and try again."
         },
         "stdio_bridge_missing": {
-          "message": "Install Docker CLI or socat on the remote host to connect to Docker with sudo"
+          "message": "Install Docker CLI or socat on the remote host to connect to Docker via sudo"
         },
         "stdio_bridge_failed": {
           "message": "Could not connect to the remote Docker socket with sudo. Check the Docker service and socket path."
@@ -340,16 +340,16 @@
           "message": "Couldn't connect to Docker"
         },
         "hijack_closed": {
-          "message": "The Docker hijack connection closed"
+          "message": "The Docker stream connection closed"
         },
         "hijack_head_too_large": {
-          "message": "The Docker hijack response header is too large"
+          "message": "The Docker stream response header is too large"
         },
         "hijack_status_invalid": {
-          "message": "Couldn't parse the Docker hijack status"
+          "message": "Failed to parse the Docker stream status"
         },
         "hijack_timeout": {
-          "message": "Timed out waiting for the Docker hijack response"
+          "message": "Timed out waiting for the Docker stream response"
         },
         "host_unsupported": {
           "message": "Unsupported Docker host: {{raw}}"
@@ -463,7 +463,7 @@
       "port_forward": {
         "bind_address_invalid": {
           "action": "Pick one from the local address list, or enter 127.0.0.1",
-          "message": "The bind address must be an IP literal: {{bind_addr}}"
+          "message": "Bind address must be a valid IP address: {{bind_addr}}"
         },
         "bind_address_multicast": {
           "message": "The bind address can't be a multicast address"
@@ -611,7 +611,7 @@
           "message": "The server refused the connection"
         },
         "disconnected": {
-          "message": "The remote end closed the connection"
+          "message": "The remote host closed the connection"
         },
         "exec_failed": {
           "message": "Couldn't run the remote command"
@@ -698,7 +698,7 @@
         },
         "service_restart_failed": {
           "action": "This may be a permission, unit name or service state issue. If systemctl restart docker.service works on the host, add a sudo password to the connection.",
-          "message": "systemctl couldn't restart docker"
+          "message": "systemctl failed to restart Docker"
         },
         "su_password_invalid": {
           "action": "Enter the root password again",
@@ -716,7 +716,7 @@
         },
         "sudo_password_required": {
           "action": "Add a sudo password to the server connection, or configure NOPASSWD for this user in sudoers",
-          "message": "Can't run sudo non-interactively"
+          "message": "Current user cannot run sudo without a password"
         },
         "sudo_unavailable": {
           "action": "Use root or an account with sudo access",
@@ -770,7 +770,7 @@
       },
       "files": {
         "remote_changed": {
-          "message": "The remote file, target, or connection changed. Save a local copy of any edits, then refresh and reopen the target."
+          "message": "The remote file or connection state changed. Save a local copy of your edits, then refresh and reopen."
         },
         "editor_unavailable": {
           "message": "Could not open the system text editor"
@@ -803,7 +803,7 @@
           "message": "The root directory cannot be deleted"
         },
         "archive": {
-          "message": "The archive is damaged or contains unsupported or unsafe entries"
+          "message": "The archive is corrupted or contains unsupported or invalid paths"
         },
         "not_file": {
           "message": "Select a regular file"
@@ -1115,7 +1115,7 @@
       "install": "Install",
       "noDescription": "No description",
       "noMatch": "No matching apps",
-      "notSyncedBody": "Sync the template repositories to browse and search hundreds of curated apps, choose a version and deploy it to a server in one step",
+      "notSyncedBody": "Sync template repositories to browse app templates, choose a version, and deploy to a server",
       "notSyncedTitle": "App templates haven't been synced yet",
       "openSettings": "Open app template settings",
       "selectSource": "Select a template source",
@@ -1206,7 +1206,7 @@
       "noMatch": "No containers match \"{{query}}\"",
       "pruned": "Stopped containers pruned",
       "prunedDesc": "{{count}} removed, {{size}} reclaimed",
-      "pruneDesc": "Deletes every stopped container. Running containers are untouched, but the stopped ones' metadata is gone for good.",
+      "pruneDesc": "Removes all stopped containers without affecting running ones. This cannot be undone.",
       "pruneTitle": "Prune stopped containers",
       "removeDesc": "Delete the container \"{{name}}\"?",
       "restart": "Restart",
@@ -1257,7 +1257,7 @@
       "rotationHint": "Limit log size and file count for new containers",
       "maxSize": "Size per file",
       "maxFiles": "Files to keep",
-      "liveRestoreHint": "Keeps running containers alive when the Docker daemon goes down unexpectedly",
+      "liveRestoreHint": "Keep running containers alive when the Docker daemon stops or restarts",
       "logRotation": "Log rotation",
       "mirrors": "Registry mirrors",
       "mirrorsHint": "Enter one URL per line. Leave blank to disable mirrors.",
@@ -1340,7 +1340,7 @@
       "cleanUp": "Clean up",
       "clear": "Remove all",
       "clearAll": "Remove all",
-      "clearDesc": "This deletes all {{count}} trusted fingerprints, including those linked to a server. Every host will need confirmation on the next connection, and this can't be undone.",
+      "clearDesc": "Deletes all {{count}} trusted fingerprints, including those linked to saved servers. Every host will require confirmation on next connection, and this cannot be undone.",
       "cleared": "Removed all {{count}} fingerprints",
       "clearedDesc": "Every host will ask for confirmation on the next connection",
       "clearTitle": "Remove all fingerprints",
@@ -1351,7 +1351,7 @@
       "deletedDesc": "You'll be asked to confirm again on the next connection",
       "deleteDesc": "After deleting the fingerprint for {{host}}:{{port}}, the next connection to that host will need confirmation again",
       "deleteTitle": "Delete fingerprint",
-      "emptyBody": "The first time you connect to a server, its fingerprint is shown for confirmation and recorded here. You can also add one manually, copied from the server.",
+      "emptyBody": "Trusted host fingerprints are recorded here on first connection. You can also add known fingerprints manually.",
       "emptyTitle": "No trusted hosts yet",
       "fingerprintLabel": "Fingerprint",
       "hostLabel": "Host",
@@ -1379,10 +1379,10 @@
       "exportTitle": "Export image",
       "exportToLocal": "Export to disk",
       "fileName": "File name",
-      "fileNameHint": "Name it whatever you like - `.tar` is appended if missing",
+      "fileNameHint": "Custom filename; .tar is added automatically if omitted",
       "forceDelete": "Force delete",
       "imageFile": "Image file",
-      "imageFileHint": "Upload a Docker image archive and it's imported on the server automatically",
+      "imageFileHint": "Select a Docker image tar archive to import into the current environment",
       "imageRef": "Image reference",
       "imported": "Image imported",
       "importTitle": "Import image",
@@ -1395,7 +1395,7 @@
       "pruneCacheDesc": "Deletes cache layers left by docker build. Existing images and containers are untouched, but later builds may be slower.",
       "pruneCacheTitle": "Prune build cache",
       "pruned": "{{count}} removed, {{size}} reclaimed",
-      "pruneDanglingDesc": "Deletes only untagged, unreferenced images to reclaim space held by dead layers",
+      "pruneDanglingDesc": "Removes untagged, unused dangling images to free disk space",
       "pruneDanglingTitle": "Prune dangling images",
       "prunedCache": "Build cache pruned",
       "prunedDangling": "Dangling images pruned",
@@ -1494,7 +1494,7 @@
       "automation": "Automation"
     },
     "networks": {
-      "attachable": "Attachable (other engines may attach containers)",
+      "attachable": "Attachable (allow standalone containers to connect)",
       "colAttrs": "Attributes",
       "internalShort": "Internal",
       "attachableShort": "Attachable",
@@ -1511,7 +1511,7 @@
       "noMatch": "No networks match \"{{query}}\"",
       "pruned": "Unused networks pruned",
       "prunedDesc": "{{count}} removed",
-      "pruneDesc": "Deletes networks with no containers attached. Built-in networks are kept - skip this if you still need your custom networks.",
+      "pruneDesc": "Removes custom networks with no connected containers. Built-in networks are kept.",
       "pruneTitle": "Prune unused networks",
       "subnet": "Subnet (optional)",
       "subnetHint": "Leave the subnet empty and Docker assigns an address pool",
@@ -1861,7 +1861,7 @@
       "ports": "Ports",
       "preview": "Launch preview",
       "privileged": "Privileged mode",
-      "privilegedHint": "Privileged mode gives the container far more host access - enable with care",
+      "privilegedHint": "Grants near-host permissions to the container — enable with care",
       "processTab": "Variables & startup",
       "protocol": "Protocol",
       "pullAlways": "Always pull",
@@ -1984,11 +1984,11 @@
           "toastSaveFailed": "Couldn't save the dependency log level"
         },
         "devtools": {
-          "action": "Open DevTools",
-          "description": "Open DevTools for the current main window",
+          "action": "Open developer tools",
+          "description": "Open developer tools for the current main window",
           "title": "Developer tools",
-          "toastFailed": "Couldn't open DevTools",
-          "toastOpened": "DevTools opened"
+          "toastFailed": "Failed to open developer tools",
+          "toastOpened": "Developer tools opened"
         },
         "logLevel": {
           "description": "Level for Clover's own logs",
@@ -2046,16 +2046,16 @@
           "description": "Check for and install the latest version",
           "downloadingDesc": "Downloading the update, {{progress}}",
           "downloadingAction": "Downloading…",
-          "installedDesc": "The update is ready. Restart the app to apply it.",
+          "installedDesc": "Update ready. Restart the app to apply it.",
           "install": "Install {{version}}",
           "latestDesc": "No updates available on this channel",
           "progressDownloaded": "Downloaded {{size}}",
           "progressPreparing": "Preparing download",
           "toastCheckFailed": "Update check failed",
-          "toastCheckFailedDesc": "Make sure the updater is configured, then try again",
+          "toastCheckFailedDesc": "Check your network or update configuration and try again",
           "viewRelease": "View on GitHub",
           "toastInstalled": "{{name}} {{version}} installed",
-          "toastInstalledDesc": "The update is installed. Restart the app to use the new version.",
+          "toastInstalledDesc": "Update installed. Restart the app to apply it.",
           "restartNow": "Restart now",
           "restartFailed": "App restart failed",
           "restartFailedDesc": "The update is installed. Reopen the app manually to use the new version.",
@@ -2131,7 +2131,7 @@
         "cursorStyle": {
           "bar": "Bar",
           "block": "Block",
-          "description": "Set the shape of the terminal cursor",
+          "description": "Choose the terminal cursor style",
           "title": "Cursor shape",
           "underline": "Underline"
         },
@@ -2146,7 +2146,7 @@
           "title": "Font"
         },
         "fontSize": {
-          "description": "Control how large terminal characters appear",
+          "description": "Set the terminal font size",
           "title": "Font size"
         },
         "frontend": {
@@ -2158,7 +2158,7 @@
           "title": "Ligatures"
         },
         "lineHeight": {
-          "description": "Adjust line height, which affects overall vertical density",
+          "description": "Adjust vertical spacing between terminal lines",
           "title": "Line height"
         },
         "resetDesc": "Restore terminal settings to defaults",
@@ -2239,18 +2239,18 @@
       "customShell": "Custom shell",
       "customShellPlaceholder": "e.g. /busybox/sh",
       "disconnectedTitle": "Disconnected",
-      "endedBody": "The session ended - you can reconnect",
+      "endedBody": "Session ended. You can reconnect.",
       "execUser": "Run as user (optional)",
       "execUserPlaceholder": "root or 1000:1000",
       "exportDone": "Export complete",
-      "exportFailed": "Export didn't finish",
+      "exportFailed": "Export failed",
       "exportHtml": "Export HTML",
       "exportTxt": "Export TXT",
       "notConnectedTitle": "Terminal not connected",
       "paste": "Paste",
       "pasteFailed": "Could not paste from the clipboard",
       "reconnect": "Reconnect",
-      "remoteBody": "Connects to a remote shell on this server so you can start typing commands",
+      "remoteBody": "Connect to a remote shell on this server",
       "searchPlaceholder": "Search terminal output",
       "selectAll": "Select all",
       "noMatches": "No matches"
@@ -2324,7 +2324,7 @@
       "noMatch": "No volumes match \"{{query}}\"",
       "prunedDesc": "{{count}} volumes removed",
       "skipped": "Skipped changed, missing or busy volumes · {{names}}",
-      "unknownIdentity": "Docker did not provide enough information to verify this volume",
+      "unknownIdentity": "Docker returned incomplete information and could not verify the target volume",
       "pruneDesc": "Deletes local volumes no container is using. The data inside them can't be recovered afterwards.",
       "pruneTitle": "Prune unused volumes",
       "details": "Volume details",
@@ -2382,7 +2382,7 @@
       "reuseLoginPassword": "Use the SSH login password",
       "sudoOptional": "sudo password (optional)",
       "reenterCredentials": "Re-enter the credentials required for the new target",
-      "targetChanged": "After you save, existing stacks, GitOPS, port forwards and scheduled jobs will use the new target",
+      "targetChanged": "After you save, existing stacks, GitOPS, port forwards, and scheduled jobs will use the new target",
       "useJump": "Jump host",
       "proxy": "Jump host address",
       "jumpExample": "user@gateway:22",
@@ -2497,7 +2497,7 @@
       "allServices": "All services",
       "go": "Go to stack details",
       "forceUp": "Force recreate",
-      "confirmForceUp": "Recreate all service containers for “{{stack}}” in “{{env}}” and remove containers for services dropped from the configuration? Services may be briefly interrupted.",
+      "confirmForceUp": "Recreate all containers for stack “{{stack}}” in “{{env}}” and remove services dropped from the configuration? Services may be briefly interrupted.",
       "build": "Build images",
       "noCache": "Build without cache",
       "buildUp": "Build and deploy",
@@ -2695,7 +2695,7 @@
       "confirmCleanup": "Clean up selected types?",
       "cleanupResult": "Cleanup results",
       "reviewAgain": "Review usage",
-      "scope": "Only the volumes in this preview can be removed. Docker checks other selected resource types at execution time. Filters only affect the view. Deletion is permanent.",
+      "scope": "Only previewed volumes will be removed; other selected resources are pruned based on their state at execution time. Filters only affect the list view, and deletion cannot be undone.",
       "incomplete": "Some details are missing. Cleanup is disabled for this type.",
       "busy": "Another operation is in progress for this type. Try again when it finishes.",
       "host": "Host metrics"
@@ -2817,7 +2817,7 @@
       "syncing": "Syncing",
       "retrySync": "Retry sync",
       "missingBranch": "Connected, but the default branch “{{branch}}” was not found. Check the repository settings.",
-      "confirmForce": "Fetch the latest configuration from “{{branch}}” and redeploy “{{stack}}” in “{{env}}” even if nothing has changed?",
+      "confirmForce": "Pull the latest configuration from “{{branch}}” and force-redeploy “{{stack}}” in “{{env}}” even if nothing changed?",
       "noLinkedStacks": "No stacks in this environment are linked to this repository",
       "repositories": "Repositories",
       "search": "Name, URL or branch",
@@ -2893,7 +2893,7 @@
       "retention": "Retention in days",
       "stack": "Git stack",
       "pruneNote": "Removes stopped containers, unused networks, dangling images and unused build cache. Volumes are kept.",
-      "cleanupNote": "Permanently delete activity logs older than {{days}} days in the selected scope?",
+      "cleanupNote": "Permanently deletes activity logs older than {{days}} days in the selected scope.",
       "provider": "Provider",
       "endpoint": "Webhook or Apprise endpoint",
       "keep": "Leave blank to keep the current URL",

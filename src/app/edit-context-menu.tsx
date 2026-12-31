@@ -220,7 +220,7 @@ export function EditContextMenu() {
   }
 
   const itemClassName =
-    "flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+    "flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
   const shortcutClassName = 'font-hotkey ml-auto pl-4 text-xs tracking-widest text-muted-foreground'
 

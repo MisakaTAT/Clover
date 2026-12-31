@@ -498,7 +498,7 @@ export function FileBrowser({ active = true, envId, target, onDirtyChange }: Pro
         style={open && !expanded ? ({ '--files-split': `${split}%` } as CSSProperties) : undefined}
         className={
           open && !expanded
-            ? `grid min-h-0 flex-1 grid-rows-2 @2xl:grid-cols-[minmax(180px,var(--files-split))_6px_minmax(240px,1fr)] @2xl:grid-rows-1 ${resizing ? 'select-none' : ''}`
+            ? 'grid min-h-0 flex-1 grid-rows-2 @2xl:grid-cols-[minmax(180px,var(--files-split))_6px_minmax(240px,1fr)] @2xl:grid-rows-1'
             : 'flex min-h-0 flex-1'
         }
       >

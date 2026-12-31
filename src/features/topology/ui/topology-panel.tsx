@@ -322,7 +322,7 @@ export default function TopologyPanel({ envId }: { envId: string }) {
                 }
                 className={
                   'min-h-0 flex-1 overflow-auto bg-background [overflow-anchor:none] ' +
-                  (visible.nodes.length ? (panning ? 'cursor-grabbing select-none' : 'cursor-grab') : '')
+                  (visible.nodes.length ? (panning ? 'cursor-grabbing' : 'cursor-grab') : '')
                 }
               >
                 {query.isLoading ? (

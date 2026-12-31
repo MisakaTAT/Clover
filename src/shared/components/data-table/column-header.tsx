@@ -53,7 +53,7 @@ function ResizeHandle({
       aria-valuemax={max}
       title={t('ui.table.resizeHint')}
       tabIndex={0}
-      className="absolute inset-y-0 right-0 flex w-2 cursor-col-resize touch-none items-center justify-center outline-none select-none after:h-4 after:w-px after:rounded-full group-hover/heading:after:bg-border hover:after:bg-primary! focus-visible:after:bg-primary! data-dragging:after:h-full data-dragging:after:bg-primary!"
+      className="absolute inset-y-0 right-0 flex w-2 cursor-col-resize touch-none items-center justify-center outline-none after:h-4 after:w-px after:rounded-full group-hover/heading:after:bg-border hover:after:bg-primary! focus-visible:after:bg-primary! data-dragging:after:h-full data-dragging:after:bg-primary!"
       onPointerDown={(e) => {
         if (e.button !== 0 || !e.isPrimary) return
         const el = e.currentTarget

@@ -35,7 +35,7 @@ export function ColumnSettings<T extends RowData>({
               <div
                 key={id}
                 data-movable={pinned ? undefined : id}
-                className="flex items-center rounded-md pr-3 select-none hover:bg-accent data-moving:bg-accent data-moving:text-primary data-[drop=above]:shadow-[inset_0_2px_var(--primary)] data-[drop=below]:shadow-[inset_0_-2px_var(--primary)]"
+                className="flex items-center rounded-md pr-3 hover:bg-accent data-moving:bg-accent data-moving:text-primary data-[drop=above]:shadow-[inset_0_2px_var(--primary)] data-[drop=below]:shadow-[inset_0_-2px_var(--primary)]"
               >
                 {pinned ? (
                   <Pin className="mx-2 size-3.5 shrink-0 text-muted-foreground/60" aria-hidden />

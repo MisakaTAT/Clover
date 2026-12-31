@@ -135,7 +135,7 @@ const GraphNode = memo(function GraphNode({
       {node.kind === 'container' && node.status && (
         <circle cx={42} cy={44} r={4.5} fill={containerStatusColor(node.status)} stroke="var(--card)" strokeWidth={2} />
       )}
-      <g clipPath="url(#topology-node-text)" className="pointer-events-none select-none">
+      <g clipPath="url(#topology-node-text)" className="pointer-events-none">
         <text x={NODE_TEXT_X} y={26} className="fill-foreground text-xs font-semibold">
           {nameText}
         </text>

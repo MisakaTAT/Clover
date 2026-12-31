@@ -294,7 +294,7 @@ export default function VolumePanel({ envId, detailId }: VolumePanelProps) {
               subtitle={t('ui.files.browse')}
               icon={FolderOpen}
               widthClassName="w-[95vw]"
-              heightClassName="h-[88vh] max-h-[88vh]"
+              heightClassName="top-[6vh] h-[88vh] max-h-[88vh]"
               bodyClassName="flex flex-col overflow-hidden p-0"
             >
               <FileBrowser key={browse} target={{ kind: 'volume', id: browse }} envId={envId} />

@@ -28,7 +28,6 @@ export default function ImageLayersDialog({ envId, image, onOpenChange }: ImageL
       title={t('ui.images.layers')}
       icon={Layers}
       widthClassName="w-[min(920px,94vw)]"
-      heightClassName="h-[min(80vh,640px)]"
     >
       {error ? (
         <div className="text-sm text-destructive">{error}</div>

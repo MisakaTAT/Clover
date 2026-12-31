@@ -148,7 +148,6 @@ export function EnvironmentFormDialog({ environment, initialValues, initialImpor
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      animateHeight={false}
       disableClose={busy}
       icon={Server}
       title={environment ? t('ui.env.edit') : t('ui.env.add')}

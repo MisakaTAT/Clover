@@ -13,7 +13,11 @@ export function LoadingState({ className, compact, label }: LoadingStateProps) {
   return (
     <span
       data-slot="loading-state"
-      className={cn('grid size-full flex-1 place-items-center text-muted-foreground', className)}
+      className={cn(
+        'grid size-full flex-1 place-items-center text-muted-foreground',
+        !compact && 'min-h-32',
+        className
+      )}
     >
       <Spinner className={compact ? 'size-4' : 'size-6'} aria-label={label ?? t('ui.common.loading')} />
     </span>

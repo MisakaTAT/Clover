@@ -97,7 +97,7 @@ export function RepositoryStacks({
             onRetry={stacks.refetch}
           />
         ) : !linked ? (
-          <LoadingState className="min-h-32" />
+          <LoadingState />
         ) : !linked.length ? (
           <EmptyState
             compact

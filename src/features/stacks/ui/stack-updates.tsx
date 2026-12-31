@@ -62,7 +62,6 @@ function StackUpdateConfirm({
       icon={CircleArrowUp}
       title={label + ' · ' + stack.name + (service ? ' / ' + service : '')}
       widthClassName="w-[min(570px,94vw)]"
-      heightClassName="h-[min(80vh,460px)]"
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close}>

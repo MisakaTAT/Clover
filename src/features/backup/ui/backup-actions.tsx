@@ -186,7 +186,6 @@ function BackupDialog({ mode, close }: { mode: Mode; close: () => void }) {
       title={title}
       icon={Archive}
       widthClassName="w-[min(540px,95vw)]"
-      animateHeight={false}
       footer={
         <div className="flex justify-end gap-2">
           {preview && (

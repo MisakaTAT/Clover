@@ -42,7 +42,6 @@ export default function VolumeDetailDialog({
       title={t('ui.volumes.details')}
       icon={VolumeIcon}
       widthClassName="w-[min(720px,94vw)]"
-      heightClassName="h-[min(80vh,560px)]"
       headerActions={
         v && !error && !pending ? (
           <>

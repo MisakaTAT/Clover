@@ -60,7 +60,6 @@ export default function NetworkDetailDialog({
       title={t('ui.networks.details')}
       icon={NetworkIcon}
       widthClassName="w-[min(780px,94vw)]"
-      heightClassName="h-[min(80vh,600px)]"
       disableClose={change.isPending}
     >
       {detail.isPending ? (

@@ -1,4 +1,3 @@
-import { AutoHeight } from '@/shared/components/expandable'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent } from '@/shared/components/dialog'
@@ -20,7 +19,6 @@ interface StandardDialogProps {
   heightClassName?: string
   bodyClassName?: string
 
-  animateHeight?: boolean
   disableClose?: boolean
   showCloseButton?: boolean
 }
@@ -37,12 +35,9 @@ export function StandardDialog({
   widthClassName = 'w-[520px]',
   heightClassName,
   bodyClassName,
-  animateHeight = true,
   disableClose = false,
   showCloseButton = true,
 }: StandardDialogProps) {
-  const shouldAnimateHeight = animateHeight && !heightClassName
-
   return (
     <Dialog
       open={open}
@@ -52,7 +47,13 @@ export function StandardDialog({
       }}
     >
       <DialogContent
-        className={cn(modalDialogContent, 'max-h-[80vh]', widthClassName, heightClassName, 'max-w-none!')}
+        className={cn(
+          modalDialogContent,
+          'top-[min(10vh,84px)] max-h-[80vh] translate-y-0',
+          widthClassName,
+          heightClassName,
+          'max-w-none!'
+        )}
         showCloseButton={false}
       >
         <DialogHeaderBar
@@ -64,13 +65,7 @@ export function StandardDialog({
         >
           {headerActions}
         </DialogHeaderBar>
-        {shouldAnimateHeight ? (
-          <AutoHeight className="flex-auto" innerClassName={cn('p-4', bodyClassName)}>
-            {children}
-          </AutoHeight>
-        ) : (
-          <div className={cn('min-h-0 flex-auto overflow-auto p-4', bodyClassName)}>{children}</div>
-        )}
+        <div className={cn('min-h-0 flex-auto overflow-auto p-4', bodyClassName)}>{children}</div>
 
         {footer ? (
           <div className="shrink-0 border-t border-border bg-muted/30 px-4 py-3 dark:bg-surface-subtle/70">

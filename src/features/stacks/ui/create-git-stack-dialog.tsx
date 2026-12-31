@@ -155,7 +155,6 @@ export function CreateGitStackDialog({
       title={t(initialRepository ? 'ui.gitops.createStack' : 'ui.gitops.fromGit')}
       icon={GitBranch}
       widthClassName="w-[min(660px,95vw)]"
-      heightClassName="h-[min(80vh,620px)]"
       disableClose={create.isPending}
       footer={
         <div className="flex items-center justify-between">
